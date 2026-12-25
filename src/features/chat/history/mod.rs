@@ -13,6 +13,7 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
 use crate::components::avatar;
+use crate::components::glide::Glide;
 use crate::components::message_bubble::{MessageRow, Reply};
 use crate::components::widgets::{confirm, id_actions};
 use crate::features::chat::selection::{self, Summary};
@@ -43,6 +44,7 @@ pub struct MessageHistory {
     store: SharedStore,
     chat_id: Option<i64>,
     messages: TypedListView<MessageRow, gtk::NoSelection>,
+    glide: Glide,
     is_loading: bool,
     shows_skeleton: bool,
     generation: u64,
@@ -209,8 +211,8 @@ impl Component for MessageHistory {
             add_css_class: "messages",
 
 
-        #[name = "scroller"]
-        gtk::ScrolledWindow {
+        #[local_ref]
+        scroller -> gtk::ScrolledWindow {
             add_css_class: "history-scroller",
             set_hscrollbar_policy: gtk::PolicyType::Never,
             set_vexpand: true,
@@ -330,10 +332,12 @@ impl Component for MessageHistory {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let scroller = &gtk::ScrolledWindow::new();
         let model = MessageHistory {
             store,
             chat_id: None,
             messages: TypedListView::new(),
+            glide: Glide::install(scroller),
             is_loading: false,
             shows_skeleton: false,
             generation: 0,
@@ -353,8 +357,7 @@ impl Component for MessageHistory {
         let widgets = view_output!();
 
         let scroll_sender = sender.clone();
-        widgets
-            .scroller
+        scroller
             .vadjustment()
             .connect_value_changed(move |_| scroll_sender.input(HistoryMsg::Scrolled));
         let emit = {
