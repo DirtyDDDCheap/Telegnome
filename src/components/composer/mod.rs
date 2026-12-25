@@ -1,6 +1,7 @@
 mod attach;
 mod attach_preview;
 mod drafts;
+pub mod format;
 mod join;
 mod record;
 mod state;
@@ -399,6 +400,7 @@ impl Component for Composer {
             elapsed: Duration::ZERO,
         };
         let widgets = view_output!();
+        format::install(&widgets.composer_view);
 
         let levels = model.levels.clone();
         widgets
