@@ -2,6 +2,7 @@ mod attach;
 mod attach_preview;
 mod channel;
 mod drafts;
+pub mod format;
 mod join;
 pub mod paste;
 mod record;
@@ -451,6 +452,7 @@ impl Component for Composer {
             elapsed: Duration::ZERO,
         };
         let widgets = view_output!();
+        format::install(&widgets.composer_view);
         paste::install(&widgets.composer_view, &sender);
 
         let levels = model.levels.clone();
