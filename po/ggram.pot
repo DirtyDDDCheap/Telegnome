@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:08+0000\n"
+"POT-Creation-Date: 2026-12-25 16:05+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,92 +18,96 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/app/mod.rs:43
+#: src/app/mod.rs:44
 msgid "Quit"
 msgstr ""
 
-#: src/app/mod.rs:49 src/features/sidebar/mod.rs:436
+#: src/app/mod.rs:50 src/features/sidebar/mod.rs:450
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/app/mod.rs:55 src/features/sidebar/mod.rs:437
+#: src/app/mod.rs:56 src/features/sidebar/mod.rs:451
 msgid "About ggram"
 msgstr ""
 
-#: src/app/mod.rs:61 src/features/settings/mod.rs:275
-#: src/features/sidebar/mod.rs:440
+#: src/app/mod.rs:62 src/features/settings/mod.rs:275
+#: src/features/sidebar/mod.rs:454
 msgid "Log Out"
 msgstr ""
 
-#: src/app/mod.rs:67
+#: src/app/mod.rs:68
 msgid "Search Chats"
 msgstr ""
 
-#: src/app/mod.rs:73
+#: src/app/mod.rs:74
 msgid "Next Chat"
 msgstr ""
 
-#: src/app/mod.rs:79
+#: src/app/mod.rs:80
 msgid "Previous Chat"
 msgstr ""
 
-#: src/app/mod.rs:85 src/features/contacts/mod.rs:133
+#: src/app/mod.rs:86 src/features/contacts/mod.rs:134
 #: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:147
-#: src/features/sidebar/mod.rs:130 src/features/sidebar/mod.rs:131
-#: src/features/sidebar/mod.rs:434
+#: src/features/sidebar/mod.rs:137 src/features/sidebar/mod.rs:138
+#: src/features/sidebar/mod.rs:448
 msgid "New Group"
 msgstr ""
 
-#: src/app/mod.rs:91 src/components/chat_header.rs:281
+#: src/app/mod.rs:92 src/components/chat_header.rs:288
 msgid "Close Chat"
 msgstr ""
 
-#: src/app/mod.rs:195
+#: src/app/mod.rs:198
 msgid "Choose a Contact"
 msgstr ""
 
-#: src/app/mod.rs:196
+#: src/app/mod.rs:199
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:470
+#: src/app/mod.rs:474
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:471
+#: src/app/mod.rs:475
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:613
+#: src/app/mod.rs:632
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:614 src/features/sidebar/global_search/mod.rs:69
+#: src/app/mod.rs:633 src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:162
-#: src/features/sidebar/mod.rs:113 src/features/sidebar/mod.rs:115
+#: src/features/sidebar/mod.rs:118 src/features/sidebar/mod.rs:120
 #: src/features/sidebar/nav.rs:27
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:615
+#: src/app/mod.rs:634
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:628 src/components/chat_header.rs:70
+#: src/app/mod.rs:648
+msgid "Switch Folder"
+msgstr ""
+
+#: src/app/mod.rs:651 src/components/chat_header.rs:70
 #: src/components/chat_header.rs:71 src/features/settings/mod.rs:68
 #: src/features/settings/mod.rs:69
 msgid "Back"
 msgstr ""
 
-#: src/app/mod.rs:629 src/components/composer/record.rs:40
+#: src/app/mod.rs:652 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:631
+#: src/app/mod.rs:654
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:648
+#: src/app/mod.rs:674
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
@@ -127,15 +131,15 @@ msgstr ""
 msgid "Updating…"
 msgstr ""
 
-#: src/components/chat_header.rs:80 src/components/chat_header.rs:81
+#: src/components/chat_header.rs:81 src/components/chat_header.rs:82
 msgid "Chat Info"
 msgstr ""
 
-#: src/components/chat_header.rs:151 src/components/chat_header.rs:152
+#: src/components/chat_header.rs:157 src/components/chat_header.rs:158
 msgid "Chat Menu"
 msgstr ""
 
-#: src/components/chat_header.rs:160 src/components/chat_header.rs:161
+#: src/components/chat_header.rs:166 src/components/chat_header.rs:167
 msgid "Search in Chat"
 msgstr ""
 
@@ -161,10 +165,10 @@ msgid "Caption"
 msgstr ""
 
 #: src/components/composer/attach_preview.rs:62
-#: src/components/composer/mod.rs:199 src/components/composer/mod.rs:200
-#: src/components/composer/mod.rs:397 src/features/chat/selection/mod.rs:93
+#: src/components/composer/mod.rs:204 src/components/composer/mod.rs:205
+#: src/components/composer/mod.rs:402 src/features/chat/selection/mod.rs:93
 #: src/features/chat/selection/mod.rs:94 src/features/new_group/mod.rs:83
-#: src/features/sidebar/mod.rs:262
+#: src/features/sidebar/mod.rs:270
 msgid "Cancel"
 msgstr ""
 
@@ -182,50 +186,78 @@ msgstr ""
 msgid "Mute"
 msgstr ""
 
-#: src/components/composer/mod.rs:209
+#: src/components/composer/format.rs:17
+msgid "Bold"
+msgstr ""
+
+#: src/components/composer/format.rs:23
+msgid "Italic"
+msgstr ""
+
+#: src/components/composer/format.rs:29
+msgid "Strikethrough"
+msgstr ""
+
+#: src/components/composer/format.rs:35
+msgid "Monospace"
+msgstr ""
+
+#: src/components/composer/format.rs:41
+msgid "Spoiler"
+msgstr ""
+
+#: src/components/composer/format.rs:72
+msgid "Formatting"
+msgstr ""
+
+#: src/components/composer/mod.rs:214
 msgid "Join Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:209
+#: src/components/composer/mod.rs:214
 msgid "Join Group"
 msgstr ""
 
-#: src/components/composer/mod.rs:231 src/components/composer/mod.rs:232
+#: src/components/composer/mod.rs:236 src/components/composer/mod.rs:237
 msgid "Message Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:282 src/components/composer/mod.rs:283
+#: src/components/composer/mod.rs:287 src/components/composer/mod.rs:288
 msgid "Attach File"
 msgstr ""
 
-#: src/components/composer/mod.rs:324 src/components/composer/mod.rs:354
+#: src/components/composer/mod.rs:329 src/components/composer/mod.rs:359
 #: src/features/chat/history/live.rs:277 src/features/profile/mod.rs:136
 msgid "Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:334 src/components/composer/mod.rs:335
+#: src/components/composer/mod.rs:339 src/components/composer/mod.rs:340
 msgid "Insert Emoji"
 msgstr ""
 
-#: src/components/composer/mod.rs:502 src/components/composer/mod.rs:770
+#: src/components/composer/mod.rs:509 src/components/composer/mod.rs:778
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
 
-#: src/components/composer/mod.rs:647
+#: src/components/composer/mod.rs:655
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:743 src/features/chat/history/menu.rs:35
+#: src/components/composer/mod.rs:751 src/features/chat/history/menu.rs:35
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:796
+#: src/components/composer/mod.rs:804
 msgid "Edit Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:905
+#: src/components/composer/mod.rs:913
 msgid "Could not stop recording"
+msgstr ""
+
+#: src/components/composer/paste.rs:45
+msgid "Could not paste the image"
 msgstr ""
 
 #: src/components/composer/record.rs:38
@@ -442,11 +474,11 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: src/features/chat/mod.rs:141
+#: src/features/chat/mod.rs:142
 msgid "No Chat Selected"
 msgstr ""
 
-#: src/features/chat/mod.rs:142
+#: src/features/chat/mod.rs:143
 msgid "Select a chat to start messaging"
 msgstr ""
 
@@ -558,36 +590,36 @@ msgstr ""
 msgid "Contacts"
 msgstr ""
 
-#: src/features/contacts/mod.rs:93 src/features/contacts/mod.rs:94
+#: src/features/contacts/mod.rs:94 src/features/contacts/mod.rs:95
 msgid "Add Contact"
 msgstr ""
 
-#: src/features/contacts/mod.rs:103 src/features/new_group/mod.rs:97
+#: src/features/contacts/mod.rs:104 src/features/new_group/mod.rs:97
 msgid "Search contacts"
 msgstr ""
 
-#: src/features/contacts/mod.rs:134
+#: src/features/contacts/mod.rs:135
 msgid "Invite Friends"
 msgstr ""
 
-#: src/features/contacts/mod.rs:138
+#: src/features/contacts/mod.rs:139
 msgid "Sorted by Name"
 msgstr ""
 
-#: src/features/contacts/mod.rs:166
+#: src/features/contacts/mod.rs:167
 msgid "No Contacts"
 msgstr ""
 
-#: src/features/contacts/mod.rs:167
+#: src/features/contacts/mod.rs:168
 msgid "Contacts you add in Telegram appear here"
 msgstr ""
 
-#: src/features/contacts/mod.rs:284 src/features/settings/appearance.rs:183
+#: src/features/contacts/mod.rs:285 src/features/settings/appearance.rs:183
 #: src/features/settings/appearance.rs:234
 msgid "Not implemented yet"
 msgstr ""
 
-#: src/features/forward/mod.rs:86 src/features/sidebar/mod.rs:257
+#: src/features/forward/mod.rs:86 src/features/sidebar/mod.rs:265
 msgid "Search chats"
 msgstr ""
 
@@ -891,23 +923,23 @@ msgstr ""
 msgid "Global Search"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:115 src/features/sidebar/mod.rs:435
+#: src/features/sidebar/mod.rs:120 src/features/sidebar/mod.rs:449
 msgid "Archived Chats"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:121 src/features/sidebar/mod.rs:122
+#: src/features/sidebar/mod.rs:126 src/features/sidebar/mod.rs:127
 msgid "Main Menu"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:183 src/features/sidebar/nav.rs:29
+#: src/features/sidebar/mod.rs:191 src/features/sidebar/nav.rs:29
 msgid "Calls"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:189
+#: src/features/sidebar/mod.rs:197
 msgid "No Calls"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:190
+#: src/features/sidebar/mod.rs:198
 msgid "Calls aren't supported yet"
 msgstr ""
 
@@ -1034,15 +1066,15 @@ msgstr ""
 msgid "Sun"
 msgstr ""
 
-#: src/libs/recorder.rs:78
+#: src/libs/recorder.rs:80
 msgid "The recording pipeline has no bus"
 msgstr ""
 
-#: src/libs/recorder.rs:89
+#: src/libs/recorder.rs:91
 msgid "Could not start recording"
 msgstr ""
 
-#: src/libs/recorder.rs:176
+#: src/libs/recorder.rs:178
 msgid "No microphone found"
 msgstr ""
 
@@ -1203,56 +1235,56 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
-#: src/modules/store.rs:434
+#: src/modules/store.rs:440
 msgid "Channel"
 msgstr ""
 
-#: src/modules/store.rs:456
+#: src/modules/store.rs:462
 msgid "Group"
 msgstr ""
 
-#: src/modules/store.rs:461
+#: src/modules/store.rs:467
 #, rust-format
 msgid "{members}, {online} online"
 msgstr ""
 
-#: src/modules/store.rs:537
+#: src/modules/store.rs:543
 msgid "online"
 msgstr ""
 
-#: src/modules/store.rs:539
+#: src/modules/store.rs:545
 #, rust-format
 msgid "last seen {when}"
 msgstr ""
 
-#: src/modules/store.rs:541
+#: src/modules/store.rs:547
 msgid "last seen recently"
 msgstr ""
 
-#: src/modules/store.rs:542
+#: src/modules/store.rs:548
 msgid "last seen within a week"
 msgstr ""
 
-#: src/modules/store.rs:543
+#: src/modules/store.rs:549
 msgid "last seen within a month"
 msgstr ""
 
-#: src/modules/store.rs:544
+#: src/modules/store.rs:550
 msgid "last seen a long time ago"
 msgstr ""
 
-#: src/modules/store.rs:552
+#: src/modules/store.rs:558
 msgid "recording"
 msgstr ""
 
-#: src/modules/store.rs:557
+#: src/modules/store.rs:563
 msgid "sending a file"
 msgstr ""
 
-#: src/modules/store.rs:558
+#: src/modules/store.rs:564
 msgid "choosing a sticker"
 msgstr ""
 
-#: src/modules/store.rs:559
+#: src/modules/store.rs:565
 msgid "typing"
 msgstr ""

@@ -7,6 +7,7 @@ src/components/composer/attach_preview.rs
 src/components/composer/attach.rs
 src/components/composer/channel.rs
 src/components/composer/mod.rs
+src/components/composer/paste.rs
 src/components/composer/record.rs
 src/components/links.rs
 src/components/message_bubble/mod.rs
