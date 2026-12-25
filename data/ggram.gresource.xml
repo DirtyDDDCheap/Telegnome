@@ -50,6 +50,9 @@
     <file alias="ggram-settings-symbolic.svg">icons/ggram-settings-symbolic.svg</file>
     <file alias="ggram-star-symbolic.svg">icons/ggram-star-symbolic.svg</file>
     <file alias="ggram-stop-symbolic.svg">icons/ggram-stop-symbolic.svg</file>
+    <file alias="ggram-poll-symbolic.svg">icons/ggram-poll-symbolic.svg</file>
+    <file alias="ggram-camera-symbolic.svg">icons/ggram-camera-symbolic.svg</file>
+    <file alias="ggram-sidebar-symbolic.svg">icons/ggram-sidebar-symbolic.svg</file>
     <file alias="ggram-users-symbolic.svg">icons/ggram-users-symbolic.svg</file>
     <file alias="ggram-verified-symbolic.svg">icons/ggram-verified-symbolic.svg</file>
     <file alias="ggram-video-symbolic.svg">icons/ggram-video-symbolic.svg</file>

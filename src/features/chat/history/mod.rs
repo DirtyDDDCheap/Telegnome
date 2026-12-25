@@ -14,8 +14,9 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 use crate::bench;
 use crate::components::avatar;
 use crate::components::glide::Glide;
-use crate::components::message_bubble::{MessageRow, Reply};
-use crate::components::widgets::{confirm, id_actions};
+use crate::components::message_bubble::card::{self, Card};
+use crate::components::message_bubble::{MessageRow, Reply, album};
+use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
 use crate::features::chat_info;
 use crate::features::forward;
@@ -27,9 +28,11 @@ use crate::modules::message_body;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 use cache::HistoryCache;
+use delete::DeleteChoice;
 use menu::MESSAGE_ACTIONS;
 
 mod cache;
+mod delete;
 mod live;
 pub mod menu;
 mod paging;
@@ -70,7 +73,9 @@ pub struct MessageHistory {
 
 struct PendingDelete {
     chat_id: i64,
-    row: MessageRow,
+    /// One message or a whole album.
+    rows: Vec<MessageRow>,
+    for_everyone: bool,
 }
 
 #[derive(Debug)]
@@ -96,6 +101,9 @@ pub enum HistoryMsg {
     },
     /// A click on the sender's name or photo: their profile.
     OpenSender(i64),
+    /// The button on a contact message.
+    OpenContact(i64),
+    RetractVote(i64),
     ShowProfile(Result<i64, TdError>),
     Pin(i64),
     Unpin(i64),
@@ -105,7 +113,10 @@ pub enum HistoryMsg {
     MediaAction(i64),
     Copy(i64),
     Delete(i64),
-    ConfirmDelete(i64),
+    ConfirmDelete {
+        message_ids: Vec<i64>,
+        for_everyone: bool,
+    },
     UndoDelete(i64),
     /// The Undo toast ended without Undo.
     FinishDelete(i64),
@@ -124,7 +135,9 @@ pub enum HistoryMsg {
     ForwardSelected,
     CopySelected,
     DeleteSelected,
-    ConfirmDeleteSelected,
+    ConfirmDeleteSelected {
+        for_everyone: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -194,6 +207,7 @@ pub enum HistoryCmd {
         message_id: i64,
         replied: Box<Message>,
     },
+    DeleteChoice(DeleteChoice),
     Notice(String),
     Failed(String),
     Done,
@@ -409,7 +423,7 @@ impl Component for MessageHistory {
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
             HistoryMsg::Forward(message_id) => {
-                self.pick_forward_target(vec![message_id], root, &sender)
+                self.pick_forward_target(self.album_ids(message_id), root, &sender)
             }
             HistoryMsg::ForwardTo {
                 from_chat_id,
@@ -419,6 +433,8 @@ impl Component for MessageHistory {
                 self.end_selection();
                 forward(from_chat_id, message_ids, to_chat_id, &sender);
             }
+            HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
+            HistoryMsg::RetractVote(message_id) => self.retract_vote(message_id),
             HistoryMsg::OpenSender(message_id) => self.open_sender(message_id, &sender),
             HistoryMsg::ShowProfile(Ok(chat_id)) => self.show_profile(chat_id, root, &sender),
             HistoryMsg::ShowProfile(Err(error)) => {
@@ -434,16 +450,12 @@ impl Component for MessageHistory {
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
             HistoryMsg::Copy(message_id) => self.copy(message_id, root, &sender),
             HistoryMsg::Delete(message_id) => {
-                let sender = sender.clone();
-                confirm(
-                    root,
-                    &gettext("Delete Message?"),
-                    &gettext("The message will be deleted for everyone in this chat"),
-                    &gettext("_Delete"),
-                    move || sender.input(HistoryMsg::ConfirmDelete(message_id)),
-                );
+                self.ask_delete(self.album_ids(message_id), false, &sender)
             }
-            HistoryMsg::ConfirmDelete(message_id) => self.hide_for_delete(message_id, &sender),
+            HistoryMsg::ConfirmDelete {
+                message_ids,
+                for_everyone,
+            } => self.hide_for_delete(message_ids, for_everyone, &sender),
             HistoryMsg::UndoDelete(message_id) => self.undo_delete(message_id),
             HistoryMsg::FinishDelete(message_id) => self.finish_delete_of(message_id, &sender),
             HistoryMsg::FlushDelete => self.finish_delete(&sender),
@@ -460,31 +472,17 @@ impl Component for MessageHistory {
                 self.copy_selected(root, &sender);
                 self.end_selection();
             }
-            HistoryMsg::DeleteSelected => {
-                let count = self.picked_ids().len();
-                let heading = ngettext(
-                    "Delete {count} message?",
-                    "Delete {count} messages?",
-                    count as u32,
-                )
-                .replace("{count}", &count.to_string());
-                let sender = sender.clone();
-                confirm(
-                    root,
-                    &heading,
-                    &gettext("The messages will be deleted for everyone in this chat"),
-                    &gettext("_Delete"),
-                    move || sender.input(HistoryMsg::ConfirmDeleteSelected),
-                );
+            HistoryMsg::DeleteSelected => self.ask_delete(self.picked_ids(), true, &sender),
+            HistoryMsg::ConfirmDeleteSelected { for_everyone } => {
+                self.delete_selected(for_everyone, &sender)
             }
-            HistoryMsg::ConfirmDeleteSelected => self.delete_selected(&sender),
         }
 
         self.announce_selection(&sender);
         self.update_view(widgets, sender);
     }
 
-    fn update_cmd(&mut self, cmd: HistoryCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
+    fn update_cmd(&mut self, cmd: HistoryCmd, sender: ComponentSender<Self>, root: &Self::Root) {
         match cmd {
             HistoryCmd::History { chat_id, messages } => {
                 self.prepend_history(chat_id, messages, &sender)
@@ -524,6 +522,7 @@ impl Component for MessageHistory {
                 message_id,
                 replied,
             } => self.set_reply(chat_id, message_id, &replied),
+            HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
             HistoryCmd::Notice(text) => {
                 let _ = sender.output(HistoryOutput::Toast(text));
             }
@@ -635,6 +634,20 @@ impl MessageHistory {
         });
     }
 
+    fn retract_vote(&self, message_id: i64) {
+        if let Some(chat_id) = self.chat_id {
+            card::set_votes(chat_id, message_id, Vec::new());
+        }
+    }
+
+    fn open_contact(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        if let Some((_, row)) = self.find_row(message_id)
+            && let Some(Card::Contact(contact)) = row.card
+        {
+            self.open_user(contact.user_id, sender);
+        }
+    }
+
     fn open_sender(&self, message_id: i64, sender: &ComponentSender<Self>) {
         if self.selection.is_some() {
             return;
@@ -643,13 +656,16 @@ impl MessageHistory {
             return;
         };
 
-        // A private chat's id is its user's id.
-        let (chat_id, user_id) = match row.sender {
-            MessageSender::User(user) => (user.user_id, user.user_id),
-            MessageSender::Chat(chat) => (chat.chat_id, 0),
-        };
-        if user_id == 0 || self.store.borrow().chats.contains_key(&chat_id) {
-            sender.input(HistoryMsg::ShowProfile(Ok(chat_id)));
+        match row.sender {
+            MessageSender::User(user) => self.open_user(user.user_id, sender),
+            MessageSender::Chat(chat) => sender.input(HistoryMsg::ShowProfile(Ok(chat.chat_id))),
+        }
+    }
+
+    /// A private chat's id is its user's id.
+    fn open_user(&self, user_id: i64, sender: &ComponentSender<Self>) {
+        if self.store.borrow().chats.contains_key(&user_id) {
+            sender.input(HistoryMsg::ShowProfile(Ok(user_id)));
             return;
         }
         let sender = sender.clone();
@@ -719,21 +735,25 @@ impl MessageHistory {
             return;
         };
 
-        root.clipboard().set_text(&row.plain);
+        root.clipboard().set_text(row.shown_text());
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
     }
 
     fn select(&mut self, message_id: i64) {
-        self.selection.get_or_insert_default().insert(message_id);
-        self.update_row(message_id, |row| row.is_selected = true);
+        for id in self.album_ids(message_id) {
+            self.selection.get_or_insert_default().insert(id);
+            self.update_row(id, |row| row.is_selected = true);
+        }
     }
 
     fn toggle_select(&mut self, message_id: i64) {
-        let Some(picked) = self.selection.as_mut() else {
-            return;
-        };
-        let is_selected = selection::toggle(picked, message_id);
-        self.update_row(message_id, |row| row.is_selected = is_selected);
+        for id in self.album_ids(message_id) {
+            let Some(picked) = self.selection.as_mut() else {
+                return;
+            };
+            let is_selected = selection::toggle(picked, id);
+            self.update_row(id, |row| row.is_selected = is_selected);
+        }
     }
 
     fn end_selection(&mut self) {
@@ -785,7 +805,7 @@ impl MessageHistory {
         let _ = sender.output(HistoryOutput::Toast(gettext("Messages copied")));
     }
 
-    fn delete_selected(&mut self, sender: &ComponentSender<Self>) {
+    fn delete_selected(&mut self, for_everyone: bool, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
             return;
         };
@@ -797,7 +817,7 @@ impl MessageHistory {
             .iter()
             .for_each(|&message_id| self.remove_message(message_id));
         run(sender, async move {
-            functions::delete_messages(chat_id, message_ids, true, tdlib::client_id()).await
+            functions::delete_messages(chat_id, message_ids, for_everyone, tdlib::client_id()).await
         });
     }
 
@@ -806,8 +826,14 @@ impl MessageHistory {
             return;
         };
 
+        let message_ids = self
+            .album_rows(message_id)
+            .iter()
+            .filter(|row| row.is_failed())
+            .map(|row| row.id)
+            .collect();
         run(sender, async move {
-            functions::resend_messages(chat_id, vec![message_id], None, 0, tdlib::client_id()).await
+            functions::resend_messages(chat_id, message_ids, None, 0, tdlib::client_id()).await
         });
     }
 

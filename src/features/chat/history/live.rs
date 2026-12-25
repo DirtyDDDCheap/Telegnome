@@ -1,4 +1,6 @@
-use super::paging::{mark_read, splice_rows};
+use std::ops::Range;
+
+use super::paging::{group_rows, mark_read, splice_rows};
 use super::*;
 
 impl MessageHistory {
@@ -94,6 +96,11 @@ impl MessageHistory {
                 ..row
             },
         );
+        if message.media_album_id != 0 {
+            self.regroup(position.saturating_sub(1));
+            self.regroup(position);
+            self.regroup(position + 1);
+        }
     }
 
     pub(super) fn remove_message(&mut self, id: i64) {
@@ -112,42 +119,57 @@ impl MessageHistory {
     }
 
     /// The message leaves the list now; TDLib deletes it when the Undo toast ends.
-    pub(super) fn hide_for_delete(&mut self, message_id: i64, sender: &ComponentSender<Self>) {
+    pub(super) fn hide_for_delete(
+        &mut self,
+        message_ids: Vec<i64>,
+        for_everyone: bool,
+        sender: &ComponentSender<Self>,
+    ) {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        let Some((_, row)) = self.find_row(message_id) else {
+        let rows: Vec<MessageRow> = message_ids
+            .iter()
+            .filter_map(|&id| self.find_row(id))
+            .map(|(_, row)| MessageRow {
+                is_selected: false,
+                ..row
+            })
+            .collect();
+        let Some(first) = rows.first().map(|row| row.id) else {
             return;
         };
 
         self.finish_delete(sender);
-        self.remove_message(message_id);
-        let row = MessageRow {
-            is_selected: false,
-            ..row
-        };
-        self.pending_delete = Some(PendingDelete { chat_id, row });
-        let _ = sender.output(HistoryOutput::DeletePending(message_id));
+        rows.iter().for_each(|row| self.remove_message(row.id));
+        self.pending_delete = Some(PendingDelete {
+            chat_id,
+            rows,
+            for_everyone,
+        });
+        let _ = sender.output(HistoryOutput::DeletePending(first));
     }
 
     pub(super) fn undo_delete(&mut self, message_id: i64) {
         if !self.is_pending(message_id) {
             return;
         }
-        let Some(PendingDelete { row, .. }) = self.pending_delete.take() else {
+        let Some(PendingDelete { rows, .. }) = self.pending_delete.take() else {
             return;
         };
 
-        let position = self
-            .messages
-            .find(|other| other.id > row.id)
-            .unwrap_or(self.messages.len());
-        splice_rows(&self.messages, position, 0, vec![row]);
-        if let Some(previous) = position.checked_sub(1) {
-            self.regroup(previous);
+        for row in rows {
+            let position = self
+                .messages
+                .find(|other| other.id > row.id)
+                .unwrap_or(self.messages.len());
+            splice_rows(&self.messages, position, 0, vec![row]);
+            if let Some(previous) = position.checked_sub(1) {
+                self.regroup(previous);
+            }
+            self.regroup(position);
+            self.regroup(position + 1);
         }
-        self.regroup(position);
-        self.regroup(position + 1);
     }
 
     /// A toast that ended without Undo. Toasts of earlier deletions were finished already.
@@ -158,19 +180,27 @@ impl MessageHistory {
     }
 
     pub(super) fn finish_delete(&mut self, sender: &ComponentSender<Self>) {
-        let Some(PendingDelete { chat_id, row }) = self.pending_delete.take() else {
+        let Some(PendingDelete {
+            chat_id,
+            rows,
+            for_everyone,
+        }) = self.pending_delete.take()
+        else {
             return;
         };
 
+        let ids = rows.iter().map(|row| row.id).collect();
         run(sender, async move {
-            functions::delete_messages(chat_id, vec![row.id], true, tdlib::client_id()).await
+            functions::delete_messages(chat_id, ids, for_everyone, tdlib::client_id()).await
         });
     }
 
+    /// The Undo toast carries the first message's id.
     fn is_pending(&self, message_id: i64) -> bool {
         self.pending_delete
             .as_ref()
-            .is_some_and(|pending| pending.row.id == message_id)
+            .and_then(|pending| pending.rows.first())
+            .is_some_and(|row| row.id == message_id)
     }
 
     pub(super) fn set_reply(&mut self, chat_id: i64, message_id: i64, replied: &Message) {
@@ -221,6 +251,10 @@ impl MessageHistory {
             plain: String::new(),
             summary: String::new(),
             media: None,
+            card: None,
+            album_id: message.media_album_id,
+            album: None,
+            is_hidden: false,
             formatted: None,
             date_unix: message.date,
             day: format::format_day(message.date),
@@ -312,8 +346,12 @@ impl MessageHistory {
             return;
         };
 
+        let is_album = row.album_id != 0;
         change(&mut row);
         self.set_row(position, row);
+        if is_album {
+            self.regroup(position);
+        }
     }
 
     /// Rows are immutable once bound: remove and insert to show a change.
@@ -321,17 +359,55 @@ impl MessageHistory {
         splice_rows(&self.messages, position, 1, vec![row]);
     }
 
-    /// Recomputes the day separator and grouping flags from both neighbours.
+    /// Recomputes the day separator, grouping flags and album from the neighbours.
     pub(super) fn regroup(&mut self, position: u32) {
-        let Some(mut row) = self.row_at(position) else {
-            return;
-        };
-        let previous = position.checked_sub(1).and_then(|p| self.row_at(p));
-        let next = self.row_at(position + 1);
+        let run = self.album_run(position);
+        let old: Vec<MessageRow> = run.clone().filter_map(|p| self.row_at(p)).collect();
+        let previous = run.start.checked_sub(1).and_then(|p| self.row_at(p));
+        let next = self.row_at(run.end);
 
-        if row.regroup(previous.as_ref(), next.as_ref()) {
-            self.set_row(position, row);
+        let mut rows = old.clone();
+        group_rows(&mut rows, previous.as_ref(), next.as_ref());
+        if rows
+            .iter()
+            .zip(&old)
+            .any(|(new, old)| !new.is_drawn_as(old))
+        {
+            splice_rows(&self.messages, run.start, old.len() as u32, rows);
         }
+    }
+
+    /// The positions of the album around `position`; only itself for other messages.
+    pub(super) fn album_run(&self, position: u32) -> Range<u32> {
+        let is_joined = |first: u32| match (self.row_at(first), self.row_at(first + 1)) {
+            (Some(row), Some(next)) => album::is_same_album(&row, &next),
+            _ => false,
+        };
+        let (mut start, mut end) = (position, position + 1);
+        while start > 0 && is_joined(start - 1) {
+            start -= 1;
+        }
+        while is_joined(end - 1) {
+            end += 1;
+        }
+        start..end
+    }
+
+    /// The message with the rest of its album, oldest first.
+    pub(super) fn album_rows(&self, message_id: i64) -> Vec<MessageRow> {
+        let Some((position, _)) = self.find_row(message_id) else {
+            return Vec::new();
+        };
+        self.album_run(position)
+            .filter_map(|position| self.row_at(position))
+            .collect()
+    }
+
+    pub(super) fn album_ids(&self, message_id: i64) -> Vec<i64> {
+        self.album_rows(message_id)
+            .iter()
+            .map(|row| row.id)
+            .collect()
     }
 
     /// Names, photos and colors of cached rows as the store has them now: users and chats

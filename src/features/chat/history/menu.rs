@@ -3,6 +3,7 @@ use relm4::gtk::gio;
 
 use super::HistoryMsg;
 use crate::components::message_bubble::MessageRow;
+use crate::components::message_bubble::card::Card;
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
@@ -12,7 +13,16 @@ type EntryOf = fn(&MessageRow) -> Option<MenuEntry>;
 
 /// The message context menu, top to bottom. A feature adds its item with one line here.
 const ENTRIES: &[EntryOf] = &[
-    reactions, reply, copy, pin, forward, profile, select, edit, delete,
+    reactions,
+    reply,
+    copy,
+    pin,
+    forward,
+    profile,
+    retract_vote,
+    select,
+    edit,
+    delete,
 ];
 
 pub fn fill_message_menu(menu: &gio::Menu, row: &MessageRow) {
@@ -46,8 +56,13 @@ fn profile(row: &MessageRow) -> Option<MenuEntry> {
     item(gettext("View Profile"), "msg.profile", row).filter(|_| row.shows_author)
 }
 
+fn retract_vote(row: &MessageRow) -> Option<MenuEntry> {
+    let has_vote = row.card.as_ref().is_some_and(Card::can_retract_vote);
+    item(gettext("Retract Vote"), "msg.retract-vote", row).filter(|_| has_vote)
+}
+
 fn copy(row: &MessageRow) -> Option<MenuEntry> {
-    item(gettext("Copy Text"), "msg.copy", row).filter(|_| !row.plain.is_empty())
+    item(gettext("Copy Text"), "msg.copy", row).filter(|_| !row.shown_text().is_empty())
 }
 
 fn edit(row: &MessageRow) -> Option<MenuEntry> {
@@ -86,6 +101,14 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "profile",
         msg: HistoryMsg::OpenSender,
+    },
+    IdAction {
+        name: "contact",
+        msg: HistoryMsg::OpenContact,
+    },
+    IdAction {
+        name: "retract-vote",
+        msg: HistoryMsg::RetractVote,
     },
     IdAction {
         name: "pin",

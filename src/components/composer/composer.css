@@ -81,3 +81,12 @@ button.send-button {
 button.send-button.recording {
   box-shadow: 0 0 0 6px var(--accent-tint);
 }
+
+.camera-picture {
+  transform: scaleX(-1);
+}
+
+.camera-shutter {
+  min-width: 48px;
+  min-height: 48px;
+}

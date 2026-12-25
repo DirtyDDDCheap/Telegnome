@@ -12,6 +12,7 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, Sender, SimpleComponent, adw, gtk};
 
+use crate::components::widgets::sidebar_button;
 use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
@@ -62,6 +63,7 @@ impl SimpleComponent for Settings {
                 #[wrap(Some)]
                 set_child = &adw::ToolbarView {
                     add_top_bar = &adw::HeaderBar {
+                        pack_start = &sidebar_button(false),
                         pack_start = &gtk::Button {
                             set_icon_name: "ggram-back-symbolic",
                             add_css_class: "flat",
@@ -95,7 +97,7 @@ impl SimpleComponent for Settings {
             is_collapsed: false,
             profile: Profile::new(store.clone(), toast.clone()),
             notifications: Notifications::new(toast.clone()),
-            privacy: Privacy::new(toast.clone()),
+            privacy: Privacy::new(store.clone(), root.clone(), toast.clone()),
             devices: Devices::new(toast.clone()),
             folders: Folders::new(store, toast.clone()),
         };
@@ -107,39 +109,39 @@ impl SimpleComponent for Settings {
         let navigation = widgets.navigation.clone();
         let sections = adw::PreferencesGroup::new();
         let language_name = preferences::load().language.label();
-        for (icon, title, subtitle, group) in [
+        for (icon, title, subtitle, content) in [
             (
                 "ggram-bell-symbolic",
                 gettext("Notifications and Sounds"),
                 None,
-                model.notifications.widget().clone(),
+                section_content(model.notifications.widget()),
             ),
             (
                 "ggram-lock-symbolic",
                 gettext("Privacy"),
                 None,
-                model.privacy.widget().clone(),
+                model.privacy.page().clone(),
             ),
             (
                 "ggram-device-symbolic",
                 gettext("Devices"),
                 None,
-                model.devices.widget().clone(),
+                section_content(model.devices.widget()),
             ),
             (
                 "ggram-folder-symbolic",
                 gettext("Chat Folders"),
                 None,
-                model.folders.widget().clone(),
+                section_content(model.folders.widget()),
             ),
             (
                 "ggram-globe-symbolic",
                 gettext("Language"),
                 Some(language_name),
-                language_group(&toast),
+                section_content(&language_group(&toast)),
             ),
         ] {
-            let page = section_page(&title, &group);
+            let page = section_page(&title, &content);
             let row = section_row(icon, &title, subtitle.as_deref());
             let navigation = navigation.clone();
             row.connect_activated(move |_| navigation.push(&page));
@@ -200,14 +202,21 @@ impl RowGroup {
     }
 }
 
-/// A section's own page: the back button returns to the main settings page.
-fn section_page(title: &str, group: &adw::PreferencesGroup) -> adw::NavigationPage {
+/// A section with a single group: its page shows the title.
+fn section_content(group: &adw::PreferencesGroup) -> adw::PreferencesPage {
     group.set_title("");
     let content = adw::PreferencesPage::new();
     content.add(group);
+    content
+}
+
+/// A section's own page: the back button returns to the main settings page.
+fn section_page(title: &str, content: &adw::PreferencesPage) -> adw::NavigationPage {
     let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
-    view.set_content(Some(&content));
+    let header = adw::HeaderBar::new();
+    header.pack_start(&sidebar_button(false));
+    view.add_top_bar(&header);
+    view.set_content(Some(content));
     adw::NavigationPage::new(&view, title)
 }
 

@@ -85,8 +85,13 @@ fn service_text(content: &MessageContent) -> String {
             gettext("{emoji} Sticker").replace("{emoji}", &m.sticker.emoji)
         }
         MessageContent::MessageLocation(_) => gettext("Location"),
-        MessageContent::MessageContact(_) => gettext("Contact"),
-        MessageContent::MessagePoll(_) => gettext("Poll"),
+        MessageContent::MessageContact(m) => gettext("Contact: {name}").replace(
+            "{name}",
+            format!("{} {}", m.contact.first_name, m.contact.last_name).trim(),
+        ),
+        MessageContent::MessagePoll(m) => {
+            gettext("Poll: {question}").replace("{question}", &m.poll.question.text)
+        }
         MessageContent::MessageAnimatedEmoji(m) => m.emoji.clone(),
         MessageContent::MessageDice(m) => m.emoji.clone(),
         MessageContent::MessageCall(m) if m.is_video => gettext("Video call"),

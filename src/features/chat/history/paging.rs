@@ -414,6 +414,7 @@ impl MessageHistory {
         let Some(position) = self.messages.find(|row| row.id == target_id) else {
             return false;
         };
+        let position = self.album_run(position).start;
         self.pending_target = None;
         self.glide.stop();
         // Opened at the last read message: its successor, the first unread, shows.
@@ -636,6 +637,7 @@ pub(super) fn group_rows(
         };
         current.regroup(before.last().or(previous), after.first().or(next));
     }
+    album::combine(rows);
 }
 
 /// Replaces `removed` rows at `position` with `rows` in one `items-changed`.

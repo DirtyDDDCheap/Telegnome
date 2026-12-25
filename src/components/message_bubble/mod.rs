@@ -1,6 +1,8 @@
 //! One message in the history list: bubble, grouping, day separator and context menu.
 
+pub mod album;
 pub mod bubble_media;
+pub mod card;
 
 use gettextrs::gettext;
 use std::cell::Cell;
@@ -20,7 +22,9 @@ use crate::features::media::{self, Media, MediaKind};
 use crate::features::reactions::{self, Reaction};
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
+use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
+use card::Card;
 
 /// Messages from one sender closer together than this form one visual group.
 const GROUP_GAP_SECONDS: i32 = 300;
@@ -62,6 +66,13 @@ pub struct MessageRow {
     /// One line describing the message, for reply bars and quotes: "Photo, caption".
     pub summary: String,
     pub media: Option<Media>,
+    pub card: Option<Card>,
+    /// Shared by the messages of one album; 0 for the others.
+    pub album_id: i64,
+    /// Set for an album's first message, whose row draws all of it.
+    pub album: Option<Album>,
+    /// An album's later message: drawn by the first one's row.
+    pub is_hidden: bool,
     /// Set for text messages, the only ones ggram can edit.
     pub formatted: Option<FormattedText>,
     pub date_unix: i32,
@@ -108,10 +119,18 @@ impl MessageRow {
         let body = MessageBody::of(content);
         self.summary = body.summary();
         self.media = media::media_of(content);
+        self.card = Card::of(content);
         if self.media.is_some() {
             let caption = body.caption();
             self.markup = caption.map(markup::formatted).unwrap_or_default();
             self.plain = caption.map(|c| c.text.clone()).unwrap_or_default();
+            self.formatted = None;
+            return;
+        }
+
+        if self.card.is_some() {
+            self.markup = String::new();
+            self.plain = String::new();
             self.formatted = None;
             return;
         }
@@ -160,6 +179,14 @@ impl MessageRow {
         }
     }
 
+    /// Whether the neighbours give both the same look; the messages themselves are the same.
+    pub fn is_drawn_as(&self, other: &MessageRow) -> bool {
+        (self.starts_day, self.starts_group, self.ends_group)
+            == (other.starts_day, other.starts_group, other.ends_group)
+            && self.is_hidden == other.is_hidden
+            && self.album == other.album
+    }
+
     fn is_same_group(&self, next: &MessageRow) -> bool {
         self.sender_key == next.sender_key
             && self.is_outgoing == next.is_outgoing
@@ -177,7 +204,20 @@ impl MessageRow {
         format!("{edited}{} {receipt}", self.time).trim().to_owned()
     }
 
-    fn is_failed(&self) -> bool {
+    /// The text to show and copy: the message's own, or its album's caption.
+    pub fn shown_text(&self) -> &str {
+        self.album
+            .as_ref()
+            .map_or(&self.plain, |album| &album.plain)
+    }
+
+    fn shown_markup(&self) -> &str {
+        self.album
+            .as_ref()
+            .map_or(&self.markup, |album| &album.markup)
+    }
+
+    pub fn is_failed(&self) -> bool {
         self.receipt == message_body::RECEIPT_FAILED
     }
 
@@ -219,7 +259,7 @@ impl MessageRow {
             .media
             .as_ref()
             .is_some_and(|media| media.kind.is_visual() && media.kind != MediaKind::Sticker);
-        is_visual && !self.plain.is_empty()
+        is_visual && !self.shown_text().is_empty()
     }
 
     /// A photo or video with nothing else in its bubble: shown without the bubble's frame.
@@ -230,7 +270,7 @@ impl MessageRow {
             .is_some_and(|media| media.kind.is_visual() && media.kind != MediaKind::Sticker);
         let shows_name = self.shows_author && self.starts_group;
         is_visual
-            && self.plain.is_empty()
+            && self.shown_text().is_empty()
             && self.reply.is_none()
             && self.forwarded_from.is_none()
             && !shows_name
@@ -256,6 +296,8 @@ pub struct MessageRowWidgets {
     text: gtk::Label,
     date: gtk::Label,
     media: MediaContent,
+    album: AlbumContent,
+    card: gtk::Box,
     pills: reactions::Pills,
     /// (chat, message) of the bound message when it takes reactions, read on each menu opening.
     reaction_target: Rc<Cell<Option<(i64, i64)>>>,
@@ -271,7 +313,9 @@ impl RelmListItem for MessageRow {
 
     fn setup(item: &gtk::ListItem) -> (gtk::Box, MessageRowWidgets) {
         let media = MediaContent::new();
-        let (picture_box, card) = (&media.picture_box, &media.card);
+        let (picture_box, file_card) = (&media.picture_box, &media.card);
+        let album = AlbumContent::new();
+        let album_root = &album.root;
         let pills = reactions::Pills::new();
         let pills_root = &pills.root;
         item.set_activatable(false);
@@ -392,7 +436,18 @@ impl RelmListItem for MessageRow {
                                     picture_box -> gtk::Overlay {},
 
                                     #[local_ref]
-                                    card -> gtk::Box {},
+                                    album_root -> gtk::Box {},
+
+                                    #[local_ref]
+                                    file_card -> gtk::Box {},
+
+                                    #[name = "card"]
+                                    gtk::Box {
+                                        add_css_class: "message-card",
+                                        set_orientation: gtk::Orientation::Vertical,
+                                        set_spacing: 6,
+                                        set_visible: false,
+                                    },
 
                                     // A Grid sizes its columns from plain widths; a Box would measure
                                     // the wrapping text width-for-height (make bench: switch chat p95
@@ -483,6 +538,8 @@ impl RelmListItem for MessageRow {
                 text,
                 date,
                 media,
+                album,
+                card,
                 pills,
                 reaction_target,
                 message_id,
@@ -496,7 +553,11 @@ impl RelmListItem for MessageRow {
         // Read back by the history's sticky day header.
         root.set_widget_name(&self.day);
         widgets.day.set_label(&self.day);
-        widgets.day.set_visible(self.starts_day);
+        widgets.day.set_visible(self.starts_day && !self.is_hidden);
+        widgets.row.set_visible(!self.is_hidden);
+        if self.is_hidden {
+            return;
+        }
 
         let (align, start, end) = if self.is_outgoing {
             (gtk::Align::End, BUBBLE_FAR_MARGIN, BUBBLE_NEAR_MARGIN)
@@ -568,18 +629,19 @@ impl RelmListItem for MessageRow {
             .retry
             .set_action_target_value(Some(&glib::Variant::from(self.id)));
 
-        widgets.text.set_markup(&self.markup);
-        widgets.text.set_visible(!self.plain.is_empty());
+        widgets.text.set_markup(self.shown_markup());
+        widgets.text.set_visible(!self.shown_text().is_empty());
         widgets
             .date
             .set_markup(&message_body::receipt_markup(&self.date_label()));
         // A picture without a caption carries the time on a chip over its corner.
-        let has_stamp = widgets.media.bind(
-            self.id,
-            self.media.as_ref(),
-            self.plain.is_empty(),
-            &self.date_label(),
-        );
+        let date = self.date_label();
+        let own_media = self.media.as_ref().filter(|_| self.album.is_none());
+        let has_stamp = widgets
+            .media
+            .bind(self.id, own_media, self.plain.is_empty(), &date)
+            | widgets.album.bind(self.album.as_ref(), &date);
+        card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         widgets.text_row.set_visible(!has_stamp);
         widgets.pills.bind(self.id, &self.reactions, align);
         widgets
@@ -590,6 +652,7 @@ impl RelmListItem for MessageRow {
 
     fn unbind(&mut self, widgets: &mut MessageRowWidgets, _root: &mut gtk::Box) {
         widgets.media.unbind();
+        widgets.album.unbind();
     }
 }
 

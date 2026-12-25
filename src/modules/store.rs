@@ -566,7 +566,7 @@ fn action_verb(action: &ChatAction) -> String {
     }
 }
 impl Store {
-    fn is_saved_messages(&self, chat: &Chat) -> bool {
+    pub fn is_saved_messages(&self, chat: &Chat) -> bool {
         chat.id == self.my_id && self.my_id != 0
     }
 

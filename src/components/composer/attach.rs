@@ -1,10 +1,18 @@
 use gettextrs::gettext;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use relm4::adw;
 use relm4::adw::prelude::*;
 use relm4::gtk::{self, gio};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
-use tdlib_rs::types::{FormattedText, InputFileLocal, InputMessageDocument, InputMessagePhoto};
+use tdlib_rs::types::{
+    Contact, FormattedText, InputFileLocal, InputMessageContact, InputMessageDocument,
+    InputMessagePhoto,
+};
+
+use crate::features::contacts::picker;
+use crate::modules::store::{SharedStore, user_name};
 
 const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
@@ -102,4 +110,51 @@ pub fn is_photo(path: &Path) -> bool {
         .is_some_and(|extension| {
             PHOTO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
         })
+}
+
+/// Asks for a contact, then whether to send it.
+pub fn pick_contact(
+    parent: &impl IsA<gtk::Widget>,
+    store: &SharedStore,
+    on_send: impl Fn(InputMessageContent) + 'static,
+) {
+    let (root, users, on_send) = (
+        parent.clone().upcast::<gtk::Widget>(),
+        store.clone(),
+        Rc::new(on_send),
+    );
+    picker::pick_one(parent, store, &gettext("Send Contact"), move |user_id| {
+        let users = users.borrow();
+        let Some(user) = users.users.get(&user_id) else {
+            return;
+        };
+        let contact = Contact {
+            phone_number: user.phone_number.clone(),
+            first_name: user.first_name.clone(),
+            last_name: user.last_name.clone(),
+            vcard: String::new(),
+            user_id,
+        };
+
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("Send Contact?")),
+            Some(
+                &gettext("{name}'s name and phone number will be sent to this chat")
+                    .replace("{name}", &user_name(user)),
+            ),
+        );
+        dialog.add_responses(&[("cancel", &gettext("_Cancel")), ("send", &gettext("_Send"))]);
+        dialog.set_response_appearance("send", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("send"));
+        dialog.set_close_response("cancel");
+        let on_send = on_send.clone();
+        dialog.connect_response(Some("send"), move |_, _| {
+            on_send(InputMessageContent::InputMessageContact(
+                InputMessageContact {
+                    contact: contact.clone(),
+                },
+            ));
+        });
+        dialog.present(Some(&root));
+    });
 }

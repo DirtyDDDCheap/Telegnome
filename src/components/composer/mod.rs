@@ -1,10 +1,12 @@
 mod attach;
 mod attach_preview;
+mod camera_dialog;
 mod channel;
 mod drafts;
 pub mod format;
 mod join;
 pub mod paste;
+mod poll_dialog;
 mod record;
 mod rich_text;
 mod state;
@@ -19,17 +21,19 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, glib};
+use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::InputMessageContent;
+use tdlib_rs::enums::{InputMessageContent, UserType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, Error, FormattedText, InputMessageText, Message};
 
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
+use crate::components::widgets::popup_menu;
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
 use crate::modules::message_body;
+use crate::modules::permissions;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
 use drafts::{DraftChange, DraftState, draft_change, parse_markdown, reply_to};
@@ -78,7 +82,13 @@ pub enum ComposerMsg {
     Focus,
     Send,
     Cancel,
-    Attach,
+    /// The attach button: a menu of what can be sent.
+    AttachMenu,
+    PickFiles,
+    Camera,
+    Poll,
+    Contact,
+    SendContent(Box<InputMessageContent>),
     /// Shows picked or pasted files before they are sent.
     Preview(Vec<PathBuf>),
     SendFiles(Attachments),
@@ -254,15 +264,16 @@ impl Component for Composer {
                         },
                     },
 
+                    #[name = "attach_button"]
                     gtk::Button {
-                        set_tooltip_text: Some(&gettext("Attach File")),
-                        update_property: &[gtk::accessible::Property::Label(&gettext("Attach File"))],
+                        set_tooltip_text: Some(&gettext("Attach")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Attach"))],
                         set_valign: gtk::Align::End,
                         add_css_class: "flat",
                         add_css_class: "composer-button",
                         #[watch]
                         set_visible: model.recorder.is_none(),
-                        connect_clicked => ComposerMsg::Attach,
+                        connect_clicked => ComposerMsg::AttachMenu,
 
                         gtk::Image {
                             set_icon_name: Some("ggram-attach-symbolic"),
@@ -420,6 +431,7 @@ impl Component for Composer {
             elapsed: Duration::ZERO,
         };
         let widgets = view_output!();
+        add_attach_actions(&root, &sender);
         format::install(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
 
@@ -492,7 +504,27 @@ impl Component for Composer {
             }
             ComposerMsg::Send => self.send(&sender),
             ComposerMsg::Cancel => self.cancel(),
-            ComposerMsg::Attach => {
+            ComposerMsg::AttachMenu => self.show_attach_menu(&widgets.attach_button),
+            ComposerMsg::Camera => {
+                let sender = sender.clone();
+                camera_dialog::present(root, move |path| {
+                    sender.input(ComposerMsg::Preview(vec![path]));
+                });
+            }
+            ComposerMsg::Poll => {
+                let sender = sender.clone();
+                poll_dialog::present(root, self.is_channel(), move |poll| {
+                    sender.input(ComposerMsg::SendContent(Box::new(poll)));
+                });
+            }
+            ComposerMsg::Contact => {
+                let sender = sender.clone();
+                attach::pick_contact(root, &self.store, move |contact| {
+                    sender.input(ComposerMsg::SendContent(Box::new(contact)));
+                });
+            }
+            ComposerMsg::SendContent(content) => self.send_content(*content, &sender),
+            ComposerMsg::PickFiles => {
                 let sender = sender.clone();
                 attach::pick_files(root, move |paths| sender.input(ComposerMsg::Preview(paths)));
             }
@@ -790,6 +822,53 @@ impl Composer {
         });
     }
 
+    fn is_channel(&self) -> bool {
+        let store = self.store.borrow();
+        self.chat_id
+            .and_then(|id| store.chats.get(&id))
+            .is_some_and(permissions::is_channel)
+    }
+
+    /// Telegram takes polls in groups and channels, and in private from bots' and own chats.
+    fn takes_polls(&self) -> bool {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return false;
+        };
+        !store::is_private(chat)
+            || store.is_saved_messages(chat)
+            || store
+                .users
+                .get(&chat.id)
+                .is_some_and(|user| matches!(user.r#type, UserType::Bot(_)))
+    }
+
+    fn show_attach_menu(&self, button: &gtk::Button) {
+        let menu = gio::Menu::new();
+        menu.append(Some(&gettext("Photo or File")), Some("attach.files"));
+        menu.append(Some(&gettext("Camera")), Some("attach.camera"));
+        if self.takes_polls() {
+            menu.append(Some(&gettext("Poll")), Some("attach.poll"));
+        }
+        menu.append(Some(&gettext("Contact")), Some("attach.contact"));
+        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_, _| {});
+    }
+
+    fn send_content(&mut self, content: InputMessageContent, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let reply = self.state.reply_id().map(reply_to);
+        if reply.is_some() {
+            self.set_state(Event::Sent);
+        }
+        run(sender, async move {
+            functions::send_message(chat_id, None, reply, None, content, tdlib::client_id())
+                .await
+                .map(drop)
+        });
+    }
+
     fn send_files(&mut self, mut attachments: Attachments, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
             return;
@@ -977,4 +1056,19 @@ fn run<T: Send + 'static>(
             Err(error) => ComposerCmd::Failed(error.message),
         }
     });
+}
+
+fn add_attach_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Composer>) {
+    let group = gio::SimpleActionGroup::new();
+    let add = |name: &str, msg: fn() -> ComposerMsg| {
+        let action = gio::SimpleAction::new(name, None);
+        let sender = sender.clone();
+        action.connect_activate(move |_, _| sender.input(msg()));
+        group.add_action(&action);
+    };
+    add("files", || ComposerMsg::PickFiles);
+    add("camera", || ComposerMsg::Camera);
+    add("poll", || ComposerMsg::Poll);
+    add("contact", || ComposerMsg::Contact);
+    root.insert_action_group("attach", Some(&group));
 }

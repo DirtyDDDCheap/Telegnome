@@ -42,7 +42,7 @@ impl MediaKind {
 
 /// The media of a message, as plain data a row can keep. Files are snapshots: the live
 /// state comes from [`latest`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Media {
     pub kind: MediaKind,
     /// Size of the picture, final before anything is downloaded.
