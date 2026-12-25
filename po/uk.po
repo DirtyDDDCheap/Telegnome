@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:05+0000\n"
+"POT-Creation-Date: 2026-12-25 16:17+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -222,7 +222,8 @@ msgid "Attach File"
 msgstr "Прикріпити файл"
 
 #: src/components/composer/mod.rs:329 src/components/composer/mod.rs:359
-#: src/features/chat/history/live.rs:277 src/features/profile/mod.rs:136
+#: src/features/chat/history/live.rs:277 src/features/chat_info/mod.rs:33
+#: src/features/profile/mod.rs:136
 msgid "Message"
 msgstr "Повідомлення"
 
@@ -239,7 +240,7 @@ msgstr "Відповідь {author}"
 msgid "This channel has no direct messages"
 msgstr "У цього каналу немає особистих повідомлень"
 
-#: src/components/composer/mod.rs:751 src/features/chat/history/menu.rs:35
+#: src/components/composer/mod.rs:751 src/features/chat/history/menu.rs:37
 msgid "Reply"
 msgstr "Відповісти"
 
@@ -271,7 +272,7 @@ msgstr "_Відкрити"
 msgid "edited"
 msgstr "ред."
 
-#: src/components/message_bubble/mod.rs:552
+#: src/components/message_bubble/mod.rs:556
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -389,49 +390,53 @@ msgstr ""
 msgid "Restart to apply"
 msgstr "Перезапустіть, щоб застосувати"
 
-#: src/features/chat/history/menu.rs:43
+#: src/features/chat/history/menu.rs:46
+msgid "View Profile"
+msgstr "Переглянути профіль"
+
+#: src/features/chat/history/menu.rs:50
 msgid "Copy Text"
 msgstr "Копіювати текст"
 
-#: src/features/chat/history/menu.rs:47
+#: src/features/chat/history/menu.rs:54
 msgid "Edit"
 msgstr "Редагувати"
 
-#: src/features/chat/history/menu.rs:59 src/features/chat/selection/mod.rs:110
+#: src/features/chat/history/menu.rs:66 src/features/chat/selection/mod.rs:110
 #: src/features/chat/selection/mod.rs:111
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/features/chat/history/mod.rs:276
+#: src/features/chat/history/mod.rs:282
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:277
+#: src/features/chat/history/mod.rs:283
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:283 src/features/chat/history/mod.rs:284
+#: src/features/chat/history/mod.rs:289 src/features/chat/history/mod.rs:290
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:299 src/features/chat/history/mod.rs:300
+#: src/features/chat/history/mod.rs:305 src/features/chat/history/mod.rs:306
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:426
+#: src/features/chat/history/mod.rs:437
 msgid "Delete Message?"
 msgstr "Видалити повідомлення?"
 
-#: src/features/chat/history/mod.rs:427
+#: src/features/chat/history/mod.rs:438
 msgid "The message will be deleted for everyone in this chat"
 msgstr "Повідомлення буде видалено для всіх у цьому чаті"
 
-#: src/features/chat/history/mod.rs:428 src/features/chat/history/mod.rs:462
+#: src/features/chat/history/mod.rs:439 src/features/chat/history/mod.rs:473
 #: src/features/settings/folders.rs:65
 msgid "_Delete"
 msgstr "_Видалити"
 
-#: src/features/chat/history/mod.rs:452
+#: src/features/chat/history/mod.rs:463
 #, rust-format
 msgid "Delete {count} message?"
 msgid_plural "Delete {count} messages?"
@@ -439,23 +444,23 @@ msgstr[0] "Видалити {count} повідомлення?"
 msgstr[1] "Видалити {count} повідомлення?"
 msgstr[2] "Видалити {count} повідомлень?"
 
-#: src/features/chat/history/mod.rs:461
+#: src/features/chat/history/mod.rs:472
 msgid "The messages will be deleted for everyone in this chat"
 msgstr "Повідомлення буде видалено для всіх у цьому чаті"
 
-#: src/features/chat/history/mod.rs:665
+#: src/features/chat/history/mod.rs:720
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:727
+#: src/features/chat/history/mod.rs:782
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:828
+#: src/features/chat/history/mod.rs:883
 msgid "Message forwarded"
 msgstr "Повідомлення переслано"
 
-#: src/features/chat/history/mod.rs:830
+#: src/features/chat/history/mod.rs:885
 msgid "Messages forwarded"
 msgstr "Повідомлення переслано"
 

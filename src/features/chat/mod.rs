@@ -390,6 +390,9 @@ impl ChatPage {
             HistoryOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }
+            HistoryOutput::OpenChat(chat_id) => {
+                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            }
             HistoryOutput::DeletePending(message_id) => {
                 let _ = sender.output(ChatPageOutput::DeletePending(message_id));
             }
