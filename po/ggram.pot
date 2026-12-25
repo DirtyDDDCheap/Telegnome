@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:42+0000\n"
+"POT-Creation-Date: 2026-12-25 22:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -165,10 +165,10 @@ msgid "Caption"
 msgstr ""
 
 #: src/components/composer/attach_preview.rs:69
-#: src/components/composer/mod.rs:204 src/components/composer/mod.rs:205
-#: src/components/composer/mod.rs:402 src/features/chat/selection/mod.rs:93
-#: src/features/chat/selection/mod.rs:94 src/features/new_group/mod.rs:83
-#: src/features/sidebar/mod.rs:270
+#: src/components/composer/format.rs:152 src/components/composer/mod.rs:175
+#: src/components/composer/mod.rs:176 src/components/composer/mod.rs:373
+#: src/features/chat/selection/mod.rs:93 src/features/chat/selection/mod.rs:94
+#: src/features/new_group/mod.rs:83 src/features/sidebar/mod.rs:270
 msgid "Cancel"
 msgstr ""
 
@@ -176,25 +176,26 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:167
-#: src/components/composer/attach_preview.rs:170
+#: src/components/composer/attach_preview.rs:171
+#: src/components/composer/attach_preview.rs:174
+#: src/components/composer/format.rs:154
 msgid "Remove"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:250
+#: src/components/composer/attach_preview.rs:254
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:258
+#: src/components/composer/attach_preview.rs:262
 #, rust-format
 msgid "Send Image"
 msgid_plural "Send {count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:260
+#: src/components/composer/attach_preview.rs:264
 #, rust-format
 msgid "Send File"
 msgid_plural "Send {count} Files"
@@ -211,74 +212,110 @@ msgstr ""
 msgid "Mute"
 msgstr ""
 
-#: src/components/composer/format.rs:17
+#: src/components/composer/format.rs:21
 msgid "Bold"
 msgstr ""
 
-#: src/components/composer/format.rs:23
+#: src/components/composer/format.rs:27
 msgid "Italic"
 msgstr ""
 
-#: src/components/composer/format.rs:29
+#: src/components/composer/format.rs:33
+msgid "Underline"
+msgstr ""
+
+#: src/components/composer/format.rs:39
 msgid "Strikethrough"
 msgstr ""
 
-#: src/components/composer/format.rs:35
+#: src/components/composer/format.rs:45
+msgid "Quote"
+msgstr ""
+
+#: src/components/composer/format.rs:51
 msgid "Monospace"
 msgstr ""
 
-#: src/components/composer/format.rs:41
+#: src/components/composer/format.rs:57
 msgid "Spoiler"
 msgstr ""
 
-#: src/components/composer/format.rs:72
+#: src/components/composer/format.rs:64
+msgid "Link…"
+msgstr ""
+
+#: src/components/composer/format.rs:70
+msgid "Clear Formatting"
+msgstr ""
+
+#: src/components/composer/format.rs:111
 msgid "Formatting"
 msgstr ""
 
-#: src/components/composer/mod.rs:214
+#: src/components/composer/format.rs:124
+msgid "Text"
+msgstr ""
+
+#: src/components/composer/format.rs:129
+msgid "Link"
+msgstr ""
+
+#: src/components/composer/format.rs:142
+msgid "Edit Link"
+msgstr ""
+
+#: src/components/composer/format.rs:144
+msgid "Create Link"
+msgstr ""
+
+#: src/components/composer/format.rs:157
+msgid "Save"
+msgstr ""
+
+#: src/components/composer/mod.rs:185
 msgid "Join Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:214
+#: src/components/composer/mod.rs:185
 msgid "Join Group"
 msgstr ""
 
-#: src/components/composer/mod.rs:236 src/components/composer/mod.rs:237
+#: src/components/composer/mod.rs:207 src/components/composer/mod.rs:208
 msgid "Message Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:287 src/components/composer/mod.rs:288
+#: src/components/composer/mod.rs:258 src/components/composer/mod.rs:259
 msgid "Attach File"
 msgstr ""
 
-#: src/components/composer/mod.rs:329 src/components/composer/mod.rs:359
+#: src/components/composer/mod.rs:300 src/components/composer/mod.rs:330
 #: src/features/chat/history/live.rs:277 src/features/chat_info/mod.rs:33
 #: src/features/profile/mod.rs:136
 msgid "Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:339 src/components/composer/mod.rs:340
+#: src/components/composer/mod.rs:310 src/components/composer/mod.rs:311
 msgid "Insert Emoji"
 msgstr ""
 
-#: src/components/composer/mod.rs:509 src/components/composer/mod.rs:778
+#: src/components/composer/mod.rs:477 src/components/composer/mod.rs:717
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
 
-#: src/components/composer/mod.rs:655
+#: src/components/composer/mod.rs:604
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:751 src/features/chat/history/menu.rs:37
+#: src/components/composer/mod.rs:690 src/features/chat/history/menu.rs:37
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:804
+#: src/components/composer/mod.rs:737
 msgid "Edit Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:920
+#: src/components/composer/mod.rs:850
 msgid "Could not stop recording"
 msgstr ""
 

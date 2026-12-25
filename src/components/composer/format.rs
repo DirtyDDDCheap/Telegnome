@@ -1,134 +1,192 @@
 use gettextrs::gettext;
-use relm4::gtk;
+use relm4::adw::prelude::*;
 use relm4::gtk::gio;
-use relm4::gtk::prelude::*;
+use relm4::{adw, gtk};
+use tdlib_rs::enums::TextEntityType;
 
-/// A Markdown style TDLib's parser understands (`drafts::parse_markdown`).
-struct Style {
+use super::rich_text::RichText;
+
+struct Command {
     action: &'static str,
     label: fn() -> String,
-    marker: &'static str,
     accel: &'static str,
+    run: fn(&gtk::TextView, &RichText),
 }
 
-const STYLES: &[Style] = &[
-    Style {
-        action: "bold",
-        label: || gettext("Bold"),
-        marker: "**",
-        accel: "<Control>b",
-    },
-    Style {
-        action: "italic",
-        label: || gettext("Italic"),
-        marker: "__",
-        accel: "<Control>i",
-    },
-    Style {
-        action: "strikethrough",
-        label: || gettext("Strikethrough"),
-        marker: "~~",
-        accel: "<Control><Shift>x",
-    },
-    Style {
-        action: "monospace",
-        label: || gettext("Monospace"),
-        marker: "`",
-        accel: "<Control><Shift>m",
-    },
-    Style {
-        action: "spoiler",
-        label: || gettext("Spoiler"),
-        marker: "||",
-        accel: "<Control><Shift>p",
-    },
+/// The keys are those of Telegram for macOS. Each group is a section of the menu.
+const COMMANDS: &[&[Command]] = &[
+    &[
+        Command {
+            action: "bold",
+            label: || gettext("Bold"),
+            accel: "<Control>b",
+            run: |_, text| text.toggle(&TextEntityType::Bold),
+        },
+        Command {
+            action: "italic",
+            label: || gettext("Italic"),
+            accel: "<Control>i",
+            run: |_, text| text.toggle(&TextEntityType::Italic),
+        },
+        Command {
+            action: "underline",
+            label: || gettext("Underline"),
+            accel: "<Control><Shift>u",
+            run: |_, text| text.toggle(&TextEntityType::Underline),
+        },
+        Command {
+            action: "strikethrough",
+            label: || gettext("Strikethrough"),
+            accel: "<Control><Shift>x",
+            run: |_, text| text.toggle(&TextEntityType::Strikethrough),
+        },
+        Command {
+            action: "quote",
+            label: || gettext("Quote"),
+            accel: "<Control><Shift>i",
+            run: |_, text| text.toggle(&TextEntityType::BlockQuote),
+        },
+        Command {
+            action: "monospace",
+            label: || gettext("Monospace"),
+            accel: "<Control><Shift>k",
+            run: |_, text| text.toggle(&TextEntityType::Code),
+        },
+        Command {
+            action: "spoiler",
+            label: || gettext("Spoiler"),
+            accel: "<Control><Shift>p",
+            run: |_, text| text.toggle(&TextEntityType::Spoiler),
+        },
+    ],
+    &[Command {
+        action: "link",
+        label: || gettext("Link…"),
+        accel: "<Control>u",
+        run: edit_link,
+    }],
+    &[Command {
+        action: "clear",
+        label: || gettext("Clear Formatting"),
+        accel: "<Control>backslash",
+        run: |_, text| text.clear_formatting(),
+    }],
 ];
 
 /// Adds the formatting shortcuts and the "Formatting" context menu to the composer's text.
-pub fn install(view: &gtk::TextView) {
+pub fn install(view: &gtk::TextView, text: &RichText) {
     let actions = gio::SimpleActionGroup::new();
     let shortcuts = gtk::ShortcutController::new();
-    let styles = gio::Menu::new();
+    // Some of the keys mean something else to a text view or an input method.
+    shortcuts.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let formatting = gio::Menu::new();
 
-    for style in STYLES {
-        let action = gio::SimpleAction::new(style.action, None);
-        let buffer = view.buffer();
-        action.connect_activate(move |_, _| toggle(&buffer, style.marker));
-        actions.add_action(&action);
+    for commands in COMMANDS {
+        let section = gio::Menu::new();
+        for command in *commands {
+            let action = gio::SimpleAction::new(command.action, None);
+            let (view, text) = (view.downgrade(), text.clone());
+            action.connect_activate(move |_, _| {
+                if let Some(view) = view.upgrade() {
+                    (command.run)(&view, &text);
+                }
+            });
+            actions.add_action(&action);
 
-        let name = format!("format.{}", style.action);
-        shortcuts.add_shortcut(gtk::Shortcut::new(
-            gtk::ShortcutTrigger::parse_string(style.accel),
-            Some(gtk::NamedAction::new(&name)),
-        ));
-        let item = gio::MenuItem::new(Some(&(style.label)()), Some(&name));
-        item.set_attribute_value("accel", Some(&style.accel.to_variant()));
-        styles.append_item(&item);
+            let name = format!("format.{}", command.action);
+            shortcuts.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(command.accel),
+                Some(gtk::NamedAction::new(&name)),
+            ));
+            let item = gio::MenuItem::new(Some(&(command.label)()), Some(&name));
+            item.set_attribute_value("accel", Some(&command.accel.to_variant()));
+            section.append_item(&item);
+        }
+        formatting.append_section(None, &section);
     }
 
     view.insert_action_group("format", Some(&actions));
     view.add_controller(shortcuts);
     let menu = gio::Menu::new();
-    menu.append_submenu(Some(&gettext("Formatting")), &styles);
+    menu.append_submenu(Some(&gettext("Formatting")), &formatting);
     view.set_extra_menu(Some(&menu));
 }
 
-/// Title and accelerator of each style, for the shortcuts dialog.
+/// Title and accelerator of each command, for the shortcuts dialog.
 pub fn shortcuts() -> impl Iterator<Item = (String, &'static str)> {
-    STYLES.iter().map(|style| ((style.label)(), style.accel))
+    let commands = COMMANDS.iter().copied().flatten();
+    commands.map(|command| ((command.label)().replace('…', ""), command.accel))
 }
 
-/// Puts `marker` around the selection, or takes it away if it is there. Without a selection
-/// the cursor ends up between the two markers.
-fn toggle(buffer: &gtk::TextBuffer, marker: &str) {
-    let (start, end) = selection(buffer);
-    // Markers are ASCII, so bytes count characters.
-    let width = marker.len() as i32;
-    let is_marker = |from: i32| {
-        let (from, to) = (
-            buffer.iter_at_offset(from),
-            buffer.iter_at_offset(from + width),
-        );
-        buffer.text(&from, &to, true) == marker
-    };
-    let is_wrapped = start >= width && is_marker(start - width) && is_marker(end);
+fn edit_link(view: &gtk::TextView, text: &RichText) {
+    let target = text.link_target();
+    let label = adw::EntryRow::builder()
+        .title(gettext("Text"))
+        .text(&target.text)
+        .activates_default(true)
+        .build();
+    let link = adw::EntryRow::builder()
+        .title(gettext("Link"))
+        .text(target.url.as_deref().unwrap_or_default())
+        .input_purpose(gtk::InputPurpose::Url)
+        .activates_default(true)
+        .build();
+    let rows = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    rows.append(&label);
+    rows.append(&link);
 
-    buffer.begin_user_action();
-    // The end goes first: a change there leaves the start's offset valid.
-    let shift = if is_wrapped {
-        for from in [end, start - width] {
-            let mut to = buffer.iter_at_offset(from + width);
-            buffer.delete(&mut buffer.iter_at_offset(from), &mut to);
-        }
-        -width
+    let heading = if target.url.is_some() {
+        gettext("Edit Link")
     } else {
-        for at in [end, start] {
-            buffer.insert(&mut buffer.iter_at_offset(at), marker);
-        }
-        width
+        gettext("Create Link")
     };
-    buffer.end_user_action();
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .extra_child(&rows)
+        .default_response("save")
+        .close_response("cancel")
+        .build();
+    dialog.add_response("cancel", &gettext("Cancel"));
+    if target.url.is_some() {
+        dialog.add_response("remove", &gettext("Remove"));
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    }
+    dialog.add_response("save", &gettext("Save"));
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    dialog.set_response_enabled("save", target.url.is_some());
+    let weak = dialog.downgrade();
+    link.connect_changed(move |link| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.set_response_enabled("save", !link.text().trim().is_empty());
+        }
+    });
 
-    buffer.select_range(
-        &buffer.iter_at_offset(start + shift),
-        &buffer.iter_at_offset(end + shift),
-    );
+    let (text, link_row) = (text.clone(), link.clone());
+    dialog.connect_response(None, move |_, response| match response {
+        "save" => {
+            let url = link_row.text().trim().to_owned();
+            let label = label.text();
+            let label = if label.trim().is_empty() {
+                url.as_str()
+            } else {
+                label.as_str()
+            };
+            text.set_link(&target, label, Some(with_scheme(&url)));
+        }
+        "remove" => text.set_link(&target, &target.text, None),
+        _ => {}
+    });
+    dialog.set_focus(Some(&link));
+    dialog.present(Some(view));
 }
 
-/// Offsets of the selection without the spaces around it, or of the cursor twice. A double
-/// click may take the space after a word, and a marker belongs next to the word.
-fn selection(buffer: &gtk::TextBuffer) -> (i32, i32) {
-    let Some((start, end)) = buffer.selection_bounds() else {
-        let cursor = buffer.cursor_position();
-        return (cursor, cursor);
-    };
-
-    let text = buffer.text(&start, &end, true);
-    let leading = text.chars().take_while(|c| c.is_whitespace()).count() as i32;
-    let trimmed = text.trim().chars().count() as i32;
-    if trimmed == 0 {
-        return (start.offset(), end.offset());
+fn with_scheme(url: &str) -> String {
+    if url.contains(':') {
+        url.to_owned()
+    } else {
+        format!("https://{url}")
     }
-    let start = start.offset() + leading;
-    (start, start + trimmed)
 }
