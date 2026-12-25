@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:17+0000\n"
+"POT-Creation-Date: 2026-12-25 22:42+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -146,20 +146,20 @@ msgstr "ШАХРАЙ"
 msgid "FAKE"
 msgstr "ФЕЙК"
 
-#: src/components/composer/attach.rs:23
-#: src/components/composer/attach_preview.rs:73
-msgid "Send File"
-msgstr "Надіслати файл"
+#: src/components/composer/attach.rs:53
+#: src/components/composer/attach_preview.rs:60
+msgid "Add Files"
+msgstr "Додати файли"
 
-#: src/components/composer/attach_preview.rs:52
-msgid "Compress Image"
-msgstr "Стиснути зображення"
+#: src/components/composer/attach_preview.rs:55
+msgid "Group Images"
+msgstr "Групувати зображення"
 
 #: src/components/composer/attach_preview.rs:58
 msgid "Caption"
 msgstr "Підпис"
 
-#: src/components/composer/attach_preview.rs:62
+#: src/components/composer/attach_preview.rs:69
 #: src/components/composer/mod.rs:204 src/components/composer/mod.rs:205
 #: src/components/composer/mod.rs:402 src/features/chat/selection/mod.rs:93
 #: src/features/chat/selection/mod.rs:94 src/features/new_group/mod.rs:83
@@ -167,9 +167,37 @@ msgstr "Підпис"
 msgid "Cancel"
 msgstr "Скасувати"
 
-#: src/components/composer/attach_preview.rs:63
+#: src/components/composer/attach_preview.rs:70
 msgid "Send"
 msgstr "Надіслати"
+
+#: src/components/composer/attach_preview.rs:167
+#: src/components/composer/attach_preview.rs:170
+msgid "Remove"
+msgstr "Вилучити"
+
+#: src/components/composer/attach_preview.rs:250
+msgid "Compress Image"
+msgid_plural "Compress Images"
+msgstr[0] "Стиснути зображення"
+msgstr[1] "Стиснути зображення"
+msgstr[2] "Стиснути зображення"
+
+#: src/components/composer/attach_preview.rs:258
+#, rust-format
+msgid "Send Image"
+msgid_plural "Send {count} Images"
+msgstr[0] "Надіслати {count} зображення"
+msgstr[1] "Надіслати {count} зображення"
+msgstr[2] "Надіслати {count} зображень"
+
+#: src/components/composer/attach_preview.rs:260
+#, rust-format
+msgid "Send File"
+msgid_plural "Send {count} Files"
+msgstr[0] "Надіслати {count} файл"
+msgstr[1] "Надіслати {count} файли"
+msgstr[2] "Надіслати {count} файлів"
 
 #: src/components/composer/channel.rs:12 src/features/profile/mod.rs:293
 #: src/features/sidebar/row_actions/mod.rs:73
@@ -248,11 +276,11 @@ msgstr "Відповісти"
 msgid "Edit Message"
 msgstr "Редагування"
 
-#: src/components/composer/mod.rs:913
+#: src/components/composer/mod.rs:920
 msgid "Could not stop recording"
 msgstr "Не вдалося зупинити запис"
 
-#: src/components/composer/paste.rs:45
+#: src/components/composer/paste.rs:73
 msgid "Could not paste the image"
 msgstr "Не вдалося вставити зображення"
 
