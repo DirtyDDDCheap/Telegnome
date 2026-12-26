@@ -6,7 +6,7 @@ use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 
 use super::EMOJI;
-use super::board::{Board, Icon, Item, SCROLLBAR, Section};
+use super::board::{Board, Icon, Item, Section};
 use super::load;
 use crate::components::custom_emoji;
 use crate::features::reactions::Symbol;
@@ -39,7 +39,7 @@ pub fn popover(
     };
     board
         .root
-        .set_size_request(EMOJI.cell * EMOJI.columns as i32 + SCROLLBAR, height);
+        .set_size_request(EMOJI.cell * EMOJI.columns as i32, height);
     popover.set_child(Some(&board.root));
 
     popover.connect_map(move |_| {

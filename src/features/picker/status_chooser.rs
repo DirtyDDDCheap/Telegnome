@@ -9,7 +9,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{EmojiStatus, EmojiStatusTypeCustomEmoji};
 
 use super::EMOJI;
-use super::board::{Board, Icon, Item, SCROLLBAR, Section};
+use super::board::{Board, Icon, Item, Section};
 use super::load;
 use crate::components::custom_emoji;
 use crate::libs::tdlib::client_id;
@@ -51,7 +51,7 @@ pub fn popover(on_error: impl Fn(String) + Clone + 'static) -> gtk::Popover {
     );
     board
         .root
-        .set_size_request(EMOJI.cell * EMOJI.columns as i32 + SCROLLBAR, HEIGHT);
+        .set_size_request(EMOJI.cell * EMOJI.columns as i32, HEIGHT);
     let remove = gtk::Button::builder()
         .label(gettext("Remove Status"))
         .css_classes(["flat"])

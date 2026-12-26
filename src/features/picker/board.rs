@@ -22,8 +22,6 @@ use crate::features::media::animation::after_layout;
 use crate::libs::animation::Format;
 use crate::libs::emoji::{Emoji, as_picture};
 
-/// Kept free beside the items: the scrollbar lies over the list.
-pub const SCROLLBAR: i32 = 16;
 const WIDTH_SETTLES: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug)]
@@ -110,7 +108,7 @@ impl Shape {
 
     /// As many columns as fit in `width`.
     fn with_columns(self, width: i32) -> Self {
-        let columns = ((width - SCROLLBAR) / self.cell).max(1);
+        let columns = (width / self.cell).max(1);
         Self {
             columns: columns as usize,
             ..self
@@ -119,7 +117,7 @@ impl Shape {
 
     /// Shares out the rest of `width`.
     fn stretched(self, width: i32) -> Self {
-        let cell = ((width - SCROLLBAR) / self.columns as i32).max(self.cell);
+        let cell = (width / self.columns as i32).max(self.cell);
         let picture = if self.grows {
             self.picture + cell - self.cell
         } else {
@@ -296,7 +294,7 @@ impl Board {
     pub fn set_width(self: &Rc<Self>, width: i32) {
         let shape = self.shape.with_columns(width);
         let old = self.inner.shape.get();
-        let is_too_wide = old.width() > shape.width().max(width - SCROLLBAR);
+        let is_too_wide = old.width() > shape.width().max(width);
         if old.columns != shape.columns || is_too_wide {
             self.set_shape(shape);
         }
@@ -564,8 +562,8 @@ impl RelmListItem for Row {
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
-        // The rest of the row would be shared out to the items otherwise.
-        let items = gtk::Box::builder().margin_end(SCROLLBAR).build();
+        // The rest of the row goes to both sides alike. The scrollbar lies over the items.
+        let items = gtk::Box::builder().halign(gtk::Align::Center).build();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&title);
         root.append(&items);

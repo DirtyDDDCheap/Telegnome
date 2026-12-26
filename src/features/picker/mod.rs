@@ -27,10 +27,10 @@ use crate::components::custom_emoji;
 use crate::components::widgets::popup_menu;
 use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
-use board::{Board, Icon, Item, SCROLLBAR, Section, Shape};
+use board::{Board, Icon, Item, Section, Shape};
 
 const HEIGHT: i32 = 400;
-const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32 + SCROLLBAR;
+const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32;
 const EMOJI: Shape = Shape {
     columns: 9,
     cell: 40,
