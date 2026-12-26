@@ -1,3 +1,10 @@
+> [!IMPORTANT]
+> **Telegnome is a fork of [ggram](https://github.com/vgovras/ggram)** by
+> [vgovras](https://github.com/vgovras), who built the client this one is based on.
+> Modified since December 2026 with features and fixes of its own, among them albums,
+> stickers and custom emoji, comments, polls, replies with quotes, privacy settings and a
+> resizable layout. The text below is ggram's.
+
 <p align="center">
   <img src="data/dev.ggram.Ggram.svg" width="128" height="128" alt="ggram icon">
 </p>
@@ -169,6 +176,7 @@ make appimage   # release build: dist/ggram-x86_64.AppImage
 | [tdlib-rs](https://github.com/FedericoBruzzone/tdlib-rs) | 1.4, TDLib 1.8.61 linked statically |
 | GTK / libadwaita | 4.24 / 1.10 |
 | GStreamer | 1.28, for voice notes and video |
+| ThorVG | for animated stickers (`thorvg-devel` on Fedora) |
 
 ## How it works
 
