@@ -4,6 +4,7 @@ pub mod contacts;
 pub mod forward;
 pub mod media;
 pub mod new_group;
+pub mod picker;
 pub mod profile;
 pub mod reactions;
 pub mod settings;

@@ -87,6 +87,7 @@ fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
         "msg.reply" | "msg.reply-elsewhere" => "ggram-reply-symbolic",
         "msg.copy" | "msg.copy-image" => "ggram-copy-symbolic",
+        "msg.save-gif" => "ggram-download-symbolic",
         "msg.pin" | "msg.unpin" => "ggram-pin-symbolic",
         "msg.forward" => "ggram-forward-symbolic",
         "msg.select" => "ggram-select-symbolic",

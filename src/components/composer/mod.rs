@@ -40,6 +40,7 @@ use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media};
+use crate::features::picker::{self, Pick};
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
@@ -76,6 +77,8 @@ pub struct ReplyTarget {
 pub struct Composer {
     store: SharedStore,
     chat_id: Option<i64>,
+    /// The same for the picker, which outlives a chat.
+    open_chat: Rc<Cell<i64>>,
     /// Set while everything goes to the comments of a post.
     thread: Option<Arc<Thread>>,
     text: RichText,
@@ -373,8 +376,8 @@ impl Component for Composer {
                         },
 
                         add_overlay: emoji = &gtk::MenuButton {
-                            set_tooltip_text: Some(&gettext("Insert Emoji")),
-                            update_property: &[gtk::accessible::Property::Label(&gettext("Insert Emoji"))],
+                            set_tooltip_text: Some(&gettext("Emoji, Stickers and GIFs")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Emoji, Stickers and GIFs"))],
                             set_halign: gtk::Align::End,
                             set_valign: gtk::Align::End,
                             set_margin_bottom: 4,
@@ -390,7 +393,7 @@ impl Component for Composer {
                                 set_pixel_size: 20,
                             },
 
-                            set_create_popup_func: create_emoji_chooser(model.text.buffer.clone()),
+                            set_create_popup_func: create_picker(model.text.buffer.clone(), model.open_chat.clone(), sender.clone()),
                         },
                         add_overlay: placeholder = &gtk::Label {
                             set_label: &gettext("Message"),
@@ -474,6 +477,7 @@ impl Component for Composer {
         let model = Composer {
             store,
             chat_id: None,
+            open_chat: Rc::default(),
             thread: None,
             text: RichText::new(),
             state: ComposerState::Idle,
@@ -744,6 +748,7 @@ impl Composer {
 
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.chat_id = Some(chat_id);
+        self.open_chat.set(chat_id);
         self.restore_draft(chat_id, sender);
     }
 
@@ -1267,18 +1272,23 @@ fn composer_key(
     glib::Propagation::Stop
 }
 
-/// GTK fills an emoji chooser in an idle callback right after creating it, about 300 ms of
-/// main-thread work, so the chooser is made when the button is first pressed, not at startup.
-fn create_emoji_chooser(buffer: gtk::TextBuffer) -> impl Fn(&gtk::MenuButton) + 'static {
+/// The picker is made when the button is first pressed, not at startup.
+fn create_picker(
+    buffer: gtk::TextBuffer,
+    chat_id: Rc<Cell<i64>>,
+    sender: ComponentSender<Composer>,
+) -> impl Fn(&gtk::MenuButton) + 'static {
     move |button| {
         if button.popover().is_some() {
             return;
         }
 
-        let chooser = gtk::EmojiChooser::new();
-        let buffer = buffer.clone();
-        chooser.connect_emoji_picked(move |_, emoji| buffer.insert_at_cursor(emoji));
-        button.set_popover(Some(&chooser));
+        let (buffer, sender) = (buffer.clone(), sender.clone());
+        let popover = picker::popover(chat_id.clone(), move |pick| match pick {
+            Pick::Emoji(text) => buffer.insert_at_cursor(&text),
+            Pick::Message(content) => sender.input(ComposerMsg::SendContent(content)),
+        });
+        button.set_popover(Some(&popover));
     }
 }
 

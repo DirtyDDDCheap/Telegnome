@@ -10,6 +10,7 @@ pub mod composer;
 pub mod glide;
 pub mod links;
 pub mod message_bubble;
+pub mod sticker_view;
 pub mod thumbnail;
 pub mod transition;
 pub mod widgets;

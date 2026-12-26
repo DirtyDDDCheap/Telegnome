@@ -13,7 +13,7 @@ use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{gdk, gio, glib};
 use tdlib_rs::enums::{MessageContent, StickerFormat};
-use tdlib_rs::types::File;
+use tdlib_rs::types::{Animation, File, Sticker};
 
 use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
@@ -61,6 +61,8 @@ pub struct Media {
     pub waveform: Vec<u8>,
     /// How `file` plays in place of `image`: animated stickers.
     pub motion: Option<Format>,
+    /// The set of a sticker, or 0.
+    pub sticker_set: i64,
 }
 
 impl Media {
@@ -126,21 +128,7 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
                 ..base(MediaKind::Video, media_size(v.width, v.height), &v.video)
             })
         }
-        MessageContent::MessageAnimation(m) => {
-            let a = &m.animation;
-            Some(Media {
-                image: a.thumbnail.as_ref().map(|t| t.file.clone()),
-                mini: mini(a.minithumbnail.as_ref()),
-                duration: a.duration,
-                title: a.file_name.clone(),
-                detail: format_file_size(a.animation.size),
-                ..base(
-                    MediaKind::Animation,
-                    media_size(a.width, a.height),
-                    &a.animation,
-                )
-            })
-        }
+        MessageContent::MessageAnimation(m) => Some(animation_media(&m.animation)),
         MessageContent::MessageVideoNote(m) => {
             let v = &m.video_note;
             Some(Media {
@@ -154,23 +142,7 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
                 )
             })
         }
-        MessageContent::MessageSticker(m) => {
-            let s = &m.sticker;
-            // Animated stickers show their thumbnail until the first frame.
-            let image = match s.format {
-                StickerFormat::Webp => Some(s.sticker.clone()),
-                _ => s.thumbnail.as_ref().map(|t| t.file.clone()),
-            };
-            Some(Media {
-                image,
-                motion: motion_of(&s.format),
-                ..base(
-                    MediaKind::Sticker,
-                    fit_box(s.width, s.height, STICKER_MAX),
-                    &s.sticker,
-                )
-            })
-        }
+        MessageContent::MessageSticker(m) => Some(sticker_media(&m.sticker, STICKER_MAX)),
         MessageContent::MessageDocument(m) => {
             let d = &m.document;
             Some(Media {
@@ -211,11 +183,45 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
     }
 }
 
-pub fn motion_of(format: &StickerFormat) -> Option<Format> {
+pub fn animation_media(animation: &Animation) -> Media {
+    Media {
+        image: animation.thumbnail.as_ref().map(|t| t.file.clone()),
+        mini: mini(animation.minithumbnail.as_ref()),
+        duration: animation.duration,
+        title: animation.file_name.clone(),
+        detail: format_file_size(animation.animation.size),
+        ..base(
+            MediaKind::Animation,
+            media_size(animation.width, animation.height),
+            &animation.animation,
+        )
+    }
+}
+
+/// `side` is the longest side of the shown picture.
+pub fn sticker_media(sticker: &Sticker, side: i32) -> Media {
+    // Animated stickers show their thumbnail until the first frame.
+    let image = match sticker.format {
+        StickerFormat::Webp => Some(sticker.sticker.clone()),
+        _ => sticker.thumbnail.as_ref().map(|t| t.file.clone()),
+    };
+    Media {
+        image,
+        motion: motion_of(&sticker.format),
+        sticker_set: sticker.set_id,
+        ..base(
+            MediaKind::Sticker,
+            fit_box(sticker.width, sticker.height, side),
+            &sticker.sticker,
+        )
+    }
+}
+
+fn motion_of(format: &StickerFormat) -> Option<Format> {
     match format {
         StickerFormat::Webp => None,
         StickerFormat::Tgs => Some(Format::Lottie),
-        StickerFormat::Webm => Some(Format::Video),
+        StickerFormat::Webm => Some(Format::Webm),
     }
 }
 
@@ -231,6 +237,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         detail: String::new(),
         waveform: Vec::new(),
         motion: None,
+        sticker_set: 0,
     }
 }
 

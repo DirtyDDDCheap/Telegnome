@@ -27,6 +27,7 @@ use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
 use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
+use crate::features::picker::{self, set_dialog};
 use crate::features::reactions::{self, Pick};
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
@@ -159,6 +160,7 @@ pub enum HistoryMsg {
     Link(String),
     Copy(i64),
     CopyImage(i64),
+    SaveGif(i64),
     Delete(i64),
     ConfirmDelete {
         message_ids: Vec<i64>,
@@ -201,6 +203,8 @@ pub enum HistoryOutput {
         chat_id: i64,
         target: Target,
     },
+    /// A sticker from the set of another.
+    Send(Box<InputMessageContent>),
     /// The message is hidden; the Undo toast decides whether it is deleted.
     DeletePending(i64),
     Reply(Box<ReplyTarget>),
@@ -553,9 +557,15 @@ impl Component for MessageHistory {
             HistoryMsg::Unpin(message_id) => {
                 let _ = sender.output(HistoryOutput::Unpin(message_id));
             }
-            HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root),
+            HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root, &sender),
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
             HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
+            HistoryMsg::SaveGif(message_id) => {
+                if let Some(media) = self.media_of(message_id) {
+                    picker::save_gif(&media.file);
+                    let _ = sender.output(HistoryOutput::Toast(gettext("GIF saved")));
+                }
+            }
             HistoryMsg::CopyImage(message_id) => self.copy_image(message_id, &sender),
             HistoryMsg::Copy(message_id) => self.copy(message_id, root, &sender),
             HistoryMsg::Delete(message_id) => {
@@ -715,7 +725,7 @@ impl MessageHistory {
     }
 
     /// A click on a picture: photos and videos open in the viewer.
-    fn open_media(&self, message_id: i64, root: &gtk::Overlay) {
+    fn open_media(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
         if self.selection.is_some() {
             return;
         }
@@ -724,6 +734,19 @@ impl MessageHistory {
         };
 
         match media.kind {
+            MediaKind::Sticker if media.sticker_set != 0 => {
+                let (send, fail) = (sender.clone(), sender.clone());
+                set_dialog::present(
+                    root,
+                    media.sticker_set,
+                    move |content| {
+                        let _ = send.output(HistoryOutput::Send(Box::new(content)));
+                    },
+                    move |error| {
+                        let _ = fail.output(HistoryOutput::Toast(error));
+                    },
+                );
+            }
             MediaKind::Sticker => {}
             kind if kind.is_visual() => self.present_viewer(message_id, &media, root),
             _ => self.media_action(message_id, root),

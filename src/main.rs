@@ -42,6 +42,7 @@ const STYLES: &str = concat!(
     include_str!("features/chat/pinned/pinned.css"),
     "\n",
     include_str!("features/reactions/reactions.css"),
+    include_str!("features/picker/picker.css"),
     "\n",
     "\n",
     include_str!("features/profile/profile.css"),

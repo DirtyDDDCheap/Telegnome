@@ -216,6 +216,8 @@ impl Player {
 }
 
 async fn run(player: Weak<Player>) {
+    // A list shows its new rows for a moment before it hides those out of view.
+    after_layout().await;
     let mut due = Instant::now();
     loop {
         let Some(this) = player.upgrade() else {
@@ -255,6 +257,11 @@ async fn run(player: Weak<Player>) {
         // Late frames move the rest back instead of being skipped.
         due = (due + frame.duration).max(Instant::now());
     }
+}
+
+/// The next moment without anything to lay out or draw.
+pub async fn after_layout() {
+    glib::timeout_future_with_priority(glib::Priority::DEFAULT_IDLE, Duration::ZERO).await;
 }
 
 mod imp {

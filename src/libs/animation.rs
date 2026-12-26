@@ -15,14 +15,23 @@ const DEFAULT_DURATION: gst::ClockTime = gst::ClockTime::from_mseconds(33);
 
 /// VP9 with an alpha channel, then without. Decoded in software: these are tiny, and a video
 /// chip, maybe one of a sleeping second GPU, would take more power than it saves.
-const VIDEO_DECODERS: [&str; 2] = ["vp9parse ! vp9alphadecodebin", "vp9dec"];
+const WEBM: &[&str] = &[
+    "matroskademux ! vp9parse ! vp9alphadecodebin",
+    "matroskademux ! vp9dec",
+];
+const MP4: &[&str] = &[
+    "qtdemux ! h264parse ! avdec_h264",
+    "qtdemux ! h264parse ! openh264dec",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     /// A TGS file.
     Lottie,
     /// A WebM file, maybe with an alpha channel.
-    Video,
+    Webm,
+    /// A silent H.264 video, as GIFs are sent.
+    Mp4,
 }
 
 #[derive(Clone)]
@@ -45,27 +54,22 @@ impl Decoder {
         size: (i32, i32),
         min_interval: Duration,
     ) -> Option<Self> {
-        run(format, move || match format {
+        run(format == Format::Lottie, move || match format {
             Format::Lottie => Lottie::open(&path, size, min_interval).map(Self::Lottie),
-            Format::Video => VIDEO_DECODERS
-                .iter()
-                .find_map(|decoder| Video::open(&path, decoder, size))
-                .map(Self::Video),
+            Format::Webm => Video::open_any(&path, WEBM, size).map(Self::Video),
+            Format::Mp4 => Video::open_any(&path, MP4, size).map(Self::Video),
         })
         .await
         .flatten()
     }
 
-    fn format(&self) -> Format {
-        match self {
-            Self::Lottie(_) => Format::Lottie,
-            Self::Video(_) => Format::Video,
-        }
+    fn is_lottie(&self) -> bool {
+        matches!(self, Self::Lottie(_))
     }
 
     /// The next frame, and the decoder for the one after it; nothing when it is broken.
     pub async fn next(mut self) -> Option<(Self, Frame)> {
-        run(self.format(), move || {
+        run(self.is_lottie(), move || {
             let frame = match &mut self {
                 Self::Lottie(lottie) => lottie.next(),
                 Self::Video(video) => video.next(),
@@ -78,27 +82,26 @@ impl Decoder {
 
     /// Frees it off the main thread.
     pub fn close(self) {
-        match self.format() {
-            Format::Lottie => lottie::run(move || drop(self)),
-            Format::Video => drop(gio::spawn_blocking(move || drop(self))),
+        if self.is_lottie() {
+            lottie::run(move || drop(self));
+        } else {
+            drop(gio::spawn_blocking(move || drop(self)));
         }
     }
 }
 
 async fn run<T: Send + 'static>(
-    format: Format,
+    is_lottie: bool,
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {
-    match format {
-        Format::Lottie => {
-            let (sender, receiver) = oneshot::channel();
-            lottie::run(move || {
-                let _ = sender.send(job());
-            });
-            receiver.await.ok()
-        }
-        Format::Video => gio::spawn_blocking(job).await.ok(),
+    if !is_lottie {
+        return gio::spawn_blocking(job).await.ok();
     }
+    let (sender, receiver) = oneshot::channel();
+    lottie::run(move || {
+        let _ = sender.send(job());
+    });
+    receiver.await.ok()
 }
 
 pub struct Video {
@@ -110,13 +113,20 @@ pub struct Video {
 }
 
 impl Video {
+    fn open_any(path: &str, decoders: &[&str], size: (i32, i32)) -> Option<Self> {
+        decoders
+            .iter()
+            .find_map(|decoder| Self::open(path, decoder, size))
+    }
+
     fn open(path: &str, decoder: &str, size: (i32, i32)) -> Option<Self> {
         gst::init().ok()?;
         let description = format!(
-            "filesrc name=source ! matroskademux ! {decoder} ! videoconvertscale \
+            "filesrc name=source ! {decoder} \
+             ! aspectratiocrop aspect-ratio={}/{} ! videoconvertscale \
              ! video/x-raw,format=BGRA,width={},height={},pixel-aspect-ratio=1/1 \
              ! appsink name=sink sync=false max-buffers=2",
-            size.0, size.1
+            size.0, size.1, size.0, size.1
         );
         let pipeline = gst::parse::launch(&description)
             .ok()?

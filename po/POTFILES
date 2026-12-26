@@ -42,6 +42,9 @@ src/features/media/mod.rs
 src/features/media/playback.rs
 src/features/media/viewer.rs
 src/features/new_group/mod.rs
+src/features/picker/load.rs
+src/features/picker/mod.rs
+src/features/picker/set_dialog.rs
 src/features/profile/mod.rs
 src/features/profile/rows.rs
 src/features/profile/shared_media.rs

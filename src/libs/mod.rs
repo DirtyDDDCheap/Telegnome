@@ -1,5 +1,6 @@
 pub mod animation;
 pub mod camera;
+pub mod emoji;
 pub mod fonts;
 pub mod format;
 pub mod keyring;
