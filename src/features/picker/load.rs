@@ -4,7 +4,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{Sticker, StickerSetInfo};
 
 use super::board::{Icon, Item, Section};
-use crate::libs::tdlib::{TdError, call, client_id};
+use crate::libs::tdlib::{TdError, call, client_id, option_bool, option_integer};
 
 const FOUND_LIMIT: i32 = 100;
 const RECENT_LIMIT: usize = 20;
@@ -34,6 +34,26 @@ pub async fn stickers() -> Result<Vec<Section>, TdError> {
     ];
     let sections = sections.into_iter().filter(|section| section.count > 0);
     Ok(sections.chain(sets.sets.iter().map(section_of)).collect())
+}
+
+/// The sets of custom emoji. Without Premium they can be sent only to Saved Messages, whose
+/// id is the user's own.
+pub async fn emoji_sets(chat_id: i64) -> Vec<Section> {
+    let is_allowed = option_bool("is_premium").await == Some(true)
+        || option_integer("my_id").await == Some(chat_id);
+    if is_allowed {
+        installed_emoji().await
+    } else {
+        Vec::new()
+    }
+}
+
+pub async fn installed_emoji() -> Vec<Section> {
+    let request = functions::get_installed_sticker_sets(StickerType::CustomEmoji, client_id());
+    match call(request).await {
+        Ok(StickerSets::StickerSets(sets)) => sets.sets.iter().map(section_of).collect(),
+        Err(_) => Vec::new(),
+    }
 }
 
 pub async fn favorites() -> Vec<Sticker> {

@@ -5,6 +5,7 @@ mod caption;
 mod channel;
 mod drafts;
 mod edit;
+mod emoji_pictures;
 pub mod format;
 mod join;
 mod keep_cursor;
@@ -393,7 +394,7 @@ impl Component for Composer {
                                 set_pixel_size: 20,
                             },
 
-                            set_create_popup_func: create_picker(model.text.buffer.clone(), model.open_chat.clone(), sender.clone()),
+                            set_create_popup_func: create_picker(model.text.clone(), model.open_chat.clone(), sender.clone()),
                         },
                         add_overlay: placeholder = &gtk::Label {
                             set_label: &gettext("Message"),
@@ -498,6 +499,7 @@ impl Component for Composer {
         paste::install_formatted(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
         keep_cursor::install(&widgets.composer_view);
+        emoji_pictures::install(&widgets.composer_view, &model.text);
 
         let levels = model.levels.clone();
         widgets
@@ -1274,7 +1276,7 @@ fn composer_key(
 
 /// The picker is made when the button is first pressed, not at startup.
 fn create_picker(
-    buffer: gtk::TextBuffer,
+    text: RichText,
     chat_id: Rc<Cell<i64>>,
     sender: ComponentSender<Composer>,
 ) -> impl Fn(&gtk::MenuButton) + 'static {
@@ -1283,9 +1285,10 @@ fn create_picker(
             return;
         }
 
-        let (buffer, sender) = (buffer.clone(), sender.clone());
+        let (rich_text, sender) = (text.clone(), sender.clone());
         let popover = picker::popover(chat_id.clone(), move |pick| match pick {
-            Pick::Emoji(text) => buffer.insert_at_cursor(&text),
+            Pick::Emoji(text) => rich_text.buffer.insert_at_cursor(&text),
+            Pick::CustomEmoji(text, id) => rich_text.insert_custom_emoji(text, id),
             Pick::Message(content) => sender.input(ComposerMsg::SendContent(content)),
         });
         button.set_popover(Some(&popover));

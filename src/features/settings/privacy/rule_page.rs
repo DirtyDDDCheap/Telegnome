@@ -12,10 +12,10 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{ReadDatePrivacySettings, UserPrivacySettingRules};
 
 use super::rules::{Audience, Rules};
-use super::{Context, get_rules, option_bool, value_row};
+use super::{Context, get_rules, value_row};
 use crate::features::contacts::picker;
 use crate::features::settings::section_page;
-use crate::libs::tdlib::{self, call};
+use crate::libs::tdlib::{self, call, option_bool};
 
 /// A setting as the main privacy page lists it.
 #[derive(Clone)]

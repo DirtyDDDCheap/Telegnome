@@ -4,7 +4,8 @@ use std::future::Future;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use relm4::gtk::glib;
-use tdlib_rs::enums::Update;
+use tdlib_rs::enums::{OptionValue, Update};
+use tdlib_rs::functions;
 
 /// TDLib treats a mute longer than 366 days as "forever".
 pub const MUTE_FOREVER_S: i32 = i32::MAX;
@@ -82,6 +83,26 @@ where
     E: Into<TdError> + Send + 'static,
 {
     glib::spawn_future(run(request));
+}
+
+async fn option(name: &str) -> Option<OptionValue> {
+    call(functions::get_option(name.to_owned(), client_id()))
+        .await
+        .ok()
+}
+
+pub async fn option_bool(name: &str) -> Option<bool> {
+    match option(name).await? {
+        OptionValue::Boolean(option) => Some(option.value),
+        _ => None,
+    }
+}
+
+pub async fn option_integer(name: &str) -> Option<i64> {
+    match option(name).await? {
+        OptionValue::Integer(option) => Some(option.value),
+        _ => None,
+    }
 }
 
 static CLIENT_ID: AtomicI32 = AtomicI32::new(-1);

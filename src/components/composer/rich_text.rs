@@ -6,7 +6,9 @@ use std::rc::Rc;
 use relm4::gtk::prelude::*;
 use relm4::{adw, gtk};
 use tdlib_rs::enums::TextEntityType;
-use tdlib_rs::types::{FormattedText, TextEntity, TextEntityTypeTextUrl};
+use tdlib_rs::types::{
+    FormattedText, TextEntity, TextEntityTypeCustomEmoji, TextEntityTypeTextUrl,
+};
 
 use crate::libs::fonts;
 
@@ -89,6 +91,18 @@ impl RichText {
         let end = self.buffer.cursor_position();
         self.buffer.remove_all_tags(&self.at(start), &self.at(end));
         self.apply_entities(text, start);
+    }
+
+    pub fn insert_custom_emoji(&self, emoji: String, custom_emoji_id: i64) {
+        let entity = TextEntity {
+            offset: 0,
+            length: emoji.encode_utf16().count() as i32,
+            r#type: TextEntityType::CustomEmoji(TextEntityTypeCustomEmoji { custom_emoji_id }),
+        };
+        self.insert(&FormattedText {
+            text: emoji,
+            entities: vec![entity],
+        });
     }
 
     /// `start` is where the text begins in the buffer.
@@ -285,6 +299,24 @@ impl RichText {
         });
     }
 
+    pub fn has_custom_emoji(&self) -> bool {
+        let others = self.others.borrow();
+        others
+            .iter()
+            .any(|(_, kind)| custom_emoji_id(kind).is_some())
+    }
+
+    /// Where each one starts, its id and its tag.
+    pub fn custom_emoji(&self) -> Vec<(gtk::TextIter, i64, gtk::TextTag)> {
+        let others = self.others.borrow();
+        let emoji = others.iter().filter_map(|(tag, kind)| {
+            let id = custom_emoji_id(kind)?;
+            let (start, _) = self.ranges(tag).into_iter().next()?;
+            Some((self.at(start), id, tag.clone()))
+        });
+        emoji.collect()
+    }
+
     fn tags(&self) -> Tags {
         let mut tags = (*self.styles).clone();
         tags.extend(self.others.borrow().iter().cloned());
@@ -342,6 +374,13 @@ impl RichText {
             end.forward_to_line_end();
         }
         (start.offset(), end.offset())
+    }
+}
+
+fn custom_emoji_id(kind: &TextEntityType) -> Option<i64> {
+    match kind {
+        TextEntityType::CustomEmoji(emoji) => Some(emoji.custom_emoji_id),
+        _ => None,
     }
 }
 

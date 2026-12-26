@@ -2,6 +2,7 @@
 
 mod board;
 mod load;
+pub mod reaction_chooser;
 mod recent;
 pub mod set_dialog;
 
@@ -19,6 +20,7 @@ use tdlib_rs::types::{
     Animation, File, InputFileId, InputMessageAnimation, InputMessageSticker, Sticker,
 };
 
+use crate::components::custom_emoji;
 use crate::components::widgets::popup_menu;
 use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
@@ -56,6 +58,8 @@ const GROUPS: [(u32, &str); 9] = [
 
 pub enum Pick {
     Emoji(String),
+    /// A custom emoji and the plain one that it stands for.
+    CustomEmoji(String, i64),
     /// A sticker or a GIF, sent at once.
     Message(Box<InputMessageContent>),
 }
@@ -217,8 +221,19 @@ impl Picker {
     fn refresh(self: &Rc<Self>) {
         let query = self.search.text().trim().to_lowercase();
         match self.tab.get() {
-            Tab::Emoji if query.is_empty() => self.emoji.set(emoji_sections()),
-            Tab::Emoji => self.emoji.set(found_emoji(&query)),
+            Tab::Emoji if query.is_empty() => {
+                self.emoji.set(emoji_sections());
+                let chat_id = self.chat_id.get();
+                self.load(Tab::Emoji, async move {
+                    let sets = load::emoji_sets(chat_id).await;
+                    Ok(emoji_sections().into_iter().chain(sets).collect())
+                });
+            }
+            Tab::Emoji => {
+                // Drops an answer that is still on its way.
+                self.turn.set(self.turn.get().wrapping_add(1));
+                self.emoji.set(found_emoji(&query));
+            }
             Tab::Stickers if query.is_empty() => self.load(Tab::Stickers, load::stickers()),
             Tab::Stickers => {
                 self.load(
@@ -312,9 +327,17 @@ fn found_emoji(query: &str) -> Vec<Section> {
 }
 
 fn pick_emoji(item: &Item, on_pick: &dyn Fn(Pick)) {
-    if let Item::Emoji(text, _) = item {
-        recent::add(text);
-        on_pick(Pick::Emoji(text.clone()));
+    match item {
+        Item::Emoji(text, _) => {
+            recent::add(text);
+            on_pick(Pick::Emoji(text.clone()));
+        }
+        Item::Sticker(sticker) => {
+            if let Some(id) = custom_emoji::id_of(sticker) {
+                on_pick(Pick::CustomEmoji(sticker.emoji.clone(), id));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -426,7 +449,7 @@ fn input(file: &File) -> InputFile {
 
 fn content_of(item: &Item) -> Option<InputMessageContent> {
     match item {
-        Item::Emoji(..) => None,
+        Item::Emoji(..) | Item::Custom(_) => None,
         Item::Sticker(sticker) => Some(sticker_content(sticker)),
         Item::Gif(gif) => Some(gif_content(gif)),
     }

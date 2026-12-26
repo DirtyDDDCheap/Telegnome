@@ -44,6 +44,7 @@ src/features/media/viewer.rs
 src/features/new_group/mod.rs
 src/features/picker/load.rs
 src/features/picker/mod.rs
+src/features/picker/reaction_chooser.rs
 src/features/picker/set_dialog.rs
 src/features/profile/mod.rs
 src/features/profile/rows.rs

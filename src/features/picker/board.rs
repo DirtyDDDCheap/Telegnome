@@ -12,6 +12,7 @@ use relm4::typed_view::list::{RelmListItem, TypedListView};
 use tdlib_rs::types::{Animation, Sticker};
 
 use super::load;
+use crate::components::custom_emoji;
 use crate::components::sticker_view::StickerView;
 use crate::features::media;
 use crate::features::media::animation::after_layout;
@@ -25,6 +26,8 @@ pub enum Item {
     /// The text and the place in the list of all emoji.
     Emoji(String, Option<usize>),
     Sticker(Rc<Sticker>),
+    /// A custom emoji known by its id only.
+    Custom(i64),
     Gif(Rc<Animation>),
 }
 
@@ -45,6 +48,7 @@ impl Item {
         match self {
             Self::Emoji(text, _) => (0, text),
             Self::Sticker(sticker) => (sticker.sticker.id.into(), ""),
+            Self::Custom(id) => (*id, "custom"),
             Self::Gif(gif) => (gif.animation.id.into(), ""),
         }
     }
@@ -310,10 +314,11 @@ impl Inner {
             return false;
         };
         let sections = self.sections.borrow();
-        let first = sections
-            .get(index)
-            .and_then(|section| section.items.first());
-        !matches!(first, Some(Item::Emoji(..)))
+        let is_text = |section: &Section| {
+            let mut items = section.items.iter();
+            !section.items.is_empty() && items.all(|item| matches!(item, Item::Emoji(..)))
+        };
+        !sections.get(index).is_some_and(is_text)
     }
 
     /// The list keeps many more rows than it shows: pictures wait until their row is in view.
@@ -526,7 +531,10 @@ impl Slot {
         self.button.set_sensitive(item.is_some());
         self.view.clear();
 
-        let is_picture = matches!(item, Some(Item::Sticker(_) | Item::Gif(_)));
+        let is_picture = matches!(
+            item,
+            Some(Item::Sticker(_) | Item::Custom(_) | Item::Gif(_))
+        );
         if item.is_some() && is_picture != self.is_picture.replace(is_picture) {
             let child: &gtk::Widget = if is_picture {
                 self.view.root.upcast_ref()
@@ -542,9 +550,17 @@ impl Slot {
                 text
             }
             Some(Item::Sticker(sticker)) => {
-                let media = media::sticker_media(sticker, side);
-                self.view.show(&media, media.size);
+                self.view.show_sticker(sticker, side, None);
                 &sticker.emoji
+            }
+            Some(Item::Custom(id)) => {
+                let (view, shown, id) = (self.view.clone(), self.item.clone(), *id);
+                custom_emoji::find(id, move |sticker| {
+                    if matches!(&*shown.borrow(), Some(Item::Custom(other)) if *other == id) {
+                        view.show_sticker(sticker, side, None);
+                    }
+                });
+                ""
             }
             Some(Item::Gif(gif)) => {
                 let mut media = media::animation_media(gif);

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 17:58+0000\n"
+"POT-Creation-Date: 2026-12-26 18:09+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -206,8 +206,8 @@ msgid "Send"
 msgstr ""
 
 #: src/components/composer/attach_preview.rs:76
-#: src/components/composer/format.rs:152 src/components/composer/mod.rs:242
-#: src/components/composer/mod.rs:243 src/components/composer/mod.rs:442
+#: src/components/composer/format.rs:152 src/components/composer/mod.rs:243
+#: src/components/composer/mod.rs:244 src/components/composer/mod.rs:443
 #: src/features/chat/selection/mod.rs:84 src/features/chat/selection/mod.rs:85
 #: src/features/new_group/mod.rs:83 src/features/sidebar/mod.rs:273
 msgid "Cancel"
@@ -249,7 +249,7 @@ msgid "Take Photo"
 msgstr ""
 
 #: src/components/composer/camera_dialog.rs:51
-#: src/components/composer/mod.rs:1064
+#: src/components/composer/mod.rs:1066
 msgid "Camera"
 msgstr ""
 
@@ -327,98 +327,98 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: src/components/composer/mod.rs:231 src/components/composer/mod.rs:232
+#: src/components/composer/mod.rs:232 src/components/composer/mod.rs:233
 msgid "Forwarding Options"
 msgstr ""
 
-#: src/components/composer/mod.rs:252
+#: src/components/composer/mod.rs:253
 msgid "Join Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:252
+#: src/components/composer/mod.rs:253
 msgid "Join Group"
 msgstr ""
 
-#: src/components/composer/mod.rs:274 src/components/composer/mod.rs:275
+#: src/components/composer/mod.rs:275 src/components/composer/mod.rs:276
 msgid "Message Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:326 src/components/composer/mod.rs:327
+#: src/components/composer/mod.rs:327 src/components/composer/mod.rs:328
 msgid "Attach"
 msgstr ""
 
-#: src/components/composer/mod.rs:368 src/components/composer/mod.rs:399
+#: src/components/composer/mod.rs:369 src/components/composer/mod.rs:400
 #: src/features/chat/history/live.rs:373 src/features/chat/history/reply.rs:161
 #: src/features/profile/mod.rs:166
 msgid "Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:379 src/components/composer/mod.rs:380
+#: src/components/composer/mod.rs:380 src/components/composer/mod.rs:381
 msgid "Emoji, Stickers and GIFs"
 msgstr ""
 
-#: src/components/composer/mod.rs:725
+#: src/components/composer/mod.rs:727
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:820 src/features/chat/history/menu.rs:61
+#: src/components/composer/mod.rs:822 src/features/chat/history/menu.rs:61
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:885
+#: src/components/composer/mod.rs:887
 msgid "Edit Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:887
+#: src/components/composer/mod.rs:889
 msgid "Edit Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:909
+#: src/components/composer/mod.rs:911
 msgid "The file of this message can't be changed"
 msgstr ""
 
-#: src/components/composer/mod.rs:979
+#: src/components/composer/mod.rs:981
 msgid "Show Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:981
+#: src/components/composer/mod.rs:983
 msgid "Hide Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:986
+#: src/components/composer/mod.rs:988
 msgid "Show Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:988
+#: src/components/composer/mod.rs:990
 msgid "Hide Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:993
+#: src/components/composer/mod.rs:995
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:1003 src/features/chat/history/mod.rs:880
+#: src/components/composer/mod.rs:1005 src/features/chat/history/mod.rs:880
 msgid "Forward To"
 msgstr ""
 
-#: src/components/composer/mod.rs:1063
+#: src/components/composer/mod.rs:1065
 msgid "Photo or File"
 msgstr ""
 
-#: src/components/composer/mod.rs:1066
+#: src/components/composer/mod.rs:1068
 msgid "Poll"
 msgstr ""
 
-#: src/components/composer/mod.rs:1068
+#: src/components/composer/mod.rs:1070
 #: src/features/sidebar/global_search/row.rs:24
 msgid "Contact"
 msgstr ""
 
-#: src/components/composer/mod.rs:1143
+#: src/components/composer/mod.rs:1145
 msgid "Could not stop recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:1219
+#: src/components/composer/mod.rs:1221
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
@@ -552,11 +552,11 @@ msgstr ""
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:252
+#: src/components/message_bubble/mod.rs:253
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:852
+#: src/components/message_bubble/mod.rs:862
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
@@ -755,7 +755,7 @@ msgid "Edit"
 msgstr ""
 
 #: src/features/chat/history/menu.rs:127 src/features/chat/selection/mod.rs:101
-#: src/features/chat/selection/mod.rs:102 src/features/picker/mod.rs:380
+#: src/features/chat/selection/mod.rs:102 src/features/picker/mod.rs:407
 msgid "Delete"
 msgstr ""
 
@@ -1003,7 +1003,7 @@ msgstr ""
 msgid "Group Name"
 msgstr ""
 
-#: src/features/picker/load.rs:28 src/features/picker/mod.rs:261
+#: src/features/picker/load.rs:28 src/features/picker/mod.rs:276
 msgid "Recent"
 msgstr ""
 
@@ -1011,80 +1011,84 @@ msgstr ""
 msgid "Favorites"
 msgstr ""
 
-#: src/features/picker/load.rs:60
+#: src/features/picker/load.rs:80
 msgid "Results"
 msgstr ""
 
-#: src/features/picker/mod.rs:75
+#: src/features/picker/mod.rs:79
 msgid "Emoji"
 msgstr ""
 
-#: src/features/picker/mod.rs:76
+#: src/features/picker/mod.rs:80
 msgid "Stickers"
 msgstr ""
 
-#: src/features/picker/mod.rs:77
+#: src/features/picker/mod.rs:81
 msgid "GIFs"
 msgstr ""
 
-#: src/features/picker/mod.rs:115
+#: src/features/picker/mod.rs:119
 msgid "No Emoji Found"
 msgstr ""
 
-#: src/features/picker/mod.rs:134
+#: src/features/picker/mod.rs:138
 msgid ""
 "No Stickers\n"
 "Click a sticker in a chat to add its set."
 msgstr ""
 
-#: src/features/picker/mod.rs:140
+#: src/features/picker/mod.rs:144
 msgid ""
 "No Saved GIFs\n"
 "Right-click a GIF in a chat to save it."
 msgstr ""
 
-#: src/features/picker/mod.rs:286
+#: src/features/picker/mod.rs:301
 msgid "Smileys & Emotions"
 msgstr ""
 
-#: src/features/picker/mod.rs:287
+#: src/features/picker/mod.rs:302
 msgid "People"
 msgstr ""
 
-#: src/features/picker/mod.rs:288
+#: src/features/picker/mod.rs:303
 msgid "Animals & Nature"
 msgstr ""
 
-#: src/features/picker/mod.rs:289
+#: src/features/picker/mod.rs:304
 msgid "Food & Drink"
 msgstr ""
 
-#: src/features/picker/mod.rs:290
+#: src/features/picker/mod.rs:305
 msgid "Travel & Places"
 msgstr ""
 
-#: src/features/picker/mod.rs:291
+#: src/features/picker/mod.rs:306
 msgid "Activities"
 msgstr ""
 
-#: src/features/picker/mod.rs:292
+#: src/features/picker/mod.rs:307
 msgid "Objects"
 msgstr ""
 
-#: src/features/picker/mod.rs:293
+#: src/features/picker/mod.rs:308
 msgid "Symbols"
 msgstr ""
 
-#: src/features/picker/mod.rs:294
+#: src/features/picker/mod.rs:309
 msgid "Flags"
 msgstr ""
 
-#: src/features/picker/mod.rs:369
+#: src/features/picker/mod.rs:396
 msgid "Remove from Favorites"
 msgstr ""
 
-#: src/features/picker/mod.rs:372
+#: src/features/picker/mod.rs:399
 msgid "Add to Favorites"
+msgstr ""
+
+#: src/features/picker/reaction_chooser.rs:28
+msgid "No Reactions"
 msgstr ""
 
 #: src/features/picker/set_dialog.rs:48
@@ -1150,7 +1154,7 @@ msgstr ""
 msgid "Voice"
 msgstr ""
 
-#: src/features/reactions/mod.rs:195
+#: src/features/reactions/mod.rs:314
 msgid "More Reactions"
 msgstr ""
 
@@ -1823,16 +1827,16 @@ msgstr ""
 msgid "No microphone found"
 msgstr ""
 
-#: src/libs/tdlib.rs:51
+#: src/libs/tdlib.rs:52
 msgid "Not found"
 msgstr ""
 
-#: src/libs/tdlib.rs:53
+#: src/libs/tdlib.rs:54
 #, rust-format
 msgid "Too many requests, try again in {seconds} s"
 msgstr ""
 
-#: src/libs/tdlib.rs:60
+#: src/libs/tdlib.rs:61
 msgid "Not authorized"
 msgstr ""
 

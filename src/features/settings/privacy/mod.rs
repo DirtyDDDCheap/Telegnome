@@ -17,7 +17,7 @@ use self::rule_page::Setting;
 use self::rules::Rules;
 use super::{RowGroup, SettingsMsg, toast_error};
 use crate::components::widgets::confirm;
-use crate::libs::tdlib::{self, TdError, call};
+use crate::libs::tdlib::{self, TdError, call, option_bool};
 use crate::modules::store::SharedStore;
 
 const DAY: i32 = 86_400;
@@ -409,13 +409,6 @@ async fn get_rules(setting: UserPrivacySetting) -> Result<Rules, TdError> {
     ))
     .await
     .map(|enums::UserPrivacySettingRules::UserPrivacySettingRules(rules)| Rules::parse(rules.rules))
-}
-
-async fn option_bool(name: &str) -> Option<bool> {
-    match call(functions::get_option(name.to_owned(), tdlib::client_id())).await {
-        Ok(OptionValue::Boolean(option)) => Some(option.value),
-        _ => None,
-    }
 }
 
 fn set_option(name: &'static str, value: bool) -> impl Future<Output = Result<(), Error>> {

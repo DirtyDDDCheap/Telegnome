@@ -21,6 +21,7 @@ use tdlib_rs::enums::{MessageContent, MessageSender};
 use tdlib_rs::types::{File, FormattedText, TextQuote};
 
 use crate::components::avatar;
+use crate::components::custom_emoji::EmojiLabel;
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
@@ -272,6 +273,13 @@ impl MessageRow {
         }
     }
 
+    fn shown_formatted_ref(&self) -> Option<&FormattedText> {
+        match &self.album {
+            Some(album) => album.formatted.as_ref(),
+            None => self.formatted.as_ref(),
+        }
+    }
+
     /// The same without the rest of its album.
     pub fn own_formatted(&self) -> FormattedText {
         let formatted = self.formatted.clone();
@@ -412,7 +420,7 @@ impl StatsView {
 #[derive(Clone)]
 struct Light {
     album: AlbumContent,
-    text: gtk::Label,
+    text: EmojiLabel,
     /// Gives the color.
     author: gtk::Label,
     /// The text has a lit part, which stays until its attributes are reset.
@@ -434,7 +442,7 @@ impl Light {
             return;
         }
         self.has_lit_text.set(range.is_some());
-        let attributes = text_attributes();
+        let mut attributes: Vec<gtk::pango::Attribute> = Vec::new();
         if let Some(range) = range {
             let color = self.author.color();
             let channel = |value: f32| (value * f32::from(u16::MAX)) as u16;
@@ -447,10 +455,9 @@ impl Light {
             background.set_end_index(end);
             alpha.set_start_index(start);
             alpha.set_end_index(end);
-            attributes.insert(background);
-            attributes.insert(alpha);
+            attributes.extend([background.into(), alpha.into()]);
         }
-        self.text.set_attributes(Some(&attributes));
+        self.text.set_extra_attributes(attributes);
     }
 }
 
@@ -465,6 +472,26 @@ impl RelmListItem for MessageRow {
         let album_root = &album.root;
         let pills = reactions::Pills::new();
         let pills_root = &pills.root;
+        relm4::view! {
+            text = gtk::Label {
+                add_css_class: "message-text",
+                set_xalign: 0.0,
+                set_wrap: true,
+                set_wrap_mode: gtk::pango::WrapMode::WordChar,
+                // ~432 px, Unigram's MessageMaxWidth.
+                set_max_width_chars: 50,
+                // The minimum-width pass lays the text out at this width; at the default 0
+                // that is one word per line. 10 halved chat opening (make bench: 63 → 28 ms
+                // p95); 5 keeps most of the cost.
+                set_width_chars: MIN_WIDTH_CHARS,
+                connect_activate_link => |label, uri| {
+                    let _ = label.activate_action("msg.link", Some(&uri.to_variant()));
+                    glib::Propagation::Stop
+                },
+            }
+        }
+        let emoji_text = EmojiLabel::new(&text);
+        let text_root = &emoji_text.root;
         let reply_thumbnail = Thumbnail::new();
         let reply_picture = &reply_thumbnail.root;
         let date = Meta::new(&["message-meta", "numeric"]);
@@ -625,23 +652,8 @@ impl RelmListItem for MessageRow {
                                     gtk::Grid {
                                         set_column_spacing: 8,
 
-                                        #[name = "text"]
-                                        attach[0, 0, 1, 1] = &gtk::Label {
-                                            add_css_class: "message-text",
-                                            set_xalign: 0.0,
-                                            set_wrap: true,
-                                            set_wrap_mode: gtk::pango::WrapMode::WordChar,
-                                            // ~432 px, Unigram's MessageMaxWidth.
-                                            set_max_width_chars: 50,
-                                            // The minimum-width pass lays the text out at this width; at
-                                            // the default 0 that is one word per line. 10 halved chat
-                                            // opening (make bench: 63 → 28 ms p95); 5 keeps most of the cost.
-                                            set_width_chars: MIN_WIDTH_CHARS,
-                                            connect_activate_link => |label, uri| {
-                                                let _ = label.activate_action("msg.link", Some(&uri.to_variant()));
-                                                glib::Propagation::Stop
-                                            },
-                                        },
+                                        #[local_ref]
+                                        attach[0, 0, 1, 1] = text_root -> gtk::Overlay {},
 
                                         attach[1, 0, 1, 1]: date_root,
                                     },
@@ -669,8 +681,6 @@ impl RelmListItem for MessageRow {
                     },
             }
         }
-
-        text.set_attributes(Some(&text_attributes()));
 
         let message_id: Rc<Cell<i64>> = Rc::default();
         let menu = gio::Menu::new();
@@ -706,7 +716,7 @@ impl RelmListItem for MessageRow {
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
         let light = Light {
             album: album.clone(),
-            text: text.clone(),
+            text: emoji_text.clone(),
             author: reply_author.clone(),
             has_lit_text: Rc::default(),
         };
@@ -870,6 +880,7 @@ impl RelmListItem for MessageRow {
         }
 
         widgets.text.set_markup(self.shown_markup());
+        widgets.light.text.bind(self.shown_formatted_ref());
         // The minimum is for wrapping only: it would leave a gap after a short text.
         let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
         widgets
@@ -916,12 +927,6 @@ fn set_lit(widget: &impl IsA<gtk::Widget>, is_lit: bool) {
             widget.remove_css_class(class);
         }
     }
-}
-
-fn text_attributes() -> gtk::pango::AttrList {
-    let attributes = gtk::pango::AttrList::new();
-    attributes.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
-    attributes
 }
 
 /// What the menu acts on: in an album the clicked picture's message.
