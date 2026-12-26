@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 02:08+0000\n"
+"POT-Creation-Date: 2026-12-26 02:16+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,19 +71,19 @@ msgstr ""
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:520
+#: src/app/mod.rs:529
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:521
+#: src/app/mod.rs:530
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:680
+#: src/app/mod.rs:689
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:681 src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:690 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:162
 #: src/features/sidebar/mod.rs:120 src/features/sidebar/mod.rs:122
@@ -91,33 +91,33 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:682
+#: src/app/mod.rs:691
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:696
+#: src/app/mod.rs:705
 msgid "Switch Folder"
 msgstr ""
 
-#: src/app/mod.rs:699 src/components/chat_header.rs:71
+#: src/app/mod.rs:708 src/components/chat_header.rs:71
 #: src/components/chat_header.rs:72 src/features/settings/mod.rs:70
 #: src/features/settings/mod.rs:71
 msgid "Back"
 msgstr ""
 
-#: src/app/mod.rs:700 src/components/composer/record.rs:40
+#: src/app/mod.rs:709 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:702
+#: src/app/mod.rs:711
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:705
+#: src/app/mod.rs:714
 msgid "Edit Last Message"
 msgstr ""
 
-#: src/app/mod.rs:723
+#: src/app/mod.rs:732
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
@@ -548,11 +548,11 @@ msgstr ""
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:250
+#: src/components/message_bubble/mod.rs:248
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:800
+#: src/components/message_bubble/mod.rs:793
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
@@ -797,11 +797,11 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: src/features/chat/mod.rs:157
+#: src/features/chat/mod.rs:158
 msgid "No Chat Selected"
 msgstr ""
 
-#: src/features/chat/mod.rs:158
+#: src/features/chat/mod.rs:159
 msgid "Select a chat to start messaging"
 msgstr ""
 
@@ -1504,7 +1504,7 @@ msgstr ""
 msgid "Nobody"
 msgstr ""
 
-#: src/features/sidebar/chat_list/mod.rs:350
+#: src/features/sidebar/chat_list/mod.rs:380
 msgid "Draft"
 msgstr ""
 

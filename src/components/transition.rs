@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::subclass::prelude::*;
-use relm4::gtk::{gdk, glib, graphene};
+use relm4::gtk::{glib, graphene, gsk};
 use relm4::{adw, gtk};
 
 const DURATION_MS: u32 = 280;
@@ -30,7 +30,10 @@ mod imp {
     #[derive(Default)]
     pub struct Transition {
         /// The old view, while it is still seen.
-        pub old: RefCell<Option<gdk::Paintable>>,
+        pub old: RefCell<Option<gsk::RenderNode>>,
+        /// The last drawn frame. A GtkWidgetPaintable's image is empty while the widget waits for
+        /// a redraw, as it does after each click.
+        pub seen: RefCell<Option<gsk::RenderNode>>,
         /// `None` while the old view is held.
         pub motion: Cell<Option<Motion>>,
         pub progress: Cell<f64>,
@@ -60,6 +63,18 @@ mod imp {
 
     impl WidgetImpl for Transition {
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let drawing = gtk::Snapshot::new();
+            self.draw(&drawing);
+            let node = drawing.to_node();
+            if let Some(node) = &node {
+                snapshot.append_node(node);
+            }
+            self.seen.replace(node);
+        }
+    }
+
+    impl Transition {
+        fn draw(&self, snapshot: &gtk::Snapshot) {
             let Some(child) = self.obj().first_child() else {
                 return;
             };
@@ -73,7 +88,7 @@ mod imp {
             let draw_old = |y: f64| {
                 snapshot.save();
                 snapshot.translate(&graphene::Point::new(0.0, y as f32));
-                old.snapshot(snapshot, width, height);
+                snapshot.append_node(old);
                 snapshot.restore();
             };
             let draw_new = |y: f64| {
@@ -138,10 +153,11 @@ impl Transition {
     pub fn hold(&self) {
         let imp = self.imp();
         if !self.is_held() {
-            // With a running animation as it is drawn now.
-            let view = gtk::WidgetPaintable::new(Some(self)).current_image();
+            let seen = imp.seen.borrow().clone();
+            // A list without messages draws nothing.
+            let seen = seen.unwrap_or_else(|| gsk::ContainerNode::new(&[]).upcast());
             self.cancel();
-            imp.old.replace(Some(view));
+            imp.old.replace(Some(seen));
             imp.motion.set(None);
         }
         stop_timeout(imp);

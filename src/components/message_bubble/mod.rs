@@ -47,8 +47,6 @@ const GROUP_MARGIN: i32 = 8;
 const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
-/// The row of the message that was jumped to.
-const LIT_CLASS: &str = "lit";
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
 /// Of 65535.
@@ -388,12 +386,7 @@ struct Light {
 
 impl Light {
     fn show(&self, root: &gtk::Box, highlight: Option<&Highlight>) {
-        let classes: &[&str] = match highlight {
-            Some(Highlight::Message) => &[LIT_CLASS, "highlighted"],
-            Some(_) => &[LIT_CLASS],
-            None => &[],
-        };
-        root.set_css_classes(classes);
+        set_lit(root, highlight == Some(&Highlight::Message));
         let (picture, range) = match highlight {
             Some(Highlight::Picture(id)) => (Some(*id), None),
             Some(Highlight::Text(range)) => (None, Some(range)),
@@ -849,6 +842,19 @@ impl RelmListItem for MessageRow {
     fn unbind(&mut self, widgets: &mut MessageRowWidgets, _root: &mut gtk::Box) {
         widgets.media.unbind();
         widgets.album.unbind();
+    }
+}
+
+/// Fades the light of a widget out from the start, also when it is lit already: a class that
+/// goes and comes back within a frame doesn't restart its animation, another animation does.
+fn set_lit(widget: &impl IsA<gtk::Widget>, is_lit: bool) {
+    let is_again = widget.has_css_class("highlighted") && !widget.has_css_class("again");
+    for (class, is_on) in [("highlighted", is_lit), ("again", is_lit && is_again)] {
+        if is_on {
+            widget.add_css_class(class);
+        } else {
+            widget.remove_css_class(class);
+        }
     }
 }
 

@@ -189,11 +189,8 @@ impl AlbumContent {
     /// Lights up the picture of one message, or none.
     pub fn light_up(&self, message_id: Option<i64>) {
         for tile in self.tiles.borrow().iter() {
-            if message_id == Some(tile.message_id.get()) {
-                tile.picture_box.add_css_class("highlighted");
-            } else {
-                tile.picture_box.remove_css_class("highlighted");
-            }
+            let is_lit = message_id == Some(tile.message_id.get());
+            super::set_lit(&tile.picture_box, is_lit);
         }
     }
 

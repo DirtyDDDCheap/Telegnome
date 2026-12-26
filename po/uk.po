@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 02:08+0000\n"
+"POT-Creation-Date: 2026-12-26 02:16+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -66,19 +66,19 @@ msgstr "Оберіть контакт"
 msgid "Pick a contact to start a chat"
 msgstr "Виберіть контакт, щоб почати розмову"
 
-#: src/app/mod.rs:520
+#: src/app/mod.rs:529
 msgid "Message deleted"
 msgstr "Повідомлення видалено"
 
-#: src/app/mod.rs:521
+#: src/app/mod.rs:530
 msgid "Undo"
 msgstr "Скасувати"
 
-#: src/app/mod.rs:680
+#: src/app/mod.rs:689
 msgid "General"
 msgstr "Загальні"
 
-#: src/app/mod.rs:681 src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:690 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:162
 #: src/features/sidebar/mod.rs:120 src/features/sidebar/mod.rs:122
@@ -86,33 +86,33 @@ msgstr "Загальні"
 msgid "Chats"
 msgstr "Чати"
 
-#: src/app/mod.rs:682
+#: src/app/mod.rs:691
 msgid "Composer"
 msgstr "Поле вводу"
 
-#: src/app/mod.rs:696
+#: src/app/mod.rs:705
 msgid "Switch Folder"
 msgstr "Перейти до папки"
 
-#: src/app/mod.rs:699 src/components/chat_header.rs:71
+#: src/app/mod.rs:708 src/components/chat_header.rs:71
 #: src/components/chat_header.rs:72 src/features/settings/mod.rs:70
 #: src/features/settings/mod.rs:71
 msgid "Back"
 msgstr "Назад"
 
-#: src/app/mod.rs:700 src/components/composer/record.rs:40
+#: src/app/mod.rs:709 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr "Надіслати повідомлення"
 
-#: src/app/mod.rs:702
+#: src/app/mod.rs:711
 msgid "New Line"
 msgstr "Новий рядок"
 
-#: src/app/mod.rs:705
+#: src/app/mod.rs:714
 msgid "Edit Last Message"
 msgstr "Редагувати останнє повідомлення"
 
-#: src/app/mod.rs:723
+#: src/app/mod.rs:732
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr "Нативний клієнт Telegram для GNOME, прототип за зразком Unigram"
 
@@ -547,11 +547,11 @@ msgstr "Правильна відповідь"
 msgid "View Profile"
 msgstr "Переглянути профіль"
 
-#: src/components/message_bubble/mod.rs:250
+#: src/components/message_bubble/mod.rs:248
 msgid "edited"
 msgstr "ред."
 
-#: src/components/message_bubble/mod.rs:800
+#: src/components/message_bubble/mod.rs:793
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -800,11 +800,11 @@ msgstr "Нічого не знайдено"
 msgid "Try a different search"
 msgstr "Спробуйте інший запит"
 
-#: src/features/chat/mod.rs:157
+#: src/features/chat/mod.rs:158
 msgid "No Chat Selected"
 msgstr "Чат не обрано"
 
-#: src/features/chat/mod.rs:158
+#: src/features/chat/mod.rs:159
 msgid "Select a chat to start messaging"
 msgstr "Оберіть чат, щоб почати спілкування"
 
@@ -1525,7 +1525,7 @@ msgstr "Мої контакти"
 msgid "Nobody"
 msgstr "Ніхто"
 
-#: src/features/sidebar/chat_list/mod.rs:350
+#: src/features/sidebar/chat_list/mod.rs:380
 msgid "Draft"
 msgstr "Чернетка"
 

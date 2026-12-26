@@ -78,6 +78,7 @@ pub enum ChatPageMsg {
     ChatChanged(i64),
     History(Box<HistoryOutput>),
     JumpTo(i64),
+    ScrollToBottom,
     EditLast,
     ForwardIn {
         chat_id: i64,
@@ -310,6 +311,7 @@ impl Component for ChatPage {
                     bar.set_decoration_layout(layout.as_deref());
                 }
             }
+            ChatPageMsg::ScrollToBottom => self.history.emit(HistoryMsg::ScrollToBottom),
             ChatPageMsg::Back => {
                 let _ = sender.output(ChatPageOutput::Back);
             }

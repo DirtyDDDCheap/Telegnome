@@ -44,6 +44,15 @@ overlay.messages {
   to { background-color: transparent; }
 }
 
+/* The same under another name, which starts it over. */
+.messages .highlighted.again {
+  animation-name: message-highlight-again;
+}
+
+@keyframes message-highlight-again {
+  to { background-color: transparent; }
+}
+
 /* A picture covers its background; the outline is drawn over it. */
 .messages .media.highlighted {
   border-radius: 0;
@@ -54,6 +63,14 @@ overlay.messages {
 }
 
 @keyframes picture-highlight {
+  to { outline-color: transparent; }
+}
+
+.messages .media.highlighted.again {
+  animation-name: picture-highlight-again;
+}
+
+@keyframes picture-highlight-again {
   to { outline-color: transparent; }
 }
 

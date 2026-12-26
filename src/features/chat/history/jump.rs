@@ -84,7 +84,9 @@ impl MessageHistory {
 
     pub(super) fn show_message(&mut self, target: Target, sender: &ComponentSender<Self>) {
         let message_id = target.message_id;
-        self.hold_view();
+        if !self.is_in_view(message_id) {
+            self.hold_view();
+        }
         if self.find_row(message_id).is_none() {
             self.jump_to(message_id, sender);
         }
@@ -100,10 +102,13 @@ impl MessageHistory {
         target: &Target,
         sender: &ComponentSender<Self>,
     ) {
-        self.end_highlight();
         let Some(row) = self.row_at(position) else {
             return;
         };
+        // The same one again stays lit until its light starts over.
+        if self.lit_row != Some(row.id) {
+            self.end_highlight();
+        }
 
         let quoted = target.quote.as_ref().and_then(|quote| {
             find_quote(row.shown_text(), &quote.text.text, quote.position).map(Highlight::Text)
@@ -136,6 +141,15 @@ impl MessageHistory {
             row.highlight.take();
             show_light(&self.messages.view, id);
         }
+    }
+
+    /// Whether a jump to the message has nothing to scroll.
+    fn is_in_view(&self, message_id: i64) -> bool {
+        let view = &self.messages.view;
+        self.find_row(message_id)
+            .and_then(|(position, _)| self.row_at(self.album_run(position).start))
+            .and_then(|row| offset_to_center(view, row.id))
+            .is_some_and(|offset| offset == 0.0)
     }
 
     /// Keeps what is seen on the screen until the list is at its new place.
@@ -182,19 +196,26 @@ impl MessageHistory {
 /// The list scrolls a row just to its edge, where the header may cover it. Returns whether the
 /// row was in place already.
 fn center_row(view: &gtk::ListView, id: i64) -> bool {
-    let (Some(row), Some(adjustment)) = (row_widget(view, id), view.vadjustment()) else {
+    let (Some(offset), Some(adjustment)) = (offset_to_center(view, id), view.vadjustment()) else {
         return false;
     };
-    // A row that was just bound has no place yet.
-    let Some(bounds) = row.compute_bounds(view).filter(|b| b.height() > 0.0) else {
-        return false;
-    };
-    let page = adjustment.page_size();
-    let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
     let value = adjustment.value();
-    adjustment.set_value(value + centering_offset(top, height, page));
+    adjustment.set_value(value + offset);
     // At the ends of the chat a row can't be centered.
     (adjustment.value() - value).abs() < 1.0
+}
+
+fn offset_to_center(view: &gtk::ListView, id: i64) -> Option<f64> {
+    // A row that was just bound has no place yet.
+    let bounds = row_widget(view, id)?
+        .compute_bounds(view)
+        .filter(|bounds| bounds.height() > 0.0)?;
+    let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
+    Some(centering_offset(
+        top,
+        height,
+        view.vadjustment()?.page_size(),
+    ))
 }
 
 fn show_light(view: &gtk::ListView, id: i64) {
