@@ -61,6 +61,7 @@ pub enum SidebarMsg {
     FoldersChanged,
     FolderLists(Vec<TdChatList>),
     SelectList(TdChatList),
+    ScrollToTop,
     /// Counts the folder tabs from 0.
     SelectFolder(i32),
     Restore(Option<i64>),
@@ -252,6 +253,7 @@ impl SimpleComponent for Sidebar {
             |output| match output {
                 FoldersOutput::Changed(lists) => SidebarMsg::FolderLists(lists),
                 FoldersOutput::Select(list) => SidebarMsg::SelectList(list),
+                FoldersOutput::ScrollToTop => SidebarMsg::ScrollToTop,
             },
         );
         let contacts =
@@ -367,6 +369,7 @@ impl SimpleComponent for Sidebar {
                     self.show_list();
                 }
             }
+            SidebarMsg::ScrollToTop => self.chat_list.emit(ChatListMsg::ScrollToTop),
             SidebarMsg::SelectFolder(position) => {
                 self.show_page(Page::Chats, &sender);
                 // Search results would hide the folder.

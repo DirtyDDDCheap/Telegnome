@@ -72,6 +72,7 @@ pub enum ChatListMsg {
     /// Open a chat found by search; it may not be in the list.
     OpenChat(i64),
     ShowList(TdChatList),
+    ScrollToTop,
     /// The lists with a tab, in the order of the tabs.
     Folders(Vec<TdChatList>),
     Failed(String),
@@ -216,6 +217,7 @@ impl SimpleComponent for ChatList {
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::ShowList(list) => self.show_list(list, &sender),
+            ChatListMsg::ScrollToTop => self.shown_page().scroll_to_top(),
             ChatListMsg::Folders(lists) => self.set_folders(lists, &sender),
             ChatListMsg::Failed(error) => {
                 let _ = sender.output(ChatListOutput::Toast(error));

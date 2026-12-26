@@ -2,11 +2,11 @@ use std::cmp::Ordering;
 
 use relm4::adw::prelude::*;
 use relm4::typed_view::list::TypedListView;
-use relm4::{ComponentSender, gtk};
+use relm4::{ComponentSender, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 
 use super::row::ChatRow;
-use super::{ChatList, ChatListMsg, open_row_click};
+use super::{ChatList, ChatListMsg, SWITCH_MS, open_row_click};
 
 /// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
 /// one is shown.
@@ -50,6 +50,20 @@ impl ListPage {
             is_loading: false,
             has_all_chats: false,
         }
+    }
+
+    pub(super) fn scroll_to_top(&self) {
+        let adjustment = self.root.vadjustment();
+        let target = adw::PropertyAnimationTarget::new(&adjustment, "value");
+        adw::TimedAnimation::builder()
+            .widget(&self.root)
+            .value_from(adjustment.value())
+            .value_to(0.0)
+            .duration(SWITCH_MS)
+            .easing(adw::Easing::EaseOutCubic)
+            .target(&target)
+            .build()
+            .play();
     }
 
     pub(super) fn select(&self, chat_id: Option<i64>) {

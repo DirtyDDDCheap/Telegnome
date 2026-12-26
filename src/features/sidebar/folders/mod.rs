@@ -1,5 +1,8 @@
 pub mod strip;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, gtk};
@@ -28,6 +31,8 @@ struct Tab {
     list: TdChatList,
     name: String,
     button: gtk::ToggleButton,
+    /// Selected just now: the click that did it, if any, is still to be reported.
+    is_new: Rc<Cell<bool>>,
     badge: Badge,
 }
 
@@ -45,6 +50,8 @@ pub enum FoldersOutput {
     /// The lists with a tab changed.
     Changed(Vec<TdChatList>),
     Select(TdChatList),
+    /// The selected tab was clicked once more.
+    ScrollToTop,
 }
 
 #[relm4::component(pub)]
@@ -117,8 +124,7 @@ impl SimpleComponent for Folders {
                     .ok()
                     .and_then(|i| self.tabs.get(i));
                 if let Some(tab) = tab {
-                    // The button's toggled signal sends `Select`.
-                    tab.button.set_active(true);
+                    tab.button.emit_clicked();
                 }
             }
             FoldersMsg::Select(_) => {}
@@ -165,7 +171,10 @@ impl Folders {
 
         match self.tabs.iter().find(|tab| tab.list == self.selected) {
             // The button's toggled signal sends `Select`.
-            Some(tab) => tab.button.set_active(true),
+            Some(tab) => {
+                tab.button.set_active(true);
+                tab.is_new.set(false);
+            }
             None => {
                 let _ = sender.output(FoldersOutput::Select(TdChatList::Main));
             }
@@ -209,8 +218,11 @@ fn new_tab(
     let selected_list = list.clone();
     let output = sender.output_sender().clone();
     let strip = strip.downgrade();
+    let is_new: Rc<Cell<bool>> = Rc::default();
+    let toggled = is_new.clone();
     button.connect_toggled(move |button| {
         if button.is_active() {
+            toggled.set(true);
             if let Some(strip) = strip.upgrade() {
                 strip.select(button);
             }
@@ -218,10 +230,18 @@ fn new_tab(
         }
     });
 
+    let (clicked, output) = (is_new.clone(), sender.output_sender().clone());
+    button.connect_clicked(move |_| {
+        if !clicked.replace(false) {
+            output.emit(FoldersOutput::ScrollToTop);
+        }
+    });
+
     Tab {
         list,
         name,
         button,
+        is_new,
         badge,
     }
 }
