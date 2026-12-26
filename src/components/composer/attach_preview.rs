@@ -57,7 +57,8 @@ pub fn present(
         .title(gettext("Group Images"))
         .active(true)
         .build();
-    let send = gtk::Button::with_label(&gettext("Send"));
+    let send = icon_button("ggram-send-symbolic", &gettext("Send"));
+    send.add_css_class("send-button");
     let enter = send.downgrade();
     let caption = Caption::new(move || {
         if let Some(send) = enter.upgrade() {
@@ -73,8 +74,7 @@ pub fn present(
     options.add(&group);
     options.add(&add);
 
-    let cancel = gtk::Button::with_label(&gettext("Cancel"));
-    send.add_css_class("suggested-action");
+    let cancel = icon_button("ggram-close-symbolic", &gettext("Cancel"));
     // Cancel already closes the dialog.
     let header = adw::HeaderBar::builder()
         .show_start_title_buttons(false)
@@ -158,6 +158,16 @@ pub fn present(
     dialog.present(Some(parent));
 }
 
+fn icon_button(icon: &str, label: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(label)
+        .css_classes(["circular"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
 /// Ctrl+V adds images and files wherever the focus is; text still goes to the caption.
 fn paste_shortcut(preview: &Rc<Preview>) -> gtk::ShortcutController {
     let weak = Rc::downgrade(preview);
@@ -188,12 +198,7 @@ fn paste_shortcut(preview: &Rc<Preview>) -> gtk::ShortcutController {
 impl Preview {
     fn add(self: &Rc<Self>, paths: Vec<PathBuf>) {
         for path in paths {
-            let remove = gtk::Button::builder()
-                .icon_name("ggram-close-symbolic")
-                .tooltip_text(gettext("Remove"))
-                .css_classes(["circular"])
-                .build();
-            remove.update_property(&[gtk::accessible::Property::Label(&gettext("Remove"))]);
+            let remove = icon_button("ggram-close-symbolic", &gettext("Remove"));
             let picture = is_photo(&path).then(|| load_picture(&path));
             let widget = match &picture {
                 Some(picture) => image_tile(picture, &remove),
@@ -283,9 +288,9 @@ impl Preview {
         if let Some(dialog) = self.dialog.upgrade() {
             let count = items.len();
             let title = if files.is_empty() {
-                ngettext("Send Image", "Send {count} Images", count as u32)
+                ngettext("{count} Image", "{count} Images", count as u32)
             } else {
-                ngettext("Send File", "Send {count} Files", count as u32)
+                ngettext("{count} File", "{count} Files", count as u32)
             };
             dialog.set_title(&title.replace("{count}", &count.to_string()));
         }
