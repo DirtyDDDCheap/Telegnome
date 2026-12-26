@@ -1,23 +1,136 @@
-use relm4::ComponentSender;
+use std::cmp::Ordering;
+
+use relm4::adw::prelude::*;
+use relm4::typed_view::list::TypedListView;
+use relm4::{ComponentSender, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 
-use super::ChatList;
+use super::row::ChatRow;
+use super::{ChatList, ChatListMsg, open_row_click};
+
+/// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
+/// one is shown.
+pub(super) struct ListPage {
+    pub(super) list: TdChatList,
+    pub(super) rows: TypedListView<ChatRow, gtk::SingleSelection>,
+    pub(super) root: gtk::ScrolledWindow,
+    pub(super) is_loading: bool,
+    /// TDLib answered 404: every chat of the list is loaded.
+    pub(super) has_all_chats: bool,
+}
+
+impl ListPage {
+    pub(super) fn new(list: TdChatList, sender: &ComponentSender<ChatList>) -> Self {
+        let rows = TypedListView::<ChatRow, gtk::SingleSelection>::with_sorting();
+        rows.selection_model.set_autoselect(false);
+        rows.selection_model.set_can_unselect(true);
+        rows.selection_model
+            .set_selected(gtk::INVALID_LIST_POSITION);
+        let changes = sender.input_sender().clone();
+        rows.selection_model
+            .connect_selected_notify(move |_| changes.emit(ChatListMsg::SelectionChanged));
+        rows.view.add_css_class("navigation-sidebar");
+        rows.view.add_css_class("chat-list");
+        rows.view.add_controller(open_row_click(sender.clone()));
+
+        let root = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&rows.view)
+            .build();
+        let edges = sender.input_sender().clone();
+        root.connect_edge_reached(move |_, edge| {
+            if edge == gtk::PositionType::Bottom {
+                edges.emit(ChatListMsg::LoadMore);
+            }
+        });
+        Self {
+            list,
+            rows,
+            root,
+            is_loading: false,
+            has_all_chats: false,
+        }
+    }
+
+    pub(super) fn select(&self, chat_id: Option<i64>) {
+        let model = &self.rows.selection_model;
+        let position = chat_id.and_then(|chat_id| {
+            (0..model.n_items()).find(|&i| {
+                self.rows
+                    .get_visible(i)
+                    .is_some_and(|item| item.borrow().id == chat_id)
+            })
+        });
+        model.set_selected(position.unwrap_or(gtk::INVALID_LIST_POSITION));
+    }
+}
 
 impl ChatList {
-    /// Shows the main list, a folder or the archive: the rows are rebuilt from the store
-    /// (once, at idle) and the first page is requested for every list but the main one.
+    /// Slides to a folder or the main list; the archive takes their place at once.
     pub(super) fn show_list(&mut self, list: TdChatList, sender: &ComponentSender<Self>) {
+        let transition = self.transition_to(&list);
+        self.add_page(&list, sender);
         *self.shown.borrow_mut() = list;
-        self.list.clear();
-        self.has_all_chats = false;
-        self.is_loading_chats = false;
+        let root = &self.shown_page().root;
+        self.stack.set_transition_type(transition);
+        self.stack.set_visible_child(root);
+        self.strip.slide();
 
-        let chat_ids: Vec<i64> = self.store.borrow().chats.keys().copied().collect();
-        for chat_id in chat_ids {
-            self.mark_dirty(chat_id, sender);
+        let page = self.shown_page();
+        let is_partial = !page.is_loading && !page.has_all_chats;
+        if is_partial && !matches!(page.list, TdChatList::Main) {
+            self.request_chats(&self.shown_list(), sender);
         }
-        if !matches!(self.shown_list(), TdChatList::Main) {
-            self.request_chats(sender);
+    }
+
+    /// Fills the folders' pages before they are shown, and drops those of deleted folders.
+    pub(super) fn set_folders(&mut self, lists: Vec<TdChatList>, sender: &ComponentSender<Self>) {
+        let shown = self.shown_list();
+        self.pages.retain(|page| {
+            let is_kept = !matches!(page.list, TdChatList::Folder(_))
+                || page.list == shown
+                || lists.contains(&page.list);
+            if !is_kept {
+                self.stack.remove(&page.root);
+            }
+            is_kept
+        });
+        for list in &lists {
+            self.add_page(list, sender);
+        }
+        self.folders = lists;
+    }
+
+    /// The page starts with the chats known already. The app loads the main list itself.
+    pub(super) fn add_page(&mut self, list: &TdChatList, sender: &ComponentSender<Self>) {
+        if self.pages.iter().any(|page| page.list == *list) {
+            return;
+        }
+
+        let mut page = ListPage::new(list.clone(), sender);
+        let chat_ids: Vec<i64> = self.store.borrow().chats.keys().copied().collect();
+        page.rows.extend_from_iter(
+            chat_ids
+                .into_iter()
+                .filter_map(|chat_id| self.build_row(chat_id, list)),
+        );
+        page.select(self.open_chat_id);
+        self.stack.add_child(&page.root);
+        self.pages.push(page);
+        if !matches!(list, TdChatList::Main) {
+            self.request_chats(list, sender);
+        }
+    }
+
+    fn transition_to(&self, list: &TdChatList) -> gtk::StackTransitionType {
+        let place = |list: &TdChatList| self.folders.iter().position(|folder| folder == list);
+        let (Some(from), Some(to)) = (place(&self.shown_list()), place(list)) else {
+            return gtk::StackTransitionType::None;
+        };
+        match to.cmp(&from) {
+            Ordering::Less => gtk::StackTransitionType::SlideRight,
+            Ordering::Equal => gtk::StackTransitionType::None,
+            Ordering::Greater => gtk::StackTransitionType::SlideLeft,
         }
     }
 }

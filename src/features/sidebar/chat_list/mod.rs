@@ -8,13 +8,13 @@ use std::rc::Rc;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
-use relm4::typed_view::list::TypedListView;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::functions;
 
-use super::SelectDirection;
+use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
+use super::{SWITCH_MS, SelectDirection};
 use crate::components::chat_tile::ChatTileData;
 use crate::components::custom_emoji;
 use crate::features::media;
@@ -24,19 +24,23 @@ use crate::libs::tdlib::{TdError, call};
 use crate::modules::message_body;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
+use lists::ListPage;
 use row::ChatRow;
 
 const CHATS_PAGE_SIZE: i32 = 50;
 
 pub struct ChatList {
     store: SharedStore,
-    list: TypedListView<ChatRow, gtk::SingleSelection>,
+    stack: gtk::Stack,
+    /// The tabs, whose segment moves with the lists.
+    strip: TabStrip,
+    /// The main list, the folders and, once opened, the archive.
+    pages: Vec<ListPage>,
+    /// The lists with a tab, in the order of the tabs.
+    folders: Vec<TdChatList>,
     open_chat_id: Option<i64>,
     /// Chat to open once the list has loaded: the last one, or the first if `None`.
     restore: Option<Option<i64>>,
-    is_loading_chats: bool,
-    /// TDLib answered 404: every chat of the main list is loaded.
-    has_all_chats: bool,
     /// Chats changed since the last flush. TDLib sends bursts (hundreds of updates at
     /// startup or when a chat opens); each row is rebuilt and re-sorted once per burst.
     dirty: HashSet<i64>,
@@ -55,7 +59,6 @@ pub enum ChatListMsg {
     Loaded,
     LoadMore,
     MoreLoaded {
-        /// The list the request was for; the view may have switched since.
         list: TdChatList,
         has_all_chats: bool,
     },
@@ -69,6 +72,8 @@ pub enum ChatListMsg {
     /// Open a chat found by search; it may not be in the list.
     OpenChat(i64),
     ShowList(TdChatList),
+    /// The lists with a tab, in the order of the tabs.
+    Folders(Vec<TdChatList>),
     Failed(String),
 }
 
@@ -82,7 +87,7 @@ pub enum ChatListOutput {
 
 #[relm4::component(pub)]
 impl SimpleComponent for ChatList {
-    type Init = SharedStore;
+    type Init = (SharedStore, TabStrip);
     type Input = ChatListMsg;
     type Output = ChatListOutput;
 
@@ -91,57 +96,37 @@ impl SimpleComponent for ChatList {
             set_hexpand: true,
             set_vexpand: true,
 
-            gtk::ScrolledWindow {
-                set_hscrollbar_policy: gtk::PolicyType::Never,
-                connect_edge_reached[sender] => move |_, edge| {
-                    if edge == gtk::PositionType::Bottom {
-                        sender.input(ChatListMsg::LoadMore);
-                    }
-                },
-
-                #[local_ref]
-                list_view -> gtk::ListView {
-                    add_css_class: "navigation-sidebar",
-                    add_css_class: "chat-list",
-                },
+            #[local_ref]
+            stack -> gtk::Stack {
+                set_transition_duration: SWITCH_MS,
             },
 
             add_overlay = &adw::Spinner {
                 #[watch]
-                set_visible: model.list.is_empty(),
+                set_visible: model.shown_page().rows.is_empty() && !model.shown_page().has_all_chats,
             },
         }
     }
 
     fn init(
-        store: SharedStore,
+        (store, strip): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let list = TypedListView::<ChatRow, gtk::SingleSelection>::with_sorting();
-        list.selection_model.set_autoselect(false);
-        list.selection_model.set_can_unselect(true);
-        list.selection_model
-            .set_selected(gtk::INVALID_LIST_POSITION);
-        let selection_sender = sender.clone();
-        list.selection_model.connect_selected_notify(move |_| {
-            selection_sender.input(ChatListMsg::SelectionChanged)
-        });
-
-        list.view.add_controller(open_row_click(sender.clone()));
-
-        let model = ChatList {
+        let mut model = ChatList {
             store,
-            list,
+            stack: gtk::Stack::new(),
+            strip,
+            pages: Vec::new(),
+            folders: Vec::new(),
             open_chat_id: None,
             restore: None,
-            is_loading_chats: false,
-            has_all_chats: false,
             dirty: HashSet::new(),
             is_flush_scheduled: false,
             shown: Rc::new(RefCell::new(TdChatList::Main)),
         };
-        let list_view = &model.list.view;
+        model.add_page(&TdChatList::Main, &sender);
+        let stack = &model.stack;
         let widgets = view_output!();
         let error_sender = sender.clone();
         root.insert_action_group(
@@ -163,12 +148,10 @@ impl SimpleComponent for ChatList {
                 list,
                 has_all_chats,
             } => {
-                if list != self.shown_list() {
-                    return;
+                if let Some(page) = self.pages.iter_mut().find(|page| page.list == list) {
+                    page.is_loading = false;
+                    page.has_all_chats = has_all_chats;
                 }
-
-                self.is_loading_chats = false;
-                self.has_all_chats = has_all_chats;
             }
             ChatListMsg::Changed(chat_id) => self.mark_dirty(chat_id, &sender),
             ChatListMsg::Flush => self.flush(&sender),
@@ -177,9 +160,10 @@ impl SimpleComponent for ChatList {
                 let Some(saved) = self.restore else {
                     return;
                 };
+                let rows = &self.shown_page().rows;
                 let chat_id = saved
-                    .filter(|&id| self.list.find(|row| row.id == id).is_some())
-                    .or_else(|| self.list.get_visible(0).map(|item| item.borrow().id));
+                    .filter(|&id| rows.find(|row| row.id == id).is_some())
+                    .or_else(|| rows.get_visible(0).map(|item| item.borrow().id));
                 if let Some(chat_id) = chat_id {
                     self.restore_chat(chat_id, &sender);
                 }
@@ -194,12 +178,13 @@ impl SimpleComponent for ChatList {
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::Clear => {
-                self.list.clear();
+                for page in self.pages.drain(..) {
+                    self.stack.remove(&page.root);
+                }
+                self.folders.clear();
                 self.open_chat_id = None;
                 self.restore = None;
-                self.is_loading_chats = false;
-                self.has_all_chats = false;
-                *self.shown.borrow_mut() = TdChatList::Main;
+                self.show_list(TdChatList::Main, &sender);
             }
             ChatListMsg::SelectionChanged => {
                 let Some(chat_id) = self.selected_id() else {
@@ -210,6 +195,7 @@ impl SimpleComponent for ChatList {
                 }
 
                 self.open_chat_id = Some(chat_id);
+                self.select_id(chat_id);
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::ClickedOpen => {
@@ -219,9 +205,9 @@ impl SimpleComponent for ChatList {
             }
             ChatListMsg::Unselect => {
                 self.open_chat_id = None;
-                self.list
-                    .selection_model
-                    .set_selected(gtk::INVALID_LIST_POSITION);
+                for page in &self.pages {
+                    page.select(None);
+                }
             }
             ChatListMsg::Select(direction) => self.select_neighbour(direction),
             ChatListMsg::OpenChat(chat_id) => {
@@ -230,6 +216,7 @@ impl SimpleComponent for ChatList {
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::ShowList(list) => self.show_list(list, &sender),
+            ChatListMsg::Folders(lists) => self.set_folders(lists, &sender),
             ChatListMsg::Failed(error) => {
                 let _ = sender.output(ChatListOutput::Toast(error));
             }
@@ -259,40 +246,43 @@ fn open_row_click(sender: ComponentSender<ChatList>) -> gtk::GestureClick {
 }
 
 impl ChatList {
+    /// Rebuilds the chat's row in every list that has it.
     fn refresh_row(&mut self, chat_id: i64) {
         if !self.store.borrow().chats.contains_key(&chat_id) {
             return;
         }
 
-        let was_selected = self.open_chat_id == Some(chat_id);
-        let is_at_top = self
-            .list
-            .view
-            .vadjustment()
-            .is_none_or(|adjustment| adjustment.value() <= 0.0);
-
-        if let Some(position) = self.list.find(|row| row.id == chat_id) {
-            self.list.remove(position);
-        }
-
-        let Some(row) = self.build_row(chat_id) else {
-            return;
-        };
-        self.list.append(row);
-
-        if was_selected {
-            self.select_id(chat_id);
-        }
-        // ListView keeps its anchor row in view: a row sorted in above it at the top
-        // would push the list down.
-        let is_first = self
-            .list
-            .get_visible(0)
-            .is_some_and(|item| item.borrow().id == chat_id);
-        if is_at_top && is_first {
-            self.list
+        for index in 0..self.pages.len() {
+            let row = self.build_row(chat_id, &self.pages[index].list);
+            let page = &mut self.pages[index];
+            let is_at_top = page
+                .rows
                 .view
-                .scroll_to(0, gtk::ListScrollFlags::NONE, None);
+                .vadjustment()
+                .is_none_or(|adjustment| adjustment.value() <= 0.0);
+
+            if let Some(position) = page.rows.find(|row| row.id == chat_id) {
+                page.rows.remove(position);
+            }
+            let Some(row) = row else {
+                continue;
+            };
+            page.rows.append(row);
+
+            if self.open_chat_id == Some(chat_id) {
+                page.select(Some(chat_id));
+            }
+            // ListView keeps its anchor row in view: a row sorted in above it at the top
+            // would push the list down.
+            let is_first = page
+                .rows
+                .get_visible(0)
+                .is_some_and(|item| item.borrow().id == chat_id);
+            if is_at_top && is_first {
+                page.rows
+                    .view
+                    .scroll_to(0, gtk::ListScrollFlags::NONE, None);
+            }
         }
     }
 
@@ -322,16 +312,19 @@ impl ChatList {
     }
 
     fn load_more(&mut self, sender: &ComponentSender<Self>) {
-        if self.is_loading_chats || self.has_all_chats || self.list.is_empty() {
+        let page = self.shown_page();
+        if page.is_loading || page.has_all_chats || page.rows.is_empty() {
             return;
         }
 
-        self.request_chats(sender);
+        self.request_chats(&self.shown_list(), sender);
     }
 
-    fn request_chats(&mut self, sender: &ComponentSender<Self>) {
-        self.is_loading_chats = true;
-        let list = self.shown_list();
+    fn request_chats(&mut self, list: &TdChatList, sender: &ComponentSender<Self>) {
+        if let Some(page) = self.pages.iter_mut().find(|page| page.list == *list) {
+            page.is_loading = true;
+        }
+        let list = list.clone();
         let sender = sender.clone();
         relm4::spawn(async move {
             let result = call(functions::load_chats(
@@ -352,6 +345,14 @@ impl ChatList {
         self.shown.borrow().clone()
     }
 
+    fn shown_page(&self) -> &ListPage {
+        let shown = self.shown.borrow();
+        self.pages
+            .iter()
+            .find(|page| page.list == *shown)
+            .expect("a list gets its page before it is shown")
+    }
+
     fn restore_chat(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.restore = None;
         if self.open_chat_id.is_some() {
@@ -363,11 +364,10 @@ impl ChatList {
         let _ = sender.output(ChatListOutput::Restore(chat_id));
     }
 
-    fn build_row(&self, chat_id: i64) -> Option<ChatRow> {
+    fn build_row(&self, chat_id: i64, list: &TdChatList) -> Option<ChatRow> {
         let store = self.store.borrow();
         let chat = store.chats.get(&chat_id)?;
-        let list = self.shown_list();
-        let order = store::list_order(chat, &list);
+        let order = store::list_order(chat, list);
 
         if order == 0 {
             return None;
@@ -399,7 +399,7 @@ impl ChatList {
         let thumbnail = last_message
             .filter(|_| draft.is_none() && !is_typing)
             .and_then(|m| media::preview_thumbnail(&m.content));
-        let is_pinned = store::is_pinned(chat, &list);
+        let is_pinned = store::is_pinned(chat, list);
         Some(ChatRow {
             id: chat_id,
             order,
@@ -424,26 +424,21 @@ impl ChatList {
     }
 
     fn selected_id(&self) -> Option<i64> {
-        let position = self.list.selection_model.selected();
-        self.list.get_visible(position).map(|item| item.borrow().id)
+        let rows = &self.shown_page().rows;
+        let position = rows.selection_model.selected();
+        rows.get_visible(position).map(|item| item.borrow().id)
     }
 
     fn select_id(&self, chat_id: i64) {
-        let count = self.list.selection_model.n_items();
-        let position = (0..count).find(|&i| {
-            self.list
-                .get_visible(i)
-                .is_some_and(|item| item.borrow().id == chat_id)
-        });
-
-        if let Some(position) = position {
-            self.list.selection_model.set_selected(position);
+        for page in &self.pages {
+            page.select(Some(chat_id));
         }
     }
 
     fn select_neighbour(&self, direction: SelectDirection) {
-        let count = self.list.selection_model.n_items();
-        let selected = self.list.selection_model.selected();
+        let rows = &self.shown_page().rows;
+        let count = rows.selection_model.n_items();
+        let selected = rows.selection_model.selected();
 
         if count == 0 {
             return;
@@ -454,9 +449,8 @@ impl ChatList {
             (SelectDirection::Next, false) => (selected + 1).min(count - 1),
             (SelectDirection::Previous, false) => selected.saturating_sub(1),
         };
-        self.list.selection_model.set_selected(position);
-        self.list
-            .view
+        rows.selection_model.set_selected(position);
+        rows.view
             .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
     }
 }

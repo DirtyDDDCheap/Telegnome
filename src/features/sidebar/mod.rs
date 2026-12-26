@@ -19,6 +19,7 @@ use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
 use crate::features::picker::status_chooser;
 use crate::modules::store::SharedStore;
 use chat_list::{ChatList, ChatListMsg, ChatListOutput};
+use folders::strip::TabStrip;
 use folders::{Folders, FoldersMsg, FoldersOutput};
 use global_search::{GlobalSearch, GlobalSearchMsg, GlobalSearchOutput};
 use nav::PageButtons;
@@ -30,6 +31,9 @@ pub enum SelectDirection {
     Next,
     Previous,
 }
+
+/// Milliseconds a switch of folders takes, for the tabs and the chat list alike.
+const SWITCH_MS: u32 = 250;
 
 pub struct Sidebar {
     store: SharedStore,
@@ -55,6 +59,7 @@ pub struct Sidebar {
 pub enum SidebarMsg {
     Changed(i64),
     FoldersChanged,
+    FolderLists(Vec<TdChatList>),
     SelectList(TdChatList),
     /// Counts the folder tabs from 0.
     SelectFolder(i32),
@@ -234,20 +239,21 @@ impl SimpleComponent for Sidebar {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let chat_list =
-            ChatList::builder()
-                .launch(store.clone())
-                .forward(sender.output_sender(), |output| match output {
-                    ChatListOutput::Open(chat_id) => SidebarOutput::Open(chat_id),
-                    ChatListOutput::Restore(chat_id) => SidebarOutput::Restore(chat_id),
-                    ChatListOutput::Toast(text) => SidebarOutput::Toast(text),
-                });
-        let folders =
-            Folders::builder()
-                .launch(store.clone())
-                .forward(sender.input_sender(), |output| match output {
-                    FoldersOutput::Select(list) => SidebarMsg::SelectList(list),
-                });
+        let strip = TabStrip::new();
+        let chat_list = ChatList::builder()
+            .launch((store.clone(), strip.clone()))
+            .forward(sender.output_sender(), |output| match output {
+                ChatListOutput::Open(chat_id) => SidebarOutput::Open(chat_id),
+                ChatListOutput::Restore(chat_id) => SidebarOutput::Restore(chat_id),
+                ChatListOutput::Toast(text) => SidebarOutput::Toast(text),
+            });
+        let folders = Folders::builder().launch((store.clone(), strip)).forward(
+            sender.input_sender(),
+            |output| match output {
+                FoldersOutput::Changed(lists) => SidebarMsg::FolderLists(lists),
+                FoldersOutput::Select(list) => SidebarMsg::SelectList(list),
+            },
+        );
         let contacts =
             Contacts::builder()
                 .launch(store.clone())
@@ -354,6 +360,7 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
             }
+            SidebarMsg::FolderLists(lists) => self.chat_list.emit(ChatListMsg::Folders(lists)),
             SidebarMsg::SelectList(list) => {
                 if self.list != list {
                     self.list = list;

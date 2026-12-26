@@ -1,3 +1,5 @@
+pub mod strip;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, gtk};
@@ -6,6 +8,7 @@ use tdlib_rs::types::ChatListFolder;
 
 use crate::components::badge::Badge;
 use crate::modules::store::{SharedStore, Store};
+use strip::TabStrip;
 
 fn all_chats() -> String {
     gettext("All Chats")
@@ -15,7 +18,7 @@ fn all_chats() -> String {
 /// tab per folder, each with its unread chats. Hidden without folders and in the archive.
 pub struct Folders {
     store: SharedStore,
-    tabs_box: gtk::Box,
+    strip: TabStrip,
     tabs: Vec<Tab>,
     selected: TdChatList,
     is_archive_shown: bool,
@@ -39,12 +42,15 @@ pub enum FoldersMsg {
 
 #[derive(Debug)]
 pub enum FoldersOutput {
+    /// The lists with a tab changed.
+    Changed(Vec<TdChatList>),
     Select(TdChatList),
 }
 
 #[relm4::component(pub)]
 impl SimpleComponent for Folders {
-    type Init = SharedStore;
+    /// The chat list has the strip too, to move it along.
+    type Init = (SharedStore, TabStrip);
     type Input = FoldersMsg;
     type Output = FoldersOutput;
 
@@ -66,9 +72,7 @@ impl SimpleComponent for Folders {
                 set_propagate_natural_height: true,
 
                 #[local_ref]
-                tabs_box -> gtk::Box {
-                    add_css_class: "folder-tabs",
-                },
+                strip -> TabStrip {},
             },
 
             #[name = "fade_end"]
@@ -82,14 +86,13 @@ impl SimpleComponent for Folders {
     }
 
     fn init(
-        store: SharedStore,
+        (store, strip): Self::Init,
         root: Self::Root,
         _sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let tabs_box = gtk::Box::new(gtk::Orientation::Horizontal, 3);
         let model = Folders {
             store,
-            tabs_box: tabs_box.clone(),
+            strip: strip.clone(),
             tabs: Vec::new(),
             selected: TdChatList::Main,
             is_archive_shown: false,
@@ -144,10 +147,10 @@ impl Folders {
     }
 
     fn rebuild(&mut self, specs: Vec<(TdChatList, String)>, sender: &ComponentSender<Self>) {
-        while let Some(child) = self.tabs_box.first_child() {
-            self.tabs_box.remove(&child);
-        }
+        self.strip.clear();
         self.tabs.clear();
+        let lists = specs.iter().map(|(list, _)| list.clone()).collect();
+        let _ = sender.output(FoldersOutput::Changed(lists));
 
         let is_kept = specs.iter().any(|(list, _)| *list == self.selected);
         if !is_kept {
@@ -155,8 +158,8 @@ impl Folders {
         }
         for (list, name) in specs {
             let group = self.tabs.first().map(|tab| tab.button.clone());
-            let tab = new_tab(list, name, group.as_ref(), sender);
-            self.tabs_box.append(&tab.button);
+            let tab = new_tab(list, name, group.as_ref(), &self.strip, sender);
+            self.strip.append(&tab.button);
             self.tabs.push(tab);
         }
 
@@ -183,6 +186,7 @@ fn new_tab(
     list: TdChatList,
     name: String,
     group: Option<&gtk::ToggleButton>,
+    strip: &TabStrip,
     sender: &ComponentSender<Folders>,
 ) -> Tab {
     let label = gtk::Label::new(Some(&name));
@@ -204,9 +208,12 @@ fn new_tab(
 
     let selected_list = list.clone();
     let output = sender.output_sender().clone();
+    let strip = strip.downgrade();
     button.connect_toggled(move |button| {
         if button.is_active() {
-            scroll_into_view(button);
+            if let Some(strip) = strip.upgrade() {
+                strip.select(button);
+            }
             output.emit(FoldersOutput::Select(selected_list.clone()));
         }
     });
@@ -217,26 +224,6 @@ fn new_tab(
         button,
         badge,
     }
-}
-
-fn scroll_into_view(button: &gtk::ToggleButton) {
-    let button = button.clone();
-    // The tabs are allocated after the toggle that builds them.
-    gtk::glib::idle_add_local_once(move || {
-        let Some(scroller) = button.ancestor(gtk::ScrolledWindow::static_type()) else {
-            return;
-        };
-        let Some(strip) = button.parent() else { return };
-        let Some(bounds) = button.compute_bounds(&strip) else {
-            return;
-        };
-        let scroller = scroller.downcast::<gtk::ScrolledWindow>().unwrap();
-        let (start, end) = (
-            f64::from(bounds.x()),
-            f64::from(bounds.x() + bounds.width()),
-        );
-        scroller.hadjustment().clamp_page(start, end);
-    });
 }
 
 /// The tabs in order: "All Chats" at TDLib's main-list position, then the folders. Empty

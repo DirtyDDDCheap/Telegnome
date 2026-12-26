@@ -26,10 +26,16 @@ button.folder-tab:hover {
 }
 
 button.folder-tab:checked {
-  background-color: var(--headerbar-bg-color);
+  background: none;
   color: var(--fg);
-  box-shadow: 0 1px 2px alpha(black, 0.08), 0 0 0 1px alpha(black, 0.03);
   font-weight: bold;
+}
+
+/* The checked tab's segment: it lies behind the tabs and slides between them. */
+.folder-thumb {
+  border-radius: 7px;
+  background-color: var(--headerbar-bg-color);
+  box-shadow: 0 1px 2px alpha(black, 0.08), 0 0 0 1px alpha(black, 0.03);
 }
 
 /* A grey count on the other tabs; the checked tab's count takes the accent. */
@@ -40,6 +46,8 @@ button.folder-tab .unread-badge {
   font-size: 11px;
   background-color: var(--badge-muted-bg);
   color: var(--fg);
+  /* In step with the segment: SWITCH_MS and its easing. */
+  transition: background-color 250ms cubic-bezier(0.215, 0.61, 0.355, 1), color 250ms cubic-bezier(0.215, 0.61, 0.355, 1);
 }
 
 button.folder-tab:checked .unread-badge {
