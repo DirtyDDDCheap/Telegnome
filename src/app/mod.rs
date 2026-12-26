@@ -18,6 +18,7 @@ use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
+use crate::features::profile::edit;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput};
 use crate::libs::tdlib::{fire, run};
@@ -247,7 +248,11 @@ impl Component for App {
     fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
         // Before the pages: the history is laid out for bubbles or without them.
         settings::apply_appearance(&preferences::load());
-        for directory in [recorder::DIRECTORY, composer::paste::DIRECTORY] {
+        for directory in [
+            recorder::DIRECTORY,
+            composer::paste::DIRECTORY,
+            edit::DIRECTORY,
+        ] {
             paths::remove_stale_cache_files(directory);
         }
         let store = SharedStore::default();

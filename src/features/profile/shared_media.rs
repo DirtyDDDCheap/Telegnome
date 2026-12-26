@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::gdk;
+use relm4::gtk::{gdk, glib};
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use relm4::typed_view::list::{RelmListItem, TypedListView};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
@@ -22,6 +22,10 @@ use crate::modules::message_body::{self, MessageBody};
 const PAGE_SIZE: i32 = 50;
 const GRID_COLUMNS: u32 = 3;
 const THUMB: i32 = 112;
+/// The tabs and two rows of pictures.
+const MIN_HEIGHT: i32 = 300;
+/// How far a wheel click moves the page.
+const WHEEL_STEP: f64 = 60.0;
 
 /// The shared media of a chat, one `searchChatMessages` filter per tab, paged from the newest.
 pub struct SharedMedia {
@@ -101,6 +105,8 @@ impl Component for SharedMedia {
         gtk::Box {
             set_orientation: gtk::Orientation::Vertical,
             set_vexpand: true,
+            set_height_request: MIN_HEIGHT,
+            add_controller = page_scroll(),
 
             #[local_ref]
             tabs -> adw::ToggleGroup {
@@ -218,6 +224,45 @@ impl Component for SharedMedia {
             SharedMediaMsg::OpenRow(position) => self.open_row(position),
         }
     }
+}
+
+/// A page that is taller than the window scrolls before the list on the way down, and after it
+/// on the way up, as if both were one.
+fn page_scroll() -> gtk::EventControllerScroll {
+    let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+    scroll.connect_scroll(|scroll, _, dy| {
+        let Some(media) = scroll.widget().and_downcast::<gtk::Box>() else {
+            return glib::Propagation::Proceed;
+        };
+        let page = media
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>();
+        let list = std::iter::successors(media.first_child(), gtk::Widget::next_sibling)
+            .filter(|child| child.is_visible())
+            .find_map(|child| child.downcast::<gtk::ScrolledWindow>().ok());
+        let (Some(page), Some(list)) = (page, list) else {
+            return glib::Propagation::Proceed;
+        };
+
+        let (page, list) = (page.vadjustment(), list.vadjustment());
+        let end = page.upper() - page.page_size();
+        let is_turn = if dy > 0.0 {
+            page.value() < end
+        } else {
+            page.value() > 0.0 && list.value() <= 0.0
+        };
+        if !is_turn {
+            return glib::Propagation::Proceed;
+        }
+        let step = match scroll.unit() {
+            gdk::ScrollUnit::Surface => dy,
+            _ => dy * WHEEL_STEP,
+        };
+        page.set_value(page.value() + step);
+        glib::Propagation::Stop
+    });
+    scroll
 }
 
 impl SharedMedia {

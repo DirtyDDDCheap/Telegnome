@@ -1,6 +1,6 @@
 /* The composer floats over the wallpaper, as in the design: a round attach button, a pill
  * field holding the text and the emoji button, and a round send button. Each has its own
- * shadow; the bar itself is transparent. The field is 40 px tall with 9 px text margins. */
+ * shadow; the bar itself is transparent. The field is at least 40 px tall. */
 .composer {
   background: none;
   box-shadow: none;
@@ -94,5 +94,6 @@ button.send-button.recording {
 }
 
 .caption-row {
+  min-height: 50px;
   padding: 0;
 }

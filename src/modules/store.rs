@@ -5,14 +5,16 @@ use std::rc::Rc;
 
 use crate::libs::format::{self, format_last_seen};
 use crate::modules::identity::{Identity, Special, identity_of};
-use crate::modules::permissions::{is_channel, status_can_join, status_can_pin, status_can_send};
+use crate::modules::permissions::{
+    is_channel, status_can_edit_info, status_can_join, status_can_pin, status_can_send,
+};
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, InputMessageContent, MessageOrigin,
     MessageSender, NotificationSettingsScope, Update, UserStatus,
 };
 use tdlib_rs::types::{
     BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, File, FormattedText, Message,
-    Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
+    Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User, Usernames,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -371,21 +373,34 @@ impl Store {
             .then_some(t.is_channel)
     }
 
+    pub fn usernames(&self, chat: &Chat) -> Option<&Usernames> {
+        match &chat.r#type {
+            ChatType::Private(t) => self.users.get(&t.user_id)?.usernames.as_ref(),
+            ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id)?.usernames.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Whether the user may change the chat's photo, name and description.
+    pub fn can_edit_info(&self, chat: &Chat) -> bool {
+        self.is_saved_messages(chat)
+            || self.member_status(chat).is_some_and(|status| {
+                status_can_edit_info(status, &chat.permissions, is_channel(chat))
+            })
+    }
+
+    /// Only the owner may, and a basic group has none.
+    pub fn can_edit_username(&self, chat: &Chat) -> bool {
+        self.is_saved_messages(chat)
+            || matches!(chat.r#type, ChatType::Supergroup(_))
+                && matches!(self.member_status(chat), Some(ChatMemberStatus::Creator(_)))
+    }
+
     /// "@username, 1,200 subscribers" line of a search result.
     pub fn result_subtitle(&self, chat: &Chat) -> String {
-        let username = match &chat.r#type {
-            ChatType::Private(t) => self
-                .users
-                .get(&t.user_id)
-                .and_then(|u| u.usernames.as_ref())
-                .and_then(|u| u.active_usernames.first()),
-            ChatType::Supergroup(t) => self
-                .supergroups
-                .get(&t.supergroup_id)
-                .and_then(|group| group.usernames.as_ref())
-                .and_then(|u| u.active_usernames.first()),
-            _ => None,
-        };
+        let username = self
+            .usernames(chat)
+            .and_then(|usernames| usernames.active_usernames.first());
         let details = match &chat.r#type {
             ChatType::Private(_) | ChatType::Secret(_) => String::new(),
             _ => self.chat_subtitle(chat),
@@ -460,21 +475,19 @@ impl Store {
         self.users.get(&self.my_id)
     }
 
-    /// Username and phone of a private chat's user, for the profile dialog.
+    /// The username of the chat and the phone of its user, for the profile page.
     pub fn profile_details(&self, chat: &Chat) -> Vec<(&'static str, String)> {
-        let ChatType::Private(t) = &chat.r#type else {
-            return Vec::new();
-        };
-        let Some(user) = self.users.get(&t.user_id) else {
-            return Vec::new();
-        };
-        let username = user
-            .usernames
-            .as_ref()
-            .and_then(|u| u.active_usernames.first())
+        let username = self
+            .usernames(chat)
+            .and_then(|usernames| usernames.active_usernames.first())
             .map(|name| ("Username", format!("@{name}")));
-        let phone =
-            (!user.phone_number.is_empty()).then(|| ("Phone", format!("+{}", user.phone_number)));
+        let user = match &chat.r#type {
+            ChatType::Private(t) => self.users.get(&t.user_id),
+            _ => None,
+        };
+        let phone = user
+            .filter(|user| !user.phone_number.is_empty())
+            .map(|user| ("Phone", format!("+{}", user.phone_number)));
 
         username.into_iter().chain(phone).collect()
     }

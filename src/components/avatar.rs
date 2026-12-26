@@ -1,8 +1,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gettextrs::gettext;
 use relm4::adw;
-use relm4::gtk::gdk;
+use relm4::adw::prelude::*;
+use relm4::gtk::{self, gdk};
 use tdlib_rs::enums;
 use tdlib_rs::functions;
 use tdlib_rs::types::File;
@@ -62,6 +64,26 @@ pub fn bind(avatar: &adw::Avatar, bound_file: &Rc<Cell<i32>>, photo: Option<&Fil
         widget.set_custom_image(texture.as_ref());
     });
     avatar.set_custom_image(texture.as_ref());
+}
+
+/// A round button that shows the photos behind the avatar.
+pub fn photo_button(avatar: &adw::Avatar) -> gtk::Button {
+    let label = gettext("Show Photos");
+    let button = gtk::Button::builder()
+        .css_classes(["flat", "circular", "avatar-button"])
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .tooltip_text(&label)
+        .child(avatar)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&label)]);
+    button
+}
+
+/// Without a photo there is nothing to open.
+pub fn set_has_photo(button: &gtk::Button, has_photo: bool) {
+    button.set_can_target(has_photo);
+    button.set_focusable(has_photo);
 }
 
 pub fn clear() {

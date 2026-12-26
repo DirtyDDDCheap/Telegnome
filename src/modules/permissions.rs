@@ -32,6 +32,20 @@ pub fn status_can_send(
     }
 }
 
+pub fn status_can_edit_info(
+    status: &ChatMemberStatus,
+    permissions: &ChatPermissions,
+    is_channel: bool,
+) -> bool {
+    match status {
+        ChatMemberStatus::Creator(_) => true,
+        ChatMemberStatus::Administrator(a) => a.rights.can_change_info,
+        ChatMemberStatus::Member(_) => !is_channel && permissions.can_change_info,
+        ChatMemberStatus::Restricted(r) => !is_channel && r.permissions.can_change_info,
+        ChatMemberStatus::Left | ChatMemberStatus::Banned(_) => false,
+    }
+}
+
 pub fn is_channel(chat: &Chat) -> bool {
     matches!(&chat.r#type, ChatType::Supergroup(t) if t.is_channel)
 }

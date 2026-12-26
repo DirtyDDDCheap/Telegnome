@@ -110,6 +110,11 @@ fn about_row(title: &str, text: &FormattedText, toasts: &adw::ToastOverlay) -> a
         }
     }
     row.add_suffix(&content);
+    // The row's own empty title would take half of the width.
+    let header = row.child().and_then(|header| header.first_child());
+    std::iter::successors(header, gtk::Widget::next_sibling)
+        .filter(|part| part.has_css_class("title"))
+        .for_each(|title| title.set_visible(false));
     row
 }
 
@@ -125,7 +130,8 @@ async fn with_links(text: String) -> FormattedText {
 
 type AboutRequest = Pin<Box<dyn Future<Output = Option<FormattedText>>>>;
 
-fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
+/// The bio or description, empty when there is none; `None` when it can't be loaded.
+pub fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
     let client_id = tdlib::client_id();
 
     match *chat_type {
@@ -139,7 +145,7 @@ fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
                     else {
                         return None;
                     };
-                    info.bio
+                    Some(info.bio.unwrap_or_default())
                 }),
             ))
         }

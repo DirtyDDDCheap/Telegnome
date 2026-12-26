@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{Sender, adw, gtk};
 use tdlib_rs::enums;
@@ -10,6 +11,8 @@ use tdlib_rs::types::User;
 use super::{SettingsMsg, toast_error};
 use crate::components::avatar;
 use crate::components::chat_tile::avatar_text;
+use crate::features::media::photos::{self, Owner};
+use crate::features::profile::edit;
 use crate::libs::tdlib::{self, call};
 use crate::modules::phone;
 use crate::modules::store::{SharedStore, user_name};
@@ -21,6 +24,7 @@ pub struct Profile {
     group: adw::PreferencesGroup,
     avatar: adw::Avatar,
     avatar_file: Rc<Cell<i32>>,
+    photo: gtk::Button,
     name: gtk::Label,
     username: gtk::Label,
     phone: gtk::Label,
@@ -64,25 +68,59 @@ impl Profile {
             .css_classes(["profile-avatar-ring"])
             .halign(gtk::Align::Center)
             .build();
-        ring.append(&avatar);
+        let photo = avatar::photo_button(&avatar);
+        ring.append(&photo);
         header.append(&ring);
         header.append(&name);
         header.append(&contact);
+        let edit = gtk::Button::builder()
+            .label(gettext("Edit Profile"))
+            .halign(gtk::Align::Center)
+            .css_classes(["pill"])
+            .build();
+        header.append(&edit);
 
         let group = adw::PreferencesGroup::new();
         group.add(&header);
 
-        Self {
+        let profile = Self {
             group,
             avatar,
             avatar_file: Rc::default(),
+            photo,
             name,
             username,
             phone,
             separator,
             store,
             toast,
-        }
+        };
+        let shown = profile.clone();
+        profile
+            .photo
+            .connect_clicked(move |button| shown.show_photos(button));
+        let edited = profile.clone();
+        edit.connect_clicked(move |button| edited.edit(button));
+        profile
+    }
+
+    fn show_photos(&self, button: &gtk::Button) {
+        let Some(id) = self.store.borrow().my_user().map(|user| user.id) else {
+            return;
+        };
+        let toast = self.toast.clone();
+        photos::present(button, Owner::User { id, is_me: true }, move |error| {
+            toast_error(&toast, &error);
+        });
+    }
+
+    fn edit(&self, button: &gtk::Button) {
+        let store = self.store.borrow();
+        let Some(id) = store.my_user().map(|user| user.id) else {
+            return;
+        };
+        let profile = self.clone();
+        edit::present(button, &store, id, move || profile.load());
     }
 
     pub fn widget(&self) -> &adw::PreferencesGroup {
@@ -115,6 +153,7 @@ impl Profile {
             &self.avatar_file,
             user.profile_photo.as_ref().map(|photo| &photo.small),
         );
+        avatar::set_has_photo(&self.photo, user.profile_photo.is_some());
 
         let username = user
             .usernames

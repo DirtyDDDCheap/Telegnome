@@ -360,6 +360,8 @@ impl Component for Composer {
                         set_hexpand: true,
 
                         gtk::ScrolledWindow {
+                            // One line is lower than the field, by how much depends on the font.
+                            set_valign: gtk::Align::Center,
                             set_propagate_natural_height: true,
                             set_max_content_height: 192,
                             set_hscrollbar_policy: gtk::PolicyType::Never,

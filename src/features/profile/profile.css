@@ -13,3 +13,8 @@ button.profile-badge {
   min-height: 24px;
   padding: 0 2px;
 }
+
+/* A row of the edit dialog. */
+.description-text {
+  background: none;
+}

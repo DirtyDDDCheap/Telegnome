@@ -276,3 +276,10 @@ preferencesgroup > box > box > box > .title {
   font-size: 15px;
   font-weight: 700;
 }
+
+button.avatar-button {
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 999px;
+}

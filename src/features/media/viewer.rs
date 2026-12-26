@@ -5,14 +5,16 @@ use std::rc::Rc;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{Count, FoundChatMessages, SearchMessagesFilter};
+use tdlib_rs::enums::{Count, FoundChatMessages, InputChatPhoto, SearchMessagesFilter};
 use tdlib_rs::functions;
-use tdlib_rs::types::Message;
+use tdlib_rs::types::{InputChatPhotoPrevious, Message};
 
 use super::downloads::{self, Watch};
+use super::photos::Photos;
 use super::playback::open_stream;
 use super::{self as media, Media, MediaKind, MediaState};
-use crate::libs::tdlib;
+use crate::components::widgets::confirm;
+use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::message_body::MessageBody;
 
 const WINDOW_MARGIN: i32 = 48;
@@ -31,6 +33,15 @@ pub fn present(
     media: &Media,
     caption: &str,
 ) {
+    let item = Item {
+        id: message_id,
+        media: media.clone(),
+        caption: caption.to_owned(),
+    };
+    open(parent, Gallery::Chat(chat_id), item);
+}
+
+pub(super) fn open(parent: &impl IsA<gtk::Widget>, gallery: Gallery, item: Item) {
     let window = parent.root().and_downcast::<gtk::Window>();
     let (width, height) = window
         .as_ref()
@@ -63,6 +74,17 @@ pub fn present(
     header.pack_start(&previous);
     header.pack_start(&next);
     header.set_title_widget(Some(&counter));
+    let delete = nav_button("ggram-delete-symbolic", &gettext("Delete"));
+    let set_main = gtk::Button::builder()
+        .label(gettext("Set as Main Photo"))
+        .css_classes(["flat"])
+        .visible(false)
+        .build();
+    if matches!(&gallery, Gallery::Photos(photos) if photos.is_mine) {
+        delete.set_sensitive(true);
+        header.pack_end(&delete);
+        header.pack_end(&set_main);
+    }
 
     let caption_label = gtk::Label::builder()
         .wrap(true)
@@ -79,12 +101,14 @@ pub fn present(
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&page));
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&page));
+    toolbar.set_content(Some(&toasts));
     let dialog = adw::Dialog::builder()
-        .title(if media.title.is_empty() {
+        .title(if item.media.title.is_empty() {
             gettext("Media")
         } else {
-            media.title.clone()
+            item.media.title.clone()
         })
         .content_width(content.0)
         .content_height(content.1)
@@ -97,7 +121,10 @@ pub fn present(
         dialog: dialog.clone(),
         parent: parent.clone().upcast(),
         content,
-        chat_id,
+        gallery,
+        shown_id: Rc::default(),
+        toasts,
+        set_main,
         counter,
         previous,
         next,
@@ -116,6 +143,19 @@ pub fn present(
         .connect_clicked(move |_| older.go(|n| &n.older));
     let newer = viewer.clone();
     viewer.next.connect_clicked(move |_| newer.go(|n| &n.newer));
+    let main = viewer.clone();
+    viewer.set_main.connect_clicked(move |_| main.make_main());
+    let deleting = viewer.clone();
+    delete.connect_clicked(move |button| {
+        let viewer = deleting.clone();
+        confirm(
+            button,
+            &gettext("Delete this photo?"),
+            "",
+            &gettext("Delete"),
+            move || viewer.delete(),
+        );
+    });
     let keys = gtk::EventControllerKey::new();
     let arrows = viewer.clone();
     keys.connect_key_pressed(move |_, key, _, _| {
@@ -134,11 +174,7 @@ pub fn present(
         closing.watch.take();
         closing.clear_page();
     });
-    viewer.show_item(Item {
-        message_id,
-        media: media.clone(),
-        caption: caption.to_owned(),
-    });
+    viewer.show_item(item);
     dialog.present(Some(parent));
 }
 
@@ -151,15 +187,26 @@ fn nav_button(icon: &str, label: &str) -> gtk::Button {
     button
 }
 
-/// A photo or video of the chat, as the gallery shows it.
+/// Where the viewed item's neighbours come from.
 #[derive(Clone)]
-struct Item {
-    message_id: i64,
-    media: Media,
-    caption: String,
+pub(super) enum Gallery {
+    /// The photos and videos in a chat.
+    Chat(i64),
+    /// Profile photos: the older ones are on the right.
+    Photos(Photos),
 }
 
-/// The nearest items before and after the viewed one, in message order.
+/// A photo or video, as the gallery shows it.
+#[derive(Clone)]
+pub(super) struct Item {
+    /// Of the message, or of the profile photo.
+    pub id: i64,
+    pub media: Media,
+    pub caption: String,
+}
+
+/// The nearest items on the left and right of the viewed one: in a chat, the older and the
+/// newer message.
 struct Neighbours<T> {
     older: Option<T>,
     newer: Option<T>,
@@ -178,7 +225,11 @@ struct Viewer {
     dialog: adw::Dialog,
     parent: gtk::Widget,
     content: (i32, i32),
-    chat_id: i64,
+    gallery: Gallery,
+    shown_id: Rc<Cell<i64>>,
+    toasts: adw::ToastOverlay,
+    /// For the user's own earlier photos.
+    set_main: gtk::Button,
     counter: gtk::Label,
     previous: gtk::Button,
     next: gtk::Button,
@@ -202,7 +253,17 @@ impl Viewer {
         self.caption.set_visible(!item.caption.is_empty());
 
         self.load(&item.media);
-        self.locate(item.message_id, generation);
+        self.shown_id.set(item.id);
+        match &self.gallery {
+            Gallery::Chat(chat_id) => self.locate(*chat_id, item.id, generation),
+            Gallery::Photos(photos) => {
+                if let Some(located) = locate_photo(&photos.items.borrow(), item.id) {
+                    self.set_main
+                        .set_visible(photos.is_mine && located.position > 1);
+                    self.apply(located);
+                }
+            }
+        }
     }
 
     /// Moves to the neighbour on one side, if there is one.
@@ -213,10 +274,10 @@ impl Viewer {
         }
     }
 
-    fn locate(&self, message_id: i64, generation: u64) {
+    fn locate(&self, chat_id: i64, message_id: i64, generation: u64) {
         let viewer = self.clone();
         glib::spawn_future_local(async move {
-            let Some(located) = fetch_located(viewer.chat_id, message_id).await else {
+            let Some(located) = fetch_located(chat_id, message_id).await else {
                 return;
             };
             if viewer.generation.get() == generation {
@@ -232,6 +293,64 @@ impl Viewer {
                 .replace("{total}", &located.total.to_string()),
         );
         self.set_neighbours(located.around);
+    }
+
+    fn delete(&self) {
+        let (viewer, id) = (self.clone(), self.shown_id.get());
+        glib::spawn_future_local(async move {
+            match call(functions::delete_profile_photo(id, tdlib::client_id())).await {
+                Ok(()) => viewer.drop_photo(id),
+                Err(error) => viewer.show_error(&error),
+            }
+        });
+    }
+
+    /// Shows the photo that takes the place of the deleted one.
+    fn drop_photo(&self, id: i64) {
+        let Gallery::Photos(photos) = &self.gallery else {
+            return;
+        };
+        let next = {
+            let mut items = photos.items.borrow_mut();
+            let Some(index) = items.iter().position(|item| item.id == id) else {
+                return;
+            };
+            items.remove(index);
+            items.get(index).or(items.last()).cloned()
+        };
+        match next {
+            Some(item) => self.show_item(item),
+            None => {
+                self.dialog.close();
+            }
+        }
+    }
+
+    /// Telegram adds the photo again as the newest one, under an id that isn't known here.
+    fn make_main(&self) {
+        let viewer = self.clone();
+        let photo = InputChatPhoto::Previous(InputChatPhotoPrevious {
+            chat_photo_id: self.shown_id.get(),
+        });
+        self.set_main.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let set = functions::set_profile_photo(photo, false, tdlib::client_id());
+            let set = call(set).await;
+            viewer.set_main.set_sensitive(true);
+            match set {
+                Ok(()) => {
+                    viewer.dialog.close();
+                }
+                Err(error) => viewer.show_error(&error),
+            }
+        });
+    }
+
+    fn show_error(&self, error: &TdError) {
+        self.toasts
+            .add_toast(adw::Toast::new(&glib::markup_escape_text(
+                &error.to_string(),
+            )));
     }
 
     fn set_neighbours(&self, around: Neighbours<Item>) {
@@ -352,6 +471,19 @@ impl Viewer {
     }
 }
 
+fn locate_photo(items: &[Item], id: i64) -> Option<Located> {
+    let index = items.iter().position(|item| item.id == id)?;
+    let left = index.checked_sub(1).and_then(|index| items.get(index));
+    Some(Located {
+        position: index as i32 + 1,
+        total: items.len() as i32,
+        around: Neighbours {
+            older: left.cloned(),
+            newer: items.get(index + 1).cloned(),
+        },
+    })
+}
+
 /// The viewed item's place among the chat's photos and videos, and its neighbours.
 async fn fetch_located(chat_id: i64, message_id: i64) -> Option<Located> {
     let client_id = tdlib::client_id();
@@ -392,7 +524,7 @@ async fn fetch_located(chat_id: i64, message_id: i64) -> Option<Located> {
 
 fn item_of(message: &Message) -> Option<Item> {
     Some(Item {
-        message_id: message.id,
+        id: message.id,
         media: media::media_of(&message.content)?,
         caption: MessageBody::of(&message.content)
             .caption()

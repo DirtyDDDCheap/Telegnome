@@ -111,45 +111,35 @@ impl SimpleComponent for Settings {
 
         let navigation = widgets.navigation.clone();
         let sections = adw::PreferencesGroup::new();
-        let language_name = preferences::load().language.label();
-        for (icon, title, subtitle, content) in [
+        for (icon, title, content) in [
             (
                 "ggram-bell-symbolic",
                 gettext("Notifications and Sounds"),
-                None,
                 section_content(model.notifications.widget()),
             ),
             (
                 "ggram-lock-symbolic",
                 gettext("Privacy"),
-                None,
                 model.privacy.page().clone(),
             ),
             (
                 "ggram-device-symbolic",
                 gettext("Devices"),
-                None,
                 section_content(model.devices.widget()),
             ),
             (
                 "ggram-folder-symbolic",
                 gettext("Chat Folders"),
-                None,
                 section_content(model.folders.widget()),
-            ),
-            (
-                "ggram-globe-symbolic",
-                gettext("Language"),
-                Some(language_name),
-                section_content(&language_group(&toast)),
             ),
         ] {
             let page = section_page(&title, &content);
-            let row = section_row(icon, &title, subtitle.as_deref());
+            let row = section_row(icon, &title);
             let navigation = navigation.clone();
             row.connect_activated(move |_| navigation.push(&page));
             sections.add(&row);
         }
+        sections.add(&language_row(&toast));
         widgets.page.add(&sections);
         widgets.page.add(&account_group());
 
@@ -226,8 +216,19 @@ fn section_page(title: &str, content: &adw::PreferencesPage) -> adw::NavigationP
     adw::NavigationPage::new(&view, title)
 }
 
-/// A design row of the sections card: an accent glyph in a tinted square and a chevron.
-fn section_row(icon: &str, title: &str, subtitle: Option<&str>) -> adw::ActionRow {
+/// A design row of the sections card: its icon and a chevron.
+fn section_row(icon: &str, title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .activatable(true)
+        .build();
+    row.add_prefix(&section_icon(icon));
+    row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
+    row
+}
+
+/// An accent glyph in a tinted square.
+fn section_icon(icon: &str) -> gtk::Box {
     let glyph = gtk::Image::builder()
         .icon_name(icon)
         .pixel_size(16)
@@ -240,25 +241,12 @@ fn section_row(icon: &str, title: &str, subtitle: Option<&str>) -> adw::ActionRo
         .build();
     square.set_size_request(32, 32);
     square.append(&glyph);
-    let row = adw::ActionRow::builder()
-        .title(title)
-        .activatable(true)
-        .build();
-    if let Some(subtitle) = subtitle {
-        row.set_subtitle(subtitle);
-    }
-    row.add_prefix(&square);
-    row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
-    row
+    square
 }
 
 /// The interface language. The catalog is loaded at startup, so a change takes effect on the
 /// next launch.
-fn language_group(toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder()
-        .description(gettext("Follows the system language"))
-        .build();
-
+fn language_row(toast: &Sender<SettingsMsg>) -> adw::ComboRow {
     let current = preferences::load().language;
     let labels = Language::ALL.map(Language::label);
     let items: Vec<&str> = labels.iter().map(String::as_str).collect();
@@ -272,6 +260,7 @@ fn language_group(toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
                 .unwrap_or_default() as u32,
         )
         .build();
+    row.add_prefix(&section_icon("ggram-globe-symbolic"));
     let toast = toast.clone();
     row.connect_selected_notify(move |row| {
         let Some(&language) = Language::ALL.get(row.selected() as usize) else {
@@ -281,8 +270,7 @@ fn language_group(toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
         toast.emit(SettingsMsg::Toast(gettext("Restart to apply")));
     });
 
-    group.add(&row);
-    group
+    row
 }
 
 fn account_group() -> adw::PreferencesGroup {

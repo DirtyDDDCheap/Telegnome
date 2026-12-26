@@ -1,3 +1,4 @@
+pub mod edit;
 mod rows;
 mod shared_media;
 
@@ -16,6 +17,7 @@ use crate::components::chat_tile::{IdentityBadge, avatar_text};
 use crate::components::custom_emoji;
 use crate::components::widgets::{close_only_layout, sidebar_button};
 use crate::features::media::animation::set_resting;
+use crate::features::media::photos;
 use crate::features::picker::set_dialog;
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
@@ -32,8 +34,11 @@ pub struct Profile {
     title: String,
     subtitle: String,
     avatar: Option<gdk::Texture>,
+    face: adw::Avatar,
     is_muted: bool,
     can_search: bool,
+    has_photo: bool,
+    can_edit: bool,
     badge: IdentityBadge,
     identity: Option<Identity>,
     shared: Controller<SharedMedia>,
@@ -56,6 +61,10 @@ pub enum ProfileMsg {
     Search,
     Hide,
     ShowEmojiSet,
+    ShowPhotos,
+    Edit,
+    /// The bio, description or username was changed here.
+    Edited,
     Link(String),
     Toast(String),
 }
@@ -92,6 +101,15 @@ impl Component for Profile {
                     connect_clicked => ProfileMsg::Hide,
                 },
 
+                pack_end = &gtk::Button {
+                    set_icon_name: "ggram-edit-symbolic",
+                    set_tooltip_text: Some(&gettext("Edit")),
+                    update_property: &[gtk::accessible::Property::Label(&gettext("Edit"))],
+                    #[watch]
+                    set_visible: model.can_edit,
+                    connect_clicked => ProfileMsg::Edit,
+                },
+
                 #[wrap(Some)]
                 set_title_widget = &gtk::Label {
                     add_css_class: "heading",
@@ -102,6 +120,12 @@ impl Component for Profile {
             #[wrap(Some)]
             #[name = "toasts"]
             set_content = &adw::ToastOverlay {
+                // The information is always shown in full, the shared media take the rest of
+                // the height. The page scrolls only when that would be too little.
+                #[wrap(Some)]
+                set_child = &gtk::ScrolledWindow {
+                set_hscrollbar_policy: gtk::PolicyType::Never,
+
                 #[wrap(Some)]
                 set_child = &adw::Clamp {
                 set_maximum_size: CONTENT_WIDTH,
@@ -110,25 +134,14 @@ impl Component for Profile {
                 set_child = &gtk::Box {
                     set_orientation: gtk::Orientation::Vertical,
 
-                    gtk::ScrolledWindow {
-                        set_hscrollbar_policy: gtk::PolicyType::Never,
-                        set_propagate_natural_height: true,
-                        set_max_content_height: 360,
-
-                        #[wrap(Some)]
-                        set_child = &gtk::Box {
+                        gtk::Box {
                             set_orientation: gtk::Orientation::Vertical,
                             set_spacing: 12,
                             set_margin_all: 16,
 
-                            adw::Avatar {
-                                set_size: 96,
-                                set_show_initials: true,
-                                set_halign: gtk::Align::Center,
-                                #[watch]
-                                set_text: Some(&avatar_text(&model.title)),
-                                #[watch]
-                                set_custom_image: model.avatar.as_ref(),
+                            #[local_ref]
+                            photo -> gtk::Button {
+                                connect_clicked => ProfileMsg::ShowPhotos,
                             },
 
                             gtk::Box {
@@ -216,9 +229,9 @@ impl Component for Profile {
                                 set_spacing: 12,
                             },
                         },
-                    },
 
                     append: model.shared.widget(),
+                },
                 },
                 },
             },
@@ -236,17 +249,22 @@ impl Component for Profile {
                 SharedMediaOutput::Toast(text) => ProfileMsg::Toast(text),
             });
         let info = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        let face = adw::Avatar::builder().size(96).show_initials(true).build();
+        let photo = avatar::photo_button(&face);
         let badge = IdentityBadge::new();
         set_resting(&badge.root, false);
 
         let model = Profile {
             store,
+            face,
             badge,
             identity: None,
             chat_id: None,
             title: String::new(),
             subtitle: String::new(),
             avatar: None,
+            has_photo: false,
+            can_edit: false,
             is_muted: false,
             can_search: false,
             shared,
@@ -310,12 +328,27 @@ impl Component for Profile {
             ProfileMsg::Hide => {
                 let _ = sender.output(ProfileOutput::Hide);
             }
+            ProfileMsg::ShowPhotos => self.show_photos(&widgets.photo, &sender),
+            ProfileMsg::Edit => {
+                if let Some(chat_id) = self.chat_id {
+                    let sender = sender.clone();
+                    let on_saved = move || sender.input(ProfileMsg::Edited);
+                    edit::present(root, &self.store.borrow(), chat_id, on_saved);
+                }
+            }
+            ProfileMsg::Edited => {
+                self.refresh(&sender);
+                self.show_details(&widgets.info, &widgets.toasts);
+            }
             ProfileMsg::ShowEmojiSet => self.show_emoji_set(root, &sender),
             ProfileMsg::Toast(text) => {
                 let _ = sender.output(ProfileOutput::Toast(text));
             }
         }
 
+        self.face.set_text(Some(&avatar_text(&self.title)));
+        self.face.set_custom_image(self.avatar.as_ref());
+        avatar::set_has_photo(&widgets.photo, self.has_photo);
         self.update_view(widgets, sender);
     }
 }
@@ -330,6 +363,8 @@ impl Profile {
         self.title = store.display_title(chat);
         self.subtitle = store.chat_subtitle(chat);
         self.is_muted = store.is_muted(chat);
+        self.has_photo = chat.photo.is_some();
+        self.can_edit = store.can_edit_info(chat);
         self.identity = store.identity(chat, false);
         self.badge.set(self.identity);
         let sender = sender.clone();
@@ -351,6 +386,18 @@ impl Profile {
         }
         rows::add_about(&group, chat, toasts);
         info.append(&group);
+    }
+
+    fn show_photos(&self, button: &gtk::Button, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return;
+        };
+        let owner = photos::Owner::of(chat, store.is_saved_messages(chat));
+        let sender = sender.clone();
+        photos::present(button, owner, move |error| {
+            sender.input(ProfileMsg::Toast(error.to_string()));
+        });
     }
 
     fn toggle_mute(&self) {

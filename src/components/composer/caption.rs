@@ -9,8 +9,6 @@ use relm4::{adw, gtk};
 use super::rich_text::RichText;
 use super::{format, keep_cursor, paste};
 
-/// One line, as tall as the other rows.
-const MIN_HEIGHT: i32 = 50;
 const MAX_HEIGHT: i32 = 140;
 
 pub struct Caption {
@@ -64,24 +62,30 @@ impl Caption {
         let scroller = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::External)
-            .min_content_height(MIN_HEIGHT)
             .max_content_height(MAX_HEIGHT)
             .child(&view)
             .build();
         let weak = scroller.downgrade();
         // A list gives its rows only their minimum height. Idle: after the text is laid out.
-        text.buffer.connect_changed(move |_| {
+        let fit = move || {
             let weak = weak.clone();
             glib::idle_add_local_once(move || {
                 if let Some(scroller) = weak.upgrade()
                     && let Some(view) = scroller.child()
                 {
-                    let (_, height, _, _) = view.measure(gtk::Orientation::Vertical, view.width());
-                    scroller.set_min_content_height(height.clamp(MIN_HEIGHT, MAX_HEIGHT));
+                    let width = if view.width() > 0 { view.width() } else { -1 };
+                    let (_, height, _, _) = view.measure(gtk::Orientation::Vertical, width);
+                    scroller.set_min_content_height(height.min(MAX_HEIGHT));
                 }
             });
-        });
-        let overlay = gtk::Overlay::builder().child(&scroller).build();
+        };
+        fit();
+        text.buffer.connect_changed(move |_| fit());
+        // One line is lower than the row, by how much depends on the font.
+        let overlay = gtk::Overlay::builder()
+            .child(&scroller)
+            .valign(gtk::Align::Center)
+            .build();
         overlay.add_overlay(&placeholder);
         let row = adw::PreferencesRow::builder()
             .css_classes(["caption-row"])

@@ -4,6 +4,7 @@
 
 pub mod animation;
 pub mod downloads;
+pub mod photos;
 pub mod playback;
 pub mod player;
 mod sizes;
