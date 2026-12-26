@@ -22,14 +22,12 @@
   font-size: 15px;
 }
 
-/* The emoji button sits inside the field, dim and without a surface. */
-.composer-field > menubutton.composer-button {
+/* The emoji button is a circle with the same 4 px to every edge of the one-line field. */
+.composer-field button.composer-button {
   min-width: 32px;
   min-height: 32px;
   padding: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--fg-dim);
+  border-radius: 999px;
 }
 
 .composer > button.composer-button {
