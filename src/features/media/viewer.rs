@@ -41,6 +41,23 @@ pub fn present(
     open(parent, Gallery::Chat(chat_id), item);
 }
 
+/// Shows a photo or video that isn't a message's, among the others of the same page.
+pub fn present_page(parent: &impl IsA<gtk::Widget>, media: Vec<Media>, index: usize) {
+    let items: Vec<Item> = media
+        .into_iter()
+        .zip(1..)
+        .map(|(media, id)| Item {
+            id,
+            media,
+            caption: String::new(),
+        })
+        .collect();
+    let Some(shown) = items.get(index).cloned() else {
+        return;
+    };
+    open(parent, Gallery::Page(items), shown);
+}
+
 pub(super) fn open(parent: &impl IsA<gtk::Widget>, gallery: Gallery, item: Item) {
     let window = parent.root().and_downcast::<gtk::Window>();
     let (width, height) = window
@@ -194,6 +211,8 @@ pub(super) enum Gallery {
     Chat(i64),
     /// Profile photos: the older ones are on the right.
     Photos(Photos),
+    /// What a web page shows, from its start: the later ones are on the right.
+    Page(Vec<Item>),
 }
 
 /// A photo or video, as the gallery shows it.
@@ -260,6 +279,11 @@ impl Viewer {
                 if let Some(located) = locate_photo(&photos.items.borrow(), item.id) {
                     self.set_main
                         .set_visible(photos.is_mine && located.position > 1);
+                    self.apply(located);
+                }
+            }
+            Gallery::Page(items) => {
+                if let Some(located) = locate_photo(items, item.id) {
                     self.apply(located);
                 }
             }

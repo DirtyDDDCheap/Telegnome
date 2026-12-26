@@ -17,7 +17,7 @@ use tdlib_rs::enums::{AuthorizationState, Update};
 use crate::bench;
 use crate::components::composer;
 use crate::components::crop;
-use crate::components::widgets::close_dialogs_on_outside_click;
+use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
@@ -662,20 +662,6 @@ fn add_breakpoint(
 
 /// CSS `prefers-color-scheme` follows the desktop, not a theme forced in Settings, so dark
 /// styles hang off a `dark` class kept in sync with `adw::StyleManager`.
-fn track_dark_style(window: &adw::ApplicationWindow) {
-    let manager = adw::StyleManager::default();
-    let sync = |window: &adw::ApplicationWindow, is_dark: bool| {
-        if is_dark {
-            window.add_css_class("dark");
-        } else {
-            window.remove_css_class("dark");
-        }
-    };
-    sync(window, manager.is_dark());
-    let window = window.clone();
-    manager.connect_dark_notify(move |manager| sync(&window, manager.is_dark()));
-}
-
 fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     let app = relm4::main_application();
 

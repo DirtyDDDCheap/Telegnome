@@ -3,6 +3,7 @@ pub mod chat;
 pub mod contacts;
 pub mod folder_editor;
 pub mod forward;
+pub mod instant_view;
 pub mod media;
 pub mod new_group;
 pub mod picker;

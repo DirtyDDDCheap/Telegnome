@@ -1,0 +1,35 @@
+/* Like a reply's bar, only taller. */
+.link-card {
+  padding: 6px 10px 8px 9px;
+  border-left: 3px solid var(--accent-bg);
+  border-radius: 6px;
+  background-color: var(--accent-tint);
+}
+
+.link-card-site {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.link-card-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.link-card-text {
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.bubble .link-card .media {
+  border-radius: 6px;
+}
+
+.link-card-button {
+  min-height: 24px;
+  padding: 4px 8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}

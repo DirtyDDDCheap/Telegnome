@@ -20,6 +20,7 @@ use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::custom_emoji::{self, Places};
 use crate::components::glide::Glide;
+use crate::components::link_card::LinkCard;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::beside::{self, Press};
 use crate::components::message_bubble::card::{self, Card};
@@ -30,7 +31,8 @@ use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
 use crate::features::chat::selection::Summary;
 use crate::features::forward::{self, Forward};
-use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
+use crate::features::instant_view;
+use crate::features::media::{self, Media, MediaKind, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::reactions::{self, Pick};
 use crate::features::readers;
@@ -175,6 +177,10 @@ pub enum HistoryMsg {
     MediaAction(i64),
     /// A click on a link in a message.
     Link(String),
+    /// A click on the preview of a message's link.
+    OpenPreview(i64),
+    /// The button of a preview that Telegram has the whole page of.
+    OpenInstantView(i64),
     Copy(i64),
     CopyImage(i64),
     SaveGif(i64),
@@ -599,6 +605,8 @@ impl Component for MessageHistory {
             }
             HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root, &sender),
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
+            HistoryMsg::OpenPreview(message_id) => self.open_preview(message_id, root, &sender),
+            HistoryMsg::OpenInstantView(message_id) => self.open_instant_view(message_id, root),
             HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
             HistoryMsg::ShowEmojiSets(message_id) => {
                 if let Some((_, row)) = self.find_row(message_id) {
@@ -807,7 +815,7 @@ impl MessageHistory {
             return;
         }
         let Some(media) = self.media_of(message_id) else {
-            return;
+            return self.open_preview_media(message_id, root, sender);
         };
 
         match media.kind {
@@ -821,27 +829,59 @@ impl MessageHistory {
         }
     }
 
-    /// The media's button: download, cancel the transfer, or open the finished file.
-    fn media_action(&self, message_id: i64, root: &gtk::Overlay) {
-        let Some(media) = self.media_of(message_id) else {
+    /// A click on the picture of a link's preview: the photo or video that the link is about, or
+    /// else the page that the picture illustrates.
+    fn open_preview_media(
+        &self,
+        message_id: i64,
+        root: &gtk::Overlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        let link = self.find_row(message_id).and_then(|(_, row)| row.link);
+        match link {
+            Some(link) if !link.is_media_shown => self.open_preview(message_id, root, sender),
+            Some(LinkCard {
+                media: Some(media), ..
+            }) if media.kind.is_visual() => viewer::present_page(root, vec![media], 0),
+            Some(_) => self.media_action(message_id, root),
+            None => {}
+        }
+    }
+
+    /// A click on a link's preview.
+    fn open_preview(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
+        if self.selection.is_some() {
+            return;
+        }
+        let Some(link) = self.find_row(message_id).and_then(|(_, row)| row.link) else {
             return;
         };
+        if link.skips_question && links::person(&link.url).is_none() {
+            links::launch(root, &link.url);
+        } else {
+            self.open_link(&link.url, root, sender);
+        }
+    }
 
-        let file = media::downloads::latest(&media.file);
-        match media::media_state(&file) {
-            MediaState::Download => media::downloads::download(&media.file),
-            MediaState::Active => media::downloads::cancel(&media.file),
-            MediaState::Open => match media.kind {
-                MediaKind::Document => {
-                    media::playback::open_file(root, &file.local.path);
-                }
-                MediaKind::Audio | MediaKind::VoiceNote => {
-                    media::player::toggle_play(&file, root)
-                        .iter()
-                        .for_each(media::downloads::touch);
-                }
-                _ => self.present_viewer(message_id, &media, root),
-            },
+    fn open_instant_view(&self, message_id: i64, root: &gtk::Overlay) {
+        if let Some(link) = self.find_row(message_id).and_then(|(_, row)| row.link) {
+            instant_view::present(root, &link.url);
+        }
+    }
+
+    /// The media's button: download, cancel the transfer, or open the finished file.
+    fn media_action(&self, message_id: i64, root: &gtk::Overlay) {
+        let Some((_, row)) = self.find_row(message_id) else {
+            return;
+        };
+        if let Some(media) = row.media {
+            if media::press_button(&media, root) {
+                self.present_viewer(message_id, &media, root);
+            }
+        } else if let Some(media) = row.link.and_then(|link| link.media)
+            && media::press_button(&media, root)
+        {
+            viewer::present_page(root, vec![media], 0);
         }
     }
 

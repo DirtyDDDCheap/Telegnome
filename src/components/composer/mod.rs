@@ -9,6 +9,7 @@ mod emoji_pictures;
 pub mod format;
 mod join;
 mod keep_cursor;
+mod link;
 pub mod paste;
 mod poll_dialog;
 mod record;
@@ -28,13 +29,15 @@ use std::time::Duration;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::{InputMessageContent, InputMessageReplyTo, MessageTopic, UserType};
+use tdlib_rs::enums::{ChatType, InputMessageContent, InputMessageReplyTo, MessageTopic, UserType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote, Message,
+    Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote,
+    LinkPreviewOptions, Message,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
+use crate::components::link_card::LinkCard;
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
@@ -98,6 +101,8 @@ pub struct Composer {
     /// Mirrors `state != Idle` for the key handler, which must answer synchronously.
     is_composing: Rc<Cell<bool>>,
     draft: DraftState,
+    link: link::Draft,
+    link_thumbnail: Thumbnail,
     typing: Typing,
     /// The send button is a microphone: the composer is empty and not recording.
     mic: bool,
@@ -126,6 +131,13 @@ pub enum ComposerMsg {
     /// Arrow up in the empty text: the user's last message.
     EditLast,
     TextChanged,
+    /// The links in the text are settled, unless it changed since this generation.
+    PreviewLink(u64),
+    DropLinkPreview,
+    LinkMenu,
+    ToggleLinkPlace,
+    ToggleLinkSize,
+    ChooseLink(String),
     Focus,
     Send,
     Cancel,
@@ -181,6 +193,10 @@ pub enum ComposerCmd {
     Failed(String),
     Done,
     DraftSaved,
+    LinkPreview {
+        generation: u64,
+        card: Option<Box<LinkCard>>,
+    },
 }
 
 #[relm4::component(pub)]
@@ -255,6 +271,68 @@ impl Component for Composer {
                         set_valign: gtk::Align::Center,
                         add_css_class: "flat",
                         connect_clicked => ComposerMsg::Cancel,
+                    },
+                },
+
+                gtk::Box {
+                    add_css_class: "composer-target",
+                    set_spacing: 12,
+                    set_margin_start: 16,
+                    set_margin_end: 16,
+                    set_margin_top: 8,
+                    #[watch]
+                    set_visible: model.link.card.is_some() && model.recorder.is_none(),
+
+                    gtk::Image {
+                        add_css_class: "accent",
+                        set_icon_name: Some("ggram-globe-symbolic"),
+                    },
+
+                    #[local_ref]
+                    link_thumbnail -> gtk::Overlay {},
+
+                    gtk::Box {
+                        add_css_class: "composer-target-text",
+                        set_orientation: gtk::Orientation::Vertical,
+                        set_hexpand: true,
+
+                        gtk::Label {
+                            add_css_class: "caption-heading",
+                            add_css_class: "accent",
+                            set_xalign: 0.0,
+                            set_ellipsize: gtk::pango::EllipsizeMode::End,
+                            #[watch]
+                            set_label: model.link.card.as_ref().map_or("", LinkCard::site),
+                        },
+
+                        gtk::Label {
+                            add_css_class: "caption",
+                            add_css_class: "dim-label",
+                            set_xalign: 0.0,
+                            set_ellipsize: gtk::pango::EllipsizeMode::End,
+                            set_single_line_mode: true,
+                            #[watch]
+                            set_label: model.link.card.as_ref().map_or("", LinkCard::summary),
+                        },
+                    },
+
+                    #[name = "link_button"]
+                    gtk::Button {
+                        set_icon_name: "ggram-more-symbolic",
+                        set_tooltip_text: Some(&gettext("Link Preview Options")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Link Preview Options"))],
+                        set_valign: gtk::Align::Center,
+                        add_css_class: "flat",
+                        connect_clicked => ComposerMsg::LinkMenu,
+                    },
+
+                    gtk::Button {
+                        set_icon_name: "ggram-close-symbolic",
+                        set_tooltip_text: Some(&gettext("Remove Link Preview")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Remove Link Preview"))],
+                        set_valign: gtk::Align::Center,
+                        add_css_class: "flat",
+                        connect_clicked => ComposerMsg::DropLinkPreview,
                     },
                 },
 
@@ -508,6 +586,8 @@ impl Component for Composer {
             target_label,
             is_composing: Rc::new(Cell::new(false)),
             draft: DraftState::None,
+            link: link::Draft::default(),
+            link_thumbnail: Thumbnail::new(),
             typing: Typing::default(),
             mic: true,
             recorder: None,
@@ -516,6 +596,7 @@ impl Component for Composer {
             elapsed: Duration::ZERO,
         };
         let thumbnail = &model.thumbnail.root;
+        let link_thumbnail = &model.link_thumbnail.root;
         set_resting(&model.target_emoji.root, true);
         let target_text = &model.target_emoji.root;
         let widgets = view_output!();
@@ -557,7 +638,9 @@ impl Component for Composer {
         // Fires for every keystroke: only the switch between microphone and Send re-renders.
         if let ComposerMsg::TextChanged = msg {
             self.notify_typing();
-            if self.mic == self.is_mic() {
+            let had_link = self.link.card.is_some();
+            self.check_link(&sender);
+            if !had_link && self.mic == self.is_mic() {
                 return;
             }
         }
@@ -590,6 +673,18 @@ impl Component for Composer {
             }
             ComposerMsg::Close => self.close(),
             ComposerMsg::ChatChanged | ComposerMsg::TextChanged => {}
+            ComposerMsg::PreviewLink(generation) => self.preview_link(generation, &sender),
+            ComposerMsg::LinkMenu => self.show_link_menu(&widgets.link_button),
+            ComposerMsg::ToggleLinkPlace => self.link.toggle_place(),
+            ComposerMsg::ToggleLinkSize => self.link.toggle_size(),
+            ComposerMsg::ChooseLink(address) => {
+                self.link.choose(address);
+                self.preview_link(self.link.generation, &sender);
+            }
+            ComposerMsg::DropLinkPreview => {
+                self.link.drop_card();
+                widgets.composer_view.grab_focus();
+            }
             ComposerMsg::FlushDraft => self.flush_draft(&sender),
             ComposerMsg::Reply(target) => {
                 self.set_state(Event::Reply(compose_target(*target)));
@@ -671,6 +766,7 @@ impl Component for Composer {
             ComposerMsg::Join => self.join(&sender),
         }
 
+        self.check_link(&sender);
         self.mic = self.is_mic();
         self.is_recording.set(self.recorder.is_some());
         let can_write = self.can_join().is_none() && !self.is_read_only();
@@ -704,6 +800,13 @@ impl Component for Composer {
             }
             ComposerCmd::DraftSaved => {
                 let _ = sender.output(ComposerOutput::DraftSaved);
+            }
+            ComposerCmd::LinkPreview { generation, card } => {
+                if self.link.generation == generation {
+                    self.link_thumbnail
+                        .show(card.as_ref().and_then(|card| card.thumbnail()).as_ref());
+                    self.link.card = card.map(|card| *card);
+                }
             }
             ComposerCmd::Done => {}
         }
@@ -931,6 +1034,37 @@ impl Composer {
         })));
     }
 
+    /// Asks for a preview once the text's links stay the same for a moment. Secret chats get
+    /// none, as asking would tell the server what is in them.
+    fn check_link(&mut self, sender: &ComponentSender<Self>) {
+        let is_shown = !self.state.is_editing()
+            && !self.chat_is(|_, chat| matches!(chat.r#type, ChatType::Secret(_)));
+        let text = if is_shown {
+            self.text.get()
+        } else {
+            FormattedText::default()
+        };
+        if self.link.update(&text) {
+            let (input, generation) = (sender.input_sender().clone(), self.link.generation);
+            glib::timeout_add_local_once(link::DELAY, move || {
+                input.emit(ComposerMsg::PreviewLink(generation));
+            });
+        }
+    }
+
+    fn preview_link(&self, generation: u64, sender: &ComponentSender<Self>) {
+        if self.link.generation != generation {
+            return;
+        }
+        let (text, options) = (self.text.get(), self.link.options());
+        sender.oneshot_command(async move {
+            ComposerCmd::LinkPreview {
+                generation,
+                card: link::fetch(text, options).await.map(Box::new),
+            }
+        });
+    }
+
     fn notify_typing(&mut self) {
         let Some(chat_id) = self.chat_id else {
             return;
@@ -1010,6 +1144,7 @@ impl Composer {
         let state = self.state.clone();
         self.set_state(Event::Sent);
         let topic = self.topic();
+        let link_options = self.link.options();
 
         run(sender, async move {
             let id = tdlib::client_id();
@@ -1017,7 +1152,7 @@ impl Composer {
                 let edit = target.edit.unwrap_or_default();
                 return edit.save(chat_id, target.message_id, text, id).await;
             }
-            let content = text_content(parse_markdown(text, id).await);
+            let content = text_content(parse_markdown(text, id).await, link_options);
             functions::send_message(chat_id, topic, state.reply_to(), None, content, id)
                 .await
                 .map(drop)
@@ -1068,6 +1203,35 @@ impl Composer {
         popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
     }
 
+    /// What the sent preview looks like, and which link it is of.
+    fn show_link_menu(&self, button: &gtk::Button) {
+        let menu = gio::Menu::new();
+        let place = if self.link.is_above_text() {
+            gettext("Below the Message")
+        } else {
+            gettext("Above the Message")
+        };
+        menu.append(Some(&place), Some("link.place"));
+        if let Some(is_large) = self.link.is_large() {
+            let size = if is_large {
+                gettext("Smaller Media")
+            } else {
+                gettext("Larger Media")
+            };
+            menu.append(Some(&size), Some("link.size"));
+        }
+        for address in self.link.others().take(link::MAX_OTHERS) {
+            let shown = address
+                .trim_start_matches("https://")
+                .trim_start_matches("http://");
+            let label = gettext("Preview {link}").replace("{link}", &link::shortened(shown));
+            let item = gio::MenuItem::new(Some(&label), None);
+            item.set_action_and_target_value(Some("link.choose"), Some(&address.to_variant()));
+            menu.append_item(&item);
+        }
+        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
+    }
+
     fn forward_elsewhere(&self, root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Self>) {
         let Some(forward) = self.state.forward().cloned() else {
             return;
@@ -1091,11 +1255,12 @@ impl Composer {
         self.typing.cancel(chat_id);
         self.set_state(Event::Sent);
         let topic = self.topic();
+        let link_options = self.link.options();
 
         sender.oneshot_command(async move {
             if !text.text.is_empty() {
                 let id = tdlib::client_id();
-                let content = text_content(parse_markdown(text, id).await);
+                let content = text_content(parse_markdown(text, id).await, link_options);
                 let sent =
                     functions::send_message(chat_id, topic.clone(), None, None, content, id).await;
                 if let Err(error) = sent {
@@ -1353,10 +1518,13 @@ fn compose_icon(state: &ComposerState) -> &'static str {
     }
 }
 
-fn text_content(text: FormattedText) -> InputMessageContent {
+fn text_content(
+    text: FormattedText,
+    link_preview_options: Option<LinkPreviewOptions>,
+) -> InputMessageContent {
     InputMessageContent::InputMessageText(InputMessageText {
         text,
-        link_preview_options: None,
+        link_preview_options,
         clear_draft: true,
     })
 }
@@ -1388,13 +1556,27 @@ fn add_menu_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Compo
         ("caption", || ComposerMsg::ToggleForwardCaption),
         ("recipient", || ComposerMsg::ForwardElsewhere),
     ];
-    for (group_name, actions) in [("attach", ATTACH), ("forward", FORWARD)] {
+    const LINK: &[MenuAction] = &[
+        ("place", || ComposerMsg::ToggleLinkPlace),
+        ("size", || ComposerMsg::ToggleLinkSize),
+    ];
+    for (group_name, actions) in [("attach", ATTACH), ("forward", FORWARD), ("link", LINK)] {
         let group = gio::SimpleActionGroup::new();
         for &(name, msg) in actions {
             let action = gio::SimpleAction::new(name, None);
             let sender = sender.clone();
             action.connect_activate(move |_, _| sender.input(msg()));
             group.add_action(&action);
+        }
+        if group_name == "link" {
+            let choose = gio::SimpleAction::new("choose", Some(glib::VariantTy::STRING));
+            let sender = sender.clone();
+            choose.connect_activate(move |_, address| {
+                if let Some(address) = address.and_then(glib::Variant::get) {
+                    sender.input(ComposerMsg::ChooseLink(address));
+                }
+            });
+            group.add_action(&choose);
         }
         root.insert_action_group(group_name, Some(&group));
     }

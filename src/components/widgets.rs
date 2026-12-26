@@ -85,6 +85,9 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "forward.sender" => "ggram-person-symbolic",
         "forward.caption" => "ggram-chats-symbolic",
         "forward.recipient" => "ggram-forward-symbolic",
+        "link.place" => "ggram-swap-symbolic",
+        "link.size" => "ggram-resize-symbolic",
+        "link.choose" => "ggram-globe-symbolic",
         "folder.edit" => "ggram-edit-symbolic",
         "folder.delete" => "ggram-delete-symbolic",
         "folder.create" => "ggram-folder-symbolic",
@@ -361,6 +364,26 @@ fn dialog_beside(window: &adw::ApplicationWindow, x: f64, y: f64) -> Option<adw:
     let point = gtk::graphene::Point::new(x as f32, y as f32);
     let is_inside = sheet.compute_bounds(window)?.contains_point(&point);
     (!is_inside).then_some(dialog)
+}
+
+/// Keeps the window's `dark` class, which the colours in `base.css` go by, up to date.
+pub fn track_dark_style(window: &impl IsA<gtk::Window>) {
+    let sync = |window: &gtk::Window, is_dark: bool| {
+        if is_dark {
+            window.add_css_class("dark");
+        } else {
+            window.remove_css_class("dark");
+        }
+    };
+    let manager = adw::StyleManager::default();
+    let window = window.upcast_ref::<gtk::Window>();
+    sync(window, manager.is_dark());
+    let weak = window.downgrade();
+    manager.connect_dark_notify(move |manager| {
+        if let Some(window) = weak.upgrade() {
+            sync(&window, manager.is_dark());
+        }
+    });
 }
 
 /// Off when the desktop asks for reduced motion (`gtk-enable-animations`).

@@ -94,8 +94,7 @@ toolbarview.page-pane > .top-bar headerbar > windowhandle > box {
  * the search opens. */
 toolbarview.chat-pane > .top-bar .collapse-spacing,
 toolbarview.chat-pane > .top-bar .collapse-spacing headerbar > windowhandle > box,
-toolbarview.chat-pane > .top-bar .collapse-spacing searchbar > revealer > box,
-.chat-sidebar toolbarview > .top-bar .collapse-spacing {
+toolbarview.chat-pane > .top-bar .collapse-spacing searchbar > revealer > box {
   padding-top: 0;
   padding-bottom: 0;
 }

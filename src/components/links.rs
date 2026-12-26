@@ -51,26 +51,31 @@ pub fn person(uri: &str) -> Option<Person> {
 }
 
 pub fn open(parent: &impl IsA<gtk::Widget>, uri: &str) {
-    let allowed = glib::Uri::peek_scheme(uri)
-        .is_some_and(|scheme| ALLOWED_SCHEMES.contains(&scheme.to_ascii_lowercase().as_str()));
-    if !allowed {
+    if !is_allowed(uri) {
         return;
     }
-    let window = parent.root().and_downcast::<gtk::Window>();
-    let uri_owned = uri.to_owned();
+    let (launcher, uri_owned) = (parent.clone(), uri.to_owned());
     confirm(
         parent,
         &gettext("Open This Link?"),
         uri,
         &gettext("_Open"),
-        move || {
-            gtk::UriLauncher::new(&uri_owned).launch(
-                window.as_ref(),
-                gio::Cancellable::NONE,
-                |_| {},
-            );
-        },
+        move || launch(&launcher, &uri_owned),
     );
+}
+
+/// Opens a link in its app without a question.
+pub fn launch(parent: &impl IsA<gtk::Widget>, uri: &str) {
+    if !is_allowed(uri) {
+        return;
+    }
+    let window = parent.root().and_downcast::<gtk::Window>();
+    gtk::UriLauncher::new(uri).launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
+}
+
+fn is_allowed(uri: &str) -> bool {
+    glib::Uri::peek_scheme(uri)
+        .is_some_and(|scheme| ALLOWED_SCHEMES.contains(&scheme.to_ascii_lowercase().as_str()))
 }
 
 #[cfg(test)]

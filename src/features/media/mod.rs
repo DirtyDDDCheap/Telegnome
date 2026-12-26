@@ -12,10 +12,12 @@ pub mod viewer;
 
 use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
-use relm4::gtk::{gdk, gio, glib};
+use relm4::gtk::prelude::IsA;
+use relm4::gtk::{self, gdk, gio, glib};
 use tdlib_rs::enums::{MessageContent, StickerFormat, TextEntityType};
 use tdlib_rs::types::{
-    Animation, File, FormattedText, Message, Sticker, TextEntity, TextEntityTypeCustomEmoji,
+    Animation, Audio, Document, File, FormattedText, Message, Photo, Sticker, TextEntity,
+    TextEntityTypeCustomEmoji, Video, VideoNote, VoiceNote,
 };
 
 use crate::components::custom_emoji;
@@ -24,7 +26,8 @@ use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
 use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
-use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, fit_box, media_size, photo_size_for};
+pub use sizes::photo_size_for;
+use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, fit_box, media_size};
 
 const VOICE_AUTO_DOWNLOAD: i64 = 512 * 1024;
 
@@ -38,6 +41,8 @@ pub enum MediaKind {
     Document,
     Audio,
     VoiceNote,
+    /// A video on a web site: there is only its picture.
+    Embed,
 }
 
 impl MediaKind {
@@ -111,81 +116,109 @@ pub fn progress(file: &File) -> f64 {
 
 pub fn media_of(content: &MessageContent) -> Option<Media> {
     match content {
-        MessageContent::MessagePhoto(m) => {
-            let sizes = &m.photo.sizes;
-            let biggest = sizes.last()?;
-            let size = media_size(biggest.width, biggest.height);
-            let shown = photo_size_for(sizes, size.0)?;
-            Some(Media {
-                image: Some(shown.photo.clone()),
-                mini: mini(m.photo.minithumbnail.as_ref()),
-                ..base(MediaKind::Photo, size, &biggest.photo)
-            })
-        }
-        MessageContent::MessageVideo(m) => {
-            let v = &m.video;
-            Some(Media {
-                image: v.thumbnail.as_ref().map(|t| t.file.clone()),
-                mini: mini(v.minithumbnail.as_ref()),
-                duration: v.duration,
-                title: v.file_name.clone(),
-                detail: format_file_size(v.video.size),
-                ..base(MediaKind::Video, media_size(v.width, v.height), &v.video)
-            })
-        }
+        MessageContent::MessagePhoto(m) => photo_media(&m.photo),
+        MessageContent::MessageVideo(m) => Some(video_media(&m.video)),
         MessageContent::MessageAnimation(m) => Some(animation_media(&m.animation)),
-        MessageContent::MessageVideoNote(m) => {
-            let v = &m.video_note;
-            Some(Media {
-                image: v.thumbnail.as_ref().map(|t| t.file.clone()),
-                mini: mini(v.minithumbnail.as_ref()),
-                duration: v.duration,
-                ..base(
-                    MediaKind::VideoNote,
-                    (VIDEO_NOTE_SIZE, VIDEO_NOTE_SIZE),
-                    &v.video,
-                )
-            })
-        }
+        MessageContent::MessageVideoNote(m) => Some(video_note_media(&m.video_note)),
         MessageContent::MessageSticker(m) => Some(sticker_media(&m.sticker, STICKER_MAX)),
-        MessageContent::MessageDocument(m) => {
-            let d = &m.document;
-            Some(Media {
-                title: d.file_name.clone(),
-                detail: format_file_size(d.document.size),
-                ..base(MediaKind::Document, (0, 0), &d.document)
-            })
-        }
-        MessageContent::MessageAudio(m) => {
-            let a = &m.audio;
-            let title = match (a.performer.is_empty(), a.title.is_empty()) {
-                (_, true) => a.file_name.clone(),
-                (true, false) => a.title.clone(),
-                (false, false) => format!("{} – {}", a.performer, a.title),
-            };
-            Some(Media {
-                duration: a.duration,
-                title,
-                detail: format!(
-                    "{}, {}",
-                    format_duration(a.duration),
-                    format_file_size(a.audio.size)
-                ),
-                ..base(MediaKind::Audio, (0, 0), &a.audio)
-            })
-        }
-        MessageContent::MessageVoiceNote(m) => {
-            let v = &m.voice_note;
-            Some(Media {
-                duration: v.duration,
-                title: gettext("Voice message"),
-                detail: format_duration(v.duration),
-                waveform: decode_waveform(&v.waveform),
-                ..base(MediaKind::VoiceNote, (0, 0), &v.voice)
-            })
-        }
+        MessageContent::MessageDocument(m) => Some(document_media(&m.document)),
+        MessageContent::MessageAudio(m) => Some(audio_media(&m.audio)),
+        MessageContent::MessageVoiceNote(m) => Some(voice_media(&m.voice_note)),
         _ => None,
     }
+}
+
+pub fn photo_media(photo: &Photo) -> Option<Media> {
+    let biggest = photo.sizes.last()?;
+    let size = media_size(biggest.width, biggest.height);
+    let shown = photo_size_for(&photo.sizes, size.0)?;
+    Some(Media {
+        image: Some(shown.photo.clone()),
+        mini: mini(photo.minithumbnail.as_ref()),
+        ..base(MediaKind::Photo, size, &biggest.photo)
+    })
+}
+
+pub fn video_media(video: &Video) -> Media {
+    Media {
+        image: video.thumbnail.as_ref().map(|t| t.file.clone()),
+        mini: mini(video.minithumbnail.as_ref()),
+        duration: video.duration,
+        title: video.file_name.clone(),
+        detail: format_file_size(video.video.size),
+        ..base(
+            MediaKind::Video,
+            media_size(video.width, video.height),
+            &video.video,
+        )
+    }
+}
+
+pub fn video_note_media(note: &VideoNote) -> Media {
+    Media {
+        image: note.thumbnail.as_ref().map(|t| t.file.clone()),
+        mini: mini(note.minithumbnail.as_ref()),
+        duration: note.duration,
+        ..base(
+            MediaKind::VideoNote,
+            (VIDEO_NOTE_SIZE, VIDEO_NOTE_SIZE),
+            &note.video,
+        )
+    }
+}
+
+pub fn document_media(document: &Document) -> Media {
+    Media {
+        title: document.file_name.clone(),
+        detail: format_file_size(document.document.size),
+        ..base(MediaKind::Document, (0, 0), &document.document)
+    }
+}
+
+pub fn audio_media(audio: &Audio) -> Media {
+    let title = match (audio.performer.is_empty(), audio.title.is_empty()) {
+        (_, true) => audio.file_name.clone(),
+        (true, false) => audio.title.clone(),
+        (false, false) => format!("{} – {}", audio.performer, audio.title),
+    };
+    Media {
+        duration: audio.duration,
+        title,
+        detail: format!(
+            "{}, {}",
+            format_duration(audio.duration),
+            format_file_size(audio.audio.size)
+        ),
+        ..base(MediaKind::Audio, (0, 0), &audio.audio)
+    }
+}
+
+pub fn voice_media(note: &VoiceNote) -> Media {
+    Media {
+        duration: note.duration,
+        title: gettext("Voice message"),
+        detail: format_duration(note.duration),
+        waveform: decode_waveform(&note.waveform),
+        ..base(MediaKind::VoiceNote, (0, 0), &note.voice)
+    }
+}
+
+/// The button of a file, a song or a voice message, and of a video that isn't local yet.
+/// Returns whether the picture is ready for the viewer instead.
+pub fn press_button(media: &Media, parent: &impl IsA<gtk::Widget>) -> bool {
+    let file = latest(&media.file);
+    match media_state(&file) {
+        MediaState::Download => downloads::download(&media.file),
+        MediaState::Active => downloads::cancel(&media.file),
+        MediaState::Open => match media.kind {
+            MediaKind::Document => playback::open_file(parent, &file.local.path),
+            MediaKind::Audio | MediaKind::VoiceNote => player::toggle_play(&file, parent)
+                .iter()
+                .for_each(downloads::touch),
+            _ => return true,
+        },
+    }
+    false
 }
 
 pub fn animation_media(animation: &Animation) -> Media {

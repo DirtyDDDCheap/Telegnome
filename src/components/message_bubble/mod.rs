@@ -23,6 +23,7 @@ use tdlib_rs::types::{File, FormattedText, TextQuote};
 
 use crate::components::avatar;
 use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
+use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
@@ -61,6 +62,14 @@ const LIST_SPACING: i32 = 10;
 const LIST_AVATAR: i32 = 36;
 /// The widest list of bubbles, and the widest message without them.
 const COLUMN_WIDTH: i32 = 800;
+/// The rows of a message's text and of what belongs to it. A link's preview is over or under
+/// the text, and in a bubble the time is under both.
+const LINK_ROW_OVER: i32 = 0;
+const TEXT_ROW: i32 = 1;
+const LINK_ROW: i32 = 2;
+const TIME_ROW_UNDER: i32 = 3;
+/// Between a text and its link's preview.
+const LINK_GAP: i32 = 4;
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
 /// Of 65535.
@@ -127,6 +136,8 @@ pub struct MessageRow {
     pub summary: String,
     pub media: Option<Media>,
     pub card: Option<Card>,
+    /// The preview of a link in the text.
+    pub link: Option<LinkCard>,
     /// Shared by the messages of one album; 0 for the others.
     pub album_id: i64,
     /// Set for an album's first message, whose row draws all of it.
@@ -213,6 +224,7 @@ impl MessageRow {
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
         self.media = media::media_of(content);
         self.card = Card::of(content, self.is_outgoing);
+        self.link = LinkCard::of(content);
         if let Some(Card::Call { call, .. }) = &self.card {
             self.summary = message_body::call_title(call, self.is_outgoing);
         }
@@ -390,6 +402,32 @@ impl MessageRow {
         self.has_author_line() || self.forwarded_from.is_some() || self.reply.is_some()
     }
 
+    fn place_link(&self, widgets: &MessageRowWidgets) {
+        let is_over = self.link.as_ref().is_some_and(|link| link.is_over_text);
+        let is_under = self.link.is_some() && !is_over;
+        let layout = widgets.text_row.layout_manager();
+        let place = |widget: &gtk::Widget| {
+            layout
+                .as_ref()
+                .map(|layout| layout.layout_child(widget))
+                .and_downcast::<gtk::GridLayoutChild>()
+        };
+        let root = &widgets.link.root;
+        root.set_margin_top(if is_under { LINK_GAP } else { 0 });
+        root.set_margin_bottom(LINK_GAP);
+        if let Some(link) = place(root.upcast_ref()) {
+            link.set_row(if is_over { LINK_ROW_OVER } else { LINK_ROW });
+        }
+        if let Some(text) = place(widgets.light.text.root.upcast_ref()) {
+            text.set_column_span(if is_under { 2 } else { 1 });
+        }
+        if !widgets.is_list
+            && let Some(time) = place(widgets.date.root.upcast_ref())
+        {
+            time.set_row(if is_under { TIME_ROW_UNDER } else { TEXT_ROW });
+        }
+    }
+
     fn is_captioned_media(&self) -> bool {
         let is_visual = self
             .media
@@ -451,6 +489,7 @@ pub struct MessageRowWidgets {
     media: MediaContent,
     album: AlbumContent,
     card: gtk::Box,
+    link: LinkCardView,
     pills: reactions::Pills,
     /// (chat, message) of the bound message when it takes reactions, read on each menu opening.
     reaction_target: Rc<Cell<Option<(i64, i64)>>>,
@@ -536,6 +575,8 @@ impl RelmListItem for MessageRow {
         let (picture_box, file_card) = (&media.picture_box, &media.card);
         let album = AlbumContent::new();
         let album_root = &album.root;
+        let link = LinkCardView::new();
+        let link_root = &link.root;
         let pills = reactions::Pills::new();
         let pills_root = &pills.root;
         relm4::view! {
@@ -720,8 +761,10 @@ impl RelmListItem for MessageRow {
                                         set_column_spacing: 8,
 
                                         #[local_ref]
-                                        attach[0, 0, 1, 1] = text_root -> gtk::Overlay {},
+                                        attach[0, TEXT_ROW, 1, 1] = text_root -> gtk::Overlay {},
 
+                                        #[local_ref]
+                                        attach[0, LINK_ROW, 2, 1] = link_root -> gtk::Box {},
                                     },
 
                                     #[name = "comments"]
@@ -771,13 +814,14 @@ impl RelmListItem for MessageRow {
                 widget.set_halign(gtk::Align::Start);
             }
             text.set_max_width_chars(-1);
+            link_root.set_halign(gtk::Align::Start);
             // As wide as it needs, up to the times.
             reply_text.set_max_width_chars(-1);
             date.align_in_column();
             date.root.set_valign(gtk::Align::Start);
             row.append(&date.root);
         } else {
-            text_row.attach(&date.root, 1, 0, 1, 1);
+            text_row.attach(&date.root, 1, TEXT_ROW, 1, 1);
         }
 
         let message_id: Rc<Cell<i64>> = Rc::default();
@@ -886,6 +930,7 @@ impl RelmListItem for MessageRow {
                 media,
                 album,
                 card,
+                link,
                 pills,
                 reaction_target,
                 message_id,
@@ -1037,10 +1082,13 @@ impl RelmListItem for MessageRow {
                 | widgets.album.bind(self.album.as_ref(), !is_list, &date);
         widgets.light.show(self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
+        widgets.link.bind(self.id, self.link.as_ref());
+        self.place_link(widgets);
         // The time goes to the end of what is wider than the text.
         let has_comments = self.shown_stats().1.comments.is_some();
         let is_at_end = self.card.is_some()
             || self.reply.is_some()
+            || self.link.is_some()
             || self.is_captioned_media()
             || has_comments;
         widgets.date.root.set_hexpand(is_at_end && !is_list);
@@ -1062,6 +1110,7 @@ impl RelmListItem for MessageRow {
     fn unbind(&mut self, widgets: &mut MessageRowWidgets, _root: &mut gtk::Box) {
         widgets.media.unbind();
         widgets.album.unbind();
+        widgets.link.unbind();
     }
 }
 

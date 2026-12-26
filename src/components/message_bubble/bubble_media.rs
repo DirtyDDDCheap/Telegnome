@@ -306,6 +306,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     if media.kind.is_visual() {
         let icon = match (media.kind, state) {
             (MediaKind::Photo | MediaKind::Sticker, _) => None,
+            (MediaKind::Embed, _) => Some("ggram-play-symbolic"),
             (_, MediaState::Active) => Some("ggram-stop-symbolic"),
             (_, MediaState::Download) => Some("ggram-download-symbolic"),
             (_, MediaState::Open) => Some("ggram-play-symbolic"),
@@ -316,6 +317,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         let chip = match media.kind {
             _ if is_active => transfer,
             MediaKind::Photo | MediaKind::Sticker => String::new(),
+            MediaKind::Embed if media.duration == 0 => String::new(),
             _ => format::format_duration(media.duration),
         };
         widgets.chip.set_visible(!chip.is_empty());

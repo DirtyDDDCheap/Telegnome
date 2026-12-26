@@ -42,20 +42,9 @@ button.page-tab:hover {
   box-shadow: 0 0 0 2px var(--sidebar-bg);
 }
 
-/* As tall as the chat's header and on one line with it. */
-toolbarview > .top-bar headerbar.sidebar-header {
+/* The design's sidebar header: 47 px, as tall as the chat header. */
+headerbar.sidebar-header {
   min-height: 47px;
-  margin-top: 8px;
-}
-
-toolbarview > .top-bar headerbar.sidebar-header > windowhandle > box {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-/* The buttons end where the search field below them ends. */
-headerbar.sidebar-header .end {
-  margin-right: 6px;
 }
 
 /* Keeps the status beside the title. */

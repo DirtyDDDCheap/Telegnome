@@ -11,6 +11,7 @@ pub mod composer;
 pub mod crop;
 pub mod custom_emoji;
 pub mod glide;
+pub mod link_card;
 pub mod links;
 pub mod media_drag;
 pub mod message_bubble;

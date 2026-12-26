@@ -22,18 +22,24 @@ pub struct Thumbnail {
     /// more height.
     pub root: gtk::Overlay,
     picture: gtk::Picture,
+    /// Of the decoded picture: sharp on screens with twice the pixels too.
+    size: (i32, i32),
     /// The file shown now; a picture that is decoded too late is dropped.
     file_id: Rc<Cell<i32>>,
 }
 
 impl Thumbnail {
     pub fn new() -> Self {
+        Self::sized(SIZE)
+    }
+
+    pub fn sized(side: i32) -> Self {
         let picture = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Cover)
             .build();
         let place = gtk::Box::builder()
-            .width_request(SIZE)
-            .height_request(SIZE)
+            .width_request(side)
+            .height_request(side)
             .build();
         let root = gtk::Overlay::builder()
             .child(&place)
@@ -47,6 +53,7 @@ impl Thumbnail {
         Self {
             root,
             picture,
+            size: (2 * side, 2 * side),
             file_id: Rc::default(),
         }
     }
@@ -56,7 +63,7 @@ impl Thumbnail {
         self.file_id.set(LOCAL);
         let (this, path) = (self.clone(), path.to_string_lossy().into_owned());
         glib::spawn_future_local(async move {
-            let texture = textures::decode_file(path, (SIZE, SIZE)).await;
+            let texture = textures::decode_file(path, this.size).await;
             if this.file_id.get() == LOCAL {
                 this.picture.set_paintable(texture.as_ref());
                 this.root.set_visible(texture.is_some());
@@ -73,9 +80,9 @@ impl Thumbnail {
         };
 
         let (this, file) = (self.clone(), image.clone());
-        let texture = media::texture(image, (SIZE, SIZE), move || {
+        let texture = media::texture(image, self.size, move || {
             if this.file_id.get() == file.id {
-                let texture = media::texture(&file, (SIZE, SIZE), || {});
+                let texture = media::texture(&file, this.size, || {});
                 this.picture.set_paintable(texture.as_ref());
             }
         });

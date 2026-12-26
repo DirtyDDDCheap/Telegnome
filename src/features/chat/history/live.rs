@@ -279,6 +279,7 @@ impl MessageHistory {
             summary: String::new(),
             media: None,
             card: None,
+            link: None,
             album_id: message.media_album_id,
             album: None,
             is_hidden: false,

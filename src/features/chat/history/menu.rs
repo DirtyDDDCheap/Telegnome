@@ -175,6 +175,14 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         msg: HistoryMsg::OpenMedia,
     },
     IdAction {
+        name: "open-preview",
+        msg: HistoryMsg::OpenPreview,
+    },
+    IdAction {
+        name: "instant-view",
+        msg: HistoryMsg::OpenInstantView,
+    },
+    IdAction {
         name: "media-action",
         msg: HistoryMsg::MediaAction,
     },

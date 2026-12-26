@@ -76,7 +76,7 @@ impl Edit {
             return Ok(());
         }
         if !self.is_caption {
-            let content = text_content(text);
+            let content = text_content(text, None);
             return functions::edit_message_text(chat_id, message_id, content, client_id)
                 .await
                 .map(drop);

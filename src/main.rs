@@ -35,6 +35,8 @@ const STYLES: &str = concat!(
     "\n",
     include_str!("features/chat/history/history.css"),
     include_str!("components/message_bubble/message_bubble.css"),
+    include_str!("components/link_card.css"),
+    include_str!("features/instant_view/instant_view.css"),
     "\n",
     include_str!("features/chat/selection/selection.css"),
     "\n",

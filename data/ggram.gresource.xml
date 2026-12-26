@@ -32,6 +32,7 @@
     <file alias="ggram-forward-symbolic.svg">icons/ggram-forward-symbolic.svg</file>
     <file alias="ggram-globe-symbolic.svg">icons/ggram-globe-symbolic.svg</file>
     <file alias="ggram-info-symbolic.svg">icons/ggram-info-symbolic.svg</file>
+    <file alias="ggram-instant-view-symbolic.svg">icons/ggram-instant-view-symbolic.svg</file>
     <file alias="ggram-lock-symbolic.svg">icons/ggram-lock-symbolic.svg</file>
     <file alias="ggram-menu-symbolic.svg">icons/ggram-menu-symbolic.svg</file>
     <file alias="ggram-mic-symbolic.svg">icons/ggram-mic-symbolic.svg</file>
@@ -47,6 +48,7 @@
     <file alias="ggram-eye-symbolic.svg">icons/ggram-eye-symbolic.svg</file>
     <file alias="ggram-quote-symbolic.svg">icons/ggram-quote-symbolic.svg</file>
     <file alias="ggram-reply-symbolic.svg">icons/ggram-reply-symbolic.svg</file>
+    <file alias="ggram-resize-symbolic.svg">icons/ggram-resize-symbolic.svg</file>
     <file alias="ggram-search-symbolic.svg">icons/ggram-search-symbolic.svg</file>
     <file alias="ggram-select-symbolic.svg">icons/ggram-select-symbolic.svg</file>
     <file alias="ggram-send-symbolic.svg">icons/ggram-send-symbolic.svg</file>
@@ -54,6 +56,7 @@
     <file alias="ggram-settings-symbolic.svg">icons/ggram-settings-symbolic.svg</file>
     <file alias="ggram-star-symbolic.svg">icons/ggram-star-symbolic.svg</file>
     <file alias="ggram-stop-symbolic.svg">icons/ggram-stop-symbolic.svg</file>
+    <file alias="ggram-swap-symbolic.svg">icons/ggram-swap-symbolic.svg</file>
     <file alias="ggram-poll-symbolic.svg">icons/ggram-poll-symbolic.svg</file>
     <file alias="ggram-camera-symbolic.svg">icons/ggram-camera-symbolic.svg</file>
     <file alias="ggram-sidebar-symbolic.svg">icons/ggram-sidebar-symbolic.svg</file>
