@@ -13,6 +13,7 @@ use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, Sender, SimpleComponent, adw, gtk};
 
 use crate::components::widgets::{icon_button, sidebar_button};
+use crate::features::player;
 use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
@@ -81,6 +82,8 @@ impl SimpleComponent for Settings {
                         },
                     },
 
+                    add_top_bar: &player_bar,
+
                     #[wrap(Some)]
                     #[name = "page"]
                     set_content = &adw::PreferencesPage {
@@ -105,6 +108,7 @@ impl SimpleComponent for Settings {
             devices: Devices::new(toast.clone()),
             folders: Folders::new(store, toast.clone()),
         };
+        let player_bar = player::bar::bar();
         let widgets = view_output!();
 
         widgets.page.add(model.profile.widget());
@@ -218,6 +222,7 @@ fn section_page(title: &str, content: &adw::PreferencesPage) -> adw::NavigationP
     header.pack_start(&sidebar_button(false));
     header.pack_start(&back);
     view.add_top_bar(&header);
+    view.add_top_bar(&player::bar::bar());
     view.set_content(Some(content));
     adw::NavigationPage::new(&view, title)
 }

@@ -4,8 +4,8 @@ use relm4::{ComponentController, adw};
 use super::{App, last_chat};
 use crate::components::avatar;
 use crate::features::chat::ChatPageMsg;
-use crate::features::media;
 use crate::features::sidebar::SidebarMsg;
+use crate::features::{media, player};
 use crate::libs::tdlib;
 use crate::modules::store;
 
@@ -14,6 +14,7 @@ impl App {
         self.is_ready = false;
         self.open_chat = None;
         *self.store.borrow_mut() = store::Store::default();
+        player::stop();
         avatar::clear();
         media::clear();
         last_chat::forget();

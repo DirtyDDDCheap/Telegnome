@@ -18,6 +18,7 @@ use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
 use crate::features::picker::dock::Dock;
+use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
 use crate::modules::preferences;
@@ -45,6 +46,8 @@ const MOUSE_BACK: u32 = 8;
 const PINNED_SHOWN_CLASS: &str = "pinned-shown";
 /// On the chat overlay while the search bar shows: the insets grow by its card.
 const SEARCH_SHOWN_CLASS: &str = "search-shown";
+/// The same for the player.
+const PLAYER_SHOWN_CLASS: &str = "player-shown";
 
 pub struct ChatPage {
     store: SharedStore,
@@ -190,6 +193,7 @@ impl Component for ChatPage {
                 add_top_bar: model.header.widget(),
                 add_top_bar: model.selection.widget(),
                 add_top_bar: model.search.widget(),
+                add_top_bar: &player_bar,
 
                 // The pinned bar floats over the history, inset from the edges.
                 #[wrap(Some)]
@@ -353,6 +357,7 @@ impl Component for ChatPage {
             drop_card: DropCard::new(),
             pending_jump: None,
         };
+        let player_bar = player::bar::bar();
         let widgets = view_output!();
         let dropped = sender.input_sender().clone();
         model.drop_card.install(&widgets.chat_area, move |paths| {
@@ -362,6 +367,7 @@ impl Component for ChatPage {
         let content = widgets.content.clone();
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
+        mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
 
         let actions = gio::SimpleActionGroup::new();
         // Capture phase: the message field has the focus.

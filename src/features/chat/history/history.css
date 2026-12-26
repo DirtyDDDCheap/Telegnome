@@ -116,46 +116,51 @@ overlay.messages {
  * below them and the day chip moves below them too. Scrolling still passes under the cards, since
  * the inset is padding of the scrolled list; GTK draws rows inside the padding box and scroll_to
  * aligns to the content box, so jumps land just below the cards.
+ * The player's card adds as much as the pinned one.
  * T = 63 (header) or 118 (+ search); the pinned card is 48 px + 8: 63 / 119 / 118 / 174. */
+.player-shown {
+  --player-inset: 56px;
+}
+
 .pinned-slot {
-  margin-top: 63px;
+  margin-top: calc(63px + var(--player-inset, 0px));
 }
 
 .search-shown .pinned-slot {
-  margin-top: 118px;
+  margin-top: calc(118px + var(--player-inset, 0px));
 }
 
 listview.messages {
-  padding-top: 63px;
+  padding-top: calc(63px + var(--player-inset, 0px));
 }
 
 .sticky-day {
-  margin-top: 71px;
+  margin-top: calc(71px + var(--player-inset, 0px));
 }
 
 .pinned-shown listview.messages {
-  padding-top: 119px;
+  padding-top: calc(119px + var(--player-inset, 0px));
 }
 
 .pinned-shown .sticky-day {
-  margin-top: 127px;
+  margin-top: calc(127px + var(--player-inset, 0px));
 }
 
 .search-shown listview.messages,
 listview.search-results {
-  padding-top: 118px;
+  padding-top: calc(118px + var(--player-inset, 0px));
 }
 
 .search-shown .sticky-day {
-  margin-top: 126px;
+  margin-top: calc(126px + var(--player-inset, 0px));
 }
 
 .search-shown.pinned-shown listview.messages {
-  padding-top: 174px;
+  padding-top: calc(174px + var(--player-inset, 0px));
 }
 
 .search-shown.pinned-shown .sticky-day {
-  margin-top: 182px;
+  margin-top: calc(182px + var(--player-inset, 0px));
 }
 
 .history-scroller > undershoot.top,

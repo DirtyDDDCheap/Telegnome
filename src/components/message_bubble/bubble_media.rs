@@ -11,6 +11,7 @@ use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{Media, MediaKind, MediaState};
+use crate::features::player;
 use crate::libs::format;
 
 /// The widgets of a message's media: a picture with overlays, or a card. Both are built
@@ -294,7 +295,7 @@ const MIN_BAR_HEIGHT: f64 = 4.0;
 fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     let state = media::media_state(file);
     let is_active = state == MediaState::Active;
-    let is_playing = media::player::is_playing(file);
+    let is_playing = player::is_playing(file);
     let total = format::format_file_size(file.size.max(file.expected_size));
     let done = format::format_file_size(if file.remote.is_uploading_active {
         file.remote.uploaded_size
@@ -329,10 +330,10 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
 
     let icon = match (media.kind, state) {
         (_, MediaState::Active) => "ggram-stop-symbolic",
-        (_, MediaState::Download) => "ggram-download-symbolic",
+        (MediaKind::Document, MediaState::Download) => "ggram-download-symbolic",
         (MediaKind::Document, MediaState::Open) => "document-open-symbolic",
         (_, MediaState::Open) if is_playing => "ggram-pause-symbolic",
-        (_, MediaState::Open) => "ggram-play-symbolic",
+        _ => "ggram-play-symbolic",
     };
     widgets.card_button.set_icon_name(icon);
     widgets

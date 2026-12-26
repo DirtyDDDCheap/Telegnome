@@ -46,6 +46,7 @@ const STYLES: &str = concat!(
     "\n",
     include_str!("features/reactions/reactions.css"),
     include_str!("features/picker/picker.css"),
+    include_str!("features/player/player.css"),
     "\n",
     "\n",
     include_str!("features/profile/profile.css"),

@@ -132,7 +132,7 @@ pub fn clear() {
     REQUESTED.with_borrow_mut(HashSet::clear);
 }
 
-pub(super) async fn download_now(file_id: i32) -> Option<String> {
+pub async fn download_now(file_id: i32) -> Option<String> {
     let result =
         functions::download_file(file_id, PRIORITY_PREFETCH, 0, 0, true, tdlib::client_id()).await;
     let Ok(enums::File::File(file)) = result else {

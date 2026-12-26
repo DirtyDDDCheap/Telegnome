@@ -6,6 +6,7 @@ use tdlib_rs::enums::{ConnectionState, Update};
 use super::App;
 use crate::features::chat::ChatPageMsg;
 use crate::features::media;
+use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
 
@@ -42,13 +43,18 @@ impl App {
                     self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
                 }
             }
+            Update::DeleteMessages(ref u) => {
+                if u.is_permanent {
+                    player::forget(u.chat_id, &u.message_ids);
+                }
+                self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
+            }
             Update::MessageSendSucceeded(_)
             | Update::MessageSendFailed(_)
             | Update::MessageIsPinned(_)
             | Update::MessageInteractionInfo(_)
             | Update::MessageContent(_)
-            | Update::MessageEdited(_)
-            | Update::DeleteMessages(_) => {
+            | Update::MessageEdited(_) => {
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
             _ => {

@@ -13,7 +13,8 @@ use tdlib_rs::types::Message;
 
 use crate::components::links;
 use crate::features::media::downloads::{self, Watch};
-use crate::features::media::{self as media, Media, MediaKind, MediaState, viewer};
+use crate::features::media::{self as media, Media, viewer};
+use crate::features::player::Origin;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::markup;
@@ -45,17 +46,19 @@ pub enum Tab {
     Media,
     Files,
     Links,
+    Music,
     Voice,
 }
 
 impl Tab {
-    const ALL: [Tab; 4] = [Tab::Media, Tab::Files, Tab::Links, Tab::Voice];
+    const ALL: [Tab; 5] = [Tab::Media, Tab::Files, Tab::Links, Tab::Music, Tab::Voice];
 
     fn label(self) -> String {
         match self {
             Tab::Media => gettext("Media"),
             Tab::Files => gettext("Files"),
             Tab::Links => gettext("Links"),
+            Tab::Music => gettext("Music"),
             Tab::Voice => gettext("Voice"),
         }
     }
@@ -65,6 +68,7 @@ impl Tab {
             Tab::Media => SearchMessagesFilter::PhotoAndVideo,
             Tab::Files => SearchMessagesFilter::Document,
             Tab::Links => SearchMessagesFilter::Url,
+            Tab::Music => SearchMessagesFilter::Audio,
             Tab::Voice => SearchMessagesFilter::VoiceNote,
         }
     }
@@ -347,23 +351,13 @@ impl SharedMedia {
         if let Some(url) = &row.url {
             links::open(&self.list.view, url);
         } else if let Some(media) = &row.media {
-            file_action(media, &self.list.view);
+            let origin = self.chat_id.map(|chat_id| Origin {
+                chat_id,
+                message_id: row.message_id,
+                topic: None,
+            });
+            media::press_button(media, origin, &self.list.view);
         }
-    }
-}
-
-/// A file's button: download, cancel, open a document, or play audio and voice notes.
-fn file_action(media: &Media, parent: &impl IsA<gtk::Widget>) {
-    let file = downloads::latest(&media.file);
-    match media::media_state(&file) {
-        MediaState::Download => downloads::download(&media.file),
-        MediaState::Active => downloads::cancel(&media.file),
-        MediaState::Open if media.kind == MediaKind::Document => {
-            media::playback::open_file(parent, &file.local.path);
-        }
-        MediaState::Open => media::player::toggle_play(&file, parent)
-            .iter()
-            .for_each(downloads::touch),
     }
 }
 
@@ -475,6 +469,7 @@ fn show_thumbnail(picture: &gtk::Picture, bound: &Rc<Cell<i64>>, message_id: i64
 
 /// A file, voice note or link of the list tabs.
 pub struct SharedRow {
+    message_id: i64,
     icon: &'static str,
     title: String,
     detail: String,
@@ -493,6 +488,7 @@ impl SharedRow {
                 };
                 let url = markup::first_link(text)?;
                 Some(Self {
+                    message_id: message.id,
                     icon: "insert-link-symbolic",
                     title: message_body::snippet(&url),
                     detail: date,
@@ -500,13 +496,15 @@ impl SharedRow {
                     url: Some(url),
                 })
             }
-            Tab::Files | Tab::Voice => {
+            Tab::Files | Tab::Music | Tab::Voice => {
                 let media = media::media_of(&message.content)?;
                 let (icon, title) = match tab {
+                    Tab::Music => ("ggram-playlist-symbolic", media.title.clone()),
                     Tab::Voice => ("ggram-mic-symbolic", media.title.clone()),
                     _ => ("text-x-generic-symbolic", media.title.clone()),
                 };
                 Some(Self {
+                    message_id: message.id,
                     icon,
                     title,
                     detail: format!("{}, {date}", media.detail),

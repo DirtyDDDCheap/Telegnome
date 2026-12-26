@@ -91,9 +91,11 @@ toolbarview.page-pane > .top-bar headerbar > windowhandle > box {
 }
 
 /* libadwaita adds 3 px around each bar once there are several: the header would move down when
- * the search opens. */
+ * the search or the player opens. */
 toolbarview.chat-pane > .top-bar .collapse-spacing,
+toolbarview.page-pane > .top-bar .collapse-spacing,
 toolbarview.chat-pane > .top-bar .collapse-spacing headerbar > windowhandle > box,
+toolbarview.page-pane > .top-bar .collapse-spacing headerbar > windowhandle > box,
 toolbarview.chat-pane > .top-bar .collapse-spacing searchbar > revealer > box {
   padding-top: 0;
   padding-bottom: 0;

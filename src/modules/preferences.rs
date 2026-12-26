@@ -8,6 +8,7 @@ use crate::libs::paths::data_file;
 const APPEARANCE: &str = "appearance";
 const NOTIFICATIONS: &str = "notifications";
 const WINDOW: &str = "window";
+const PLAYER: &str = "player";
 pub const SIDEBAR_WIDTH: i32 = 392;
 /// Nine emoji in a row.
 pub const PICKER_WIDTH: i32 = SIDEBAR_WIDTH;
@@ -150,6 +151,10 @@ pub struct Preferences {
     pub picker_width: i32,
     /// Emoji, stickers and GIFs stay open beside the chat.
     pub picker_panel: bool,
+    /// The speeds and the volume of the player, in percent.
+    pub music_rate: i32,
+    pub voice_rate: i32,
+    pub volume: i32,
 }
 
 impl Default for Preferences {
@@ -165,6 +170,9 @@ impl Default for Preferences {
             sidebar_width: SIDEBAR_WIDTH,
             picker_width: PICKER_WIDTH,
             picker_panel: false,
+            music_rate: 100,
+            voice_rate: 100,
+            volume: 100,
         }
     }
 }
@@ -209,6 +217,13 @@ pub fn load() -> Preferences {
         picker_panel: file
             .boolean(WINDOW, "picker-panel")
             .unwrap_or(defaults.picker_panel),
+        music_rate: file
+            .integer(PLAYER, "music-rate")
+            .unwrap_or(defaults.music_rate),
+        voice_rate: file
+            .integer(PLAYER, "voice-rate")
+            .unwrap_or(defaults.voice_rate),
+        volume: file.integer(PLAYER, "volume").unwrap_or(defaults.volume),
     }
 }
 
@@ -232,5 +247,8 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(WINDOW, "sidebar-width", preferences.sidebar_width);
     file.set_integer(WINDOW, "picker-width", preferences.picker_width);
     file.set_boolean(WINDOW, "picker-panel", preferences.picker_panel);
+    file.set_integer(PLAYER, "music-rate", preferences.music_rate);
+    file.set_integer(PLAYER, "voice-rate", preferences.voice_rate);
+    file.set_integer(PLAYER, "volume", preferences.volume);
     let _ = file.save_to_file(path());
 }

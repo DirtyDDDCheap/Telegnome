@@ -59,6 +59,9 @@ src/features/picker/mod.rs
 src/features/picker/reaction_chooser.rs
 src/features/picker/set_dialog.rs
 src/features/picker/status_chooser.rs
+src/features/player/bar.rs
+src/features/player/mod.rs
+src/features/player/playlist.rs
 src/features/profile/edit.rs
 src/features/profile/mod.rs
 src/features/profile/rows.rs

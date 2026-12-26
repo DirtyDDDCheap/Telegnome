@@ -34,6 +34,7 @@ use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
 use crate::features::media::{self, Media, MediaKind, viewer};
 use crate::features::picker::{self, set_dialog};
+use crate::features::player::Origin;
 use crate::features::reactions::{self, Pick};
 use crate::features::readers;
 use crate::libs::format;
@@ -875,11 +876,16 @@ impl MessageHistory {
             return;
         };
         if let Some(media) = row.media {
-            if media::press_button(&media, root) {
+            let origin = self.chat_id.map(|chat_id| Origin {
+                chat_id,
+                message_id,
+                topic: self.thread.as_ref().map(|thread| thread.topic()),
+            });
+            if media::press_button(&media, origin, root) {
                 self.present_viewer(message_id, &media, root);
             }
         } else if let Some(media) = row.link.and_then(|link| link.media)
-            && media::press_button(&media, root)
+            && media::press_button(&media, None, root)
         {
             viewer::present_page(root, vec![media], 0);
         }

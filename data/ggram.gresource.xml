@@ -63,6 +63,16 @@
     <file alias="ggram-users-symbolic.svg">icons/ggram-users-symbolic.svg</file>
     <file alias="ggram-verified-symbolic.svg">icons/ggram-verified-symbolic.svg</file>
     <file alias="ggram-video-symbolic.svg">icons/ggram-video-symbolic.svg</file>
+    <file alias="ggram-previous-symbolic.svg">icons/ggram-previous-symbolic.svg</file>
+    <file alias="ggram-next-symbolic.svg">icons/ggram-next-symbolic.svg</file>
+    <file alias="ggram-volume-symbolic.svg">icons/ggram-volume-symbolic.svg</file>
+    <file alias="ggram-volume-off-symbolic.svg">icons/ggram-volume-off-symbolic.svg</file>
+    <file alias="ggram-playlist-symbolic.svg">icons/ggram-playlist-symbolic.svg</file>
+    <file alias="ggram-repeat-symbolic.svg">icons/ggram-repeat-symbolic.svg</file>
+    <file alias="ggram-repeat-one-symbolic.svg">icons/ggram-repeat-one-symbolic.svg</file>
+    <file alias="ggram-shuffle-symbolic.svg">icons/ggram-shuffle-symbolic.svg</file>
+    <file alias="ggram-order-symbolic.svg">icons/ggram-order-symbolic.svg</file>
+    <file alias="ggram-order-reversed-symbolic.svg">icons/ggram-order-reversed-symbolic.svg</file>
   </gresource>
   <gresource prefix="/dev/ggram/Ggram/icons/scalable/apps">
     <file alias="dev.ggram.Ggram.svg">dev.ggram.Ggram.svg</file>

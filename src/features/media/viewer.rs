@@ -14,6 +14,7 @@ use super::photos::Photos;
 use super::playback::open_stream;
 use super::{self as media, Media, MediaKind, MediaState};
 use crate::components::widgets::confirm;
+use crate::features::player;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::message_body::MessageBody;
 
@@ -486,6 +487,14 @@ impl Viewer {
             viewer.dialog.close();
         });
         stream.set_loop(is_looped);
+        // A GIF makes no sound of its own.
+        if !is_looped {
+            stream.connect_playing_notify(|stream| {
+                if stream.is_playing() {
+                    player::pause();
+                }
+            });
+        }
         let video = gtk::Video::builder()
             .media_stream(&stream)
             .autoplay(true)

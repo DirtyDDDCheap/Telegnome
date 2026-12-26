@@ -7,5 +7,6 @@ pub mod keyring;
 pub mod lottie;
 pub mod paths;
 pub mod recorder;
+pub mod sound;
 pub mod tdlib;
 pub mod textures;

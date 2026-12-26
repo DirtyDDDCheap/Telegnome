@@ -18,6 +18,7 @@ use crate::components::widgets::{close_only_layout, sidebar_button};
 use crate::features::media::animation::set_resting;
 use crate::features::media::photos;
 use crate::features::picker::set_dialog;
+use crate::features::player;
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
 use crate::modules::identity::Identity;
@@ -117,6 +118,7 @@ impl Component for Profile {
                     set_label: &gettext("Profile"),
                 },
             },
+            add_top_bar: &player_bar,
 
             #[wrap(Some)]
             #[name = "toasts"]
@@ -273,6 +275,7 @@ impl Component for Profile {
             can_search: false,
             shared,
         };
+        let player_bar = player::bar::bar();
         let widgets = view_output!();
 
         let link = gio::SimpleAction::new("link", Some(glib::VariantTy::STRING));

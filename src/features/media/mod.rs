@@ -6,7 +6,6 @@ pub mod animation;
 pub mod downloads;
 pub mod photos;
 pub mod playback;
-pub mod player;
 mod sizes;
 pub mod viewer;
 
@@ -21,6 +20,7 @@ use tdlib_rs::types::{
 };
 
 use crate::components::custom_emoji;
+use crate::features::player;
 use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
@@ -67,6 +67,8 @@ pub struct Media {
     pub mini: Option<Vec<u8>>,
     pub duration: i32,
     pub title: String,
+    /// Who performs a song; `title` names them too.
+    pub artist: String,
     pub detail: String,
     pub waveform: Vec<u8>,
     /// How `file` plays in place of `image`: animated stickers.
@@ -184,6 +186,7 @@ pub fn audio_media(audio: &Audio) -> Media {
     Media {
         duration: audio.duration,
         title,
+        artist: audio.performer.clone(),
         detail: format!(
             "{}, {}",
             format_duration(audio.duration),
@@ -204,17 +207,25 @@ pub fn voice_media(note: &VoiceNote) -> Media {
 }
 
 /// The button of a file, a song or a voice message, and of a video that isn't local yet.
-/// Returns whether the picture is ready for the viewer instead.
-pub fn press_button(media: &Media, parent: &impl IsA<gtk::Widget>) -> bool {
+/// `origin` is the message it is in, whose neighbours play next. Returns whether the picture is
+/// ready for the viewer instead.
+pub fn press_button(
+    media: &Media,
+    origin: Option<player::Origin>,
+    parent: &impl IsA<gtk::Widget>,
+) -> bool {
     let file = latest(&media.file);
+    let is_sound = matches!(media.kind, MediaKind::Audio | MediaKind::VoiceNote);
+    // A sound that isn't local yet downloads first, then plays.
+    if is_sound && (media_state(&file) != MediaState::Active || player::is_loading(&file)) {
+        player::press(media, origin);
+        return false;
+    }
     match media_state(&file) {
         MediaState::Download => downloads::download(&media.file),
         MediaState::Active => downloads::cancel(&media.file),
         MediaState::Open => match media.kind {
             MediaKind::Document => playback::open_file(parent, &file.local.path),
-            MediaKind::Audio | MediaKind::VoiceNote => player::toggle_play(&file, parent)
-                .iter()
-                .for_each(downloads::touch),
             _ => return true,
         },
     }
@@ -271,6 +282,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         image: None,
         mini: None,
         duration: 0,
+        artist: String::new(),
         title: String::new(),
         detail: String::new(),
         waveform: Vec::new(),

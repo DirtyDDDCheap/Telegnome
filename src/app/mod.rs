@@ -22,6 +22,7 @@ use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
+use crate::features::player;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput};
 use crate::libs::tdlib::{fire, run};
@@ -60,6 +61,12 @@ const ACTIONS: &[WindowAction] = &[
         title: || gettext("About Telegnome"),
         accels: &[],
         msg: || AppMsg::ShowAbout,
+    },
+    WindowAction {
+        name: "show-playing",
+        title: || gettext("Show in Chat"),
+        accels: &[],
+        msg: || AppMsg::ShowPlaying,
     },
     WindowAction {
         name: "log-out",
@@ -153,6 +160,8 @@ pub enum AppMsg {
     RestoreChat(i64),
     ChatsLoaded,
     ShowChat(i64),
+    /// The message of the song or voice message that plays.
+    ShowPlaying,
     CloseChat,
     /// To the chat or profile that was open before.
     Back,
@@ -219,11 +228,16 @@ impl Component for App {
 
                             add_named: (model.chat_page.widget(), Some("chat")),
                             add_named: (model.settings.widget(), Some("settings")),
-                            add_named[Some("contacts")] = &adw::StatusPage {
-                                add_css_class: "status-icon-circle",
-                                set_icon_name: Some("ggram-contacts-symbolic"),
-                                set_title: &gettext("Choose a Contact"),
-                                set_description: Some(&gettext("Pick a contact to start a chat")),
+                            add_named[Some("contacts")] = &adw::ToolbarView {
+                                add_top_bar: &player_bar,
+
+                                #[wrap(Some)]
+                                set_content = &adw::StatusPage {
+                                    add_css_class: "status-icon-circle",
+                                    set_icon_name: Some("ggram-contacts-symbolic"),
+                                    set_title: &gettext("Choose a Contact"),
+                                    set_description: Some(&gettext("Pick a contact to start a chat")),
+                                },
                             },
 
                             #[watch]
@@ -264,6 +278,7 @@ impl Component for App {
             paths::remove_stale_cache_files(directory);
         }
         let store = SharedStore::default();
+        player::init(store.clone());
         let auth = AuthPage::builder()
             .launch(())
             .forward(sender.input_sender(), |out| match out {
@@ -331,6 +346,7 @@ impl Component for App {
             open_chat: None,
             delete_toast: None,
         };
+        let player_bar = player::bar::bar();
         let widgets = view_output!();
         close_dialogs_on_outside_click(&root);
 
@@ -393,6 +409,14 @@ impl Component for App {
             } => {
                 self.show_chat(chat_id, &widgets.split_view);
                 self.chat_page.emit(ChatPageMsg::JumpTo(message_id));
+            }
+            AppMsg::ShowPlaying => {
+                if let Some(origin) = player::track().and_then(|track| track.origin) {
+                    sender.input(AppMsg::OpenMessage {
+                        chat_id: origin.chat_id,
+                        message_id: origin.message_id,
+                    });
+                }
             }
             AppMsg::RestoreChat(chat_id) => self.open_chat(chat_id),
             AppMsg::ChatsLoaded => self.sidebar.emit(SidebarMsg::Loaded),
@@ -511,6 +535,7 @@ impl App {
         }
 
         self.is_quitting = true;
+        player::stop();
         self.chat_page.emit(ChatPageMsg::FlushDraft);
         glib::timeout_add_local_once(QUIT_TIMEOUT, || relm4::main_application().quit());
     }

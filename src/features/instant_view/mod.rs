@@ -274,7 +274,7 @@ impl Page {
             .map(|media| media.media.clone())
             .collect();
         drop(shown);
-        if (opens_viewer && is_visual) || media::press_button(&media, &self.scroller) {
+        if (opens_viewer && is_visual) || media::press_button(&media, None, &self.scroller) {
             viewer::present_page(&self.scroller, gallery, position);
         }
     }

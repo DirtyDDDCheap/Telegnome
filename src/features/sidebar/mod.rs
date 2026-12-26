@@ -18,6 +18,7 @@ use crate::components::chat_tile::IdentityBadge;
 use crate::components::widgets::sidebar_button;
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
 use crate::features::picker::status_chooser;
+use crate::features::player;
 use crate::modules::store::SharedStore;
 use chat_list::{ChatList, ChatListMsg, ChatListOutput};
 use folders::strip::TabStrip;
@@ -49,6 +50,7 @@ pub struct Sidebar {
     search_entry: gtk::SearchEntry,
     page: Page,
     is_collapsed: bool,
+    has_sound: bool,
     query: String,
     connection: Option<String>,
     is_archive_shown: bool,
@@ -73,6 +75,8 @@ pub enum SidebarMsg {
     ShowArchive(bool),
     ShowPage(Page),
     Collapsed(bool),
+    /// The player got something to play, or stopped.
+    Sound(bool),
     NewGroup,
     Clear,
     Connection(Option<String>),
@@ -186,6 +190,15 @@ impl SimpleComponent for Sidebar {
                             set_margin_end: 12,
                             set_margin_bottom: 8,
                             set_spacing: 6,
+                        },
+
+                        // One pane has no chat page beside the list to show the player.
+                        add_top_bar = &gtk::Box {
+                            set_orientation: gtk::Orientation::Vertical,
+                            add_css_class: "sidebar-player",
+                            #[watch]
+                            set_visible: model.is_collapsed && model.has_sound,
+                            append: &player_bar,
                         },
 
                         // No transition: opacity animations on large widgets drop frames.
@@ -341,11 +354,17 @@ impl SimpleComponent for Sidebar {
             search_entry,
             page: Page::Chats,
             is_collapsed: false,
+            has_sound: false,
             query: String::new(),
             connection: None,
             is_archive_shown: false,
             list: TdChatList::Main,
         };
+        let player_bar = player::bar::bar();
+        let input = sender.input_sender().clone();
+        player_bar.connect_visible_notify(move |bar| {
+            input.emit(SidebarMsg::Sound(bar.get_visible()));
+        });
         let widgets = view_output!();
         widgets.bottom_bar.append(&model.bottom_bar.root);
         // The list is never narrower than the bar.
@@ -405,6 +424,7 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::ShowPage(page) => self.show_page(page, &sender),
             SidebarMsg::Collapsed(is_collapsed) => self.is_collapsed = is_collapsed,
+            SidebarMsg::Sound(has_sound) => self.has_sound = has_sound,
             SidebarMsg::NewGroup => {
                 let _ = sender.output(SidebarOutput::NewGroup);
             }

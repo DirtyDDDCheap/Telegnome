@@ -47,6 +47,7 @@ use crate::features::forward::{self, Forward};
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media};
 use crate::features::picker::{self, Pick};
+use crate::features::player;
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
@@ -1359,6 +1360,7 @@ impl Composer {
     }
 
     fn start_recording(&mut self, sender: &ComponentSender<Self>) {
+        player::pause();
         let input = sender.input_sender().clone();
         match Recorder::start(move |event| input.emit(ComposerMsg::Voice(event))) {
             Ok(recorder) => {
