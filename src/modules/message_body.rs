@@ -3,6 +3,8 @@ use relm4::gtk::glib;
 use tdlib_rs::enums::{CallDiscardReason, MessageContent, MessageSender, MessageSendingState};
 use tdlib_rs::types::{Chat, FormattedText, Message, MessageCall};
 
+use crate::modules::rich_text;
+
 pub const RECEIPT_PENDING: &str = "🕓";
 pub const RECEIPT_SENT: &str = "✓";
 pub const RECEIPT_READ: &str = "✓✓";
@@ -72,6 +74,15 @@ impl<'a> MessageBody<'a> {
             .map(|caption| caption.text.clone())
     }
 
+    /// The text or caption with its formatting; `None` when there is none.
+    pub fn formatted(&self) -> Option<&'a FormattedText> {
+        let text = match self {
+            MessageBody::Text(text) => Some(*text),
+            body => body.caption(),
+        };
+        text.filter(|text| !text.text.is_empty())
+    }
+
     pub fn caption(&self) -> Option<&'a FormattedText> {
         match self {
             MessageBody::Media { caption, .. } => Some(caption),
@@ -86,13 +97,6 @@ pub fn text_of(message: &Message) -> String {
         MessageContent::MessageCall(call) => call_title(call, message.is_outgoing),
         content => message_text(content),
     }
-}
-
-/// What a reply shows of the message: the caption alone where there is one.
-pub fn reply_text(message: &Message) -> String {
-    MessageBody::of(&message.content)
-        .caption_text()
-        .unwrap_or_else(|| text_of(message))
 }
 
 pub fn call_title(call: &MessageCall, is_outgoing: bool) -> String {
@@ -167,6 +171,10 @@ const SNIPPET_CHARS: usize = 100;
 /// post to a preview label costs milliseconds on every resize frame.
 pub fn snippet(text: &str) -> String {
     start_of(text, SNIPPET_CHARS)
+}
+
+pub fn formatted_snippet(text: &FormattedText) -> FormattedText {
+    rich_text::one_line(text, SNIPPET_CHARS)
 }
 
 /// The same for the chat list's two-line previews.

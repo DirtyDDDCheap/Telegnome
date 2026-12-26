@@ -5,6 +5,7 @@
 pub mod avatar;
 pub mod chat_header;
 pub mod chat_tile;
+pub mod clipboard;
 pub mod composer;
 pub mod glide;
 pub mod links;

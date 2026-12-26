@@ -8,9 +8,10 @@ use tdlib_rs::enums::Update;
 use tdlib_rs::functions;
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
-use crate::components::composer::{Composer, ComposerMsg, ComposerOutput, ReplyTarget};
+use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
+use crate::features::forward::Forward;
 use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
 use crate::modules::store::SharedStore;
@@ -51,8 +52,8 @@ pub struct ChatPage {
     selection: Controller<SelectionBar>,
     /// Escape leaves selection mode; disabled elsewhere, so Escape reaches the window.
     leave_selection: gio::SimpleAction,
-    /// A reply that waits for the chat it goes to.
-    pending_reply: Option<(i64, ReplyTarget)>,
+    /// A reply or forward that waits for the chat it goes to.
+    pending_compose: Option<(i64, ComposerMsg)>,
     /// A message to show in a chat that is about to open.
     pending_jump: Option<(i64, Target)>,
 }
@@ -78,6 +79,10 @@ pub enum ChatPageMsg {
     History(Box<HistoryOutput>),
     JumpTo(i64),
     EditLast,
+    ForwardIn {
+        chat_id: i64,
+        forward: Box<Forward>,
+    },
     Toast(String),
     SearchToggled(bool),
     SearchClosed,
@@ -190,6 +195,9 @@ impl Component for ChatPage {
                     ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
                     ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
                     ComposerOutput::EditLast => ChatPageMsg::EditLast,
+                    ComposerOutput::ForwardIn { chat_id, forward } => {
+                        ChatPageMsg::ForwardIn { chat_id, forward }
+                    }
                     ComposerOutput::DraftSaved => ChatPageMsg::DraftSaved,
                 });
 
@@ -259,7 +267,7 @@ impl Component for ChatPage {
             pinned,
             selection,
             leave_selection: leave_selection.clone(),
-            pending_reply: None,
+            pending_compose: None,
             pending_jump: None,
         };
         let widgets = view_output!();
@@ -319,6 +327,9 @@ impl Component for ChatPage {
             ChatPageMsg::Profile(output) => self.on_profile(output, &sender),
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
+            }
+            ChatPageMsg::ForwardIn { chat_id, forward } => {
+                self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
             }
             ChatPageMsg::EditLast => self.history.emit(HistoryMsg::EditLast),
             ChatPageMsg::FlushDraft => {
@@ -385,8 +396,8 @@ impl ChatPage {
         self.header.emit(HeaderMsg::Open(chat_id));
         self.search.emit(ChatSearchMsg::Open(chat_id));
         self.composer.emit(ComposerMsg::Open(chat_id));
-        if let Some((_, target)) = self.pending_reply.take_if(|(id, _)| *id == chat_id) {
-            self.composer.emit(ComposerMsg::Reply(target));
+        if let Some((_, msg)) = self.pending_compose.take_if(|(id, _)| *id == chat_id) {
+            self.composer.emit(msg);
         }
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Open(chat_id));
@@ -428,8 +439,10 @@ impl ChatPage {
             }
             HistoryOutput::Reply(target) => self.composer.emit(ComposerMsg::Reply(target)),
             HistoryOutput::ReplyIn { chat_id, target } => {
-                self.pending_reply = Some((chat_id, target));
-                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+                self.compose_in(chat_id, ComposerMsg::Reply(target), sender);
+            }
+            HistoryOutput::ForwardIn { chat_id, forward } => {
+                self.compose_in(chat_id, ComposerMsg::Forward(forward), sender);
             }
             HistoryOutput::Edit(target) => self.composer.emit(ComposerMsg::Edit(target)),
             HistoryOutput::Pin(message_id) => self.pinned.emit(PinnedMsg::Pin(message_id)),
@@ -437,6 +450,15 @@ impl ChatPage {
             HistoryOutput::PinChanged => self.pinned.emit(PinnedMsg::PinChanged),
             HistoryOutput::PinnedDeleted(ids) => self.pinned.emit(PinnedMsg::Deleted(ids)),
             HistoryOutput::Selection(summary) => self.show_selection(summary),
+        }
+    }
+
+    fn compose_in(&mut self, chat_id: i64, msg: ComposerMsg, sender: &ComponentSender<Self>) {
+        if self.chat_id == Some(chat_id) {
+            self.composer.emit(msg);
+        } else {
+            self.pending_compose = Some((chat_id, msg));
+            let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
         }
     }
 

@@ -1,3 +1,4 @@
+mod pending;
 pub mod request;
 
 use gettextrs::gettext;
@@ -14,6 +15,8 @@ use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::widgets::MenuEntry;
 use crate::modules::store;
 use crate::modules::store::Store;
+
+pub use pending::Forward;
 
 const DIALOG_WIDTH: i32 = 360;
 const DIALOG_HEIGHT: i32 = 480;

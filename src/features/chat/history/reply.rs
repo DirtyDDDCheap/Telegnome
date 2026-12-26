@@ -2,17 +2,30 @@
 //! another chat.
 
 use tdlib_rs::enums::TextEntityType;
-use tdlib_rs::types::{InputTextQuote, MessageReplyToMessage, TextEntity};
+use tdlib_rs::types::{InputTextQuote, MessageReplyToMessage};
 
 use super::*;
 use crate::components::composer::ReplyTarget;
 use crate::components::message_bubble::text_selection::{self, Selection};
+use crate::modules::markup;
 use crate::modules::message_body::MessageBody;
+use crate::modules::rich_text;
 
 impl MessageHistory {
     pub(super) fn start_reply(&self, message_id: i64, sender: &ComponentSender<Self>) {
         if let Some(target) = self.reply_target(message_id) {
-            let _ = sender.output(HistoryOutput::Reply(target));
+            let _ = sender.output(HistoryOutput::Reply(Box::new(target)));
+        }
+    }
+
+    /// A double click beside the message.
+    pub(super) fn reply_beside(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let can_reply = self
+            .find_row(message_id)
+            .is_some_and(|(_, row)| row.can_reply);
+        if can_reply && self.selection.is_none() {
+            text_selection::clear();
+            self.start_reply(message_id, sender);
         }
     }
 
@@ -24,7 +37,7 @@ impl MessageHistory {
         sender.oneshot_command(async move {
             match delete::properties(chat_id, target.message_id).await {
                 Ok(properties) if properties.can_be_replied_in_another_chat => {
-                    HistoryCmd::ReplyElsewhere(target)
+                    HistoryCmd::ReplyElsewhere(Box::new(target))
                 }
                 Ok(_) => {
                     HistoryCmd::Notice(gettext("This message can't be replied to in another chat"))
@@ -48,14 +61,14 @@ impl MessageHistory {
         forward::present(root, &self.store.borrow(), &title, move |chat_id| {
             let target = target.clone();
             let _ = sender.output(if chat_id == from_chat_id {
-                HistoryOutput::Reply(target)
+                HistoryOutput::Reply(Box::new(target))
             } else {
                 HistoryOutput::ReplyIn {
                     chat_id,
-                    target: ReplyTarget {
+                    target: Box::new(ReplyTarget {
                         from_chat_id: Some(from_chat_id),
                         ..target
-                    },
+                    }),
                 }
             });
         });
@@ -78,6 +91,7 @@ impl MessageHistory {
             message_id: row.id,
             author: self.full_name(&row),
             image: row.media.and_then(Media::into_preview),
+            text: row.formatted,
             summary: row.summary,
             quote,
             from_chat_id: None,
@@ -118,13 +132,13 @@ impl MessageHistory {
         let quote = reply.quote.clone().filter(|quote| quote.is_manual);
         let quoted = quote
             .as_ref()
-            .map(|quote| message_body::snippet(&quote.text.text));
+            .map(|quote| markup::preview(Some(&quote.text), ""));
         // Only replies to other chats' messages carry the origin.
         let Some(origin) = &reply.origin else {
             let found = self.find_reply(message, reply.message_id, sender, pending);
             return match quoted {
-                Some(text) => Reply {
-                    text,
+                Some(markup) => Reply {
+                    markup,
                     quote,
                     ..found
                 },
@@ -132,9 +146,8 @@ impl MessageHistory {
             };
         };
         let content = reply.content.as_ref().map(|content| {
-            MessageBody::of(content)
-                .caption_text()
-                .unwrap_or_else(|| message_body::message_text(content))
+            let body = MessageBody::of(content);
+            markup::preview(body.formatted(), &body.summary())
         });
         Reply {
             chat_id: reply.chat_id,
@@ -145,49 +158,17 @@ impl MessageHistory {
                 .as_ref()
                 .and_then(media::media_of)
                 .and_then(Media::into_preview),
-            text: quoted
-                .or_else(|| content.map(|text| message_body::snippet(&text)))
-                .unwrap_or_else(|| gettext("Message")),
+            markup: quoted.or(content).unwrap_or_else(|| gettext("Message")),
             quote,
         }
     }
 }
 
-/// `None` when the selection doesn't match the text. Telegram counts in UTF-16 units.
+/// `None` when the selection doesn't match the text.
 fn quote(source: &FormattedText, selection: &Selection) -> Option<InputTextQuote> {
-    let selected = &selection.text;
-    let before: String = source.text.chars().take(selection.start).collect();
-    if !source.text[before.len()..].starts_with(selected.as_str()) {
-        return None;
-    }
-    let trimmed = selected.trim_start();
-    let skipped = &selected[..selected.len() - trimmed.len()];
-    let text = trimmed.trim_end().to_owned();
-    let start = utf16_len(&before) + utf16_len(skipped);
-    let end = start + utf16_len(&text);
-
-    let entities = source
-        .entities
-        .iter()
-        .filter(|entity| can_be_quoted(&entity.r#type))
-        .filter_map(|entity| {
-            let from = entity.offset.max(start);
-            let to = (entity.offset + entity.length).min(end);
-            (from < to).then(|| TextEntity {
-                offset: from - start,
-                length: to - from,
-                r#type: entity.r#type.clone(),
-            })
-        })
-        .collect();
-    Some(InputTextQuote {
-        text: FormattedText { text, entities },
-        position: start,
-    })
-}
-
-fn utf16_len(text: &str) -> i32 {
-    text.encode_utf16().count() as i32
+    let (mut text, position) = rich_text::part(source, selection.start, &selection.text)?;
+    text.entities.retain(|entity| can_be_quoted(&entity.r#type));
+    Some(InputTextQuote { text, position })
 }
 
 /// The only entities that Telegram keeps in quotes.
@@ -205,6 +186,8 @@ fn can_be_quoted(kind: &TextEntityType) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use tdlib_rs::types::TextEntity;
+
     use super::*;
 
     fn entity(offset: i32, length: i32, kind: TextEntityType) -> TextEntity {
@@ -219,8 +202,8 @@ mod tests {
         Selection {
             message_id: 1,
             start,
-            end,
             text: text.chars().skip(start).take(end - start).collect(),
+            source: FormattedText::default(),
         }
     }
 

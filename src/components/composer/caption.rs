@@ -7,7 +7,7 @@ use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
 use super::rich_text::RichText;
-use super::{format, keep_cursor};
+use super::{format, keep_cursor, paste};
 
 /// One line, as tall as the other rows.
 const MIN_HEIGHT: i32 = 50;
@@ -34,6 +34,7 @@ impl Caption {
             .build();
         view.update_property(&[gtk::accessible::Property::Label(&gettext("Caption"))]);
         format::install(&view, &text);
+        paste::install_formatted(&view, &text);
         keep_cursor::install(&view);
 
         let keys = gtk::EventControllerKey::new();

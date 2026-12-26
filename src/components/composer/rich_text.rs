@@ -76,10 +76,27 @@ impl RichText {
             self.buffer.tag_table().remove(&tag);
         }
 
+        self.apply_entities(text, 0);
+    }
+
+    /// Takes the place of the selection. The text around it keeps its own styles.
+    pub fn insert(&self, text: &FormattedText) {
+        self.buffer.begin_user_action();
+        self.buffer.delete_selection(true, true);
+        let start = self.buffer.cursor_position();
+        self.buffer.insert_at_cursor(&text.text);
+        self.buffer.end_user_action();
+        let end = self.buffer.cursor_position();
+        self.buffer.remove_all_tags(&self.at(start), &self.at(end));
+        self.apply_entities(text, start);
+    }
+
+    /// `start` is where the text begins in the buffer.
+    fn apply_entities(&self, text: &FormattedText, start: i32) {
         let units: Vec<u16> = text.text.encode_utf16().collect();
         let to_chars = |offset: i32| {
             let end = usize::try_from(offset).unwrap_or(0).min(units.len());
-            String::from_utf16_lossy(&units[..end]).chars().count() as i32
+            start + String::from_utf16_lossy(&units[..end]).chars().count() as i32
         };
         for entity in text.entities.iter().filter(|e| !is_automatic(&e.r#type)) {
             let start = to_chars(entity.offset);

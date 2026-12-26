@@ -5,4 +5,5 @@ pub mod message_body;
 pub mod permissions;
 pub mod phone;
 pub mod preferences;
+pub mod rich_text;
 pub mod store;

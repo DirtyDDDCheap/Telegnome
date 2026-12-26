@@ -3,6 +3,7 @@
 pub mod album;
 pub mod bubble_media;
 pub mod card;
+pub mod double_click;
 pub mod text_selection;
 
 use gettextrs::gettext;
@@ -25,6 +26,7 @@ use crate::features::media::{self, Media, MediaKind};
 use crate::features::reactions::{self, Reaction};
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
+use crate::modules::rich_text;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
@@ -134,8 +136,9 @@ pub struct Reply {
     pub message_id: i64,
     /// Empty until the replied message is loaded.
     pub author: String,
-    pub text: String,
-    /// The part of the message that was quoted, and `text` is it.
+    /// One line with its formatting.
+    pub markup: String,
+    /// The part of the message that was quoted, and `markup` shows it.
     pub quote: Option<TextQuote>,
     /// The replied message's picture.
     pub image: Option<File>,
@@ -283,6 +286,19 @@ impl MessageRow {
         self.album
             .as_ref()
             .map_or(&self.plain, |album| &album.plain)
+    }
+
+    pub fn shown_formatted(&self) -> FormattedText {
+        match &self.album {
+            Some(album) => album.formatted.clone().unwrap_or_default(),
+            None => self.own_formatted(),
+        }
+    }
+
+    /// The same without the rest of its album.
+    pub fn own_formatted(&self) -> FormattedText {
+        let formatted = self.formatted.clone();
+        formatted.unwrap_or_else(|| rich_text::plain(&self.plain))
     }
 
     fn shown_markup(&self) -> &str {
@@ -602,10 +618,10 @@ impl RelmListItem for MessageRow {
         text.set_attributes(Some(&text_attributes()));
 
         let message_id: Rc<Cell<i64>> = Rc::default();
-        text_selection::install(&text, message_id.clone());
         let menu = gio::Menu::new();
         let reaction_target: Rc<Cell<Option<(i64, i64)>>> = Rc::default();
         let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
+        text_selection::install(&text, shown.clone());
         add_context_menu_with(
             &bubble,
             &menu,
@@ -633,6 +649,7 @@ impl RelmListItem for MessageRow {
             add_click(sender, message_id.clone(), "msg.profile");
         }
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
+        add_reply_action(&root, message_id.clone());
         (
             root,
             MessageRowWidgets {
@@ -740,7 +757,7 @@ impl RelmListItem for MessageRow {
         if let Some(reply) = &self.reply {
             widgets.reply_author.set_label(&reply.author);
             widgets.reply_author.set_visible(!reply.author.is_empty());
-            widgets.reply_text.set_label(&reply.text);
+            widgets.reply_text.set_markup(&reply.markup);
             widgets.reply_thumbnail.show(reply.image.as_ref());
             widgets.reply_quote_icon.set_visible(reply.quote.is_some());
         }
@@ -837,6 +854,21 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
         }
     });
     widget.add_controller(click);
+}
+
+/// See [`double_click`].
+fn add_reply_action(root: &gtk::Box, message_id: Rc<Cell<i64>>) {
+    let action = gio::SimpleAction::new("reply", None);
+    let weak = root.downgrade();
+    action.connect_activate(move |_, _| {
+        if let Some(root) = weak.upgrade() {
+            let target = glib::Variant::from(message_id.get());
+            let _ = root.activate_action("msg.reply-beside", Some(&target));
+        }
+    });
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&action);
+    root.insert_action_group("row", Some(&actions));
 }
 
 /// Damping 0.75 and stiffness 380 are the design's send spring.

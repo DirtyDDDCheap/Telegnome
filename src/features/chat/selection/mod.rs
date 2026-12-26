@@ -36,15 +36,6 @@ pub fn toggle(picked: &mut HashSet<i64>, message_id: i64) -> bool {
     }
 }
 
-/// The copied text of the picked messages, in order; media without a caption adds nothing.
-pub fn join_texts<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
-    texts
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
 #[derive(Debug)]
 pub enum SelectionMsg {
     /// `None` hides the bar.

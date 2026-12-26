@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use super::paging::{group_rows, mark_read, splice_rows};
 use super::*;
+use crate::modules::markup;
+use crate::modules::message_body::MessageBody;
 
 impl MessageHistory {
     pub(super) fn apply(&mut self, update: Update, sender: &ComponentSender<Self>) {
@@ -216,14 +218,15 @@ impl MessageHistory {
             return;
         }
         let author = self.store.borrow().full_author(replied);
-        let text = message_body::snippet(&message_body::reply_text(replied));
+        let body = MessageBody::of(&replied.content);
+        let markup = markup::preview(body.formatted(), &message_body::text_of(replied));
         let image = media::media_of(&replied.content).and_then(Media::into_preview);
         self.update_row(message_id, |row| {
             if let Some(reply) = &mut row.reply {
                 reply.author = author;
                 reply.image = image;
                 if reply.quote.is_none() {
-                    reply.text = text;
+                    reply.markup = markup;
                 }
             }
         });
@@ -312,7 +315,7 @@ impl MessageHistory {
                 chat_id: row.chat_id,
                 message_id: replied_id,
                 author: self.full_name(&row),
-                text: message_body::snippet(&row.summary),
+                markup: markup::preview(row.formatted.as_ref(), &row.summary),
                 quote: None,
                 image: row.media.and_then(Media::into_preview),
             };
@@ -333,7 +336,7 @@ impl MessageHistory {
             chat_id,
             message_id: replied_id,
             author: String::new(),
-            text: gettext("Message"),
+            markup: gettext("Message"),
             quote: None,
             image: None,
         }

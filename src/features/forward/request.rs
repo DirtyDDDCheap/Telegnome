@@ -4,6 +4,7 @@ use std::fmt;
 use tdlib_rs::enums::Messages;
 use tdlib_rs::functions;
 
+use super::Forward;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
 
@@ -22,19 +23,15 @@ impl fmt::Display for ForwardError {
     }
 }
 
-pub async fn forward_messages(
-    from_chat_id: i64,
-    message_ids: Vec<i64>,
-    to_chat_id: i64,
-) -> Result<(), ForwardError> {
+pub async fn forward_messages(forward: Forward, to_chat_id: i64) -> Result<(), ForwardError> {
     let sent = call(functions::forward_messages(
         to_chat_id,
         None,
-        from_chat_id,
-        message_ids,
+        forward.from_chat_id,
+        forward.message_ids,
         None,
-        false,
-        false,
+        forward.hides_sender,
+        forward.hides_caption,
         tdlib::client_id(),
     ))
     .await

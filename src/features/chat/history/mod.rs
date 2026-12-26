@@ -14,20 +14,23 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
 use crate::components::avatar;
+use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
-use crate::components::message_bubble::{MessageRow, Reply, album};
+use crate::components::message_bubble::{MessageRow, Reply, album, double_click};
 use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
 use crate::features::chat_info;
-use crate::features::forward;
+use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
 use crate::features::reactions::{self, Pick};
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
+use crate::modules::markup;
 use crate::modules::message_body;
+use crate::modules::rich_text;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 use cache::HistoryCache;
@@ -112,10 +115,11 @@ pub enum HistoryMsg {
     EditLast,
     Forward(i64),
     ForwardTo {
-        from_chat_id: i64,
-        message_ids: Vec<i64>,
-        to_chat_id: i64,
+        chat_id: i64,
+        forward: Box<Forward>,
     },
+    /// A double click beside a message.
+    ReplyBeside(i64),
     /// A click on the sender's name or photo: their profile.
     OpenSender(i64),
     /// The button on a contact message.
@@ -171,11 +175,15 @@ pub enum HistoryOutput {
     },
     /// The message is hidden; the Undo toast decides whether it is deleted.
     DeletePending(i64),
-    Reply(ReplyTarget),
+    Reply(Box<ReplyTarget>),
     /// The reply goes to another chat, which has to open first.
     ReplyIn {
         chat_id: i64,
-        target: ReplyTarget,
+        target: Box<ReplyTarget>,
+    },
+    ForwardIn {
+        chat_id: i64,
+        forward: Box<Forward>,
     },
     Edit(Box<EditTarget>),
     Pin(i64),
@@ -234,7 +242,7 @@ pub enum HistoryCmd {
         target: Target,
     },
     DeleteChoice(DeleteChoice),
-    ReplyElsewhere(ReplyTarget),
+    ReplyElsewhere(Box<ReplyTarget>),
     Edit {
         chat_id: i64,
         target: Box<EditTarget>,
@@ -406,6 +414,7 @@ impl Component for MessageHistory {
         let message_list = &model.messages.view;
         let widgets = view_output!();
 
+        double_click::install(scroller, message_list);
         let scroll_sender = sender.clone();
         scroller
             .vadjustment()
@@ -478,14 +487,11 @@ impl Component for MessageHistory {
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
             }
-            HistoryMsg::ForwardTo {
-                from_chat_id,
-                message_ids,
-                to_chat_id,
-            } => {
+            HistoryMsg::ForwardTo { chat_id, forward } => {
                 self.end_selection();
-                forward(from_chat_id, message_ids, to_chat_id, &sender);
+                let _ = sender.output(HistoryOutput::ForwardIn { chat_id, forward });
             }
+            HistoryMsg::ReplyBeside(message_id) => self.reply_beside(message_id, &sender),
             HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
             HistoryMsg::RetractVote(message_id) => self.retract_vote(message_id),
             HistoryMsg::OpenSender(message_id) => self.open_sender(message_id, &sender),
@@ -586,7 +592,7 @@ impl Component for MessageHistory {
                     let _ = sender.output(HistoryOutput::Edit(target));
                 }
             }
-            HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(target, root, &sender),
+            HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(*target, root, &sender),
             HistoryCmd::Image(path) => {
                 let _ = sender.output(HistoryOutput::Toast(copy_picture(root, &path)));
             }
@@ -778,24 +784,53 @@ impl MessageHistory {
         root: &gtk::Overlay,
         sender: &ComponentSender<Self>,
     ) {
-        let Some(from_chat_id) = self.chat_id else {
+        let Some(forward) = self.forward_of(message_ids) else {
             return;
         };
 
         let sender = sender.clone();
         let title = gettext("Forward To");
-        forward::present(root, &self.store.borrow(), &title, move |to_chat_id| {
+        forward::present(root, &self.store.borrow(), &title, move |chat_id| {
             sender.input(HistoryMsg::ForwardTo {
-                from_chat_id,
-                message_ids: message_ids.clone(),
-                to_chat_id,
+                chat_id,
+                forward: Box::new(forward.clone()),
             });
         });
     }
 
+    fn forward_of(&self, message_ids: Vec<i64>) -> Option<Forward> {
+        let rows: Vec<MessageRow> = message_ids
+            .iter()
+            .filter_map(|&id| Some(self.find_row(id)?.1))
+            .collect();
+        let first = rows.first()?;
+        let captioned = rows.iter().find(|row| !row.plain.is_empty());
+
+        let mut authors: Vec<String> = rows.iter().map(|row| self.full_name(row)).collect();
+        authors.dedup();
+        let is_album = first.album_id != 0 && rows.iter().all(|r| r.album_id == first.album_id);
+        let markup = if rows.len() == 1 || is_album {
+            let shown = captioned.unwrap_or(first);
+            let text = markup::preview(shown.formatted.as_ref(), &shown.summary);
+            format!("{}: {text}", glib::markup_escape_text(&authors.join(", ")))
+        } else {
+            markup::preview(None, &authors.join(", "))
+        };
+        Some(Forward {
+            from_chat_id: self.chat_id?,
+            markup,
+            image: first.media.clone().and_then(Media::into_preview),
+            has_caption: rows
+                .iter()
+                .any(|row| row.media.is_some() && !row.plain.is_empty()),
+            message_ids,
+            ..Default::default()
+        })
+    }
+
     fn copy(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
         if let Some(selection) = self.selection_in(message_id) {
-            root.clipboard().set_text(&selection.text);
+            clipboard::copy(&root.clipboard(), selection.formatted());
             let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
             return;
         }
@@ -803,7 +838,7 @@ impl MessageHistory {
             return;
         };
 
-        root.clipboard().set_text(&row.plain);
+        clipboard::copy(&root.clipboard(), row.shown_formatted());
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
     }
 
@@ -885,8 +920,8 @@ impl MessageHistory {
 
     fn copy_selected(&self, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
         let rows = self.picked_rows();
-        let text = selection::join_texts(rows.iter().map(|row| row.plain.as_str()));
-        root.clipboard().set_text(&text);
+        let text = rich_text::join(rows.iter().map(MessageRow::own_formatted), "\n\n");
+        clipboard::copy(&root.clipboard(), text);
         let _ = sender.output(HistoryOutput::Toast(gettext("Messages copied")));
     }
 
@@ -994,25 +1029,6 @@ fn run<T: Send + 'static>(
         match request.await {
             Ok(_) => HistoryCmd::Done,
             Err(error) => HistoryCmd::Failed(error.message),
-        }
-    });
-}
-
-fn forward(
-    from_chat_id: i64,
-    message_ids: Vec<i64>,
-    to_chat_id: i64,
-    sender: &ComponentSender<MessageHistory>,
-) {
-    let notice = if message_ids.len() == 1 {
-        gettext("Message forwarded")
-    } else {
-        gettext("Messages forwarded")
-    };
-    sender.oneshot_command(async move {
-        match forward::request::forward_messages(from_chat_id, message_ids, to_chat_id).await {
-            Ok(()) => HistoryCmd::Notice(notice),
-            Err(error) => HistoryCmd::Failed(error.to_string()),
         }
     });
 }

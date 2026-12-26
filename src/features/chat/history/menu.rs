@@ -124,6 +124,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         msg: HistoryMsg::Reply,
     },
     IdAction {
+        name: "reply-beside",
+        msg: HistoryMsg::ReplyBeside,
+    },
+    IdAction {
         name: "open-reply",
         msg: HistoryMsg::OpenReply,
     },

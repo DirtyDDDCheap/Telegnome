@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;
+use tdlib_rs::types::FormattedText;
 
 use super::MessageRow;
 use super::bubble_media::MediaContent;
@@ -25,6 +26,7 @@ pub struct Album {
     /// The caption of the album's message that has one.
     pub markup: String,
     pub plain: String,
+    pub formatted: Option<FormattedText>,
 }
 
 /// Whether both belong to one album that is drawn as a grid. Albums of files stay separate cards.
@@ -65,6 +67,7 @@ fn combine_run(run: &mut [MessageRow]) {
                 .collect(),
             markup: caption.map(|row| row.markup.clone()).unwrap_or_default(),
             plain: caption.map(|row| row.plain.clone()).unwrap_or_default(),
+            formatted: caption.and_then(|row| row.formatted.clone()),
         }
     });
     let Some((lead, rest)) = run.split_first_mut() else {

@@ -35,11 +35,14 @@ use tdlib_rs::types::{
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
+use crate::features::forward::request::forward_messages;
+use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media};
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
-use crate::modules::message_body;
+use crate::modules::markup;
+use crate::modules::message_body::{self, MessageBody};
 use crate::modules::permissions;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
@@ -58,6 +61,8 @@ const LEVEL_BARS: usize = 40;
 pub struct ReplyTarget {
     pub message_id: i64,
     pub author: String,
+    /// What to show of the message: its text, or else the summary.
+    pub text: Option<FormattedText>,
     pub summary: String,
     /// The message's picture.
     pub image: Option<File>,
@@ -91,8 +96,14 @@ pub enum ComposerMsg {
     Close,
     ChatChanged,
     FlushDraft,
-    Reply(ReplyTarget),
+    Reply(Box<ReplyTarget>),
     Edit(Box<EditTarget>),
+    /// Messages from another chat, sent after the text.
+    Forward(Box<Forward>),
+    ForwardMenu,
+    ToggleForwardSender,
+    ToggleForwardCaption,
+    ForwardElsewhere,
     /// Arrow up in the empty text: the user's last message.
     EditLast,
     TextChanged,
@@ -124,6 +135,11 @@ pub enum ComposerOutput {
     Toast(String),
     OpenChat(i64),
     EditLast,
+    /// Another chat was picked for the messages.
+    ForwardIn {
+        chat_id: i64,
+        forward: Box<Forward>,
+    },
     /// The draft is stored (or there was none): TDLib can close.
     DraftSaved,
 }
@@ -197,8 +213,20 @@ impl Component for Composer {
                             set_ellipsize: gtk::pango::EllipsizeMode::End,
                             set_single_line_mode: true,
                             #[watch]
-                            set_label: model.state.target().map_or("", |t| t.text.as_str()),
+                            set_markup: model.state.target().map_or("", |t| t.markup.as_str()),
                         },
+                    },
+
+                    #[name = "forward_button"]
+                    gtk::Button {
+                        set_icon_name: "ggram-more-symbolic",
+                        set_tooltip_text: Some(&gettext("Forwarding Options")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Forwarding Options"))],
+                        set_valign: gtk::Align::Center,
+                        add_css_class: "flat",
+                        #[watch]
+                        set_visible: model.state.forward().is_some(),
+                        connect_clicked => ComposerMsg::ForwardMenu,
                     },
 
                     gtk::Button {
@@ -455,8 +483,9 @@ impl Component for Composer {
         };
         let thumbnail = &model.thumbnail.root;
         let widgets = view_output!();
-        add_attach_actions(&root, &sender);
+        add_menu_actions(&root, &sender);
         format::install(&widgets.composer_view, &model.text);
+        paste::install_formatted(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
         keep_cursor::install(&widgets.composer_view);
 
@@ -505,13 +534,21 @@ impl Component for Composer {
             ComposerMsg::ChatChanged | ComposerMsg::TextChanged => {}
             ComposerMsg::FlushDraft => self.flush_draft(&sender),
             ComposerMsg::Reply(target) => {
-                self.set_state(Event::Reply(compose_target(target)));
+                self.set_state(Event::Reply(compose_target(*target)));
                 widgets.composer_view.grab_focus();
             }
             ComposerMsg::Edit(target) => {
                 self.start_edit(*target);
                 widgets.composer_view.grab_focus();
             }
+            ComposerMsg::Forward(forward) => {
+                self.set_forward(*forward);
+                widgets.composer_view.grab_focus();
+            }
+            ComposerMsg::ForwardMenu => self.show_forward_menu(&widgets.forward_button),
+            ComposerMsg::ToggleForwardSender => self.change_forward(Forward::toggle_sender),
+            ComposerMsg::ToggleForwardCaption => self.change_forward(Forward::toggle_caption),
+            ComposerMsg::ForwardElsewhere => self.forward_elsewhere(root, &sender),
             ComposerMsg::EditLast => {
                 let _ = sender.output(ComposerOutput::EditLast);
             }
@@ -558,7 +595,7 @@ impl Component for Composer {
             ComposerMsg::SendButton => {
                 if self.recorder.is_some() {
                     self.stop_recording(&sender);
-                } else if self.text.is_empty() && !self.state.is_editing() {
+                } else if self.is_mic() {
                     self.start_recording(&sender);
                     widgets.send_button.grab_focus();
                 } else {
@@ -791,7 +828,8 @@ impl Composer {
         self.set_state(Event::ReplyLoaded(compose_target(ReplyTarget {
             message_id: target.message_id,
             author,
-            summary: message_body::reply_text(replied),
+            text: MessageBody::of(&replied.content).formatted().cloned(),
+            summary: message_body::text_of(replied),
             image: media::media_of(&replied.content).and_then(Media::into_preview),
             quote: target.quote,
             from_chat_id: target.from_chat_id,
@@ -818,7 +856,7 @@ impl Composer {
             } else {
                 gettext("Edit Message")
             },
-            text: message_body::snippet(&target.summary),
+            markup: markup::preview(Some(&target.text), &target.summary),
             image: target.image,
             edit: Some(Edit {
                 original: self.text.get(),
@@ -855,6 +893,10 @@ impl Composer {
             return;
         };
         let text = self.text.get();
+        if let Some(forward) = self.state.forward().cloned() {
+            self.send_forward(chat_id, text, forward, sender);
+            return;
+        }
 
         let edit = self.state.target().and_then(|target| target.edit.as_ref());
         let can_send = edit.map_or(!text.text.is_empty(), |edit| edit.takes(&text));
@@ -877,6 +919,88 @@ impl Composer {
             functions::send_message(chat_id, None, state.reply_to(), None, content, id)
                 .await
                 .map(drop)
+        });
+    }
+
+    fn set_forward(&mut self, forward: Forward) {
+        self.set_state(Event::Forward(ComposeTarget {
+            title: forward.title(),
+            markup: forward.markup.clone(),
+            image: forward.image.clone(),
+            forward: Some(forward),
+            ..Default::default()
+        }));
+    }
+
+    fn change_forward(&mut self, change: fn(&mut Forward)) {
+        if let Some(mut forward) = self.state.forward().cloned() {
+            change(&mut forward);
+            self.set_forward(forward);
+        }
+    }
+
+    fn show_forward_menu(&self, button: &gtk::Button) {
+        let Some(forward) = self.state.forward() else {
+            return;
+        };
+        let menu = gio::Menu::new();
+        let sender = if forward.hides_sender {
+            gettext("Show Sender Name")
+        } else {
+            gettext("Hide Sender Name")
+        };
+        menu.append(Some(&sender), Some("forward.sender"));
+        if forward.has_caption {
+            let caption = if forward.hides_caption {
+                gettext("Show Caption")
+            } else {
+                gettext("Hide Caption")
+            };
+            menu.append(Some(&caption), Some("forward.caption"));
+        }
+        menu.append(
+            Some(&gettext("Change Recipient")),
+            Some("forward.recipient"),
+        );
+        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_, _| {});
+    }
+
+    fn forward_elsewhere(&self, root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Self>) {
+        let Some(forward) = self.state.forward().cloned() else {
+            return;
+        };
+        let (title, sender) = (gettext("Forward To"), sender.clone());
+        forward::present(root, &self.store.borrow(), &title, move |chat_id| {
+            let forward = Box::new(forward.clone());
+            let _ = sender.output(ComposerOutput::ForwardIn { chat_id, forward });
+        });
+    }
+
+    /// The text goes first, as a message of its own.
+    fn send_forward(
+        &mut self,
+        chat_id: i64,
+        text: FormattedText,
+        forward: Forward,
+        sender: &ComponentSender<Self>,
+    ) {
+        self.text.clear();
+        self.typing.cancel(chat_id);
+        self.set_state(Event::Sent);
+
+        sender.oneshot_command(async move {
+            if !text.text.is_empty() {
+                let id = tdlib::client_id();
+                let content = text_content(parse_markdown(text, id).await);
+                let sent = functions::send_message(chat_id, None, None, None, content, id).await;
+                if let Err(error) = sent {
+                    return ComposerCmd::Failed(error.message);
+                }
+            }
+            match forward_messages(forward, chat_id).await {
+                Ok(()) => ComposerCmd::Done,
+                Err(error) => ComposerCmd::Failed(error.to_string()),
+            }
         });
     }
 
@@ -958,7 +1082,7 @@ impl Composer {
     }
 
     fn is_mic(&self) -> bool {
-        self.recorder.is_none() && self.text.is_empty() && !self.state.is_editing()
+        self.recorder.is_none() && self.text.is_empty() && !self.state.sends_alone()
     }
 
     fn start_recording(&mut self, sender: &ComponentSender<Self>) {
@@ -1049,18 +1173,18 @@ impl Composer {
 }
 
 fn compose_target(target: ReplyTarget) -> ComposeTarget {
-    let text = target
-        .quote
-        .as_ref()
-        .map_or(&target.summary, |quote| &quote.text.text);
+    let text = match &target.quote {
+        Some(quote) => Some(&quote.text),
+        None => target.text.as_ref(),
+    };
     ComposeTarget {
         message_id: target.message_id,
         title: gettext("Reply to {author}").replace("{author}", &target.author),
-        text: message_body::snippet(text),
+        markup: markup::preview(text, &target.summary),
         quote: target.quote,
         image: target.image,
         from_chat_id: target.from_chat_id,
-        edit: None,
+        ..Default::default()
     }
 }
 
@@ -1129,6 +1253,7 @@ fn create_emoji_chooser(buffer: gtk::TextBuffer) -> impl Fn(&gtk::MenuButton) + 
 fn compose_icon(state: &ComposerState) -> &'static str {
     match state {
         ComposerState::Edit(_) => "ggram-edit-symbolic",
+        ComposerState::Forward(_) => "ggram-forward-symbolic",
         _ => "ggram-reply-symbolic",
     }
 }
@@ -1154,17 +1279,28 @@ fn run<T: Send + 'static>(
     });
 }
 
-fn add_attach_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Composer>) {
-    let group = gio::SimpleActionGroup::new();
-    let add = |name: &str, msg: fn() -> ComposerMsg| {
-        let action = gio::SimpleAction::new(name, None);
-        let sender = sender.clone();
-        action.connect_activate(move |_, _| sender.input(msg()));
-        group.add_action(&action);
-    };
-    add("files", || ComposerMsg::PickFiles);
-    add("camera", || ComposerMsg::Camera);
-    add("poll", || ComposerMsg::Poll);
-    add("contact", || ComposerMsg::Contact);
-    root.insert_action_group("attach", Some(&group));
+type MenuAction = (&'static str, fn() -> ComposerMsg);
+
+fn add_menu_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Composer>) {
+    const ATTACH: &[MenuAction] = &[
+        ("files", || ComposerMsg::PickFiles),
+        ("camera", || ComposerMsg::Camera),
+        ("poll", || ComposerMsg::Poll),
+        ("contact", || ComposerMsg::Contact),
+    ];
+    const FORWARD: &[MenuAction] = &[
+        ("sender", || ComposerMsg::ToggleForwardSender),
+        ("caption", || ComposerMsg::ToggleForwardCaption),
+        ("recipient", || ComposerMsg::ForwardElsewhere),
+    ];
+    for (group_name, actions) in [("attach", ATTACH), ("forward", FORWARD)] {
+        let group = gio::SimpleActionGroup::new();
+        for &(name, msg) in actions {
+            let action = gio::SimpleAction::new(name, None);
+            let sender = sender.clone();
+            action.connect_activate(move |_, _| sender.input(msg()));
+            group.add_action(&action);
+        }
+        root.insert_action_group(group_name, Some(&group));
+    }
 }

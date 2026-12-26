@@ -8,7 +8,7 @@ use tdlib_rs::enums::{MessageContent, TextEntityType};
 use tdlib_rs::types::{FormattedText, TextEntity};
 
 use crate::components::links;
-use crate::modules::message_body::MessageBody;
+use crate::modules::message_body::{self, MessageBody};
 
 pub fn content(content: &MessageContent) -> String {
     match MessageBody::of(content) {
@@ -19,18 +19,78 @@ pub fn content(content: &MessageContent) -> String {
 
 pub fn formatted(text: &FormattedText) -> String {
     let units: Vec<u16> = text.text.encode_utf16().collect();
-    let mut cuts = vec![0, units.len()];
+    cuts(text, units.len())
+        .windows(2)
+        .map(|cut| segment(&units, cut[0], cut[1], &text.entities))
+        .collect()
+}
 
+/// One line for a small label: only the styles, no links. `fallback` stands in for a message
+/// without text.
+pub fn preview(text: Option<&FormattedText>, fallback: &str) -> String {
+    match text.filter(|text| !text.text.is_empty()) {
+        Some(text) => tagged(
+            &message_body::formatted_snippet(text),
+            |kind, _| match kind {
+                kind if is_code(kind) => Some(("<tt>".to_owned(), "</tt>")),
+                kind => style_tag(kind).map(|(open, close)| (open.to_owned(), close)),
+            },
+        ),
+        None => glib::markup_escape_text(&message_body::snippet(fallback)).into(),
+    }
+}
+
+/// For pasting into other apps.
+pub fn html(text: &FormattedText) -> String {
+    let body = tagged(text, |kind, text| match kind {
+        kind if is_code(kind) => Some(("<code>".to_owned(), "</code>")),
+        kind => style_tag(kind)
+            .map(|(open, close)| (open.to_owned(), close))
+            .or_else(|| {
+                let url = link_target(kind, text)?;
+                let url = glib::markup_escape_text(&url);
+                Some((format!("<a href=\"{url}\">"), "</a>"))
+            }),
+    });
+    format!("<meta charset=\"utf-8\">{}", body.replace('\n', "<br>"))
+}
+
+type Tag = (String, &'static str);
+
+/// `tag` gets the kind of an entity and the entity's whole text.
+fn tagged(text: &FormattedText, tag: impl Fn(&TextEntityType, String) -> Option<Tag>) -> String {
+    let units: Vec<u16> = text.text.encode_utf16().collect();
+    let piece = |start: usize, end: usize| {
+        let text_piece = String::from_utf16_lossy(&units[start..end]);
+        let mut markup = String::from(glib::markup_escape_text(&text_piece));
+        for entity in &text.entities {
+            let (from, to) = span(entity, units.len());
+            if from > start || end > to {
+                continue;
+            }
+            let entity_text = String::from_utf16_lossy(&units[from..to]);
+            if let Some((open, close)) = tag(&entity.r#type, entity_text) {
+                markup = format!("{open}{markup}{close}");
+            }
+        }
+        markup
+    };
+    cuts(text, units.len())
+        .windows(2)
+        .map(|cut| piece(cut[0], cut[1]))
+        .collect()
+}
+
+/// Every place where an entity starts or ends, and both ends of the text.
+fn cuts(text: &FormattedText, len: usize) -> Vec<usize> {
+    let mut cuts = vec![0, len];
     for entity in &text.entities {
-        let (start, end) = span(entity, units.len());
+        let (start, end) = span(entity, len);
         cuts.extend([start, end]);
     }
     cuts.sort_unstable();
     cuts.dedup();
-
-    cuts.windows(2)
-        .map(|cut| segment(&units, cut[0], cut[1], &text.entities))
-        .collect()
+    cuts
 }
 
 /// The target of the text's first link: a URL, a text link, a mention or an e-mail address.

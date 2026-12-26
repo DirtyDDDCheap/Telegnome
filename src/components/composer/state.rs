@@ -1,6 +1,7 @@
 use gettextrs::gettext;
 use std::path::PathBuf;
 
+use relm4::gtk::glib;
 use tdlib_rs::enums::InputMessageReplyTo;
 use tdlib_rs::types::{
     File, InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
@@ -8,12 +9,14 @@ use tdlib_rs::types::{
 
 use super::attach::is_photo;
 use super::edit::Edit;
+use crate::features::forward::Forward;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComposeTarget {
     pub message_id: i64,
     pub title: String,
-    pub text: String,
+    /// One line about the message.
+    pub markup: String,
     /// The part of the message that a reply quotes.
     pub quote: Option<InputTextQuote>,
     /// The replied message's picture.
@@ -22,6 +25,8 @@ pub struct ComposeTarget {
     pub from_chat_id: Option<i64>,
     /// Set when the message is edited, not replied to.
     pub edit: Option<Edit>,
+    /// Set when messages are forwarded; `message_id` and the reply's fields are empty then.
+    pub forward: Option<Forward>,
 }
 
 impl ComposeTarget {
@@ -51,11 +56,13 @@ pub enum ComposerState {
     Idle,
     Reply(ComposeTarget),
     Edit(ComposeTarget),
+    Forward(ComposeTarget),
 }
 
 pub enum Event {
     Reply(ComposeTarget),
     Edit(ComposeTarget),
+    Forward(ComposeTarget),
     Cancel,
     Sent,
     ReplyLoaded(ComposeTarget),
@@ -66,12 +73,21 @@ impl ComposerState {
     pub fn target(&self) -> Option<&ComposeTarget> {
         match self {
             Self::Idle => None,
-            Self::Reply(target) | Self::Edit(target) => Some(target),
+            Self::Reply(target) | Self::Edit(target) | Self::Forward(target) => Some(target),
         }
     }
 
     pub fn is_editing(&self) -> bool {
         matches!(self, Self::Edit(_))
+    }
+
+    pub fn forward(&self) -> Option<&Forward> {
+        self.target()?.forward.as_ref()
+    }
+
+    /// Something can be sent without any text.
+    pub fn sends_alone(&self) -> bool {
+        matches!(self, Self::Edit(_) | Self::Forward(_))
     }
 
     /// Returns whether the edited message takes another file.
@@ -82,13 +98,14 @@ impl ComposerState {
         let Some(edit) = target.edit.as_mut().filter(|edit| edit.media.is_some()) else {
             return false;
         };
-        target.text = if is_photo(&path) {
+        let text = if is_photo(&path) {
             gettext("New image")
         } else {
             path.file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
+        target.markup = glib::markup_escape_text(&text).into();
         edit.new_file = Some(path);
         true
     }
@@ -104,6 +121,7 @@ impl ComposerState {
         match (self, event) {
             (_, Event::Reply(target)) => Self::Reply(target),
             (_, Event::Edit(target)) => Self::Edit(target),
+            (_, Event::Forward(target)) => Self::Forward(target),
             (_, Event::Cancel | Event::Sent) => Self::Idle,
             (Self::Reply(waiting), Event::ReplyLoaded(loaded))
                 if waiting.message_id == loaded.message_id =>

@@ -5,7 +5,9 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{ComponentSender, gtk};
 
+use super::rich_text::RichText;
 use super::{Composer, ComposerMsg, ComposerOutput};
+use crate::components::clipboard;
 use crate::libs::paths;
 
 pub const DIRECTORY: &str = "pasted";
@@ -50,6 +52,17 @@ pub async fn read(clipboard: &gdk::Clipboard, offer: Offer) -> Result<Vec<PathBu
         return save_image(clipboard).await.map(|path| vec![path]);
     }
     Ok(Vec::new())
+}
+
+/// Text copied from a message keeps its formatting.
+pub fn install_formatted(view: &gtk::TextView, text: &RichText) {
+    let text = text.clone();
+    view.connect_paste_clipboard(move |view| {
+        if let Some(copied) = clipboard::formatted(&view.clipboard()) {
+            view.stop_signal_emission_by_name("paste-clipboard");
+            text.insert(&copied);
+        }
+    });
 }
 
 /// Pasting images or copied files opens the attachment preview; text is pasted as usual.
