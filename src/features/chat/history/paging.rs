@@ -327,6 +327,9 @@ impl MessageHistory {
         self.is_loading = false;
         self.has_more = !messages.is_empty();
         let is_first_page = self.messages.is_empty();
+        if is_first_page && self.transition.is_held() {
+            self.hold_view();
+        }
 
         self.insert_messages(0, &messages, true, sender);
 
@@ -390,7 +393,11 @@ impl MessageHistory {
             return;
         }
 
-        if messages.is_empty() {
+        // The database often has only the target itself or a few messages beside it: the rest
+        // would push it out of the view as it arrives.
+        let is_partial = messages.len() < MIN_LOADED as usize
+            || messages.iter().all(|message| message.id != target_id);
+        if messages.is_empty() || (is_partial && self.awaits_highlight.is_some()) {
             self.request_around(chat_id, target_id, AroundKind::Network, sender);
             return;
         }
@@ -407,7 +414,7 @@ impl MessageHistory {
         sender: &ComponentSender<Self>,
     ) {
         self.is_loading = false;
-        // Loading may have outlasted the first hold.
+        // Loading may have outlasted the first hold, or almost.
         if self.awaits_highlight.is_some() {
             self.hold_view();
         }

@@ -138,8 +138,8 @@ impl MessageHistory {
     pub(super) fn hold_view(&mut self) {
         if !self.transition.is_held() {
             self.seen_rows = visible_rows(&self.messages.view);
-            self.transition.hold();
         }
+        self.transition.hold();
     }
 
     /// The list scrolls a row just to its edge, where the header may cover it.
@@ -148,7 +148,8 @@ impl MessageHistory {
             let (Some(row), Some(adjustment)) = (lit_widget(view), view.vadjustment()) else {
                 return false;
             };
-            let Some(bounds) = row.compute_bounds(view) else {
+            // A row that was just bound has no place yet.
+            let Some(bounds) = row.compute_bounds(view).filter(|b| b.height() > 0.0) else {
                 return false;
             };
             let page = adjustment.page_size();

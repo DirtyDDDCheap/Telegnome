@@ -133,16 +133,18 @@ impl Transition {
         transition
     }
 
-    /// Keeps the current view on the screen, whatever happens to the child.
+    /// Keeps what is seen now on the screen, whatever happens to the child. A view that is
+    /// held already gets more time.
     pub fn hold(&self) {
-        let Some(child) = self.first_child().filter(|_| !self.is_held()) else {
-            return;
-        };
-        self.cancel();
-        let view = gtk::WidgetPaintable::new(Some(&child)).current_image();
         let imp = self.imp();
-        imp.old.replace(Some(view));
-        imp.motion.set(None);
+        if !self.is_held() {
+            // With a running animation as it is drawn now.
+            let view = gtk::WidgetPaintable::new(Some(self)).current_image();
+            self.cancel();
+            imp.old.replace(Some(view));
+            imp.motion.set(None);
+        }
+        stop_timeout(imp);
         let weak = self.downgrade();
         let timeout = glib::timeout_add_local_once(MAX_HOLD, move || {
             if let Some(transition) = weak.upgrade() {
