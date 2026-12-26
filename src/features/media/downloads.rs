@@ -127,7 +127,8 @@ pub fn cancel(file: &File) {
 
 pub fn clear() {
     FILES.with_borrow_mut(HashMap::clear);
-    WATCHERS.with_borrow_mut(HashMap::clear);
+    // Taken out first: a dropped row drops its `Watch`, which needs the map.
+    drop(WATCHERS.take());
     REQUESTED.with_borrow_mut(HashSet::clear);
 }
 

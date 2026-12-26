@@ -25,25 +25,27 @@ pub fn toggle_play(file: &File, parent: &impl IsA<gtk::Widget>) -> Vec<File> {
     let file = latest(file);
     let mut changed = vec![file.clone()];
 
-    PLAYER.with_borrow_mut(|player| {
-        if let Some((playing, stream)) = player.as_ref()
-            && playing.id == file.id
-        {
-            stream.set_playing(!stream.is_playing());
-            return;
-        }
+    // Not borrowed while a stream starts or stops: it tells the rows at once, and they ask
+    // `is_playing`.
+    let current = PLAYER.with_borrow(Clone::clone);
+    if let Some((playing, stream)) = &current
+        && playing.id == file.id
+    {
+        stream.set_playing(!stream.is_playing());
+        return changed;
+    }
 
-        if let Some((previous, stream)) = player.take() {
-            stream.set_playing(false);
-            changed.push(previous);
-        }
-        let notified = file.clone();
-        let failed = file.clone();
-        let stream = open_stream(&file.local.path, parent, move || notify(&latest(&failed)));
-        // The end of the track pauses it: its row goes back to the play icon.
-        stream.connect_playing_notify(move |_| notify(&latest(&notified)));
-        stream.set_playing(true);
-        *player = Some((file, stream));
-    });
+    if let Some((previous, stream)) = current {
+        PLAYER.set(None);
+        stream.set_playing(false);
+        changed.push(previous);
+    }
+    let notified = file.clone();
+    let failed = file.clone();
+    let stream = open_stream(&file.local.path, parent, move || notify(&latest(&failed)));
+    // The end of the track pauses it: its row goes back to the play icon.
+    stream.connect_playing_notify(move |_| notify(&latest(&notified)));
+    PLAYER.set(Some((file, stream.clone())));
+    stream.set_playing(true);
     changed
 }
