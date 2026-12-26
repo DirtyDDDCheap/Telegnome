@@ -22,8 +22,8 @@ msgid "Keyboard Shortcuts"
 msgstr "Комбінації клавіш"
 
 #: src/app/mod.rs:56 src/features/sidebar/mod.rs:458
-msgid "About ggram"
-msgstr "Про ggram"
+msgid "About Telegnome"
+msgstr "Про Telegnome"
 
 #: src/app/mod.rs:62 src/features/settings/mod.rs:284
 #: src/features/sidebar/mod.rs:461

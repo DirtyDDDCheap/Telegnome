@@ -53,7 +53,7 @@ const ACTIONS: &[WindowAction] = &[
     },
     WindowAction {
         name: "about",
-        title: || gettext("About ggram"),
+        title: || gettext("About Telegnome"),
         accels: &[],
         msg: || AppMsg::ShowAbout,
     },
@@ -168,7 +168,7 @@ impl Component for App {
 
     view! {
         adw::ApplicationWindow {
-            set_title: Some("ggram"),
+            set_title: Some("Telegnome"),
             set_default_size: (1024, 600),
             set_width_request: 360,
             set_height_request: 294,
@@ -725,7 +725,7 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
 
 fn about_dialog() -> adw::AboutDialog {
     adw::AboutDialog::builder()
-        .application_name("ggram")
+        .application_name("Telegnome")
         .application_icon("ggram-chats-symbolic")
         .version(env!("CARGO_PKG_VERSION"))
         .comments(gettext(

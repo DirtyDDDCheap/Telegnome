@@ -27,7 +27,7 @@ msgid "Keyboard Shortcuts"
 msgstr ""
 
 #: src/app/mod.rs:56 src/features/sidebar/mod.rs:458
-msgid "About ggram"
+msgid "About Telegnome"
 msgstr ""
 
 #: src/app/mod.rs:62 src/features/settings/mod.rs:284

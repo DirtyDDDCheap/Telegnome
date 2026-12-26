@@ -455,7 +455,7 @@ fn primary_menu() -> gtk::gio::Menu {
     menu.append(Some(&gettext("New Group")), Some("win.new-group"));
     menu.append(Some(&gettext("Archived Chats")), Some("win.archived"));
     menu.append(Some(&gettext("Keyboard Shortcuts")), Some("win.shortcuts"));
-    menu.append(Some(&gettext("About ggram")), Some("win.about"));
+    menu.append(Some(&gettext("About Telegnome")), Some("win.about"));
 
     let account = gtk::gio::Menu::new();
     account.append(Some(&gettext("Log Out")), Some("win.log-out"));
