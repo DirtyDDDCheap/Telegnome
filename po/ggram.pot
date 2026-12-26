@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:35+0000\n"
+"POT-Creation-Date: 2026-12-26 22:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,78 +18,78 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/app/mod.rs:45
+#: src/app/mod.rs:46
 msgid "Quit"
 msgstr ""
 
-#: src/app/mod.rs:51 src/features/sidebar/mod.rs:493
+#: src/app/mod.rs:52 src/features/sidebar/mod.rs:494
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/app/mod.rs:57 src/features/sidebar/mod.rs:494
+#: src/app/mod.rs:58 src/features/sidebar/mod.rs:495
 msgid "About Telegnome"
 msgstr ""
 
-#: src/app/mod.rs:63 src/features/settings/mod.rs:278
-#: src/features/sidebar/mod.rs:497
+#: src/app/mod.rs:64 src/features/settings/mod.rs:278
+#: src/features/sidebar/mod.rs:498
 msgid "Log Out"
 msgstr ""
 
-#: src/app/mod.rs:69
+#: src/app/mod.rs:70
 msgid "Search Chats"
 msgstr ""
 
-#: src/app/mod.rs:75 src/components/widgets.rs:259
-#: src/components/widgets.rs:265
+#: src/app/mod.rs:76 src/components/widgets.rs:262
+#: src/components/widgets.rs:268
 msgid "Toggle Chat List"
 msgstr ""
 
-#: src/app/mod.rs:81 src/app/mod.rs:734 src/components/chat_header.rs:76
+#: src/app/mod.rs:82 src/app/mod.rs:736 src/components/chat_header.rs:76
 #: src/components/chat_header.rs:77 src/features/profile/mod.rs:99
 #: src/features/profile/mod.rs:100 src/features/settings/mod.rs:73
 #: src/features/settings/mod.rs:74
 msgid "Back"
 msgstr ""
 
-#: src/app/mod.rs:87
+#: src/app/mod.rs:88
 msgid "Next Chat"
 msgstr ""
 
-#: src/app/mod.rs:93
+#: src/app/mod.rs:94
 msgid "Previous Chat"
 msgstr ""
 
-#: src/app/mod.rs:99 src/features/contacts/mod.rs:135
-#: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:147
-#: src/features/sidebar/mod.rs:491
+#: src/app/mod.rs:100 src/features/contacts/mod.rs:135
+#: src/features/new_group/mod.rs:79 src/features/new_group/mod.rs:148
+#: src/features/sidebar/mod.rs:492
 msgid "New Group"
 msgstr ""
 
-#: src/app/mod.rs:105 src/components/chat_header.rs:325
+#: src/app/mod.rs:106 src/components/chat_header.rs:325
 msgid "Close Chat"
 msgstr ""
 
-#: src/app/mod.rs:217
+#: src/app/mod.rs:218
 msgid "Choose a Contact"
 msgstr ""
 
-#: src/app/mod.rs:218
+#: src/app/mod.rs:219
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:555
+#: src/app/mod.rs:557
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:556
+#: src/app/mod.rs:558
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:715
+#: src/app/mod.rs:717
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:716 src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:718 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:163
 #: src/features/sidebar/mod.rs:134 src/features/sidebar/mod.rs:136
@@ -97,27 +97,27 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:717
+#: src/app/mod.rs:719
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:731
+#: src/app/mod.rs:733
 msgid "Switch Folder"
 msgstr ""
 
-#: src/app/mod.rs:735 src/components/composer/record.rs:40
+#: src/app/mod.rs:737 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:737
+#: src/app/mod.rs:739
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:740
+#: src/app/mod.rs:742
 msgid "Edit Last Message"
 msgstr ""
 
-#: src/app/mod.rs:758
+#: src/app/mod.rs:760
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
@@ -174,7 +174,7 @@ msgid "FAKE"
 msgstr ""
 
 #: src/components/composer/attach.rs:61
-#: src/components/composer/attach_preview.rs:69
+#: src/components/composer/attach_preview.rs:74
 msgid "Add Files"
 msgstr ""
 
@@ -191,8 +191,8 @@ msgstr ""
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
-#: src/components/composer/attach.rs:146 src/components/widgets.rs:304
-#: src/features/chat/history/delete.rs:82 src/features/settings/folders.rs:82
+#: src/components/composer/attach.rs:146 src/components/widgets.rs:307
+#: src/features/chat/history/delete.rs:82 src/features/folder_editor/mod.rs:136
 msgid "_Cancel"
 msgstr ""
 
@@ -200,58 +200,62 @@ msgstr ""
 msgid "_Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:57
+#: src/components/composer/attach_preview.rs:62
 msgid "Group Images"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:60
-#: src/components/composer/poll_dialog.rs:52
+#: src/components/composer/attach_preview.rs:65
+#: src/components/composer/poll_dialog.rs:53
 msgid "Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:77
+#: src/components/composer/attach_preview.rs:82
 #: src/components/composer/format.rs:152 src/components/composer/mod.rs:253
 #: src/components/composer/mod.rs:254 src/components/composer/mod.rs:455
 #: src/features/chat/selection/mod.rs:83 src/features/chat/selection/mod.rs:84
-#: src/features/new_group/mod.rs:83 src/features/sidebar/mod.rs:292
+#: src/features/new_group/mod.rs:84 src/features/sidebar/mod.rs:293
 msgid "Cancel"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:201
-#: src/components/composer/format.rs:154
+#: src/components/composer/attach_preview.rs:207
+#: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:407
 msgid "Remove"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:283
+#: src/components/composer/attach_preview.rs:213
+msgid "Crop"
+msgstr ""
+
+#: src/components/composer/attach_preview.rs:337
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:291
+#: src/components/composer/attach_preview.rs:345
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:293
+#: src/components/composer/attach_preview.rs:347
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/camera_dialog.rs:28
+#: src/components/composer/camera_dialog.rs:29
 msgid "No Picture"
 msgstr ""
 
-#: src/components/composer/camera_dialog.rs:37
-#: src/components/composer/camera_dialog.rs:44
+#: src/components/composer/camera_dialog.rs:38
+#: src/components/composer/camera_dialog.rs:45
 msgid "Take Photo"
 msgstr ""
 
-#: src/components/composer/camera_dialog.rs:51
+#: src/components/composer/camera_dialog.rs:52
 #: src/components/composer/mod.rs:1132
 msgid "Camera"
 msgstr ""
@@ -261,12 +265,12 @@ msgid "Caption"
 msgstr ""
 
 #: src/components/composer/channel.rs:12 src/features/profile/mod.rs:436
-#: src/features/sidebar/row_actions/mod.rs:72
+#: src/features/sidebar/row_actions/mod.rs:77
 msgid "Unmute"
 msgstr ""
 
 #: src/components/composer/channel.rs:14 src/features/profile/mod.rs:438
-#: src/features/sidebar/row_actions/mod.rs:74
+#: src/features/sidebar/row_actions/mod.rs:79
 msgid "Mute"
 msgstr ""
 
@@ -326,7 +330,7 @@ msgstr ""
 msgid "Create Link"
 msgstr ""
 
-#: src/components/composer/format.rs:157 src/features/profile/edit.rs:162
+#: src/components/composer/format.rs:157 src/features/profile/edit.rs:158
 msgid "Save"
 msgstr ""
 
@@ -430,59 +434,60 @@ msgstr ""
 msgid "Could not paste the image"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:60
+#: src/components/composer/poll_dialog.rs:61
 msgid "New Poll"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:67
+#: src/components/composer/poll_dialog.rs:69
 msgid "Ask a Question"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:71
+#: src/components/composer/poll_dialog.rs:73
 msgid "Answers"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:73
+#: src/components/composer/poll_dialog.rs:75
 msgid "Anonymous Voting"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:74
+#: src/components/composer/poll_dialog.rs:76
 msgid "Multiple Answers"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:75
+#: src/components/composer/poll_dialog.rs:77
 msgid "Quiz Mode"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:77
+#: src/components/composer/poll_dialog.rs:79
 msgid "Explanation (Optional)"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:88 src/features/settings/mod.rs:64
+#: src/components/composer/poll_dialog.rs:90 src/features/settings/mod.rs:64
 msgid "Settings"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:93
+#: src/components/composer/poll_dialog.rs:95
 msgid "One answer is right, and votes can't be changed"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:172
+#: src/components/composer/poll_dialog.rs:174
 msgid "Discard Poll?"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:173
+#: src/components/composer/poll_dialog.rs:175
 msgid "What you typed will be lost"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:174
+#: src/components/composer/poll_dialog.rs:176
+#: src/features/folder_editor/mod.rs:235
 msgid "_Discard"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:188
+#: src/components/composer/poll_dialog.rs:190
 msgid "Right Answer"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:193
+#: src/components/composer/poll_dialog.rs:195
 #, rust-format
 msgid "Answer {number}"
 msgstr ""
@@ -493,6 +498,51 @@ msgstr ""
 
 #: src/components/composer/state.rs:105
 msgid "New image"
+msgstr ""
+
+#: src/components/crop/mod.rs:54
+msgid "Free"
+msgstr ""
+
+#: src/components/crop/mod.rs:55
+msgid "Original"
+msgstr ""
+
+#: src/components/crop/mod.rs:56
+msgid "Square"
+msgstr ""
+
+#: src/components/crop/mod.rs:82
+msgid "Crop Frame"
+msgstr ""
+
+#: src/components/crop/mod.rs:84
+msgid "The arrow keys move the frame, with Shift they resize it"
+msgstr ""
+
+#: src/components/crop/mod.rs:89 src/features/contacts/picker.rs:58
+#: src/features/folder_editor/chat_picker.rs:128
+msgid "Done"
+msgstr ""
+
+#: src/components/crop/mod.rs:103
+msgid "Rotate"
+msgstr ""
+
+#: src/components/crop/mod.rs:104
+msgid "Mirror"
+msgstr ""
+
+#: src/components/crop/mod.rs:105
+msgid "Reset"
+msgstr ""
+
+#: src/components/crop/mod.rs:109 src/components/crop/mod.rs:110
+msgid "Proportions"
+msgstr ""
+
+#: src/components/crop/mod.rs:126
+msgid "Crop Photo"
 msgstr ""
 
 #: src/components/links.rs:63
@@ -619,7 +669,7 @@ msgid "Password"
 msgstr ""
 
 #: src/features/auth/mod.rs:419 src/features/media/viewer.rs:72
-#: src/features/new_group/mod.rs:87
+#: src/features/new_group/mod.rs:88
 msgid "Next"
 msgstr ""
 
@@ -753,7 +803,7 @@ msgstr ""
 msgid "Save GIF"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:110 src/features/profile/edit.rs:128
+#: src/features/chat/history/menu.rs:110 src/features/profile/edit.rs:124
 #: src/features/profile/mod.rs:106 src/features/profile/mod.rs:107
 msgid "Edit"
 msgstr ""
@@ -847,12 +897,12 @@ msgid "Pinned Message #{number}"
 msgstr ""
 
 #: src/features/chat/pinned/mod.rs:76
-#: src/features/sidebar/row_actions/mod.rs:64
+#: src/features/sidebar/row_actions/mod.rs:69
 msgid "Unpin"
 msgstr ""
 
 #: src/features/chat/pinned/mod.rs:78
-#: src/features/sidebar/row_actions/mod.rs:66
+#: src/features/sidebar/row_actions/mod.rs:71
 msgid "Pin"
 msgstr ""
 
@@ -917,7 +967,8 @@ msgstr ""
 msgid "Forward"
 msgstr ""
 
-#: src/features/contacts/mod.rs:89 src/features/sidebar/nav.rs:30
+#: src/features/contacts/mod.rs:89 src/features/folder_editor/draft.rs:34
+#: src/features/sidebar/nav.rs:30
 msgid "Contacts"
 msgstr ""
 
@@ -926,7 +977,7 @@ msgid "Add Contact"
 msgstr ""
 
 #: src/features/contacts/mod.rs:105 src/features/contacts/picker.rs:98
-#: src/features/new_group/mod.rs:97
+#: src/features/new_group/mod.rs:98
 msgid "Search contacts"
 msgstr ""
 
@@ -950,12 +1001,187 @@ msgstr ""
 msgid "Not implemented yet"
 msgstr ""
 
-#: src/features/contacts/picker.rs:58
-msgid "Done"
+#: src/features/folder_editor/chat_picker.rs:102 src/features/forward/mod.rs:93
+#: src/features/sidebar/mod.rs:288
+msgid "Search chats"
 msgstr ""
 
-#: src/features/forward/mod.rs:93 src/features/sidebar/mod.rs:287
-msgid "Search chats"
+#: src/features/folder_editor/chat_picker.rs:168
+#, rust-format
+msgid "Sorry, you can only add up to {count} chats."
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:35
+msgid "Non-Contacts"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:36
+#: src/features/settings/notifications.rs:18
+msgid "Groups"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:37
+#: src/features/settings/notifications.rs:19
+msgid "Channels"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:38
+msgid "Bots"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:39
+msgid "Muted"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:40
+msgid "Read"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:41
+msgid "Archived"
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:142
+msgid "Please add some chats or chat types to the folder."
+msgstr ""
+
+#: src/features/folder_editor/draft.rs:149
+msgid "Can’t create a folder that includes all your chats."
+msgstr ""
+
+#: src/features/folder_editor/links.rs:31
+msgid "Invite Links"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:33
+msgid "Share access to some of this folder's groups and channels with others."
+msgstr ""
+
+#: src/features/folder_editor/links.rs:80
+msgid "Create a New Link"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:97
+#, rust-format
+msgid "includes {count} chat"
+msgid_plural "includes {count} chats"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/folder_editor/links.rs:116
+msgid "Copy Link"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:120
+#: src/features/folder_editor/links.rs:211
+msgid "Link copied"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:123
+msgid "Delete Link"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:129
+msgid "Delete Link?"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:130
+msgid "Are you sure you want to revoke and delete this invite link?"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:131 src/features/folder_editor/mod.rs:77
+#: src/features/settings/privacy/mod.rs:308
+msgid "_Delete"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:164
+msgid ""
+"You can’t share folders which include or exclude specific chat types like "
+"'Groups', 'Contacts', etc."
+msgstr ""
+
+#: src/features/folder_editor/links.rs:168
+msgid "Save the folder before sharing it"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:181
+msgid "This folder has no chats that you can share"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:185
+msgid "Share Folder"
+msgstr ""
+
+#: src/features/folder_editor/links.rs:201
+msgid "A link has to share at least one chat"
+msgstr ""
+
+#: src/features/folder_editor/membership.rs:43
+msgid "Folders"
+msgstr ""
+
+#: src/features/folder_editor/membership.rs:50
+#: src/features/folder_editor/mod.rs:128 src/features/settings/folders.rs:114
+#: src/features/sidebar/folders/mod.rs:261
+msgid "Create Folder"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:75
+msgid "Delete Folder?"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:76
+msgid "The chats in the folder stay in your chat list"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:127
+#: src/features/sidebar/folders/mod.rs:258
+msgid "Edit Folder"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:127
+msgid "_Save"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:128
+msgid "Cr_eate"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:160
+msgid "Folder Name"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:177 src/features/folder_editor/mod.rs:446
+msgid "Included Chats"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:178
+msgid "Choose chats or types of chats that will appear in this folder."
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:181 src/features/folder_editor/mod.rs:448
+msgid "Excluded Chats"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:182
+msgid "Choose chats or types of chats that will not appear in this folder."
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:233
+msgid "Discard Changes?"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:234
+msgid "Are you sure you want to discard all changes?"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:334 src/features/settings/folders.rs:160
+#: src/features/sidebar/folders/mod.rs:259
+msgid "Delete Folder"
+msgstr ""
+
+#: src/features/folder_editor/mod.rs:436
+msgid "Add Chats"
 msgstr ""
 
 #: src/features/forward/pending.rs:25
@@ -1014,11 +1240,11 @@ msgstr ""
 msgid "{position} of {total}"
 msgstr ""
 
-#: src/features/new_group/mod.rs:152
+#: src/features/new_group/mod.rs:153
 msgid "Create"
 msgstr ""
 
-#: src/features/new_group/mod.rs:165 src/features/profile/edit.rs:152
+#: src/features/new_group/mod.rs:166 src/features/profile/edit.rs:148
 msgid "Group Name"
 msgstr ""
 
@@ -1165,87 +1391,87 @@ msgstr ""
 msgid "Emoji Status"
 msgstr ""
 
-#: src/features/profile/edit.rs:108
+#: src/features/profile/edit.rs:104
 msgid "Edit Profile"
 msgstr ""
 
-#: src/features/profile/edit.rs:150
+#: src/features/profile/edit.rs:146
 msgid "First Name"
 msgstr ""
 
-#: src/features/profile/edit.rs:151
+#: src/features/profile/edit.rs:147
 msgid "Channel Name"
 msgstr ""
 
-#: src/features/profile/edit.rs:154
+#: src/features/profile/edit.rs:150
 msgid "Last Name"
 msgstr ""
 
-#: src/features/profile/edit.rs:155 src/features/profile/rows.rs:141
+#: src/features/profile/edit.rs:151 src/features/profile/rows.rs:141
 #: src/features/settings/privacy/rule_page.rs:52
 msgid "Bio"
 msgstr ""
 
-#: src/features/profile/edit.rs:156 src/features/profile/rows.rs:21
+#: src/features/profile/edit.rs:152 src/features/profile/rows.rs:21
 msgid "Username"
 msgstr ""
 
-#: src/features/profile/edit.rs:185
+#: src/features/profile/edit.rs:182
 msgid "Remove Photo"
 msgstr ""
 
-#: src/features/profile/edit.rs:248 src/features/profile/edit.rs:525
+#: src/features/profile/edit.rs:245 src/features/profile/edit.rs:522
 msgid "Change Photo"
 msgstr ""
 
-#: src/features/profile/edit.rs:288 src/features/profile/rows.rs:155
+#: src/features/profile/edit.rs:285 src/features/profile/rows.rs:155
 #: src/features/profile/rows.rs:169
 msgid "Description"
 msgstr ""
 
-#: src/features/profile/edit.rs:319
+#: src/features/profile/edit.rs:316
 msgid ""
 "People can find you by your username and write to you without your phone "
 "number."
 msgstr ""
 
-#: src/features/profile/edit.rs:321
+#: src/features/profile/edit.rs:318
 msgid "Public channels can be found in search, anyone can join them."
 msgstr ""
 
-#: src/features/profile/edit.rs:323
+#: src/features/profile/edit.rs:320
 msgid ""
 "Public groups can be found in search, their chat history is available to "
 "everyone and anyone can join."
 msgstr ""
 
-#: src/features/profile/edit.rs:475
+#: src/features/profile/edit.rs:472
 #, rust-format
 msgid "{name} is available"
 msgstr ""
 
-#: src/features/profile/edit.rs:480
+#: src/features/profile/edit.rs:477
 msgid ""
 "This username is invalid. Use at least 5 letters a–z, digits and underscores."
 msgstr ""
 
-#: src/features/profile/edit.rs:488
+#: src/features/profile/edit.rs:485
 msgid "This username is already taken."
 msgstr ""
 
-#: src/features/profile/edit.rs:492
+#: src/features/profile/edit.rs:489
 msgid "You have too many public groups and channels."
 msgstr ""
 
-#: src/features/profile/edit.rs:495
+#: src/features/profile/edit.rs:492
 msgid "You can't have public groups."
 msgstr ""
 
-#: src/features/profile/edit.rs:520
+#: src/features/profile/edit.rs:517
 msgid "Images"
 msgstr ""
 
-#: src/features/profile/edit.rs:543
+#: src/features/profile/edit.rs:545
 msgid "Could not open the image"
 msgstr ""
 
@@ -1419,32 +1645,22 @@ msgstr ""
 msgid "All other devices will be signed out of this account"
 msgstr ""
 
-#: src/features/settings/folders.rs:25 src/features/settings/mod.rs:132
-msgid "Chat Folders"
+#: src/features/settings/folders.rs:47
+msgid "Recommended"
 msgstr ""
 
-#: src/features/settings/folders.rs:53 src/features/settings/folders.rs:80
-msgid "Rename Folder"
+#: src/features/settings/folders.rs:55
+msgid ""
+"Create folders for different groups of chats and quickly switch between "
+"them. Drag the folders to change their order, or press Alt with an arrow key."
 msgstr ""
 
-#: src/features/settings/folders.rs:57
-msgid "Delete Folder"
+#: src/features/settings/folders.rs:133 src/features/sidebar/folders/mod.rs:20
+msgid "All Chats"
 msgstr ""
 
-#: src/features/settings/folders.rs:63
-msgid "Delete Folder?"
-msgstr ""
-
-#: src/features/settings/folders.rs:64
-msgid "The chats in the folder stay in your chat list"
-msgstr ""
-
-#: src/features/settings/folders.rs:65 src/features/settings/privacy/mod.rs:308
-msgid "_Delete"
-msgstr ""
-
-#: src/features/settings/folders.rs:83
-msgid "_Rename"
+#: src/features/settings/folders.rs:278
+msgid "Add"
 msgstr ""
 
 #: src/features/settings/mod.rs:117 src/features/settings/notifications.rs:31
@@ -1455,16 +1671,12 @@ msgstr ""
 msgid "Privacy"
 msgstr ""
 
+#: src/features/settings/mod.rs:132
+msgid "Chat Folders"
+msgstr ""
+
 #: src/features/settings/notifications.rs:16
 msgid "Private Chats"
-msgstr ""
-
-#: src/features/settings/notifications.rs:18
-msgid "Groups"
-msgstr ""
-
-#: src/features/settings/notifications.rs:19
-msgid "Channels"
 msgstr ""
 
 #: src/features/settings/notifications.rs:33
@@ -1774,12 +1986,8 @@ msgstr ""
 msgid "Nobody"
 msgstr ""
 
-#: src/features/sidebar/chat_list/mod.rs:383
+#: src/features/sidebar/chat_list/mod.rs:390
 msgid "Draft"
-msgstr ""
-
-#: src/features/sidebar/folders/mod.rs:17
-msgid "All Chats"
 msgstr ""
 
 #: src/features/sidebar/global_search/mod.rs:70
@@ -1800,7 +2008,7 @@ msgstr ""
 msgid "Global Search"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:136 src/features/sidebar/mod.rs:492
+#: src/features/sidebar/mod.rs:136 src/features/sidebar/mod.rs:493
 msgid "Archived Chats"
 msgstr ""
 
@@ -1825,20 +2033,24 @@ msgctxt "Tab caption"
 msgid "Settings"
 msgstr ""
 
-#: src/features/sidebar/row_actions/mod.rs:80
+#: src/features/sidebar/row_actions/mod.rs:85
 msgid "Mark as Read"
 msgstr ""
 
-#: src/features/sidebar/row_actions/mod.rs:82
+#: src/features/sidebar/row_actions/mod.rs:87
 msgid "Mark as Unread"
 msgstr ""
 
-#: src/features/sidebar/row_actions/mod.rs:88
+#: src/features/sidebar/row_actions/mod.rs:93
 msgid "Unarchive"
 msgstr ""
 
-#: src/features/sidebar/row_actions/mod.rs:90
+#: src/features/sidebar/row_actions/mod.rs:95
 msgid "Archive"
+msgstr ""
+
+#: src/features/sidebar/row_actions/mod.rs:99
+msgid "Add to Folder…"
 msgstr ""
 
 #: src/libs/camera.rs:52 src/libs/camera.rs:56 src/libs/camera.rs:71

@@ -14,11 +14,12 @@ use tdlib_rs::enums::{AuthorizationState, Update};
 
 use crate::bench;
 use crate::components::composer;
+use crate::components::crop;
+use crate::components::widgets::close_dialogs_on_outside_click;
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
-use crate::features::profile::edit;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput};
 use crate::libs::tdlib::{fire, run};
@@ -251,7 +252,7 @@ impl Component for App {
         for directory in [
             recorder::DIRECTORY,
             composer::paste::DIRECTORY,
-            edit::DIRECTORY,
+            crop::DIRECTORY,
         ] {
             paths::remove_stale_cache_files(directory);
         }
@@ -323,6 +324,7 @@ impl Component for App {
             delete_toast: None,
         };
         let widgets = view_output!();
+        close_dialogs_on_outside_click(&root);
 
         settings::follow_system_accent();
         track_dark_style(&root);

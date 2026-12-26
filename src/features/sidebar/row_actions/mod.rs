@@ -28,6 +28,7 @@ enum Action {
     Mute(i64),
     Read(i64),
     Archive(i64),
+    Folders(i64),
 }
 
 const ACTIONS: &[IdAction<Action>] = &[
@@ -46,6 +47,10 @@ const ACTIONS: &[IdAction<Action>] = &[
     IdAction {
         name: "archive",
         msg: Action::Archive,
+    },
+    IdAction {
+        name: "folders",
+        msg: Action::Folders,
     },
 ];
 
@@ -91,6 +96,7 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState) {
                 },
                 "chat.archive",
             ),
+            entry(gettext("Add to Folder…"), "chat.folders"),
         ],
     )
 }
@@ -98,11 +104,16 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState) {
 pub fn row_actions(
     store: SharedStore,
     shown_list: ShownList,
+    on_folders: impl Fn(i64) + Clone + 'static,
     on_error: impl Fn(String) + 'static,
 ) -> gio::SimpleActionGroup {
     let on_error = Rc::new(on_error);
     id_actions(ACTIONS, move |action| {
-        run(&store, &shown_list.borrow(), action, &on_error);
+        if let Action::Folders(chat_id) = action {
+            on_folders(chat_id);
+        } else {
+            run(&store, &shown_list.borrow(), action, &on_error);
+        }
     })
 }
 
@@ -168,6 +179,7 @@ fn run(
             let is_archived = store::list_order(chat, &ChatList::Archive) != 0;
             spawn(chats::set_archived(chat_id, !is_archived), on_error);
         }
+        Action::Folders(_) => {}
     }
 }
 

@@ -254,6 +254,7 @@ impl SimpleComponent for Sidebar {
                 FoldersOutput::Changed(lists) => SidebarMsg::FolderLists(lists),
                 FoldersOutput::Select(list) => SidebarMsg::SelectList(list),
                 FoldersOutput::ScrollToTop => SidebarMsg::ScrollToTop,
+                FoldersOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
         let contacts =

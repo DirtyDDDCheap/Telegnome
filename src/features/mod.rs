@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod chat;
 pub mod contacts;
+pub mod folder_editor;
 pub mod forward;
 pub mod media;
 pub mod new_group;

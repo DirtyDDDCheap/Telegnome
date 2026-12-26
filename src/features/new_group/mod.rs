@@ -68,6 +68,7 @@ impl Component for NewGroup {
 
     view! {
         adw::Dialog {
+            add_css_class: crate::components::widgets::KEEP_OPEN_CLASS,
             set_content_width: DIALOG_WIDTH,
             set_content_height: DIALOG_HEIGHT,
 

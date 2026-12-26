@@ -16,6 +16,7 @@ src/components/composer/paste.rs
 src/components/composer/poll_dialog.rs
 src/components/composer/record.rs
 src/components/composer/state.rs
+src/components/crop/mod.rs
 src/components/links.rs
 src/components/message_bubble/card.rs
 src/components/message_bubble/mod.rs
@@ -36,6 +37,11 @@ src/features/chat/pinned/mod.rs
 src/features/chat/selection/mod.rs
 src/features/contacts/mod.rs
 src/features/contacts/picker.rs
+src/features/folder_editor/chat_picker.rs
+src/features/folder_editor/draft.rs
+src/features/folder_editor/links.rs
+src/features/folder_editor/membership.rs
+src/features/folder_editor/mod.rs
 src/features/forward/mod.rs
 src/features/forward/pending.rs
 src/features/forward/request.rs

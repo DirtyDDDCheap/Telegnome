@@ -22,6 +22,8 @@
     <file alias="ggram-double-check-symbolic.svg">icons/ggram-double-check-symbolic.svg</file>
     <file alias="ggram-down-symbolic.svg">icons/ggram-down-symbolic.svg</file>
     <file alias="ggram-download-symbolic.svg">icons/ggram-download-symbolic.svg</file>
+    <file alias="ggram-crop-symbolic.svg">icons/ggram-crop-symbolic.svg</file>
+    <file alias="ggram-drag-symbolic.svg">icons/ggram-drag-symbolic.svg</file>
     <file alias="ggram-edit-symbolic.svg">icons/ggram-edit-symbolic.svg</file>
     <file alias="ggram-emoji-symbolic.svg">icons/ggram-emoji-symbolic.svg</file>
     <file alias="ggram-error-symbolic.svg">icons/ggram-error-symbolic.svg</file>

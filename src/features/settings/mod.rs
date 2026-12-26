@@ -130,7 +130,7 @@ impl SimpleComponent for Settings {
             (
                 "ggram-folder-symbolic",
                 gettext("Chat Folders"),
-                section_content(model.folders.widget()),
+                model.folders.page().clone(),
             ),
         ] {
             let page = section_page(&title, &content);
@@ -153,7 +153,7 @@ impl SimpleComponent for Settings {
                 self.notifications.load();
                 self.privacy.load();
                 self.devices.load();
-                self.folders.rebuild();
+                self.folders.load();
             }
             SettingsMsg::FoldersChanged => self.folders.rebuild(),
             SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,

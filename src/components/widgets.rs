@@ -85,6 +85,9 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "forward.sender" => "ggram-person-symbolic",
         "forward.caption" => "ggram-chats-symbolic",
         "forward.recipient" => "ggram-forward-symbolic",
+        "folder.edit" => "ggram-edit-symbolic",
+        "folder.delete" => "ggram-delete-symbolic",
+        "folder.create" => "ggram-folder-symbolic",
         "attach.files" => "ggram-attach-symbolic",
         "attach.camera" => "ggram-camera-symbolic",
         "attach.poll" => "ggram-poll-symbolic",
@@ -308,6 +311,45 @@ pub fn confirm(
     dialog.set_close_response("cancel");
     dialog.connect_response(Some("accept"), move |_, _| on_accept());
     dialog.present(Some(parent));
+}
+
+/// For dialogs with work in them that a stray click would lose.
+pub const KEEP_OPEN_CLASS: &str = "keep-open";
+
+/// libadwaita closes only its bottom sheets that way. Questions still wait for an answer.
+pub fn close_dialogs_on_outside_click(window: &adw::ApplicationWindow) {
+    let click = gtk::GestureClick::builder()
+        .button(0)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    let clicked = window.downgrade();
+    click.connect_pressed(move |_, _, x, y| {
+        let dialog = clicked
+            .upgrade()
+            .and_then(|window| dialog_beside(&window, x, y));
+        if let Some(dialog) = dialog {
+            dialog.close();
+        }
+    });
+    window.add_controller(click);
+}
+
+/// The open dialog, if the point is outside of it and that should close it.
+fn dialog_beside(window: &adw::ApplicationWindow, x: f64, y: f64) -> Option<adw::Dialog> {
+    let dialog = window.visible_dialog()?;
+    if dialog.is::<adw::AlertDialog>() || dialog.has_css_class(KEEP_OPEN_CLASS) {
+        return None;
+    }
+
+    // Narrow windows have a "bottom-sheet" instead, which closes by itself.
+    let child = |parent: &gtk::Widget, name: &str| {
+        std::iter::successors(parent.first_child(), |widget| widget.next_sibling())
+            .find(|widget| widget.css_name() == name)
+    };
+    let sheet = child(&child(&dialog.first_child()?, "floating-sheet")?, "sheet")?;
+    let point = gtk::graphene::Point::new(x as f32, y as f32);
+    let is_inside = sheet.compute_bounds(window)?.contains_point(&point);
+    (!is_inside).then_some(dialog)
 }
 
 /// Off when the desktop asks for reduced motion (`gtk-enable-animations`).

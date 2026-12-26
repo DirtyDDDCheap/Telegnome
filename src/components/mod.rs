@@ -8,6 +8,7 @@ pub mod chat_header;
 pub mod chat_tile;
 pub mod clipboard;
 pub mod composer;
+pub mod crop;
 pub mod custom_emoji;
 pub mod glide;
 pub mod links;

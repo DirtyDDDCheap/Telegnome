@@ -10,6 +10,8 @@ use relm4::{adw, gtk};
 use super::attach::{self, ALBUM_MAX, Attachments, is_photo};
 use super::caption::Caption;
 use super::paste;
+use crate::components::crop::{self, Crop, Purpose};
+use crate::components::widgets::KEEP_OPEN_CLASS;
 use crate::features::media;
 use crate::libs::format::format_file_size;
 
@@ -30,7 +32,10 @@ struct Preview {
 }
 
 struct Item {
+    /// The file to send: the picked one, or a cropped copy.
     path: PathBuf,
+    source: PathBuf,
+    crop: Option<Crop>,
     /// Set for images.
     picture: Option<gtk::Picture>,
     /// The image's tile or the file's row.
@@ -110,6 +115,7 @@ pub fn present(
         .default_widget(&send)
         .focus_widget(&caption.view)
         .build();
+    dialog.add_css_class(KEEP_OPEN_CLASS);
     caption.take_typing_of(&dialog);
 
     let preview = Rc::new(Preview {
@@ -199,9 +205,14 @@ impl Preview {
     fn add(self: &Rc<Self>, paths: Vec<PathBuf>) {
         for path in paths {
             let remove = icon_button("ggram-close-symbolic", &gettext("Remove"));
-            let picture = is_photo(&path).then(|| load_picture(&path));
+            let picture = is_photo(&path).then(|| {
+                let picture = gtk::Picture::new();
+                load_picture(&picture, &path);
+                picture
+            });
+            let edit = icon_button("ggram-crop-symbolic", &gettext("Crop"));
             let widget = match &picture {
-                Some(picture) => image_tile(picture, &remove),
+                Some(picture) => image_tile(picture, &edit, &remove),
                 None => file_row(&path, &remove),
             };
 
@@ -211,7 +222,15 @@ impl Preview {
                     preview.remove(&target);
                 }
             });
+            let (weak, target) = (Rc::downgrade(self), widget.downgrade());
+            edit.connect_clicked(move |_| {
+                if let (Some(preview), Some(target)) = (weak.upgrade(), target.upgrade()) {
+                    preview.crop(&target);
+                }
+            });
             self.items.borrow_mut().push(Item {
+                source: path.clone(),
+                crop: None,
                 path,
                 picture,
                 widget,
@@ -219,6 +238,41 @@ impl Preview {
         }
         self.arrange();
         self.caption.view.grab_focus();
+    }
+
+    /// Cropping again starts from the picked file, so nothing is lost.
+    fn crop(self: &Rc<Self>, widget: &gtk::Widget) {
+        let items = self.items.borrow();
+        let Some(item) = items.iter().find(|item| item.widget == *widget) else {
+            return;
+        };
+        let (weak, target) = (Rc::downgrade(self), widget.downgrade());
+        crop::present(
+            widget,
+            item.source.clone(),
+            Purpose::Picture,
+            item.crop,
+            move |cropped| {
+                let (Some(preview), Some(target)) = (weak.upgrade(), target.upgrade()) else {
+                    return;
+                };
+                let Some(cropped) = cropped else {
+                    target.error_bell();
+                    return;
+                };
+                let mut items = preview.items.borrow_mut();
+                let item = items.iter_mut().find(|item| item.widget == target);
+                if let Some(item) = item {
+                    (item.path, item.crop) = (cropped.path, cropped.crop);
+                    if let Some(picture) = &item.picture {
+                        load_picture(picture, &item.path);
+                    }
+                }
+                drop(items);
+                // Enter sends right after cropping.
+                preview.caption.view.grab_focus();
+            },
+        );
     }
 
     fn remove(&self, widget: &gtk::Widget) {
@@ -334,12 +388,18 @@ fn album_rows(items: &[&Item]) -> gtk::Box {
     rows
 }
 
-fn image_tile(picture: &gtk::Picture, remove: &gtk::Button) -> gtk::Widget {
-    remove.add_css_class("osd");
-    remove.set_halign(gtk::Align::End);
-    remove.set_valign(gtk::Align::Start);
-    remove.set_margin_top(4);
-    remove.set_margin_end(4);
+fn image_tile(picture: &gtk::Picture, edit: &gtk::Button, remove: &gtk::Button) -> gtk::Widget {
+    let buttons = gtk::Box::builder()
+        .spacing(4)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(4)
+        .margin_end(4)
+        .build();
+    for button in [edit, remove] {
+        button.add_css_class("osd");
+        buttons.append(button);
+    }
 
     // Overlay children aren't measured: the row sets the tile's size, not the picture.
     let tile = gtk::Overlay::builder()
@@ -349,19 +409,17 @@ fn image_tile(picture: &gtk::Picture, remove: &gtk::Button) -> gtk::Widget {
         .css_classes(["card"])
         .build();
     tile.add_overlay(picture);
-    tile.add_overlay(remove);
+    tile.add_overlay(&buttons);
     tile.upcast()
 }
 
-fn load_picture(path: &Path) -> gtk::Picture {
-    let picture = gtk::Picture::new();
+fn load_picture(picture: &gtk::Picture, path: &Path) {
     let (widget, file) = (picture.clone(), path.to_string_lossy().into_owned());
     glib::spawn_future_local(async move {
         if let Some(texture) = media::decode_fit(file, DECODE_MAX).await {
             widget.set_paintable(Some(&texture));
         }
     });
-    picture
 }
 
 fn file_row(path: &Path, remove: &gtk::Button) -> gtk::Widget {

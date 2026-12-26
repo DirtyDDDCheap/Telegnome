@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::components::widgets::KEEP_OPEN_CLASS;
 use relm4::adw::prelude::*;
-use relm4::gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{ChatType, CheckChatUsernameResult, InputChatPhoto, InputFile};
@@ -18,17 +18,13 @@ use tdlib_rs::types::{InputChatPhotoStatic, InputFileLocal};
 use super::rows::about_request;
 use crate::components::avatar;
 use crate::components::chat_tile::avatar_text;
+use crate::components::crop::{self, Purpose};
 use crate::libs::tdlib::{self, TdError, call};
-use crate::libs::{paths, textures};
+use crate::libs::textures;
 use crate::modules::permissions::is_channel;
 use crate::modules::store::{Store, chat_photo};
 
-/// Also in the cache: the files of photos about to be uploaded.
-pub const DIRECTORY: &str = "profile-photo";
 const AVATAR_SIZE: i32 = 96;
-/// Telegram shows profile photos as squares of this side.
-const PHOTO_SIDE: i32 = 640;
-const JPEG_QUALITY: &str = "92";
 /// No request for each typed letter.
 const CHECK_DELAY: Duration = Duration::from_millis(500);
 
@@ -170,6 +166,7 @@ pub fn present(
         .content_width(420)
         .content_height(620)
         .build();
+    dialog.add_css_class(KEEP_OPEN_CLASS);
 
     let editor = Rc::new(Editor {
         dialog: dialog.downgrade(),
@@ -530,29 +527,37 @@ impl Editor {
         let editor = self.clone();
         dialog.open(window.as_ref(), gio::Cancellable::NONE, move |result| {
             if let Some(path) = result.ok().and_then(|file| file.path()) {
-                editor.use_photo(path);
+                editor.crop_photo(path);
             }
         });
     }
 
-    fn use_photo(self: &Rc<Self>, path: PathBuf) {
+    fn crop_photo(self: &Rc<Self>, path: PathBuf) {
         let editor = self.clone();
-        relm4::spawn_local(async move {
-            let square = gio::spawn_blocking(move || square_jpeg(&path)).await;
-            let Ok(Some(path)) = square else {
-                let error = gettext("Could not open the image");
-                editor.toasts.add_toast(adw::Toast::new(&error));
-                return;
-            };
-            let side = 2 * AVATAR_SIZE;
-            let shown = textures::decode_file(path.to_string_lossy().into_owned(), (side, side));
-            editor.avatar.set_custom_image(shown.await.as_ref());
-            editor.photo.replace(PhotoChange::New(path));
-            editor
-                .remove_photo
-                .set_visible(matches!(editor.subject, Subject::Group { .. }));
-            editor.refresh();
-        });
+        crop::present(
+            &self.avatar,
+            path,
+            Purpose::ProfilePhoto,
+            None,
+            move |cropped| match cropped {
+                Some(cropped) => editor.use_photo(cropped.path),
+                None => {
+                    let error = gettext("Could not open the image");
+                    editor.toasts.add_toast(adw::Toast::new(&error));
+                }
+            },
+        );
+    }
+
+    fn use_photo(self: &Rc<Self>, path: PathBuf) {
+        let side = 2 * AVATAR_SIZE;
+        let shown = textures::decode_file(path.to_string_lossy().into_owned(), (side, side));
+        let avatar = self.avatar.clone();
+        relm4::spawn_local(async move { avatar.set_custom_image(shown.await.as_ref()) });
+        self.photo.replace(PhotoChange::New(path));
+        self.remove_photo
+            .set_visible(matches!(self.subject, Subject::Group { .. }));
+        self.refresh();
     }
 
     fn save(self: &Rc<Self>, on_saved: Rc<impl Fn() + 'static>) {
@@ -645,60 +650,5 @@ impl Editor {
         }
         self.photo.replace(PhotoChange::None);
         Ok(())
-    }
-}
-
-/// The middle of the picture as a JPEG file, the only format TDLib takes here.
-fn square_jpeg(path: &PathBuf) -> Option<PathBuf> {
-    let picture = Pixbuf::from_file(path).ok()?;
-    let picture = picture.apply_embedded_orientation().unwrap_or(picture);
-    let side = picture.width().min(picture.height());
-    let (x, y) = ((picture.width() - side) / 2, (picture.height() - side) / 2);
-    let square = picture.new_subpixbuf(x, y, side, side).scale_simple(
-        PHOTO_SIDE,
-        PHOTO_SIDE,
-        InterpType::Bilinear,
-    )?;
-    // JPEG has no transparency.
-    let opaque = if square.has_alpha() {
-        square.composite_color_simple(
-            PHOTO_SIDE,
-            PHOTO_SIDE,
-            InterpType::Nearest,
-            255,
-            PHOTO_SIDE,
-            0xffffff,
-            0xffffff,
-        )?
-    } else {
-        square
-    };
-    let path = paths::new_cache_file(DIRECTORY, "jpg").ok()?;
-    opaque
-        .savev(&path, "jpeg", &[("quality", JPEG_QUALITY)])
-        .ok()?;
-    Some(path)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use relm4::gtk::gdk_pixbuf::Colorspace;
-
-    #[test]
-    fn a_wide_transparent_picture_becomes_a_white_square() {
-        let source = glib::tmp_dir().join("ggram-wide.png");
-        let picture = Pixbuf::new(Colorspace::Rgb, true, 8, 900, 300).unwrap();
-        picture.fill(0);
-        picture.savev(&source, "png", &[]).unwrap();
-
-        let square = square_jpeg(&source).unwrap();
-        let (format, width, height) = Pixbuf::file_info(&square).unwrap();
-        let first = Pixbuf::from_file(&square).unwrap().read_pixel_bytes()[0];
-        std::fs::remove_file(source).unwrap();
-        std::fs::remove_file(square).unwrap();
-
-        assert_eq!(format.name().as_deref(), Some("jpeg"));
-        assert_eq!((width, height, first), (PHOTO_SIDE, PHOTO_SIDE, 255));
     }
 }

@@ -5,11 +5,14 @@ use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
+use relm4::gtk::gio;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::types::ChatListFolder;
 
 use crate::components::badge::Badge;
+use crate::components::widgets::{IdAction, MenuEntry, add_context_menu, fill_menu, id_actions};
+use crate::features::folder_editor;
 use crate::modules::store::{SharedStore, Store};
 use strip::TabStrip;
 
@@ -52,7 +55,31 @@ pub enum FoldersOutput {
     Select(TdChatList),
     /// The selected tab was clicked once more.
     ScrollToTop,
+    Toast(String),
 }
+
+/// The items of a tab's menu. Creating a folder needs no id.
+#[derive(Clone, Copy)]
+enum MenuAction {
+    Edit(i32),
+    Delete(i32),
+    Create,
+}
+
+const MENU_ACTIONS: &[IdAction<MenuAction>] = &[
+    IdAction {
+        name: "edit",
+        msg: |id| MenuAction::Edit(id as i32),
+    },
+    IdAction {
+        name: "delete",
+        msg: |id| MenuAction::Delete(id as i32),
+    },
+    IdAction {
+        name: "create",
+        msg: |_| MenuAction::Create,
+    },
+];
 
 #[relm4::component(pub)]
 impl SimpleComponent for Folders {
@@ -95,8 +122,16 @@ impl SimpleComponent for Folders {
     fn init(
         (store, strip): Self::Init,
         root: Self::Root,
-        _sender: ComponentSender<Self>,
+        sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let (actions_store, parent) = (store.clone(), root.downgrade());
+        let actions = id_actions(MENU_ACTIONS, move |action| {
+            if let Some(parent) = parent.upgrade() {
+                run_menu(action, &parent, &actions_store, &sender);
+            }
+        });
+        root.insert_action_group("folder", Some(&actions));
+
         let model = Folders {
             store,
             strip: strip.clone(),
@@ -190,6 +225,46 @@ impl Folders {
     }
 }
 
+fn run_menu(
+    action: MenuAction,
+    parent: &gtk::Overlay,
+    store: &SharedStore,
+    sender: &ComponentSender<Folders>,
+) {
+    let output = sender.output_sender().clone();
+    let on_error = move |error| output.emit(FoldersOutput::Toast(error));
+    match action {
+        MenuAction::Edit(folder_id) => folder_editor::edit(parent, store, folder_id, on_error),
+        MenuAction::Delete(folder_id) => {
+            folder_editor::ask_delete(parent, folder_id, move |result| {
+                if let Err(error) = result {
+                    on_error(error.to_string());
+                }
+            });
+        }
+        MenuAction::Create => folder_editor::create(parent, store, Vec::new()),
+    }
+}
+
+fn tab_menu(list: &TdChatList) -> gio::Menu {
+    let entry = |label, action, id| MenuEntry {
+        label,
+        action,
+        target: Some(id),
+    };
+    let mut entries = Vec::new();
+    if let TdChatList::Folder(folder) = list {
+        let id = i64::from(folder.chat_folder_id);
+        entries.push(entry(gettext("Edit Folder"), "folder.edit", id));
+        entries.push(entry(gettext("Delete Folder"), "folder.delete", id));
+    }
+    entries.push(entry(gettext("Create Folder"), "folder.create", 0));
+
+    let menu = gio::Menu::new();
+    fill_menu(&menu, &entries);
+    menu
+}
+
 /// A toggle in the group of the first tab; its toggled signal sends `Select`.
 fn new_tab(
     list: TdChatList,
@@ -204,6 +279,8 @@ fn new_tab(
     badge.set_visible(false);
 
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    // The tabs fill the track: their spare width goes to both sides.
+    content.set_halign(gtk::Align::Center);
     content.append(&label);
     content.append(&badge);
 
@@ -214,6 +291,7 @@ fn new_tab(
     if let Some(group) = group {
         button.set_group(Some(group));
     }
+    add_context_menu(&button, &tab_menu(&list));
 
     let selected_list = list.clone();
     let output = sender.output_sender().clone();

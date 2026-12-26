@@ -11,6 +11,7 @@ use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
 use super::paste;
+use crate::components::widgets::KEEP_OPEN_CLASS;
 use crate::libs::camera::{self, Camera, Frame};
 use crate::libs::paths;
 
@@ -54,6 +55,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_photo: impl Fn(PathBuf) + 'sta
         .child(&view)
         .default_widget(&shutter)
         .build();
+    dialog.add_css_class(KEEP_OPEN_CLASS);
 
     let fail = {
         let (stack, shutter) = (stack.clone(), shutter.clone());

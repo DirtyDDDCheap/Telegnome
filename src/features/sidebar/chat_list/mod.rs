@@ -17,6 +17,7 @@ use super::row_actions::{ShownList, row_actions};
 use super::{SWITCH_MS, SelectDirection};
 use crate::components::chat_tile::ChatTileData;
 use crate::components::custom_emoji;
+use crate::features::folder_editor;
 use crate::features::media;
 use crate::libs::format::format_date;
 use crate::libs::tdlib;
@@ -130,11 +131,17 @@ impl SimpleComponent for ChatList {
         let stack = &model.stack;
         let widgets = view_output!();
         let error_sender = sender.clone();
+        let (folders_store, parent) = (model.store.clone(), root.downgrade());
         root.insert_action_group(
             "chat",
             Some(&row_actions(
                 model.store.clone(),
                 model.shown.clone(),
+                move |chat_id| {
+                    if let Some(parent) = parent.upgrade() {
+                        folder_editor::present_membership(&parent, &folders_store, chat_id);
+                    }
+                },
                 move |error| error_sender.input(ChatListMsg::Failed(error)),
             )),
         );
