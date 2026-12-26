@@ -433,6 +433,7 @@ pub struct MessageRowWidgets {
     day: gtk::Label,
     /// See [`set_list_mode`].
     is_list: bool,
+    line: gtk::Box,
     row: gtk::Box,
     check: gtk::Image,
     avatar: adw::Avatar,
@@ -488,6 +489,7 @@ impl StatsView {
 /// The parts of a row that can light up.
 #[derive(Clone)]
 struct Light {
+    line: gtk::Box,
     album: AlbumContent,
     text: EmojiLabel,
     /// Gives the color.
@@ -497,8 +499,8 @@ struct Light {
 }
 
 impl Light {
-    fn show(&self, root: &gtk::Box, highlight: Option<&Highlight>) {
-        set_lit(root, highlight == Some(&Highlight::Message));
+    fn show(&self, highlight: Option<&Highlight>) {
+        set_lit(&self.line, highlight == Some(&Highlight::Message));
         let (picture, range) = match highlight {
             Some(Highlight::Picture(id)) => (Some(*id), None),
             Some(Highlight::Text(range)) => (None, Some(range)),
@@ -590,6 +592,11 @@ impl RelmListItem for MessageRow {
                         set_margin_top: 12,
                         set_margin_bottom: 8,
                     },
+
+                    // What lights up after a jump: the row with the same space above and below.
+                    #[name = "line"]
+                    gtk::Box {
+                    set_orientation: gtk::Orientation::Vertical,
 
                     #[name = "row"]
                     gtk::Box {
@@ -753,6 +760,7 @@ impl RelmListItem for MessageRow {
                         },
                         },
                     },
+                    },
             }
         }
 
@@ -826,6 +834,7 @@ impl RelmListItem for MessageRow {
         }
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
         let light = Light {
+            line: line.clone(),
             album: album.clone(),
             text: emoji_text.clone(),
             author: reply_author.clone(),
@@ -833,9 +842,9 @@ impl RelmListItem for MessageRow {
         };
         let show_light = {
             let (light, shown) = (light.clone(), shown.clone());
-            move |root: &gtk::Box| {
+            move || {
                 if let Some(row) = shown.borrow().as_ref() {
-                    light.show(root, row.highlight.borrow().as_ref());
+                    light.show(row.highlight.borrow().as_ref());
                 }
             }
         };
@@ -866,6 +875,7 @@ impl RelmListItem for MessageRow {
             MessageRowWidgets {
                 day,
                 is_list,
+                line,
                 row,
                 check,
                 avatar,
@@ -903,7 +913,7 @@ impl RelmListItem for MessageRow {
         root.set_widget_name(&format!("{} {}", self.id, self.day));
         widgets.day.set_label(&self.day);
         widgets.day.set_visible(self.starts_day && !self.is_hidden);
-        widgets.row.set_visible(!self.is_hidden);
+        widgets.line.set_visible(!self.is_hidden);
         if self.is_hidden {
             return;
         }
@@ -926,14 +936,17 @@ impl RelmListItem for MessageRow {
         widgets.check.set_visible(self.is_selected);
         widgets.message_id.set(self.id);
         self.place_row(widgets, start, end);
-        widgets
-            .row
-            .set_margin_top(match (self.starts_group, is_list) {
-                (true, false) => GROUP_MARGIN,
-                (true, true) => 12,
-                (false, true) => 6,
-                (false, false) => 2,
-            });
+        let gap = match (self.starts_group, is_list) {
+            (true, false) => GROUP_MARGIN,
+            (true, true) => 12,
+            (false, true) => 6,
+            (false, false) => 2,
+        };
+        // Half of the smallest gap goes to each side of a message, the rest between them.
+        let inset = if is_list { 3 } else { 1 };
+        widgets.line.set_margin_top(gap - 2 * inset);
+        widgets.row.set_margin_top(inset);
+        widgets.row.set_margin_bottom(inset);
         widgets
             .bubble
             .set_css_classes(&self.bubble_classes(is_list));
@@ -1034,7 +1047,7 @@ impl RelmListItem for MessageRow {
                 .media
                 .bind(self.id, own_media, self.plain.is_empty() && !is_list, &date)
                 | widgets.album.bind(self.album.as_ref(), !is_list, &date);
-        widgets.light.show(root, self.highlight.borrow().as_ref());
+        widgets.light.show(self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         // The time goes to the end of what is wider than the text.
         let has_comments = self.shown_stats().1.comments.is_some();
@@ -1125,7 +1138,7 @@ fn add_row_actions(
     bubble: &gtk::Box,
     message_id: Rc<Cell<i64>>,
     open_menu: impl Fn(f64, f64) + 'static,
-    show_light: impl Fn(&gtk::Box) + 'static,
+    show_light: impl Fn() + 'static,
     show_stats: impl Fn() + 'static,
 ) {
     let reply = gio::SimpleAction::new("reply", None);
@@ -1155,12 +1168,7 @@ fn add_row_actions(
     });
 
     let light = gio::SimpleAction::new("light", None);
-    let weak = root.downgrade();
-    light.connect_activate(move |_, _| {
-        if let Some(root) = weak.upgrade() {
-            show_light(&root);
-        }
-    });
+    light.connect_activate(move |_, _| show_light());
 
     let name = STATS_ACTION.trim_start_matches("row.");
     let stats = gio::SimpleAction::new(name, None);
