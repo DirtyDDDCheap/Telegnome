@@ -8,8 +8,7 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{
-    Component, ComponentController, ComponentParts, ComponentSender, Controller, RelmWidgetExt,
-    adw, gtk,
+    Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
 };
 
 use crate::components::avatar;
@@ -25,7 +24,8 @@ use crate::modules::identity::Identity;
 use crate::modules::store::{self, SharedStore};
 use shared_media::{SharedMedia, SharedMediaMsg, SharedMediaOutput};
 
-const CONTENT_WIDTH: i32 = 560;
+/// As wide as the pages of the settings.
+const CONTENT_WIDTH: i32 = 600;
 
 /// A profile takes the place of the chat it was opened from.
 pub struct Profile {
@@ -90,6 +90,7 @@ impl Component for Profile {
     view! {
         adw::ToolbarView {
             add_css_class: "profile-page",
+            add_css_class: "page-pane",
 
             #[name = "header"]
             add_top_bar = &adw::HeaderBar {
@@ -137,7 +138,10 @@ impl Component for Profile {
                         gtk::Box {
                             set_orientation: gtk::Orientation::Vertical,
                             set_spacing: 12,
-                            set_margin_all: 16,
+                            set_margin_top: 16,
+                            set_margin_bottom: 8,
+                            set_margin_start: 12,
+                            set_margin_end: 12,
 
                             #[local_ref]
                             photo -> gtk::Button {

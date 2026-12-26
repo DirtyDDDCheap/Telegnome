@@ -11,6 +11,7 @@ use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, SimpleComponent,
     adw, gtk,
 };
+use std::path::PathBuf;
 use tdlib_rs::enums::ChatList as TdChatList;
 
 use crate::components::chat_tile::IdentityBadge;
@@ -93,6 +94,11 @@ pub enum SidebarOutput {
         message_id: i64,
     },
     Restore(i64),
+    /// Files dropped on a chat.
+    Drop {
+        chat_id: i64,
+        paths: Vec<PathBuf>,
+    },
     NewGroup,
     /// The bottom bar picked a page.
     Page(Page),
@@ -178,7 +184,7 @@ impl SimpleComponent for Sidebar {
                         add_top_bar = &gtk::Box {
                             set_margin_start: 12,
                             set_margin_end: 12,
-                            set_margin_bottom: 6,
+                            set_margin_bottom: 8,
                             set_spacing: 6,
                         },
 
@@ -246,6 +252,7 @@ impl SimpleComponent for Sidebar {
             .forward(sender.output_sender(), |output| match output {
                 ChatListOutput::Open(chat_id) => SidebarOutput::Open(chat_id),
                 ChatListOutput::Restore(chat_id) => SidebarOutput::Restore(chat_id),
+                ChatListOutput::Drop { chat_id, paths } => SidebarOutput::Drop { chat_id, paths },
                 ChatListOutput::Toast(text) => SidebarOutput::Toast(text),
             });
         let folders = Folders::builder().launch((store.clone(), strip)).forward(
@@ -320,6 +327,8 @@ impl SimpleComponent for Sidebar {
             toasts.emit(SidebarMsg::Toast(error));
         });
 
+        let status = IdentityBadge::new();
+        status.root.set_halign(gtk::Align::Center);
         let model = Sidebar {
             store,
             chat_list,
@@ -327,7 +336,7 @@ impl SimpleComponent for Sidebar {
             search,
             contacts,
             bottom_bar,
-            status: IdentityBadge::new(),
+            status,
             has_status: false,
             search_entry,
             page: Page::Chats,

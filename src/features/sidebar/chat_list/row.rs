@@ -168,7 +168,9 @@ impl RelmListItem for ChatRow {
         )
     }
 
-    fn bind(&mut self, widgets: &mut ChatRowWidgets, _root: &mut gtk::Box) {
+    fn bind(&mut self, widgets: &mut ChatRowWidgets, root: &mut gtk::Box) {
+        // Files dropped on the list find their chat by it.
+        root.set_widget_name(&self.id.to_string());
         widgets.tile.bind(&self.tile);
         widgets.mention.set_visible(self.has_mention);
         widgets.mention.set_css_classes(if self.is_muted {

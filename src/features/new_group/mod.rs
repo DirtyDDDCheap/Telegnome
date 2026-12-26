@@ -48,7 +48,6 @@ pub enum NewGroupMsg {
     Pick { user_id: i64, is_picked: bool },
     Title(String),
     Next,
-    Cancel,
     Create,
     Created(Result<i64, TdError>),
 }
@@ -80,10 +79,6 @@ impl Component for NewGroup {
                     #[wrap(Some)]
                     set_child = &adw::ToolbarView {
                         add_top_bar = &adw::HeaderBar {
-                            pack_start = &gtk::Button {
-                                set_label: &gettext("Cancel"),
-                                connect_clicked[sender] => move |_| sender.input(NewGroupMsg::Cancel),
-                            },
                             pack_end = &gtk::Button {
                                 set_label: &gettext("Next"),
                                 add_css_class: "suggested-action",
@@ -251,9 +246,6 @@ impl Component for NewGroup {
             }
             NewGroupMsg::Title(title) => self.title = title,
             NewGroupMsg::Next => widgets.navigation.push(&widgets.name_page),
-            NewGroupMsg::Cancel => {
-                root.close();
-            }
             NewGroupMsg::Create => {
                 self.is_creating = true;
                 let user_ids = self.picked.clone();

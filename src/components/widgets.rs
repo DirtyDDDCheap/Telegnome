@@ -96,6 +96,17 @@ fn menu_icon(action: &str) -> Option<&'static str> {
     })
 }
 
+pub fn icon_button(icon: &str, label: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(label)
+        .valign(gtk::Align::Center)
+        .build();
+    button.add_css_class("flat");
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
 /// An opening menu.
 pub struct MenuParts {
     pub popover: gtk::Popover,

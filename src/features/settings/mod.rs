@@ -12,7 +12,7 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, Sender, SimpleComponent, adw, gtk};
 
-use crate::components::widgets::sidebar_button;
+use crate::components::widgets::{icon_button, sidebar_button};
 use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
@@ -65,6 +65,7 @@ impl SimpleComponent for Settings {
 
                 #[wrap(Some)]
                 set_child = &adw::ToolbarView {
+                    add_css_class: "page-pane",
                     add_top_bar = &adw::HeaderBar {
                         pack_start = &sidebar_button(false),
                         pack_start = &gtk::Button {
@@ -209,8 +210,13 @@ fn section_content(group: &adw::PreferencesGroup) -> adw::PreferencesPage {
 /// A section's own page: the back button returns to the main settings page.
 fn section_page(title: &str, content: &adw::PreferencesPage) -> adw::NavigationPage {
     let view = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
+    view.add_css_class("page-pane");
+    // The same Back button as in chats and profiles.
+    let header = adw::HeaderBar::builder().show_back_button(false).build();
+    let back = icon_button("ggram-back-symbolic", &gettext("Back"));
+    back.set_action_name(Some("navigation.pop"));
     header.pack_start(&sidebar_button(false));
+    header.pack_start(&back);
     view.add_top_bar(&header);
     view.set_content(Some(content));
     adw::NavigationPage::new(&view, title)

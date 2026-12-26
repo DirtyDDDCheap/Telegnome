@@ -6,7 +6,7 @@ use relm4::{ComponentSender, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 
 use super::row::ChatRow;
-use super::{ChatList, ChatListMsg, SWITCH_MS, open_row_click};
+use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click};
 
 /// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
 /// one is shown.
@@ -32,6 +32,15 @@ impl ListPage {
         rows.view.add_css_class("navigation-sidebar");
         rows.view.add_css_class("chat-list");
         rows.view.add_controller(open_row_click(sender.clone()));
+        let (open, dropped) = (
+            sender.input_sender().clone(),
+            sender.output_sender().clone(),
+        );
+        drop::install(
+            &rows.view,
+            move |chat_id| open.emit(ChatListMsg::Show(chat_id)),
+            move |chat_id, paths| dropped.emit(ChatListOutput::Drop { chat_id, paths }),
+        );
 
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)

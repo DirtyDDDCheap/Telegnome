@@ -195,6 +195,13 @@ impl PollDialog {
             .title(gettext("Answer {number}").replace("{number}", &(answers.len() + 1).to_string()))
             .build();
         row.add_prefix(&correct);
+        // The place for prefixes takes room even when the button is hidden.
+        if let Some(prefixes) = correct.parent() {
+            correct
+                .bind_property("visible", &prefixes, "visible")
+                .sync_create()
+                .build();
+        }
         self.group.add(&row);
 
         let poll = Rc::downgrade(self);

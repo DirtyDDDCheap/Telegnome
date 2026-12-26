@@ -6,6 +6,7 @@ use relm4::gtk::{gdk, prelude::*};
 use tdlib_rs::types::File;
 
 use super::stats::Meta;
+use crate::components::media_drag;
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
@@ -34,6 +35,8 @@ pub struct MediaContent {
     /// The row's interest in its media file; dropped when the row is unbound.
     watch: Rc<RefCell<Vec<Watch>>>,
     playback: Rc<RefCell<Option<Playback>>>,
+    /// What a drag takes along.
+    media: Rc<RefCell<Option<Media>>>,
 }
 
 impl MediaContent {
@@ -146,6 +149,7 @@ impl MediaContent {
             message_id: Rc::default(),
             watch: Rc::default(),
             playback: Rc::default(),
+            media: Rc::default(),
         };
         connect_media(&content);
         content
@@ -155,6 +159,7 @@ impl MediaContent {
         self.message_id.set(0);
         self.watch.borrow_mut().clear();
         self.playback.take();
+        self.media.take();
     }
 
     /// Shows the message's media, or hides the media widgets. Returns whether the time is on
@@ -171,6 +176,7 @@ impl MediaContent {
         self.playback.take();
         self.picture_box.set_visible(false);
         self.card.set_visible(false);
+        self.media.replace(media.cloned());
         let Some(media) = media else {
             return false;
         };
@@ -352,6 +358,8 @@ fn connect_media(widgets: &MediaContent) {
         }
     });
     widgets.picture_box.add_controller(click);
+    media_drag::add_source(&widgets.picture_box, &widgets.media);
+    media_drag::add_source(&widgets.card, &widgets.media);
 
     let id = widgets.message_id.clone();
     widgets.card_button.connect_clicked(move |button| {

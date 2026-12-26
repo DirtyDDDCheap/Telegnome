@@ -1,7 +1,6 @@
 //! Selection mode of a chat: the bar that replaces the header, and the "Select" message menu entry.
 
 use gettextrs::{gettext, ngettext};
-use std::collections::HashSet;
 
 use relm4::adw::prelude::*;
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
@@ -22,16 +21,6 @@ pub fn menu_entry(message_id: i64) -> MenuEntry {
         label: gettext("Select"),
         action: "msg.select",
         target: Some(message_id),
-    }
-}
-
-/// Picks or unpicks a message; `true` when it is picked now.
-pub fn toggle(picked: &mut HashSet<i64>, message_id: i64) -> bool {
-    if picked.remove(&message_id) {
-        false
-    } else {
-        picked.insert(message_id);
-        true
     }
 }
 
@@ -74,7 +63,6 @@ impl Component for SelectionBar {
 
     view! {
         adw::HeaderBar {
-            set_show_title: false,
             #[watch]
             set_visible: model.summary.is_some(),
 

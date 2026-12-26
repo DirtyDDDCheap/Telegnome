@@ -1,15 +1,46 @@
-//! Clicks beside a message, also outside the column of messages: a double click replies to
-//! it, a right click opens its menu.
+//! Clicks on a message's row, also outside the column of messages: beside the message a double
+//! click replies to it and a right click opens its menu. A click on the time picks the message,
+//! and so does one anywhere once others are picked; dragging on picks all messages on the way.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;
-use relm4::gtk::{gdk, graphene};
+use relm4::gtk::{gdk, glib, graphene};
+
+use super::{id_and_day, picking};
 
 /// The actions of a message's row. The menu's takes the click's place in the row.
 pub const REPLY: &str = "row.reply";
 pub const MENU: &str = "row.menu";
+/// The time beside or below a message.
+pub const TIME_CLASS: &str = "message-meta";
+/// A shorter way with the button down is still a click.
+const DRAG_THRESHOLD: f64 = 10.0;
+/// A drag this close to the ends of the view scrolls it. The header lies over the top.
+const TOP_EDGE: f64 = 100.0;
+const BOTTOM_EDGE: f64 = 40.0;
+/// Of the way past the edge, per frame.
+const SCROLL_SPEED: f64 = 0.2;
 
-pub fn install(area: &gtk::ScrolledWindow, list: &gtk::ListView) {
+#[derive(Clone, Copy, Debug)]
+pub enum Press {
+    /// Pressed on this message; with Shift all from the last one pressed.
+    Start {
+        message_id: i64,
+        is_range: bool,
+    },
+    /// Dragged to this one.
+    To(i64),
+    End,
+}
+
+pub fn install(
+    area: &gtk::ScrolledWindow,
+    list: &gtk::ListView,
+    on_pick: impl Fn(Press) + 'static,
+) {
     let double_click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_PRIMARY)
         .build();
@@ -45,6 +76,168 @@ pub fn install(area: &gtk::ScrolledWindow, list: &gtk::ListView) {
         }
     });
     area.add_controller(right_click);
+    install_picking(area, list, on_pick);
+}
+
+/// What a press with the main button may become.
+struct Picking {
+    area: glib::WeakRef<gtk::ScrolledWindow>,
+    list: glib::WeakRef<gtk::ListView>,
+    on_pick: Box<dyn Fn(Press)>,
+    is_active: Cell<bool>,
+    /// Pressed beside a message: picks once dragged on.
+    waiting: Cell<Option<i64>>,
+    /// The message the drag is on.
+    last: Cell<Option<i64>>,
+    pointer: Cell<(f64, f64)>,
+    scrolling: RefCell<Option<gtk::TickCallbackId>>,
+}
+
+/// Capture phase: in selection mode links, pictures and buttons don't take the click.
+fn install_picking(
+    area: &gtk::ScrolledWindow,
+    list: &gtk::ListView,
+    on_pick: impl Fn(Press) + 'static,
+) {
+    let picking = Rc::new(Picking {
+        area: area.downgrade(),
+        list: list.downgrade(),
+        on_pick: Box::new(on_pick),
+        is_active: Cell::default(),
+        waiting: Cell::default(),
+        last: Cell::default(),
+        pointer: Cell::default(),
+        scrolling: RefCell::default(),
+    });
+    let drag = gtk::GestureDrag::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+
+    let this = picking.clone();
+    drag.connect_drag_begin(move |drag, x, y| this.press(drag, x, y));
+    let this = picking.clone();
+    drag.connect_drag_update(move |drag, x, y| this.drag(drag, x, y));
+    // Also comes when another gesture takes the click.
+    drag.connect_end(move |_, _| picking.release());
+    area.add_controller(drag);
+}
+
+impl Picking {
+    fn message_at(&self, x: f64, y: f64) -> Option<i64> {
+        let (area, list) = (self.area.upgrade()?, self.list.upgrade()?);
+        let y = y.clamp(0.0, f64::from(area.height()) - 1.0);
+        let (row, _) = row_at(&list, area.upcast_ref(), x, y)?;
+        id_and_day(&row).map(|(id, _)| id)
+    }
+
+    fn start(&self, gesture: &gtk::GestureDrag, message_id: i64, is_range: bool) {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        self.is_active.set(true);
+        self.last.set(Some(message_id));
+        (self.on_pick)(Press::Start {
+            message_id,
+            is_range,
+        });
+    }
+
+    fn press(&self, gesture: &gtk::GestureDrag, x: f64, y: f64) {
+        let Some(area) = self.area.upgrade() else {
+            return;
+        };
+        let area = area.upcast_ref();
+        self.waiting.set(None);
+        if is_on(area, x, y, |widget| widget.is::<gtk::Scrollbar>()) {
+            return;
+        }
+        let Some(message_id) = self.message_at(x, y) else {
+            return;
+        };
+
+        self.pointer.set((x, y));
+        if picking::is_on() || is_on(area, x, y, |widget| widget.has_css_class(TIME_CLASS)) {
+            let state = gesture.current_event_state();
+            let is_range = state.contains(gdk::ModifierType::SHIFT_MASK);
+            self.start(gesture, message_id, is_range);
+        } else if !is_touch(gesture) && !is_on(area, x, y, is_part_of_message) {
+            self.waiting.set(Some(message_id));
+        }
+    }
+
+    fn drag(self: &Rc<Self>, gesture: &gtk::GestureDrag, dx: f64, dy: f64) {
+        let Some((x, y)) = gesture.start_point().filter(|_| dy.abs() > DRAG_THRESHOLD) else {
+            return;
+        };
+        self.pointer.set((x + dx, y + dy));
+        if let Some(message_id) = self.waiting.take() {
+            self.start(gesture, message_id, false);
+        }
+        if self.is_active.get() {
+            self.follow();
+            self.scroll_at_edges();
+        }
+    }
+
+    fn follow(&self) {
+        let (x, y) = self.pointer.get();
+        let message_id = self.message_at(x, y);
+        if message_id.is_some() && self.last.replace(message_id) != message_id {
+            message_id
+                .map(Press::To)
+                .into_iter()
+                .for_each(&self.on_pick);
+        }
+    }
+
+    fn scroll_at_edges(self: &Rc<Self>) {
+        let Some(area) = self.area.upgrade() else {
+            return;
+        };
+        if self.scrolling.borrow().is_some() || self.speed(&area) == 0.0 {
+            return;
+        }
+
+        let this = self.clone();
+        let tick = area.add_tick_callback(move |area, _| {
+            let speed = this.speed(area);
+            if speed == 0.0 {
+                this.scrolling.take();
+                return glib::ControlFlow::Break;
+            }
+            let adjustment = area.vadjustment();
+            adjustment.set_value(adjustment.value() + speed);
+            this.follow();
+            glib::ControlFlow::Continue
+        });
+        self.scrolling.replace(Some(tick));
+    }
+
+    fn speed(&self, area: &gtk::ScrolledWindow) -> f64 {
+        let (_, y) = self.pointer.get();
+        let bottom = f64::from(area.height()) - BOTTOM_EDGE;
+        if y < TOP_EDGE {
+            (y - TOP_EDGE) * SCROLL_SPEED
+        } else {
+            (y - bottom).max(0.0) * SCROLL_SPEED
+        }
+    }
+
+    fn release(&self) {
+        self.waiting.set(None);
+        if let Some(tick) = self.scrolling.take() {
+            tick.remove();
+        }
+        if self.is_active.replace(false) {
+            (self.on_pick)(Press::End);
+        }
+    }
+}
+
+/// A finger that moves scrolls.
+fn is_touch(gesture: &gtk::GestureDrag) -> bool {
+    gesture
+        .current_event_device()
+        .is_some_and(|device| device.source() == gdk::InputSource::Touchscreen)
 }
 
 fn is_bubble(widget: &gtk::Widget) -> bool {

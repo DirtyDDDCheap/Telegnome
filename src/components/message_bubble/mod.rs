@@ -4,6 +4,7 @@ pub mod album;
 pub mod beside;
 pub mod bubble_media;
 pub mod card;
+pub mod picking;
 pub mod stats;
 pub mod text_selection;
 
@@ -35,6 +36,7 @@ use crate::modules::rich_text;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
+use picking::{PICK_ACTION, PickMark};
 use stats::{Meta, STATS_ACTION, SharedStats, Stats};
 
 /// Messages from one sender closer together than this form one visual group.
@@ -42,8 +44,10 @@ const GROUP_GAP_SECONDS: i32 = 300;
 /// Space kept free on the far side of a bubble, so it never spans the whole column.
 const BUBBLE_FAR_MARGIN: i32 = 64;
 const BUBBLE_MAX_WIDTH: i32 = 520;
-/// The tail's 8 px beside the bubble (CSS margin) bring the tip to 12 px.
-const BUBBLE_NEAR_MARGIN: i32 = 4;
+/// Avatars, tails and times line up with the edges of the header's card.
+const EDGE_MARGIN: i32 = 16;
+/// The bubble's margin in the CSS.
+const TAIL_WIDTH: i32 = 8;
 /// See the text label's `width_chars`.
 const MIN_WIDTH_CHARS: i32 = 10;
 /// Above the first of a sender's messages.
@@ -52,13 +56,11 @@ const GROUP_MARGIN: i32 = 8;
 const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
-/// Without bubbles: the space beside a row, and between its avatar, text and time.
-const LIST_MARGIN: i32 = 12;
+/// Without bubbles: the space between a row's avatar, text and time.
 const LIST_SPACING: i32 = 10;
 const LIST_AVATAR: i32 = 36;
 /// The widest list of bubbles, and the widest message without them.
 const COLUMN_WIDTH: i32 = 800;
-const LIST_REPLY_CHARS: i32 = 60;
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
 /// Of 65535.
@@ -163,8 +165,6 @@ pub struct MessageRow {
     pub stats: SharedStats,
     /// The chat allows reactions: the context menu offers a quick row.
     pub can_react: bool,
-    /// Picked in selection mode: ringed, with a check beside it.
-    pub is_selected: bool,
     /// Lit for a moment after a jump to the message. Shared with the bound row, which shows a
     /// change on [`LIGHT_ACTION`]: replacing the row would cost the list its place.
     pub highlight: Rc<RefCell<Option<Highlight>>>,
@@ -347,12 +347,8 @@ impl MessageRow {
     /// of a group has the sender-side tail and a square corner under it.
     fn bubble_classes(&self, is_list: bool) -> Vec<&'static str> {
         if is_list {
-            let optional = [(self.is_new(), "appear"), (self.is_selected, "selected")];
-            let shown = optional.into_iter().filter(|(is_on, _)| *is_on);
-            return ["bubble", "listed"]
-                .into_iter()
-                .chain(shown.map(|(_, class)| class))
-                .collect();
+            let appear = self.is_new().then_some("appear");
+            return ["bubble", "listed"].into_iter().chain(appear).collect();
         }
 
         let side = if self.is_outgoing {
@@ -363,7 +359,6 @@ impl MessageRow {
         let optional = [
             (!self.ends_group, "followed"),
             (self.is_new(), "appear"),
-            (self.is_selected, "selected"),
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
             (self.is_captioned_media(), "captioned"),
@@ -433,9 +428,9 @@ pub struct MessageRowWidgets {
     day: gtk::Label,
     /// See [`set_list_mode`].
     is_list: bool,
-    line: gtk::Box,
+    line: gtk::Overlay,
     row: gtk::Box,
-    check: gtk::Image,
+    mark: PickMark,
     avatar: adw::Avatar,
     avatar_file: Rc<Cell<i32>>,
     bubble: gtk::Box,
@@ -489,7 +484,7 @@ impl StatsView {
 /// The parts of a row that can light up.
 #[derive(Clone)]
 struct Light {
-    line: gtk::Box,
+    line: gtk::Overlay,
     album: AlbumContent,
     text: EmojiLabel,
     /// Gives the color.
@@ -575,7 +570,7 @@ impl RelmListItem for MessageRow {
         let reply_text_root = &reply_emoji.root;
         let reply_thumbnail = Thumbnail::new();
         let reply_picture = &reply_thumbnail.root;
-        let date = Meta::new(&["message-meta", "numeric"]);
+        let date = Meta::new(&[beside::TIME_CLASS, "numeric"]);
         let is_list = IS_LIST.get();
         item.set_activatable(false);
         item.set_focusable(false);
@@ -595,25 +590,15 @@ impl RelmListItem for MessageRow {
 
                     // What lights up after a jump: the row with the same space above and below.
                     #[name = "line"]
-                    gtk::Box {
-                    set_orientation: gtk::Orientation::Vertical,
-
+                    gtk::Overlay {
+                    #[wrap(Some)]
                     #[name = "row"]
-                    gtk::Box {
+                    set_child = &gtk::Box {
                         set_spacing: 6,
                         // An aligned widget that fills vertically is measured width-for-height,
                         // and a wrapping GtkLabel answers that with a binary search of Pango
                         // layouts (gtkwidget.c, gtklabel.c). Start keeps the plain width.
                         set_valign: gtk::Align::Start,
-
-                        #[name = "check"]
-                        gtk::Image {
-                            add_css_class: "selection-check",
-                            set_icon_name: Some("ggram-check-symbolic"),
-                            set_pixel_size: 14,
-                            set_valign: gtk::Align::Center,
-                            set_visible: false,
-                        },
 
                         #[name = "avatar"]
                         adw::Avatar {
@@ -786,7 +771,9 @@ impl RelmListItem for MessageRow {
                 widget.set_halign(gtk::Align::Start);
             }
             text.set_max_width_chars(-1);
-            reply_text.set_max_width_chars(LIST_REPLY_CHARS);
+            // As wide as it needs, up to the times.
+            reply_text.set_max_width_chars(-1);
+            date.align_in_column();
             date.root.set_valign(gtk::Align::Start);
             row.append(&date.root);
         } else {
@@ -828,7 +815,7 @@ impl RelmListItem for MessageRow {
                 }
             },
         );
-        add_select_click(&bubble, message_id.clone());
+        let mark = PickMark::new(&line, &row);
         for sender in [avatar.upcast_ref::<gtk::Widget>(), author.upcast_ref()] {
             add_click(sender, message_id.clone(), "msg.profile");
         }
@@ -869,6 +856,7 @@ impl RelmListItem for MessageRow {
             open_menu,
             show_light,
             show_stats,
+            mark.clone(),
         );
         (
             root,
@@ -877,7 +865,7 @@ impl RelmListItem for MessageRow {
                 is_list,
                 line,
                 row,
-                check,
+                mark,
                 avatar,
                 avatar_file: Rc::default(),
                 bubble,
@@ -922,20 +910,20 @@ impl RelmListItem for MessageRow {
         let (align, start, end) = if is_list {
             // The avatar's space, where a message has none.
             let indent = LIST_AVATAR + LIST_SPACING;
-            let start = LIST_MARGIN + if self.starts_group { 0 } else { indent };
-            (gtk::Align::Fill, start, LIST_MARGIN)
+            let start = EDGE_MARGIN + if self.starts_group { 0 } else { indent };
+            (gtk::Align::Fill, start, EDGE_MARGIN)
         } else if self.is_outgoing {
-            (gtk::Align::End, BUBBLE_FAR_MARGIN, BUBBLE_NEAR_MARGIN)
+            (gtk::Align::End, BUBBLE_FAR_MARGIN, EDGE_MARGIN)
         } else {
-            (gtk::Align::Start, BUBBLE_NEAR_MARGIN, BUBBLE_FAR_MARGIN)
+            (gtk::Align::Start, EDGE_MARGIN, BUBBLE_FAR_MARGIN)
         };
         widgets.row.set_halign(align);
         // In a list the message is as wide as its widest part, not as the row.
         let own_align = if is_list { gtk::Align::Start } else { align };
         widgets.bubble_overlay.set_halign(own_align);
-        widgets.check.set_visible(self.is_selected);
         widgets.message_id.set(self.id);
         self.place_row(widgets, start, end);
+        widgets.mark.bind(self.id, end);
         let gap = match (self.starts_group, is_list) {
             (true, false) => GROUP_MARGIN,
             (true, true) => 12,
@@ -1061,6 +1049,10 @@ impl RelmListItem for MessageRow {
             .set_visible(!has_stamp && !(is_list && self.shown_text().is_empty()));
         widgets.stats.show(self);
         widgets.pills.bind(self.id, &self.reactions, own_align);
+        // Under the bubble, not under its tail.
+        let tail = if is_list { 0 } else { TAIL_WIDTH };
+        widgets.pills.root.set_margin_start(tail);
+        widgets.pills.root.set_margin_end(tail);
         widgets
             .reaction_target
             .set(self.can_react.then_some((self.chat_id, self.id)));
@@ -1102,23 +1094,6 @@ fn clicked(mut row: MessageRow, picture: Option<i64>) -> Clicked {
     Clicked { row, has_selection }
 }
 
-/// A click on the bubble toggles its selection; the history ignores it outside selection mode.
-/// Capture phase: the text takes the clicks on it.
-fn add_select_click(bubble: &gtk::Box, message_id: Rc<Cell<i64>>) {
-    let click = gtk::GestureClick::builder()
-        .propagation_phase(gtk::PropagationPhase::Capture)
-        .build();
-    click.connect_pressed(move |gesture, _, _, _| {
-        if let Some(widget) = gesture.widget() {
-            let target = glib::Variant::from(message_id.get());
-            let _ = widget.activate_action("msg.toggle-select", Some(&target));
-        }
-    });
-    bubble.add_controller(click);
-}
-
-/// In selection mode the history ignores these clicks, and the bubble's own click still picks
-/// the message.
 fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static str) {
     widget.set_cursor_from_name(Some("pointer"));
     let click = gtk::GestureClick::new();
@@ -1131,8 +1106,8 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
     widget.add_controller(click);
 }
 
-/// The actions for clicks beside the bubble, see [`beside`], [`LIGHT_ACTION`] and
-/// [`STATS_ACTION`].
+/// The actions for clicks beside the bubble, see [`beside`], [`LIGHT_ACTION`],
+/// [`STATS_ACTION`] and [`PICK_ACTION`].
 fn add_row_actions(
     root: &gtk::Box,
     bubble: &gtk::Box,
@@ -1140,7 +1115,13 @@ fn add_row_actions(
     open_menu: impl Fn(f64, f64) + 'static,
     show_light: impl Fn() + 'static,
     show_stats: impl Fn() + 'static,
+    mark: PickMark,
 ) {
+    let name = PICK_ACTION.trim_start_matches("row.");
+    let pick = gio::SimpleAction::new(name, None);
+    let picked_id = message_id.clone();
+    pick.connect_activate(move |_, _| mark.update(picked_id.get()));
+
     let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();
     reply.connect_activate(move |_, _| {
@@ -1176,6 +1157,7 @@ fn add_row_actions(
 
     let actions = gio::SimpleActionGroup::new();
     actions.add_action(&stats);
+    actions.add_action(&pick);
     actions.add_action(&light);
     actions.add_action(&reply);
     actions.add_action(&menu);

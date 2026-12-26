@@ -79,13 +79,7 @@ pub fn present(
     options.add(&group);
     options.add(&add);
 
-    let cancel = icon_button("ggram-close-symbolic", &gettext("Cancel"));
-    // Cancel already closes the dialog.
-    let header = adw::HeaderBar::builder()
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
-    header.pack_start(&cancel);
+    let header = adw::HeaderBar::new();
     header.pack_end(&send);
 
     let toolbar = adw::ToolbarView::new();
@@ -148,12 +142,6 @@ pub fn present(
     });
     dialog.add_controller(paste_shortcut(&preview));
 
-    let closing = dialog.downgrade();
-    cancel.connect_clicked(move |_| {
-        if let Some(dialog) = closing.upgrade() {
-            dialog.close();
-        }
-    });
     let sending = preview.clone();
     send.connect_clicked(move |_| {
         on_send(sending.attachments());

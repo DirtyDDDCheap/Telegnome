@@ -10,14 +10,13 @@ use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::accessible::Property;
 use relm4::{adw, gtk};
 use tdlib_rs::enums;
 use tdlib_rs::functions;
 use tdlib_rs::types::ChatFolder;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::components::widgets::confirm;
+use crate::components::widgets::{confirm, icon_button};
 use crate::libs::tdlib::{self, TdError, call, option_integer};
 use crate::modules::store::SharedStore;
 use draft::Kind;
@@ -132,15 +131,7 @@ fn present(
         .use_underline(true)
         .css_classes(["suggested-action"])
         .build();
-    let cancel = gtk::Button::builder()
-        .label(gettext("_Cancel"))
-        .use_underline(true)
-        .build();
-    let header = adw::HeaderBar::builder()
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
-    header.pack_start(&cancel);
+    let header = adw::HeaderBar::new();
     header.pack_end(&save);
 
     let page = adw::PreferencesPage::new();
@@ -218,12 +209,6 @@ fn present(
     save.connect_clicked(move |_| {
         if let Some(this) = this.upgrade() {
             this.save();
-        }
-    });
-    let closing = dialog.downgrade();
-    cancel.connect_clicked(move |_| {
-        if let Some(dialog) = closing.upgrade() {
-            dialog.close();
         }
     });
     dialog.connect_close_attempt(|dialog| {
@@ -491,15 +476,4 @@ impl ChatRows {
         }
         self.shown.replace(rows);
     }
-}
-
-fn icon_button(icon: &str, label: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(label)
-        .valign(gtk::Align::Center)
-        .build();
-    button.add_css_class("flat");
-    button.update_property(&[Property::Label(label)]);
-    button
 }

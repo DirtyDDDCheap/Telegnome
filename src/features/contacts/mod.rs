@@ -85,6 +85,7 @@ impl Component for Contacts {
     view! {
         adw::ToolbarView {
             add_top_bar = &adw::HeaderBar {
+                add_css_class: "sidebar-header",
                 #[wrap(Some)]
                 set_title_widget = &adw::WindowTitle::new(&gettext("Contacts"), "") {},
 
@@ -152,6 +153,7 @@ impl Component for Contacts {
                         #[local_ref]
                         list_view -> gtk::ListView {
                             add_css_class: "navigation-sidebar",
+                            add_css_class: "contact-list",
                             set_single_click_activate: true,
                             set_vexpand: true,
                             #[watch]

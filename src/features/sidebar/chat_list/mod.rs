@@ -1,9 +1,11 @@
+mod drop;
 mod lists;
 mod row;
 
 use gettextrs::gettext;
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
@@ -84,6 +86,11 @@ pub enum ChatListOutput {
     Open(i64),
     /// Opened automatically at startup, without leaving the list on narrow windows.
     Restore(i64),
+    /// Files dropped on a chat.
+    Drop {
+        chat_id: i64,
+        paths: Vec<PathBuf>,
+    },
     Toast(String),
 }
 

@@ -10,8 +10,9 @@ use tdlib_rs::enums::{ChatFolderInviteLink, ChatFolderInviteLinks, Chats};
 use tdlib_rs::functions;
 use tdlib_rs::types;
 
-use super::{Editor, chat_picker, draft, icon_button};
+use super::{Editor, chat_picker, draft};
 use crate::components::widgets::confirm;
+use crate::components::widgets::icon_button;
 use crate::libs::tdlib::{self, TdError, call};
 
 #[derive(Clone)]

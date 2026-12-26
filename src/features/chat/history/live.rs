@@ -94,13 +94,12 @@ impl MessageHistory {
             return;
         };
 
-        let is_selected = self.selection.as_mut().is_some_and(|picked| {
-            let was_picked = picked.remove(&old_id);
-            if was_picked {
-                picked.insert(message.id);
-            }
-            was_picked
-        });
+        if let Some(picked) = self.selection.as_mut()
+            && picked.remove(&old_id)
+        {
+            picked.insert(message.id);
+            picking::set(self.selection.clone());
+        }
         let stays_at_bottom = self.stays_at_bottom();
         let row = self.build_row(message, sender, false, &[]);
         self.set_row(
@@ -109,7 +108,6 @@ impl MessageHistory {
                 starts_day: old.starts_day,
                 starts_group: old.starts_group,
                 ends_group: old.ends_group,
-                is_selected,
                 ..row
             },
         );
@@ -124,8 +122,10 @@ impl MessageHistory {
     }
 
     pub(super) fn remove_message(&mut self, id: i64) {
-        if let Some(picked) = self.selection.as_mut() {
-            picked.remove(&id);
+        if let Some(picked) = self.selection.as_mut()
+            && picked.remove(&id)
+        {
+            picking::set(self.selection.clone());
         }
         let Some(position) = self.messages.find(|row| row.id == id) else {
             return;
@@ -151,10 +151,7 @@ impl MessageHistory {
         let rows: Vec<MessageRow> = message_ids
             .iter()
             .filter_map(|&id| self.find_row(id))
-            .map(|(_, row)| MessageRow {
-                is_selected: false,
-                ..row
-            })
+            .map(|(_, row)| row)
             .collect();
         let Some(first) = rows.first().map(|row| row.id) else {
             return;
@@ -307,7 +304,6 @@ impl MessageHistory {
             )),
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
-            is_selected: false,
             highlight: Rc::default(),
         };
         row.set_content(&message.content);

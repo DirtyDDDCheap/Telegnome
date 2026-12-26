@@ -12,6 +12,7 @@ pub mod crop;
 pub mod custom_emoji;
 pub mod glide;
 pub mod links;
+pub mod media_drag;
 pub mod message_bubble;
 pub mod pane_resize;
 pub mod sticker_view;

@@ -4,13 +4,16 @@ use std::pin::Pin;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
-use relm4::{RelmWidgetExt, adw, gtk};
+use relm4::{adw, gtk};
 use tdlib_rs::enums::{self, ChatType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, FormattedText};
 
 use crate::libs::tdlib;
 use crate::modules::{markup, phone};
+
+/// Centres the 16 px icon in a row of two lines.
+const ICON_TOP: i32 = 18;
 
 /// A profile detail row: username (copies its link), phone (formatted once TDLib answers), or
 /// any other value (copies itself).
@@ -70,7 +73,11 @@ fn copy_row(
         .activatable(true)
         .build();
     row.add_css_class("property");
-    row.add_prefix(&gtk::Image::from_icon_name(icon));
+    let image = gtk::Image::from_icon_name(icon);
+    // Beside the first lines, also of a long text.
+    image.set_valign(gtk::Align::Start);
+    image.set_margin_top(ICON_TOP);
+    row.add_prefix(&image);
 
     let (copy, toasts) = (copy.to_owned(), toasts.clone());
     row.connect_activated(move |row| {
@@ -89,7 +96,8 @@ fn about_row(title: &str, text: &FormattedText, toasts: &adw::ToastOverlay) -> a
             set_orientation: gtk::Orientation::Vertical,
             set_spacing: 3,
             set_hexpand: true,
-            set_margin_vertical: 10,
+            set_margin_top: 5,
+            set_margin_bottom: 8,
 
             gtk::Label {
                 add_css_class: "caption",

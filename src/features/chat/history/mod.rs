@@ -21,12 +21,14 @@ use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::custom_emoji::{self, Places};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
+use crate::components::message_bubble::beside::{self, Press};
 use crate::components::message_bubble::card::{self, Card};
+use crate::components::message_bubble::picking::{self, PICK_ACTION};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
-use crate::components::message_bubble::{self, MessageRow, Reply, album, beside, text_selection};
+use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
 use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
-use crate::features::chat::selection::{self, Summary};
+use crate::features::chat::selection::Summary;
 use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
 use crate::features::picker::{self, set_dialog};
@@ -61,6 +63,13 @@ const SKELETON_DELAY: Duration = Duration::from_millis(300);
 /// The one-tap greeting an empty private chat offers.
 const GREETING: &str = "👋";
 
+struct PickDrag {
+    anchor: i64,
+    is_adding: bool,
+    /// What was picked before.
+    before: HashSet<i64>,
+}
+
 pub struct MessageHistory {
     store: SharedStore,
     chat_id: Option<i64>,
@@ -88,6 +97,9 @@ pub struct MessageHistory {
     pending_delete: Option<PendingDelete>,
     /// Selection mode: the picked message ids. `None` outside selection mode.
     selection: Option<HashSet<i64>>,
+    /// The message pressed last, from which Shift picks a range.
+    pick_anchor: Option<i64>,
+    picking: Option<PickDrag>,
     /// The selection summary the page was last told about.
     announced_selection: Option<Summary>,
     /// Lights up once its row is loaded.
@@ -188,8 +200,7 @@ pub enum HistoryMsg {
     React(Pick),
     /// The message menu's Select: enters selection mode with the message picked.
     Select(i64),
-    /// A click on a bubble: toggles it in selection mode, ignored elsewhere.
-    ToggleSelect(i64),
+    Press(Press),
     CancelSelection,
     ForwardSelected,
     CopySelected,
@@ -439,6 +450,8 @@ impl Component for MessageHistory {
             cache: HistoryCache::default(),
             pending_delete: None,
             selection: None,
+            pick_anchor: None,
+            picking: None,
             announced_selection: None,
             awaits_highlight: None,
             lit_row: None,
@@ -455,13 +468,18 @@ impl Component for MessageHistory {
         // stay simple and wide windows resize without re-wrapping text.
         let column = adw::ClampScrollable::builder()
             .maximum_size(message_bubble::column_width())
+            // Its full width until the limit, or the edges would drift away from the header's.
+            .tightening_threshold(message_bubble::column_width())
             .child(message_list)
             .build();
         scroller.set_child(Some(&column));
         let transition = &model.transition;
         let widgets = view_output!();
 
-        beside::install(scroller, message_list);
+        let pick_sender = sender.clone();
+        beside::install(scroller, message_list, move |press| {
+            pick_sender.input(HistoryMsg::Press(press));
+        });
         let scroll_sender = sender.clone();
         scroller
             .vadjustment()
@@ -523,6 +541,7 @@ impl Component for MessageHistory {
                 let column = self.messages.view.parent();
                 if let Some(column) = column.and_downcast::<adw::ClampScrollable>() {
                     column.set_maximum_size(message_bubble::column_width());
+                    column.set_tightening_threshold(message_bubble::column_width());
                 }
                 // Setting the factory again makes every row anew; the list keeps its place.
                 let list = &self.messages.view;
@@ -625,7 +644,7 @@ impl Component for MessageHistory {
             HistoryMsg::SendGreeting => self.send_greeting(&sender),
             HistoryMsg::React(pick) => self.react(pick, &sender),
             HistoryMsg::Select(message_id) => self.select(message_id),
-            HistoryMsg::ToggleSelect(message_id) => self.toggle_select(message_id),
+            HistoryMsg::Press(press) => self.press(press),
             HistoryMsg::CancelSelection => self.end_selection(),
             HistoryMsg::ForwardSelected => {
                 self.pick_forward_target(self.picked_ids(), root, &sender)
@@ -1007,29 +1026,82 @@ impl MessageHistory {
     }
 
     fn select(&mut self, message_id: i64) {
-        for id in self.album_ids(message_id) {
-            self.selection.get_or_insert_default().insert(id);
-            self.update_row(id, |row| row.is_selected = true);
-        }
+        let ids = self.album_ids(message_id);
+        self.selection.get_or_insert_default().extend(ids);
+        self.pick_anchor = Some(message_id);
+        self.show_picked();
     }
 
-    fn toggle_select(&mut self, message_id: i64) {
-        for id in self.album_ids(message_id) {
-            let Some(picked) = self.selection.as_mut() else {
+    /// A press picks or unpicks a message, and a drag does the same to all it passes. On the
+    /// way back they become what they were.
+    fn press(&mut self, press: Press) {
+        let to = match press {
+            Press::Start {
+                message_id,
+                is_range,
+            } => {
+                let before = self.selection.clone().unwrap_or_default();
+                let anchor = self.pick_anchor.filter(|_| is_range);
+                self.picking = Some(PickDrag {
+                    anchor: anchor.unwrap_or(message_id),
+                    is_adding: anchor.is_some() || !before.contains(&message_id),
+                    before,
+                });
+                self.pick_anchor = Some(message_id);
+                message_id
+            }
+            Press::To(message_id) => message_id,
+            Press::End => {
+                self.picking = None;
+                if self.selection.as_ref().is_some_and(HashSet::is_empty) {
+                    self.end_selection();
+                }
                 return;
-            };
-            let is_selected = selection::toggle(picked, id);
-            self.update_row(id, |row| row.is_selected = is_selected);
+            }
+        };
+        let Some(drag) = &self.picking else {
+            return;
+        };
+
+        let passed = self.ids_between(drag.anchor, to);
+        let mut picked = drag.before.clone();
+        if drag.is_adding {
+            picked.extend(passed);
+        } else {
+            picked.retain(|id| !passed.contains(id));
         }
+        self.selection = Some(picked);
+        self.show_picked();
+    }
+
+    /// Both messages and all between them, with the whole albums at the ends.
+    fn ids_between(&self, one: i64, other: i64) -> Vec<i64> {
+        let run = |id| Some(self.album_run(self.messages.find(|row| row.id == id)?));
+        let (Some(one), Some(other)) = (run(one), run(other)) else {
+            return Vec::new();
+        };
+        (one.start.min(other.start)..one.end.max(other.end))
+            .filter_map(|position| self.row_at(position))
+            .map(|row| row.id)
+            .collect()
     }
 
     fn end_selection(&mut self) {
-        let Some(picked) = self.selection.take() else {
-            return;
-        };
-        for message_id in picked {
-            self.update_row(message_id, |row| row.is_selected = false);
+        self.picking = None;
+        self.pick_anchor = None;
+        if self.selection.take().is_some() {
+            self.show_picked();
         }
+    }
+
+    fn show_picked(&self) {
+        picking::set(self.selection.clone());
+        let view = &self.messages.view;
+        std::iter::successors(view.first_child(), |item| item.next_sibling())
+            .filter_map(|item| item.first_child())
+            .for_each(|row| {
+                let _ = row.activate_action(PICK_ACTION, None);
+            });
     }
 
     /// The picked rows in list order, which is chronological.

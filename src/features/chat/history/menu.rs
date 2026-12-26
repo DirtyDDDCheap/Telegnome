@@ -222,8 +222,4 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         name: "select",
         msg: HistoryMsg::Select,
     },
-    IdAction {
-        name: "toggle-select",
-        msg: HistoryMsg::ToggleSelect,
-    },
 ];

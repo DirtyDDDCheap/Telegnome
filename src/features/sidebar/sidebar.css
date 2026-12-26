@@ -42,9 +42,20 @@ button.page-tab:hover {
   box-shadow: 0 0 0 2px var(--sidebar-bg);
 }
 
-/* The design's sidebar header: 47 px, as tall as the chat header. */
-headerbar.sidebar-header {
+/* As tall as the chat's header and on one line with it. */
+toolbarview > .top-bar headerbar.sidebar-header {
   min-height: 47px;
+  margin-top: 8px;
+}
+
+toolbarview > .top-bar headerbar.sidebar-header > windowhandle > box {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* The buttons end where the search field below them ends. */
+headerbar.sidebar-header .end {
+  margin-right: 6px;
 }
 
 /* Keeps the status beside the title. */
@@ -92,7 +103,7 @@ statuspage.status-icon-circle image.icon {
 }
 
 .own-status > button {
-  min-width: 24px;
+  min-width: 28px;
   min-height: 28px;
   padding: 0;
 }

@@ -10,8 +10,9 @@
   font-weight: 800;
 }
 
+/* The row itself adds 2 px at the sides. */
 .appearance-row {
-  padding: 14px;
+  padding: 14px 12px;
 }
 
 .appearance-row > label:first-child {

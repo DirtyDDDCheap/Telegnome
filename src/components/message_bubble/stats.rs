@@ -111,6 +111,17 @@ impl Meta {
         }
     }
 
+    /// The same width for every message, so that all of them end at one line. Room for an
+    /// edited one with its marks: "edited ✓✓ 00:00".
+    pub fn align_in_column(&self) {
+        let widest = gettext("edited").chars().count() + 9;
+        self.date
+            .set_width_chars(i32::try_from(widest).unwrap_or(-1));
+        self.date.set_xalign(1.0);
+        self.views.set_width_chars(4);
+        self.views.set_xalign(0.0);
+    }
+
     pub fn set_date(&self, date: &str) {
         self.date.set_markup(&message_body::receipt_markup(date));
     }

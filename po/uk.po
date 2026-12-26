@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:53+0000\n"
+"POT-Creation-Date: 2026-12-26 23:17+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -13,106 +13,106 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#: src/app/mod.rs:46
+#: src/app/mod.rs:48
 msgid "Quit"
 msgstr "Завершити"
 
-#: src/app/mod.rs:52 src/features/sidebar/mod.rs:494
+#: src/app/mod.rs:54 src/features/sidebar/mod.rs:503
 msgid "Keyboard Shortcuts"
 msgstr "Комбінації клавіш"
 
-#: src/app/mod.rs:58 src/features/sidebar/mod.rs:495
+#: src/app/mod.rs:60 src/features/sidebar/mod.rs:504
 msgid "About Telegnome"
 msgstr "Про Telegnome"
 
-#: src/app/mod.rs:64 src/features/settings/mod.rs:278
-#: src/features/sidebar/mod.rs:498
+#: src/app/mod.rs:66 src/features/settings/mod.rs:284
+#: src/features/sidebar/mod.rs:507
 msgid "Log Out"
 msgstr "Вийти з акаунта"
 
-#: src/app/mod.rs:70
+#: src/app/mod.rs:72
 msgid "Search Chats"
 msgstr "Пошук чатів"
 
-#: src/app/mod.rs:76 src/components/widgets.rs:262
-#: src/components/widgets.rs:268
+#: src/app/mod.rs:78 src/components/widgets.rs:273
+#: src/components/widgets.rs:279
 msgid "Toggle Chat List"
 msgstr "Показати або сховати список чатів"
 
-#: src/app/mod.rs:82 src/app/mod.rs:736 src/components/chat_header.rs:76
-#: src/components/chat_header.rs:77 src/features/profile/mod.rs:99
-#: src/features/profile/mod.rs:100 src/features/settings/mod.rs:73
-#: src/features/settings/mod.rs:74
+#: src/app/mod.rs:84 src/app/mod.rs:749 src/components/chat_header.rs:76
+#: src/components/chat_header.rs:77 src/features/profile/mod.rs:100
+#: src/features/profile/mod.rs:101 src/features/settings/mod.rs:74
+#: src/features/settings/mod.rs:75 src/features/settings/mod.rs:216
 msgid "Back"
 msgstr "Назад"
 
-#: src/app/mod.rs:88
+#: src/app/mod.rs:90
 msgid "Next Chat"
 msgstr "Наступний чат"
 
-#: src/app/mod.rs:94
+#: src/app/mod.rs:96
 msgid "Previous Chat"
 msgstr "Попередній чат"
 
-#: src/app/mod.rs:100 src/features/contacts/mod.rs:135
-#: src/features/new_group/mod.rs:79 src/features/new_group/mod.rs:148
-#: src/features/sidebar/mod.rs:492
+#: src/app/mod.rs:102 src/features/contacts/mod.rs:136
+#: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:143
+#: src/features/sidebar/mod.rs:501
 msgid "New Group"
 msgstr "Нова група"
 
-#: src/app/mod.rs:106 src/components/chat_header.rs:325
+#: src/app/mod.rs:108 src/components/chat_header.rs:325
 msgid "Close Chat"
 msgstr "Закрити чат"
 
-#: src/app/mod.rs:218
+#: src/app/mod.rs:225
 msgid "Choose a Contact"
 msgstr "Оберіть контакт"
 
-#: src/app/mod.rs:219
+#: src/app/mod.rs:226
 msgid "Pick a contact to start a chat"
 msgstr "Виберіть контакт, щоб почати розмову"
 
-#: src/app/mod.rs:557
+#: src/app/mod.rs:570
 msgid "Message deleted"
 msgstr "Повідомлення видалено"
 
-#: src/app/mod.rs:558
+#: src/app/mod.rs:571
 msgid "Undo"
 msgstr "Скасувати"
 
-#: src/app/mod.rs:717
+#: src/app/mod.rs:730
 msgid "General"
 msgstr "Загальні"
 
-#: src/app/mod.rs:718 src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:731 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:163
-#: src/features/sidebar/mod.rs:134 src/features/sidebar/mod.rs:136
+#: src/features/sidebar/mod.rs:140 src/features/sidebar/mod.rs:142
 #: src/features/sidebar/nav.rs:29
 msgid "Chats"
 msgstr "Чати"
 
-#: src/app/mod.rs:719
+#: src/app/mod.rs:732
 msgid "Composer"
 msgstr "Поле вводу"
 
-#: src/app/mod.rs:733
+#: src/app/mod.rs:746
 msgid "Switch Folder"
 msgstr "Перейти до папки"
 
-#: src/app/mod.rs:737 src/components/composer/record.rs:40
+#: src/app/mod.rs:750 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr "Надіслати повідомлення"
 
-#: src/app/mod.rs:739
+#: src/app/mod.rs:752
 msgid "New Line"
 msgstr "Новий рядок"
 
-#: src/app/mod.rs:742
+#: src/app/mod.rs:755
 msgid "Edit Last Message"
 msgstr "Змінити останнє повідомлення"
 
-#: src/app/mod.rs:760
+#: src/app/mod.rs:773
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr "Нативний клієнт Telegram для GNOME, прототип за зразком Unigram"
 
@@ -186,8 +186,8 @@ msgstr "Надіслати контакт?"
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr "Ім'я та номер телефону контакту {name} буде надіслано в цей чат"
 
-#: src/components/composer/attach.rs:146 src/components/widgets.rs:307
-#: src/features/chat/history/delete.rs:82 src/features/folder_editor/mod.rs:136
+#: src/components/composer/attach.rs:146 src/components/widgets.rs:318
+#: src/features/chat/history/delete.rs:82
 msgid "_Cancel"
 msgstr "_Скасувати"
 
@@ -204,31 +204,23 @@ msgstr "Групувати зображення"
 msgid "Send"
 msgstr "Надіслати"
 
-#: src/components/composer/attach_preview.rs:82
-#: src/components/composer/format.rs:152 src/components/composer/mod.rs:253
-#: src/components/composer/mod.rs:254 src/components/composer/mod.rs:455
-#: src/features/chat/selection/mod.rs:83 src/features/chat/selection/mod.rs:84
-#: src/features/new_group/mod.rs:84 src/features/sidebar/mod.rs:293
-msgid "Cancel"
-msgstr "Скасувати"
-
-#: src/components/composer/attach_preview.rs:207
-#: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:407
+#: src/components/composer/attach_preview.rs:195
+#: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:392
 msgid "Remove"
 msgstr "Вилучити"
 
-#: src/components/composer/attach_preview.rs:213
+#: src/components/composer/attach_preview.rs:201
 msgid "Crop"
 msgstr "Обрізати"
 
-#: src/components/composer/attach_preview.rs:337
+#: src/components/composer/attach_preview.rs:325
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] "Стиснути зображення"
 msgstr[1] "Стиснути зображення"
 msgstr[2] "Стиснути зображення"
 
-#: src/components/composer/attach_preview.rs:345
+#: src/components/composer/attach_preview.rs:333
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
@@ -236,7 +228,7 @@ msgstr[0] "{count} зображення"
 msgstr[1] "{count} зображення"
 msgstr[2] "{count} зображень"
 
-#: src/components/composer/attach_preview.rs:347
+#: src/components/composer/attach_preview.rs:335
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
@@ -254,7 +246,7 @@ msgid "Take Photo"
 msgstr "Зробити фото"
 
 #: src/components/composer/camera_dialog.rs:52
-#: src/components/composer/mod.rs:1132
+#: src/components/composer/mod.rs:1136
 msgid "Camera"
 msgstr "Камера"
 
@@ -262,12 +254,12 @@ msgstr "Камера"
 msgid "Caption"
 msgstr "Підпис"
 
-#: src/components/composer/channel.rs:12 src/features/profile/mod.rs:436
+#: src/components/composer/channel.rs:12 src/features/profile/mod.rs:440
 #: src/features/sidebar/row_actions/mod.rs:77
 msgid "Unmute"
 msgstr "Увімкнути звук"
 
-#: src/components/composer/channel.rs:14 src/features/profile/mod.rs:438
+#: src/components/composer/channel.rs:14 src/features/profile/mod.rs:442
 #: src/features/sidebar/row_actions/mod.rs:79
 msgid "Mute"
 msgstr "Вимкнути звук"
@@ -328,6 +320,13 @@ msgstr "Змінити посилання"
 msgid "Create Link"
 msgstr "Створити посилання"
 
+#: src/components/composer/format.rs:152 src/components/composer/mod.rs:253
+#: src/components/composer/mod.rs:254 src/components/composer/mod.rs:455
+#: src/features/chat/selection/mod.rs:71 src/features/chat/selection/mod.rs:72
+#: src/features/sidebar/mod.rs:300
+msgid "Cancel"
+msgstr "Скасувати"
+
 #: src/components/composer/format.rs:157 src/features/profile/edit.rs:158
 msgid "Save"
 msgstr "Зберегти"
@@ -353,8 +352,8 @@ msgid "Attach"
 msgstr "Прикріпити"
 
 #: src/components/composer/mod.rs:381 src/components/composer/mod.rs:412
-#: src/features/chat/history/live.rs:374 src/features/chat/history/reply.rs:158
-#: src/features/profile/mod.rs:195
+#: src/features/chat/history/live.rs:370 src/features/chat/history/reply.rs:158
+#: src/features/profile/mod.rs:199
 msgid "Message"
 msgstr "Повідомлення"
 
@@ -362,68 +361,72 @@ msgstr "Повідомлення"
 msgid "Emoji, Stickers and GIFs"
 msgstr "Емоджі, наліпки та GIF"
 
-#: src/components/composer/mod.rs:772
+#: src/components/composer/mod.rs:643 src/features/picker/dock.rs:114
+msgid "Nothing can be sent here"
+msgstr "Тут нічого не можна надіслати"
+
+#: src/components/composer/mod.rs:776
 msgid "This channel has no direct messages"
 msgstr "У цього каналу немає особистих повідомлень"
 
-#: src/components/composer/mod.rs:886 src/features/chat/history/menu.rs:56
+#: src/components/composer/mod.rs:890 src/features/chat/history/menu.rs:56
 msgid "Reply"
 msgstr "Відповісти"
 
-#: src/components/composer/mod.rs:951
+#: src/components/composer/mod.rs:955
 msgid "Edit Caption"
 msgstr "Змінити опис"
 
-#: src/components/composer/mod.rs:953
+#: src/components/composer/mod.rs:957
 msgid "Edit Message"
 msgstr "Редагування"
 
-#: src/components/composer/mod.rs:976
+#: src/components/composer/mod.rs:980
 msgid "The file of this message can't be changed"
 msgstr "Файл цього повідомлення не можна змінити"
 
-#: src/components/composer/mod.rs:1047
+#: src/components/composer/mod.rs:1051
 msgid "Show Sender Name"
 msgstr "З іменем відправника"
 
-#: src/components/composer/mod.rs:1049
+#: src/components/composer/mod.rs:1053
 msgid "Hide Sender Name"
 msgstr "Без імені відправника"
 
-#: src/components/composer/mod.rs:1054
+#: src/components/composer/mod.rs:1058
 msgid "Show Caption"
 msgstr "З описом"
 
-#: src/components/composer/mod.rs:1056
+#: src/components/composer/mod.rs:1060
 msgid "Hide Caption"
 msgstr "Без опису"
 
-#: src/components/composer/mod.rs:1061
+#: src/components/composer/mod.rs:1065
 msgid "Change Recipient"
 msgstr "Змінити отримувача"
 
-#: src/components/composer/mod.rs:1071 src/features/chat/history/mod.rs:931
+#: src/components/composer/mod.rs:1075 src/features/chat/history/mod.rs:950
 msgid "Forward To"
 msgstr "Переслати до"
 
-#: src/components/composer/mod.rs:1131
+#: src/components/composer/mod.rs:1135
 msgid "Photo or File"
 msgstr "Фото або файл"
 
-#: src/components/composer/mod.rs:1134
+#: src/components/composer/mod.rs:1138
 msgid "Poll"
 msgstr "Опитування"
 
-#: src/components/composer/mod.rs:1136
+#: src/components/composer/mod.rs:1140
 #: src/features/sidebar/global_search/row.rs:24
 msgid "Contact"
 msgstr "Контакт"
 
-#: src/components/composer/mod.rs:1211
+#: src/components/composer/mod.rs:1215
 msgid "Could not stop recording"
 msgstr "Не вдалося зупинити запис"
 
-#: src/components/composer/mod.rs:1287
+#: src/components/composer/mod.rs:1291
 #, rust-format
 msgid "Reply to {author}"
 msgstr "Відповідь {author}"
@@ -477,7 +480,7 @@ msgid "What you typed will be lost"
 msgstr "Введений текст буде втрачено"
 
 #: src/components/composer/poll_dialog.rs:176
-#: src/features/folder_editor/mod.rs:235
+#: src/features/folder_editor/mod.rs:220
 msgid "_Discard"
 msgstr "_Відкинути"
 
@@ -551,6 +554,10 @@ msgstr "Відкрити це посилання?"
 msgid "_Open"
 msgstr "_Відкрити"
 
+#: src/components/media_drag.rs:128
+msgid "Drop Files Here to Send Them"
+msgstr "Перетягніть файли сюди, щоб надіслати"
+
 #: src/components/message_bubble/card.rs:145
 msgid "No votes yet"
 msgstr "Голосів ще немає"
@@ -605,24 +612,25 @@ msgid "View Profile"
 msgstr "Переглянути профіль"
 
 #: src/components/message_bubble/mod.rs:294
+#: src/components/message_bubble/stats.rs:117
 msgid "edited"
 msgstr "ред."
 
-#: src/components/message_bubble/mod.rs:1011
+#: src/components/message_bubble/mod.rs:999
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
 
-#: src/components/message_bubble/stats.rs:156
+#: src/components/message_bubble/stats.rs:167
 msgid "Leave a Comment"
 msgstr "Коментувати"
 
-#: src/components/message_bubble/stats.rs:168
+#: src/components/message_bubble/stats.rs:179
 msgid "New comments"
 msgstr "Нові коментарі"
 
 #: src/features/auth/mod.rs:160 src/features/auth/mod.rs:162
-#: src/features/settings/mod.rs:254
+#: src/features/settings/mod.rs:260
 msgid "Language"
 msgstr "Мова"
 
@@ -668,7 +676,7 @@ msgid "Password"
 msgstr "Пароль"
 
 #: src/features/auth/mod.rs:419 src/features/media/viewer.rs:72
-#: src/features/new_group/mod.rs:88
+#: src/features/new_group/mod.rs:83
 msgid "Next"
 msgstr "Далі"
 
@@ -726,7 +734,7 @@ msgstr ""
 "зновуЗавершіть реєстрацію в офіційному застосунку Telegram і спробуйте ще "
 "разЗавершіть реєстрацію в офіційному застосунку Telegram і спробуйте ще раз"
 
-#: src/features/auth/mod.rs:890 src/features/settings/mod.rs:270
+#: src/features/auth/mod.rs:890 src/features/settings/mod.rs:276
 msgid "Restart to apply"
 msgstr "Перезапустіть, щоб застосувати"
 
@@ -807,12 +815,12 @@ msgid "Save GIF"
 msgstr "Зберегти GIF"
 
 #: src/features/chat/history/menu.rs:110 src/features/profile/edit.rs:124
-#: src/features/profile/mod.rs:106 src/features/profile/mod.rs:107
+#: src/features/profile/mod.rs:107 src/features/profile/mod.rs:108
 msgid "Edit"
 msgstr "Редагувати"
 
-#: src/features/chat/history/menu.rs:122 src/features/chat/selection/mod.rs:100
-#: src/features/chat/selection/mod.rs:101 src/features/media/viewer.rs:77
+#: src/features/chat/history/menu.rs:122 src/features/chat/selection/mod.rs:88
+#: src/features/chat/selection/mod.rs:89 src/features/media/viewer.rs:77
 #: src/features/media/viewer.rs:155 src/features/picker/mod.rs:483
 msgid "Delete"
 msgstr "Видалити"
@@ -825,39 +833,39 @@ msgstr[0] "Це повідомлення містить емоджі з {count} 
 msgstr[1] "Це повідомлення містить емоджі з {count} наборів"
 msgstr[2] "Це повідомлення містить емоджі з {count} наборів"
 
-#: src/features/chat/history/mod.rs:369
+#: src/features/chat/history/mod.rs:380
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:370
+#: src/features/chat/history/mod.rs:381
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:376 src/features/chat/history/mod.rs:377
+#: src/features/chat/history/mod.rs:387 src/features/chat/history/mod.rs:388
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:392 src/features/chat/history/mod.rs:393
+#: src/features/chat/history/mod.rs:403 src/features/chat/history/mod.rs:404
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:609
+#: src/features/chat/history/mod.rs:628
 msgid "GIF saved"
 msgstr "GIF збережено"
 
-#: src/features/chat/history/mod.rs:889 src/features/chat/history/mod.rs:981
+#: src/features/chat/history/mod.rs:908 src/features/chat/history/mod.rs:1000
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
-#: src/features/chat/history/mod.rs:989
+#: src/features/chat/history/mod.rs:1008
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1072
+#: src/features/chat/history/mod.rs:1144
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1164
+#: src/features/chat/history/mod.rs:1236
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 
@@ -883,11 +891,11 @@ msgstr "Нічого не знайдено"
 msgid "Try a different search"
 msgstr "Спробуйте інший запит"
 
-#: src/features/chat/mod.rs:202
+#: src/features/chat/mod.rs:213
 msgid "No Chat Selected"
 msgstr "Чат не обрано"
 
-#: src/features/chat/mod.rs:203
+#: src/features/chat/mod.rs:214
 msgid "Select a chat to start messaging"
 msgstr "Оберіть чат, щоб почати спілкування"
 
@@ -950,11 +958,11 @@ msgstr "Відкріпити повідомлення?"
 msgid "The message will be unpinned for everyone in this chat"
 msgstr "Повідомлення буде відкріплено для всіх у цьому чаті"
 
-#: src/features/chat/selection/mod.rs:22
+#: src/features/chat/selection/mod.rs:21
 msgid "Select"
 msgstr "Вибрати"
 
-#: src/features/chat/selection/mod.rs:59
+#: src/features/chat/selection/mod.rs:48
 #, rust-format
 msgid "{count} Selected"
 msgid_plural "{count} Selected"
@@ -962,52 +970,51 @@ msgstr[0] "Вибрано: {count}"
 msgstr[1] "Вибрано: {count}"
 msgstr[2] "Вибрано: {count}"
 
-#: src/features/chat/selection/mod.rs:111
-#: src/features/chat/selection/mod.rs:112
+#: src/features/chat/selection/mod.rs:99 src/features/chat/selection/mod.rs:100
 msgid "Copy"
 msgstr "Копіювати"
 
-#: src/features/chat/selection/mod.rs:122
-#: src/features/chat/selection/mod.rs:123 src/features/forward/mod.rs:52
+#: src/features/chat/selection/mod.rs:110
+#: src/features/chat/selection/mod.rs:111 src/features/forward/mod.rs:52
 msgid "Forward"
 msgstr "Переслати"
 
-#: src/features/contacts/mod.rs:89 src/features/folder_editor/draft.rs:34
+#: src/features/contacts/mod.rs:90 src/features/folder_editor/draft.rs:34
 #: src/features/sidebar/nav.rs:30
 msgid "Contacts"
 msgstr "Контакти"
 
-#: src/features/contacts/mod.rs:95 src/features/contacts/mod.rs:96
+#: src/features/contacts/mod.rs:96 src/features/contacts/mod.rs:97
 msgid "Add Contact"
 msgstr "Додати контакт"
 
-#: src/features/contacts/mod.rs:105 src/features/contacts/picker.rs:98
-#: src/features/new_group/mod.rs:98
+#: src/features/contacts/mod.rs:106 src/features/contacts/picker.rs:98
+#: src/features/new_group/mod.rs:93
 msgid "Search contacts"
 msgstr "Пошук контактів"
 
-#: src/features/contacts/mod.rs:136
+#: src/features/contacts/mod.rs:137
 msgid "Invite Friends"
 msgstr "Запросити друзів"
 
-#: src/features/contacts/mod.rs:140
+#: src/features/contacts/mod.rs:141
 msgid "Sorted by Name"
 msgstr "Відсортовано за іменем"
 
-#: src/features/contacts/mod.rs:168 src/features/contacts/picker.rs:126
+#: src/features/contacts/mod.rs:170 src/features/contacts/picker.rs:126
 msgid "No Contacts"
 msgstr "Немає контактів"
 
-#: src/features/contacts/mod.rs:169
+#: src/features/contacts/mod.rs:171
 msgid "Contacts you add in Telegram appear here"
 msgstr "Контакти, які ви додасте в Telegram, зʼявляться тут"
 
-#: src/features/contacts/mod.rs:286 src/features/settings/appearance.rs:259
+#: src/features/contacts/mod.rs:288 src/features/settings/appearance.rs:259
 msgid "Not implemented yet"
 msgstr "Ще не реалізовано"
 
 #: src/features/folder_editor/chat_picker.rs:102 src/features/forward/mod.rs:93
-#: src/features/sidebar/mod.rs:288
+#: src/features/sidebar/mod.rs:295
 msgid "Search chats"
 msgstr "Пошук"
 
@@ -1054,19 +1061,21 @@ msgstr "Додайте до папки декілька чатів або тип
 msgid "Can’t create a folder that includes all your chats."
 msgstr "Неможливо створити папку, яка містить усі ваші чати."
 
-#: src/features/folder_editor/links.rs:31
+#: src/features/folder_editor/links.rs:32
 msgid "Invite Links"
 msgstr "Запрошувальні посилання"
 
-#: src/features/folder_editor/links.rs:33
+#: src/features/folder_editor/links.rs:34
 msgid "Share access to some of this folder's groups and channels with others."
-msgstr "Ви можете поділитися деякими групами й каналами з цієї папки з іншими користувачами."
+msgstr ""
+"Ви можете поділитися деякими групами й каналами з цієї папки з іншими "
+"користувачами."
 
-#: src/features/folder_editor/links.rs:80
+#: src/features/folder_editor/links.rs:81
 msgid "Create a New Link"
 msgstr "Створити посилання"
 
-#: src/features/folder_editor/links.rs:97
+#: src/features/folder_editor/links.rs:98
 #, rust-format
 msgid "includes {count} chat"
 msgid_plural "includes {count} chats"
@@ -1074,51 +1083,53 @@ msgstr[0] "містить {count} чат"
 msgstr[1] "містить {count} чати"
 msgstr[2] "містить {count} чатів"
 
-#: src/features/folder_editor/links.rs:116
+#: src/features/folder_editor/links.rs:117
 msgid "Copy Link"
 msgstr "Скопіювати посилання"
 
-#: src/features/folder_editor/links.rs:120
-#: src/features/folder_editor/links.rs:211
+#: src/features/folder_editor/links.rs:121
+#: src/features/folder_editor/links.rs:212
 msgid "Link copied"
 msgstr "Посилання скопійовано"
 
-#: src/features/folder_editor/links.rs:123
+#: src/features/folder_editor/links.rs:124
 msgid "Delete Link"
 msgstr "Видалити посилання"
 
-#: src/features/folder_editor/links.rs:129
+#: src/features/folder_editor/links.rs:130
 msgid "Delete Link?"
 msgstr "Видалити посилання?"
 
-#: src/features/folder_editor/links.rs:130
+#: src/features/folder_editor/links.rs:131
 msgid "Are you sure you want to revoke and delete this invite link?"
 msgstr "Ви дійсно хочете відкликати й видалити це запрошувальне посилання?"
 
-#: src/features/folder_editor/links.rs:131 src/features/folder_editor/mod.rs:77
+#: src/features/folder_editor/links.rs:132 src/features/folder_editor/mod.rs:76
 #: src/features/settings/privacy/mod.rs:308
 msgid "_Delete"
 msgstr "_Видалити"
 
-#: src/features/folder_editor/links.rs:164
+#: src/features/folder_editor/links.rs:165
 msgid ""
 "You can’t share folders which include or exclude specific chat types like "
 "'Groups', 'Contacts', etc."
-msgstr "Неможливо ділитися папками, що включають чи виключають певні типи чатів, як-от «Групи» чи «Контакти»."
+msgstr ""
+"Неможливо ділитися папками, що включають чи виключають певні типи чатів, як-"
+"от «Групи» чи «Контакти»."
 
-#: src/features/folder_editor/links.rs:168
+#: src/features/folder_editor/links.rs:169
 msgid "Save the folder before sharing it"
 msgstr "Збережіть папку, перш ніж ділитися нею"
 
-#: src/features/folder_editor/links.rs:181
+#: src/features/folder_editor/links.rs:182
 msgid "This folder has no chats that you can share"
 msgstr "У цій папці немає чатів, якими можна поділитися"
 
-#: src/features/folder_editor/links.rs:185
+#: src/features/folder_editor/links.rs:186
 msgid "Share Folder"
 msgstr "Поділитися папкою"
 
-#: src/features/folder_editor/links.rs:201
+#: src/features/folder_editor/links.rs:202
 msgid "A link has to share at least one chat"
 msgstr "Посилання має містити щонайменше один чат"
 
@@ -1127,66 +1138,66 @@ msgid "Folders"
 msgstr "Папки"
 
 #: src/features/folder_editor/membership.rs:50
-#: src/features/folder_editor/mod.rs:128 src/features/settings/folders.rs:114
+#: src/features/folder_editor/mod.rs:127 src/features/settings/folders.rs:114
 #: src/features/sidebar/folders/mod.rs:261
 msgid "Create Folder"
 msgstr "Створити папку"
 
-#: src/features/folder_editor/mod.rs:75
+#: src/features/folder_editor/mod.rs:74
 msgid "Delete Folder?"
 msgstr "Видалити папку?"
 
-#: src/features/folder_editor/mod.rs:76
+#: src/features/folder_editor/mod.rs:75
 msgid "The chats in the folder stay in your chat list"
 msgstr "Чати з папки залишаться у вашому списку чатів"
 
-#: src/features/folder_editor/mod.rs:127
+#: src/features/folder_editor/mod.rs:126
 #: src/features/sidebar/folders/mod.rs:258
 msgid "Edit Folder"
 msgstr "Редагувати папку"
 
-#: src/features/folder_editor/mod.rs:127
+#: src/features/folder_editor/mod.rs:126
 msgid "_Save"
 msgstr "_Зберегти"
 
-#: src/features/folder_editor/mod.rs:128
+#: src/features/folder_editor/mod.rs:127
 msgid "Cr_eate"
 msgstr "_Створити"
 
-#: src/features/folder_editor/mod.rs:160
+#: src/features/folder_editor/mod.rs:151
 msgid "Folder Name"
 msgstr "Назва папки"
 
-#: src/features/folder_editor/mod.rs:177 src/features/folder_editor/mod.rs:446
+#: src/features/folder_editor/mod.rs:168 src/features/folder_editor/mod.rs:431
 msgid "Included Chats"
 msgstr "Включені чати"
 
-#: src/features/folder_editor/mod.rs:178
+#: src/features/folder_editor/mod.rs:169
 msgid "Choose chats or types of chats that will appear in this folder."
 msgstr "Чати й типи чатів, що показуються в папці."
 
-#: src/features/folder_editor/mod.rs:181 src/features/folder_editor/mod.rs:448
+#: src/features/folder_editor/mod.rs:172 src/features/folder_editor/mod.rs:433
 msgid "Excluded Chats"
 msgstr "Виключені чати"
 
-#: src/features/folder_editor/mod.rs:182
+#: src/features/folder_editor/mod.rs:173
 msgid "Choose chats or types of chats that will not appear in this folder."
 msgstr "Чати й типи чатів, що не показуються в папці."
 
-#: src/features/folder_editor/mod.rs:233
+#: src/features/folder_editor/mod.rs:218
 msgid "Discard Changes?"
 msgstr "Відкинути зміни?"
 
-#: src/features/folder_editor/mod.rs:234
+#: src/features/folder_editor/mod.rs:219
 msgid "Are you sure you want to discard all changes?"
 msgstr "Ви дійсно хочете відкинути всі зміни?"
 
-#: src/features/folder_editor/mod.rs:334 src/features/settings/folders.rs:160
+#: src/features/folder_editor/mod.rs:319 src/features/settings/folders.rs:160
 #: src/features/sidebar/folders/mod.rs:259
 msgid "Delete Folder"
 msgstr "Видалити папку"
 
-#: src/features/folder_editor/mod.rs:436
+#: src/features/folder_editor/mod.rs:421
 msgid "Add Chats"
 msgstr "Додати чати"
 
@@ -1249,17 +1260,13 @@ msgstr "Видалити це фото?"
 msgid "{position} of {total}"
 msgstr "{position} з {total}"
 
-#: src/features/new_group/mod.rs:153
+#: src/features/new_group/mod.rs:148
 msgid "Create"
 msgstr "Створити"
 
-#: src/features/new_group/mod.rs:166 src/features/profile/edit.rs:148
+#: src/features/new_group/mod.rs:161 src/features/profile/edit.rs:148
 msgid "Group Name"
 msgstr "Назва групи"
-
-#: src/features/picker/dock.rs:114
-msgid "Nothing can be sent here"
-msgstr "Тут нічого не можна надіслати"
 
 #: src/features/picker/dock.rs:116
 msgid "Hide Panel"
@@ -1401,8 +1408,8 @@ msgstr "Додати наліпки"
 msgid "Remove Status"
 msgstr "Прибрати статус"
 
-#: src/features/picker/status_chooser.rs:71 src/features/profile/mod.rs:170
-#: src/features/profile/mod.rs:171
+#: src/features/picker/status_chooser.rs:71 src/features/profile/mod.rs:174
+#: src/features/profile/mod.rs:175
 msgid "Emoji Status"
 msgstr "Емоджі-статус"
 
@@ -1422,12 +1429,12 @@ msgstr "Назва каналу"
 msgid "Last Name"
 msgstr "Прізвище"
 
-#: src/features/profile/edit.rs:151 src/features/profile/rows.rs:141
+#: src/features/profile/edit.rs:151 src/features/profile/rows.rs:149
 #: src/features/settings/privacy/rule_page.rs:52
 msgid "Bio"
 msgstr "Про себе"
 
-#: src/features/profile/edit.rs:152 src/features/profile/rows.rs:21
+#: src/features/profile/edit.rs:152 src/features/profile/rows.rs:24
 msgid "Username"
 msgstr "Ім’я користувача"
 
@@ -1439,8 +1446,8 @@ msgstr "Видалити фото"
 msgid "Change Photo"
 msgstr "Змінити фото"
 
-#: src/features/profile/edit.rs:285 src/features/profile/rows.rs:155
-#: src/features/profile/rows.rs:169
+#: src/features/profile/edit.rs:285 src/features/profile/rows.rs:163
+#: src/features/profile/rows.rs:177
 msgid "Description"
 msgstr "Опис"
 
@@ -1496,19 +1503,19 @@ msgstr "Зображення"
 msgid "Could not open the image"
 msgstr "Не вдалося відкрити зображення"
 
-#: src/features/profile/mod.rs:116
+#: src/features/profile/mod.rs:117
 msgid "Profile"
 msgstr "Інформація"
 
-#: src/features/profile/mod.rs:221
+#: src/features/profile/mod.rs:225
 msgid "Search"
 msgstr "Пошук"
 
-#: src/features/profile/rows.rs:28
+#: src/features/profile/rows.rs:31
 msgid "Phone"
 msgstr "Телефон"
 
-#: src/features/profile/rows.rs:78
+#: src/features/profile/rows.rs:85
 msgid "Copied to clipboard"
 msgstr "Скопійовано в буфер обміну"
 
@@ -1625,7 +1632,7 @@ msgstr "Без шпалер"
 msgid "Chat Wallpaper"
 msgstr "Шпалери чату"
 
-#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:127
+#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:128
 msgid "Devices"
 msgstr "Пристрої"
 
@@ -1674,7 +1681,9 @@ msgstr "Рекомендації"
 msgid ""
 "Create folders for different groups of chats and quickly switch between "
 "them. Drag the folders to change their order, or press Alt with an arrow key."
-msgstr "Створіть папки для різних груп чатів і швидко перемикайтеся між ними. Щоб змінити порядок, перетягніть папку або натисніть Alt зі стрілкою."
+msgstr ""
+"Створіть папки для різних груп чатів і швидко перемикайтеся між ними. Щоб "
+"змінити порядок, перетягніть папку або натисніть Alt зі стрілкою."
 
 #: src/features/settings/folders.rs:133 src/features/sidebar/folders/mod.rs:20
 msgid "All Chats"
@@ -1684,15 +1693,15 @@ msgstr "Усі"
 msgid "Add"
 msgstr "Додати"
 
-#: src/features/settings/mod.rs:117 src/features/settings/notifications.rs:31
+#: src/features/settings/mod.rs:118 src/features/settings/notifications.rs:31
 msgid "Notifications and Sounds"
 msgstr "Сповіщення і звуки"
 
-#: src/features/settings/mod.rs:122 src/features/settings/privacy/mod.rs:60
+#: src/features/settings/mod.rs:123 src/features/settings/privacy/mod.rs:60
 msgid "Privacy"
 msgstr "Конфіденційність"
 
-#: src/features/settings/mod.rs:132
+#: src/features/settings/mod.rs:133
 msgid "Chat Folders"
 msgstr "Папки чатів"
 
@@ -1885,7 +1894,7 @@ msgid "Who can add you to groups and channels"
 msgstr "Хто може додавати вас до груп і каналів"
 
 #: src/features/settings/privacy/rule_page.rs:46
-#: src/features/sidebar/mod.rs:211 src/features/sidebar/nav.rs:31
+#: src/features/sidebar/mod.rs:217 src/features/sidebar/nav.rs:31
 msgid "Calls"
 msgstr "Дзвінки"
 
@@ -2021,7 +2030,7 @@ msgstr "Мої контакти"
 msgid "Nobody"
 msgstr "Ніхто"
 
-#: src/features/sidebar/chat_list/mod.rs:390
+#: src/features/sidebar/chat_list/mod.rs:397
 msgid "Draft"
 msgstr "Чернетка"
 
@@ -2043,23 +2052,23 @@ msgstr "Повідомлення · {count}"
 msgid "Global Search"
 msgstr "Глобальний пошук"
 
-#: src/features/sidebar/mod.rs:136 src/features/sidebar/mod.rs:493
+#: src/features/sidebar/mod.rs:142 src/features/sidebar/mod.rs:502
 msgid "Archived Chats"
 msgstr "Архівовані чати"
 
-#: src/features/sidebar/mod.rs:147 src/features/sidebar/mod.rs:148
+#: src/features/sidebar/mod.rs:153 src/features/sidebar/mod.rs:154
 msgid "Change Emoji Status"
 msgstr "Змінити статус"
 
-#: src/features/sidebar/mod.rs:155 src/features/sidebar/mod.rs:156
+#: src/features/sidebar/mod.rs:161 src/features/sidebar/mod.rs:162
 msgid "Main Menu"
 msgstr "Головне меню"
 
-#: src/features/sidebar/mod.rs:217
+#: src/features/sidebar/mod.rs:223
 msgid "No Calls"
 msgstr "Немає дзвінків"
 
-#: src/features/sidebar/mod.rs:218
+#: src/features/sidebar/mod.rs:224
 msgid "Calls aren't supported yet"
 msgstr "Дзвінки поки не підтримуються"
 

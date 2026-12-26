@@ -73,8 +73,9 @@ toolbarview.chat-pane > .top-bar headerbar button:not(.chat-info):backdrop {
   filter: opacity(0.5);
 }
 
-/* A profile takes the chat's place, so its header has the same measures and Back stays put. */
-toolbarview.profile-page > .top-bar headerbar {
+/* Profiles and settings take the chat's place, so their headers have the same measures and Back
+ * stays put. */
+toolbarview.page-pane > .top-bar headerbar {
   margin: 8px 16px 0;
 }
 
@@ -82,21 +83,37 @@ toolbarview.profile-page > .top-bar headerbar {
 toolbarview.chat-pane > .top-bar headerbar,
 toolbarview.chat-pane > .top-bar headerbar > windowhandle,
 toolbarview.chat-pane > .top-bar headerbar > windowhandle > box,
-toolbarview.profile-page > .top-bar headerbar,
-toolbarview.profile-page > .top-bar headerbar > windowhandle,
-toolbarview.profile-page > .top-bar headerbar > windowhandle > box {
+toolbarview.page-pane > .top-bar headerbar,
+toolbarview.page-pane > .top-bar headerbar > windowhandle,
+toolbarview.page-pane > .top-bar headerbar > windowhandle > box {
   min-height: 47px;
   padding: 0;
 }
 
+/* libadwaita adds 3 px around each bar once there are several: the header would move down when
+ * the search opens. */
+toolbarview.chat-pane > .top-bar .collapse-spacing,
+toolbarview.chat-pane > .top-bar .collapse-spacing headerbar > windowhandle > box,
+toolbarview.chat-pane > .top-bar .collapse-spacing searchbar > revealer > box,
+.chat-sidebar toolbarview > .top-bar .collapse-spacing {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Without a chat there is nothing to put on a card. */
+toolbarview.chat-pane.no-chat > .top-bar headerbar {
+  background: none;
+  box-shadow: none;
+}
+
 /* The highlights sit 4 px inside the card on every side, as in the pinned card below. */
 toolbarview.chat-pane > .top-bar headerbar,
-toolbarview.profile-page > .top-bar headerbar {
+toolbarview.page-pane > .top-bar headerbar {
   padding: 0 4px;
 }
 
 toolbarview.chat-pane > .top-bar headerbar button,
-toolbarview.profile-page > .top-bar headerbar button {
+toolbarview.page-pane > .top-bar headerbar button {
   min-width: 39px;
   min-height: 39px;
   margin: 4px 0;
@@ -110,13 +127,13 @@ toolbarview.chat-pane > .top-bar headerbar button.chat-info {
 
 toolbarview.chat-pane > .top-bar headerbar windowcontrols,
 toolbarview.chat-pane > .top-bar headerbar windowcontrols > button,
-toolbarview.profile-page > .top-bar headerbar windowcontrols,
-toolbarview.profile-page > .top-bar headerbar windowcontrols > button {
+toolbarview.page-pane > .top-bar headerbar windowcontrols,
+toolbarview.page-pane > .top-bar headerbar windowcontrols > button {
   margin-top: 0;
   margin-bottom: 0;
 }
 
 toolbarview.chat-pane > .top-bar headerbar > windowhandle > box > box,
-toolbarview.profile-page > .top-bar headerbar > windowhandle > box > box {
+toolbarview.page-pane > .top-bar headerbar > windowhandle > box > box {
   border-spacing: 4px;
 }

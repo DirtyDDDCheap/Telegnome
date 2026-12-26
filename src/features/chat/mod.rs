@@ -1,4 +1,5 @@
 use gettextrs::gettext;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use relm4::adw::prelude::*;
@@ -12,6 +13,7 @@ use tdlib_rs::types::Error;
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
+use crate::components::media_drag::{self, DropCard};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
@@ -75,10 +77,11 @@ pub struct ChatPage {
     composer: Controller<Composer>,
     pinned: Controller<PinnedBar>,
     selection: Controller<SelectionBar>,
-    /// Escape leaves selection mode; disabled elsewhere, so Escape reaches the window.
-    leave_selection: gio::SimpleAction,
+    /// What the keys do in selection mode; disabled elsewhere, so they do their usual work.
+    selection_actions: [gio::SimpleAction; 3],
     /// A reply or forward that waits for the chat it goes to.
     pending_compose: Option<(i64, ComposerMsg)>,
+    drop_card: DropCard,
     /// A message to show in a chat that is about to open.
     pending_jump: Option<(i64, Target)>,
 }
@@ -116,6 +119,12 @@ pub enum ChatPageMsg {
         chat_id: i64,
         forward: Box<Forward>,
     },
+    /// Files dropped on this chat, or on one in the list.
+    SendFiles {
+        chat_id: i64,
+        paths: Vec<PathBuf>,
+    },
+    DropFiles(Vec<PathBuf>),
     Toast(String),
     SearchToggled(bool),
     SearchClosed,
@@ -172,9 +181,9 @@ impl Component for ChatPage {
                 set_transition_duration: FADE_MS,
 
                 add_named[Some("chat")] = &adw::ToolbarView {
-                add_css_class: "chat-pane",
                 // The wallpaper spans the whole pane: the composer floats on it too.
-                add_css_class: "chat-wallpaper",
+                #[watch]
+                set_css_classes: pane_classes(model.chat_id.is_some()),
                 // The header cards float over the history, which scrolls under them.
                 set_extend_content_to_top_edge: true,
 
@@ -186,6 +195,7 @@ impl Component for ChatPage {
                 #[wrap(Some)]
                 // The composer isn't a bottom bar: dragging in one moves the window, so text
                 // couldn't always be selected.
+                #[name = "chat_area"]
                 set_content = &gtk::Box {
                 set_orientation: gtk::Orientation::Vertical,
 
@@ -198,7 +208,8 @@ impl Component for ChatPage {
                     set_transition_duration: FADE_MS,
 
                     add_named[Some("empty")] = &adw::StatusPage {
-                        set_icon_name: Some("ggram-compose-symbolic"),
+                        add_css_class: "status-icon-circle",
+                        set_icon_name: Some("ggram-chats-symbolic"),
                         set_title: &gettext("No Chat Selected"),
                         set_description: Some(&gettext("Select a chat to start messaging")),
                     },
@@ -220,6 +231,8 @@ impl Component for ChatPage {
                     set_visible: model.page() == "chat",
                     append: model.pinned.widget(),
                 },
+
+                add_overlay: &model.drop_card.root,
                 },
 
                 append: model.composer.widget(),
@@ -299,12 +312,18 @@ impl Component for ChatPage {
         let selection = SelectionBar::builder()
             .launch(())
             .forward(sender.input_sender(), ChatPageMsg::Selection);
-        let leave_selection = gio::SimpleAction::new("cancel", None);
-        leave_selection.set_enabled(false);
-        let input = sender.input_sender().clone();
-        leave_selection.connect_activate(move |_, _| {
-            input.emit(ChatPageMsg::Selection(SelectionOutput::Cancel));
-        });
+        let selection_action = |name, output: fn() -> SelectionOutput| {
+            let action = gio::SimpleAction::new(name, None);
+            action.set_enabled(false);
+            let input = sender.input_sender().clone();
+            action.connect_activate(move |_, _| input.emit(ChatPageMsg::Selection(output())));
+            action
+        };
+        let selection_actions = [
+            selection_action("cancel", || SelectionOutput::Cancel),
+            selection_action("copy", || SelectionOutput::Copy),
+            selection_action("delete", || SelectionOutput::Delete),
+        ];
 
         let model = ChatPage {
             store,
@@ -329,27 +348,42 @@ impl Component for ChatPage {
             composer,
             pinned,
             selection,
-            leave_selection: leave_selection.clone(),
+            selection_actions: selection_actions.clone(),
             pending_compose: None,
+            drop_card: DropCard::new(),
             pending_jump: None,
         };
         let widgets = view_output!();
+        let dropped = sender.input_sender().clone();
+        model.drop_card.install(&widgets.chat_area, move |paths| {
+            dropped.emit(ChatPageMsg::DropFiles(paths));
+        });
         model.search.widget().set_visible(false);
         let content = widgets.content.clone();
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
 
         let actions = gio::SimpleActionGroup::new();
-        actions.add_action(&leave_selection);
+        // Capture phase: the message field has the focus.
+        let keys = gtk::ShortcutController::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        for (action, key) in selection_actions
+            .iter()
+            .zip(["Escape", "<Control>c", "Delete"])
+        {
+            actions.add_action(action);
+            keys.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(key),
+                Some(gtk::NamedAction::new(&format!(
+                    "selection.{}",
+                    action.name()
+                ))),
+            ));
+        }
         root.insert_action_group("selection", Some(&actions));
-        let escape = gtk::Shortcut::new(
-            gtk::ShortcutTrigger::parse_string("Escape"),
-            Some(gtk::NamedAction::new("selection.cancel")),
-        );
-        let controller = gtk::ShortcutController::new();
-        controller.add_shortcut(escape);
-        root.add_controller(controller);
+        // First, so that Ctrl+C copies a selected part of a text.
         text_selection::install_copy_key(&root);
+        root.add_controller(keys);
 
         let back = gtk::GestureClick::builder()
             .button(MOUSE_BACK)
@@ -418,6 +452,10 @@ impl Component for ChatPage {
                 preferences::update(|preferences| preferences.picker_panel = wants_picker);
             }
             ChatPageMsg::CanWrite(can_write) => self.can_write = can_write,
+            ChatPageMsg::SendFiles { chat_id, paths } => {
+                self.compose_in(chat_id, ComposerMsg::Preview(paths), &sender);
+            }
+            ChatPageMsg::DropFiles(paths) => self.composer.emit(ComposerMsg::Preview(paths)),
             ChatPageMsg::PanelCollapsed(is_collapsed) => {
                 self.composer.emit(ComposerMsg::SetDocking(!is_collapsed));
             }
@@ -463,6 +501,7 @@ impl Component for ChatPage {
             }),
         }
         self.update_back();
+        self.update_drop();
         self.update_picker(&sender);
     }
 
@@ -479,6 +518,7 @@ impl Component for ChatPage {
             }
         }
         self.update_back();
+        self.update_drop();
         self.update_picker(&sender);
     }
 }
@@ -500,6 +540,12 @@ impl ChatPage {
             self.has_back = has_back;
             self.header.emit(HeaderMsg::SetBack(has_back));
         }
+    }
+
+    fn update_drop(&self) {
+        media_drag::set_open_chat(self.chat_id);
+        self.drop_card
+            .set_can_drop(self.chat_id.is_some() && self.can_write);
     }
 
     fn update_picker(&self, sender: &ComponentSender<Self>) {
@@ -741,7 +787,10 @@ impl ChatPage {
     fn show_selection(&self, summary: Option<Summary>) {
         self.selection.emit(SelectionMsg::Set(summary));
         self.header.emit(HeaderMsg::SetSelecting(summary.is_some()));
-        self.leave_selection.set_enabled(summary.is_some());
+        let [cancel, copy, delete] = &self.selection_actions;
+        cancel.set_enabled(summary.is_some());
+        copy.set_enabled(summary.is_some_and(|summary| summary.can_copy));
+        delete.set_enabled(summary.is_some_and(|summary| summary.count > 0));
     }
 
     fn end_search(&mut self) {
@@ -764,4 +813,13 @@ fn mirror_visibility(widget: &impl IsA<gtk::Widget>, target: &gtk::Overlay, clas
             target.remove_css_class(class);
         }
     });
+}
+
+/// Without a chat the header has nothing to put on its card.
+fn pane_classes(has_chat: bool) -> &'static [&'static str] {
+    if has_chat {
+        &["chat-pane", "chat-wallpaper"]
+    } else {
+        &["chat-pane", "chat-wallpaper", "no-chat"]
+    }
 }

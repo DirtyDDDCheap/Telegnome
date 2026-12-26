@@ -18,6 +18,7 @@ src/components/composer/record.rs
 src/components/composer/state.rs
 src/components/crop/mod.rs
 src/components/links.rs
+src/components/media_drag.rs
 src/components/message_bubble/card.rs
 src/components/message_bubble/mod.rs
 src/components/message_bubble/stats.rs

@@ -639,6 +639,10 @@ impl Component for Composer {
                 let sender = sender.clone();
                 attach::pick_files(root, move |paths| sender.input(ComposerMsg::Preview(paths)));
             }
+            ComposerMsg::Preview(_) if !self.can_write => {
+                let error = gettext("Nothing can be sent here");
+                let _ = sender.output(ComposerOutput::Toast(error));
+            }
             ComposerMsg::Preview(paths) if self.state.is_editing() => {
                 self.replace_file(paths, &sender);
                 widgets.composer_view.grab_focus();

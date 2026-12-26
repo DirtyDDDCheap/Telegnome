@@ -4,6 +4,8 @@ mod router;
 mod session;
 mod sidebar_resize;
 
+use std::path::PathBuf;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
@@ -142,6 +144,11 @@ pub enum AppMsg {
         chat_id: i64,
         message_id: i64,
     },
+    /// Files dropped on a chat in the list.
+    DropFiles {
+        chat_id: i64,
+        paths: Vec<PathBuf>,
+    },
     /// The startup chat: opened without leaving the list on narrow windows.
     RestoreChat(i64),
     ChatsLoaded,
@@ -274,6 +281,7 @@ impl Component for App {
                     message_id,
                 },
                 SidebarOutput::Restore(chat_id) => AppMsg::RestoreChat(chat_id),
+                SidebarOutput::Drop { chat_id, paths } => AppMsg::DropFiles { chat_id, paths },
                 SidebarOutput::NewGroup => AppMsg::NewGroup,
                 SidebarOutput::Page(page) => AppMsg::Page(page),
                 SidebarOutput::Toast(text) => AppMsg::Toast(text),
@@ -395,6 +403,11 @@ impl Component for App {
                     self.chat_page.emit(ChatPageMsg::Open(chat_id));
                 }
                 self.sidebar.emit(SidebarMsg::Show(chat_id));
+            }
+            AppMsg::DropFiles { chat_id, paths } => {
+                self.show_chat(chat_id, &widgets.split_view);
+                self.chat_page
+                    .emit(ChatPageMsg::SendFiles { chat_id, paths });
             }
             AppMsg::CloseChat => {
                 self.dismiss_delete_toast();
