@@ -84,6 +84,7 @@ impl Component for Profile {
 
             #[name = "header"]
             add_top_bar = &adw::HeaderBar {
+                pack_start = &sidebar_button(false),
                 pack_start = &gtk::Button {
                     set_icon_name: "ggram-back-symbolic",
                     set_tooltip_text: Some(&gettext("Back")),
@@ -251,7 +252,6 @@ impl Component for Profile {
             shared,
         };
         let widgets = view_output!();
-        widgets.header.pack_start(&sidebar_button(false));
 
         let link = gio::SimpleAction::new("link", Some(glib::VariantTy::STRING));
         link.connect_activate(move |_, uri| {

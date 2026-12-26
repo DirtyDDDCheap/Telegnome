@@ -136,7 +136,6 @@ window {
   --destructive-color: var(--error);
   --success-color: var(--success);
   --error-color: var(--error);
-  --glass-bg-color: var(--glass);
   --bubble-bg-color: var(--bubble-in);
 }
 
