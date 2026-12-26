@@ -36,16 +36,9 @@ pub async fn stickers() -> Result<Vec<Section>, TdError> {
     Ok(sections.chain(sets.sets.iter().map(section_of)).collect())
 }
 
-/// The sets of custom emoji. Without Premium they can be sent only to Saved Messages, whose
-/// id is the user's own.
-pub async fn emoji_sets(chat_id: i64) -> Vec<Section> {
-    let is_allowed = option_bool("is_premium").await == Some(true)
-        || option_integer("my_id").await == Some(chat_id);
-    if is_allowed {
-        installed_emoji().await
-    } else {
-        Vec::new()
-    }
+/// Without Premium custom emoji can be sent only to Saved Messages, whose id is the user's own.
+pub async fn allows_custom(chat_id: i64) -> bool {
+    option_bool("is_premium").await == Some(true) || option_integer("my_id").await == Some(chat_id)
 }
 
 pub async fn installed_emoji() -> Vec<Section> {

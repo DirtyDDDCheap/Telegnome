@@ -21,6 +21,7 @@ const SHAPE: Shape = Shape {
     columns: 4,
     cell: 92,
     picture: 80,
+    grows: false,
 };
 
 pub fn present(

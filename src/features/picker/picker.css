@@ -33,6 +33,19 @@ button.picker-tab {
   font-size: 18px;
 }
 
+button.picker-tab.selected {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.picker-categories {
+  border-radius: 16px;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.picker-categories button.picker-tab {
+  border-radius: 16px;
+}
+
 .picker-note {
   padding: 18px 24px;
 }

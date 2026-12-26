@@ -319,6 +319,7 @@ impl Component for App {
         track_dark_style(&root);
         // The last matching breakpoint wins: the narrow one goes after the panel's.
         let panel_breakpoint = dock::add_breakpoint(&root, model.chat_page.widget());
+        dock::install_resize(model.chat_page.widget(), panel_breakpoint.clone());
         let sidebar_breakpoint =
             add_breakpoint(&root, &widgets.split_view, model.chat_page.widget());
         sidebar_resize::install(

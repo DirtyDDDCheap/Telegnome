@@ -6,14 +6,12 @@ use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 
 use super::EMOJI;
-use super::board::{Board, Icon, Item, Section};
+use super::board::{Board, Icon, Item, SCROLLBAR, Section};
 use super::load;
 use crate::components::custom_emoji;
 use crate::features::reactions::Symbol;
 
 const HEIGHT: i32 = 300;
-/// The popover's edges and the scrollbar.
-const MARGINS: i32 = 12;
 
 /// `has_sets` adds all of the user's custom emoji.
 pub fn popover(
@@ -41,7 +39,7 @@ pub fn popover(
     };
     board
         .root
-        .set_size_request(EMOJI.cell * EMOJI.columns as i32 + MARGINS, height);
+        .set_size_request(EMOJI.cell * EMOJI.columns as i32 + SCROLLBAR, height);
     popover.set_child(Some(&board.root));
 
     popover.connect_map(move |_| {

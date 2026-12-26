@@ -15,7 +15,7 @@ use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
-use crate::features::picker::dock::{Dock, PANEL_WIDTH};
+use crate::features::picker::dock::Dock;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
 use crate::modules::preferences;
@@ -153,12 +153,12 @@ impl Component for ChatPage {
         // The picker's panel is a sibling of the chat pane: the message list keeps its parent.
         adw::OverlaySplitView {
             set_sidebar_position: gtk::PackType::End,
-            // Fixed width, like the chat list: resizing the window never re-lays out the panel.
-            set_min_sidebar_width: PANEL_WIDTH,
-            set_max_sidebar_width: PANEL_WIDTH,
             set_show_sidebar: false,
             // Unpinned, uncollapsing would open the panel on its own.
             set_pin_sidebar: true,
+            // Only the smiley shows and hides it.
+            set_enable_show_gesture: false,
+            set_enable_hide_gesture: false,
             set_sidebar: Some(&model.dock.root),
             connect_collapsed_notify[sender] => move |panel| {
                 sender.input(ChatPageMsg::PanelCollapsed(panel.is_collapsed()));
@@ -503,6 +503,7 @@ impl ChatPage {
             let composer = self.composer.sender().clone();
             let input = sender.input_sender().clone();
             self.dock.build(
+                &self.panel,
                 move |pick| composer.emit(ComposerMsg::Pick(pick)),
                 move || input.emit(ChatPageMsg::TogglePicker),
             );

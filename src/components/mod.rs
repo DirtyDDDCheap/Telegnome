@@ -11,6 +11,7 @@ pub mod custom_emoji;
 pub mod glide;
 pub mod links;
 pub mod message_bubble;
+pub mod pane_resize;
 pub mod sticker_view;
 pub mod thumbnail;
 pub mod transition;

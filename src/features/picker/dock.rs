@@ -7,21 +7,23 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{adw, gtk};
 
-use super::{Pick, Picker, WIDTH, create};
+use super::{Pick, Picker, create};
+use crate::components::pane_resize::PaneResize;
 use crate::features::media::animation::set_resting;
-use crate::modules::preferences;
+use crate::modules::preferences::{self, PICKER_WIDTH};
 
 const MARGIN: i32 = 8;
-/// Fixed, so the chat's width only changes with the window.
-pub const PANEL_WIDTH: f64 = (WIDTH + 2 * MARGIN) as f64;
-/// With less room than this beside the chat list the picker is a popover: the chat would be
-/// narrower than its minimum otherwise.
-const COLLAPSE_CONTENT_WIDTH: i32 = 360 + PANEL_WIDTH as i32;
+const MIN_WIDTH: i32 = 312;
+const MAX_WIDTH: i32 = 640;
+/// With less room than this for the chat the picker is a popover.
+const MIN_CHAT_WIDTH: i32 = 360;
 
 /// Its content is made when it is first shown.
 #[derive(Clone)]
 pub struct Dock {
-    pub root: adw::ToolbarView,
+    /// Has the handle that resizes the panel over it.
+    pub root: gtk::Overlay,
+    view: adw::ToolbarView,
     chat_id: Rc<Cell<i64>>,
     picker: Rc<OnceCell<Rc<Picker>>>,
     /// Over the picker while it can't be used.
@@ -30,8 +32,10 @@ pub struct Dock {
 
 impl Dock {
     pub fn new() -> Self {
+        let view = adw::ToolbarView::new();
         Self {
-            root: adw::ToolbarView::new(),
+            root: gtk::Overlay::builder().child(&view).build(),
+            view,
             chat_id: Rc::default(),
             picker: Rc::default(),
             note: gtk::Box::builder()
@@ -56,7 +60,12 @@ impl Dock {
         }
     }
 
-    pub fn build(&self, on_pick: impl Fn(Pick) + 'static, on_hide: impl Fn() + 'static) {
+    pub fn build(
+        &self,
+        panel: &adw::OverlaySplitView,
+        on_pick: impl Fn(Pick) + 'static,
+        on_hide: impl Fn() + 'static,
+    ) {
         if self.picker.get().is_some() {
             return;
         }
@@ -65,32 +74,45 @@ impl Dock {
             .title_widget(&picker.search)
             .build();
         picker.search.set_hexpand(true);
-        self.root.add_top_bar(&header);
+        self.view.add_top_bar(&header);
 
         picker.content.append(&picker.stack);
         picker.content.append(&picker.tabs);
         picker.content.set_margin_start(MARGIN);
         picker.content.set_margin_end(MARGIN);
         picker.content.set_margin_bottom(MARGIN);
+        // The panel's width decides.
+        picker.content.set_width_request(-1);
+        let fit = {
+            let picker = Rc::downgrade(&picker);
+            move |panel: &adw::OverlaySplitView| {
+                if let Some(picker) = picker.upgrade() {
+                    picker.set_width(panel.max_sidebar_width() as i32 - 2 * MARGIN);
+                }
+            }
+        };
+        fit(panel);
+        panel.connect_max_sidebar_width_notify(fit);
         // It may stay open for hours: dozens of stickers move only under the pointer.
         set_resting(&picker.content, true);
         let pointer = gtk::EventControllerMotion::new();
-        let (entered, left) = (picker.content.downgrade(), picker.content.downgrade());
+        let (entered, left) = (picker.content.downgrade(), Rc::downgrade(&picker));
         pointer.connect_enter(move |_, _, _| {
             if let Some(content) = entered.upgrade() {
                 set_resting(&content, false);
             }
         });
         pointer.connect_leave(move |_| {
-            if let Some(content) = left.upgrade() {
-                set_resting(&content, true);
+            if let Some(picker) = left.upgrade() {
+                set_resting(&picker.content, true);
+                picker.refresh_stale();
             }
         });
         picker.content.add_controller(pointer);
 
         let overlay = gtk::Overlay::builder().child(&picker.content).build();
         overlay.add_overlay(&self.note);
-        self.root.set_content(Some(&overlay));
+        self.view.set_content(Some(&overlay));
 
         self.note
             .append(&gtk::Label::new(Some(&gettext("Nothing can be sent here"))));
@@ -117,24 +139,72 @@ impl Dock {
     }
 }
 
-/// Adds the panel's breakpoint: below it the panel is collapsed and a popover takes over.
+/// Collapses the panel in a window without the room for it, the chat list and the chat.
+pub struct PanelBreakpoint {
+    breakpoint: adw::Breakpoint,
+    sidebar_width: Cell<i32>,
+    panel_width: Cell<i32>,
+}
+
+impl PanelBreakpoint {
+    pub fn set_sidebar_width(&self, width: i32) {
+        self.sidebar_width.set(width);
+        self.update();
+    }
+
+    fn set_panel_width(&self, width: i32) {
+        self.panel_width.set(width);
+        self.update();
+    }
+
+    fn update(&self) {
+        let width = self.sidebar_width.get() + MIN_CHAT_WIDTH + self.panel_width.get();
+        self.breakpoint
+            .set_condition(Some(&adw::BreakpointCondition::new_length(
+                adw::BreakpointConditionLengthType::MaxWidth,
+                f64::from(width),
+                adw::LengthUnit::Sp,
+            )));
+    }
+}
+
 pub fn add_breakpoint(
     window: &adw::ApplicationWindow,
     panel: &adw::OverlaySplitView,
-) -> adw::Breakpoint {
-    let breakpoint = adw::Breakpoint::new(collapse_condition(preferences::SIDEBAR_WIDTH));
-    collapse_in(&breakpoint, panel);
-    window.add_breakpoint(breakpoint.clone());
-    breakpoint
+) -> Rc<PanelBreakpoint> {
+    let condition = adw::BreakpointCondition::new_ratio(
+        adw::BreakpointConditionRatioType::MaxAspectRatio,
+        0,
+        1,
+    );
+    let this = PanelBreakpoint {
+        breakpoint: adw::Breakpoint::new(condition),
+        sidebar_width: Cell::new(preferences::SIDEBAR_WIDTH),
+        panel_width: Cell::new(PICKER_WIDTH),
+    };
+    this.update();
+    collapse_in(&this.breakpoint, panel);
+    window.add_breakpoint(this.breakpoint.clone());
+    Rc::new(this)
 }
 
-/// The panel needs the same room beside a chat list of any width.
-pub fn collapse_condition(sidebar_width: i32) -> adw::BreakpointCondition {
-    adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        f64::from(sidebar_width + COLLAPSE_CONTENT_WIDTH),
-        adw::LengthUnit::Sp,
-    )
+pub fn install_resize(panel: &adw::OverlaySplitView, breakpoint: Rc<PanelBreakpoint>) {
+    let Some(overlay) = panel.sidebar().and_downcast::<gtk::Overlay>() else {
+        return;
+    };
+    let pane = PaneResize {
+        split: panel.clone(),
+        label: gettext("Panel width"),
+        default: PICKER_WIDTH,
+        min: Some(MIN_WIDTH),
+        max: MAX_WIDTH,
+        min_content: MIN_CHAT_WIDTH,
+        on_width: Box::new(move |width| breakpoint.set_panel_width(width)),
+        save: |width| {
+            preferences::update(|preferences| preferences.picker_width = width);
+        },
+    };
+    pane.install(&overlay, preferences::load().picker_width);
 }
 
 /// Only one breakpoint applies at a time: every narrower window breakpoint must collapse

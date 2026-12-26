@@ -6,6 +6,7 @@ mod load;
 pub mod reaction_chooser;
 mod recent;
 pub mod set_dialog;
+mod strip;
 
 use std::cell::Cell;
 use std::future::Future;
@@ -25,25 +26,27 @@ use crate::components::custom_emoji;
 use crate::components::widgets::popup_menu;
 use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
-use board::{Board, Icon, Item, Section, Shape};
+use board::{Board, Icon, Item, SCROLLBAR, Section, Shape};
 
 const HEIGHT: i32 = 400;
-/// The emoji and the scrollbar.
-const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32 + 12;
+const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32 + SCROLLBAR;
 const EMOJI: Shape = Shape {
     columns: 9,
     cell: 40,
     picture: 28,
+    grows: false,
 };
 const STICKERS: Shape = Shape {
     columns: 5,
     cell: 72,
     picture: 64,
+    grows: true,
 };
 const GIFS: Shape = Shape {
     columns: 3,
     cell: 120,
     picture: 112,
+    grows: true,
 };
 
 /// GTK's emoji groups; the missing number is the skin tone samples.
@@ -107,6 +110,10 @@ struct Picker {
     stickers: Rc<Board>,
     gifs: Rc<Board>,
     chat_id: Rc<Cell<i64>>,
+    /// Whether the chat takes custom emoji, as last known.
+    allows_custom: Cell<bool>,
+    /// Something was picked since the recent ones were shown.
+    is_stale: Cell<bool>,
     /// Counts the loads; answers to older ones are dropped.
     turn: Cell<u32>,
 }
@@ -140,23 +147,31 @@ fn create(
 ) -> Rc<Picker> {
     let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
 
-    let picked = on_pick.clone();
-    let toned = on_pick.clone();
-    let emoji = Board::new(
-        EMOJI,
-        &gettext("No Emoji Found"),
-        move |item, _| pick_emoji(item, &*picked),
-        move |item, button| show_tones(item, button, &toned),
-    );
-    let send = {
-        move |item: &Item, _: &gtk::Widget| {
+    let this = Rc::new_cyclic(|this: &std::rc::Weak<Picker>| {
+        let (weak, picked) = (this.clone(), on_pick.clone());
+        let pick: Rc<dyn Fn(&Item)> = Rc::new(move |item| {
+            pick_emoji(item, &picked);
+            if let Some(this) = weak.upgrade() {
+                this.show_picked();
+            }
+        });
+        let toned = pick.clone();
+        let emoji = Board::new(
+            EMOJI,
+            &gettext("No Emoji Found"),
+            move |item, _| pick(item),
+            move |item, button| show_tones(item, button, &toned),
+        );
+        let weak = this.clone();
+        let send = move |item: &Item, _: &gtk::Widget| {
             if let Some(content) = content_of(item) {
                 on_pick(Pick::Message(Box::new(content)));
             }
+            if let Some(this) = weak.upgrade() {
+                this.is_stale.set(true);
+            }
             on_sent();
-        }
-    };
-    let this = Rc::new_cyclic(|this: &std::rc::Weak<Picker>| {
+        };
         let (for_sticker, for_gif) = (this.clone(), this.clone());
         let stickers = Board::new(
             STICKERS,
@@ -188,6 +203,8 @@ fn create(
             stickers,
             gifs,
             chat_id,
+            allows_custom: Cell::default(),
+            is_stale: Cell::default(),
             turn: Cell::default(),
         }
     });
@@ -241,15 +258,48 @@ impl Picker {
         }
     }
 
+    fn set_width(self: &Rc<Self>, width: i32) {
+        for board in [&self.emoji, &self.stickers, &self.gifs] {
+            board.set_width(width);
+        }
+    }
+
+    /// Emoji don't move under the pointer that is picking from the recent ones.
+    fn show_picked(self: &Rc<Self>) {
+        self.is_stale.set(true);
+        if self.emoji.active() != Some(0) {
+            self.refresh_stale();
+        }
+    }
+
+    fn refresh_stale(self: &Rc<Self>) {
+        if self.is_stale.get() {
+            self.refresh();
+        }
+    }
+
     fn refresh(self: &Rc<Self>) {
+        self.is_stale.set(false);
         let query = self.search.text().trim().to_lowercase();
         match self.tab.get() {
             Tab::Emoji if query.is_empty() => {
-                self.emoji.set(emoji_sections());
-                let chat_id = self.chat_id.get();
+                // The sets follow; those that are there stay meanwhile.
+                if !self.emoji.has_sections() {
+                    self.emoji.set(emoji_sections(self.allows_custom.get()));
+                }
+                let this = self.clone();
                 self.load(Tab::Emoji, async move {
-                    let sets = load::emoji_sets(chat_id).await;
-                    Ok(emoji_sections().into_iter().chain(sets).collect())
+                    let allows_custom = load::allows_custom(this.chat_id.get()).await;
+                    this.allows_custom.set(allows_custom);
+                    let sets = if allows_custom {
+                        load::installed_emoji().await
+                    } else {
+                        Vec::new()
+                    };
+                    Ok(emoji_sections(allows_custom)
+                        .into_iter()
+                        .chain(sets)
+                        .collect())
                 });
             }
             Tab::Emoji => {
@@ -286,22 +336,16 @@ impl Picker {
     }
 }
 
-fn emoji_sections() -> Vec<Section> {
+fn emoji_sections(allows_custom: bool) -> Vec<Section> {
     let all = emoji::all();
-    let recent = recent::load()
-        .into_iter()
-        .map(|text| Item::Emoji(text, None));
-    let recent: Vec<Item> = recent.collect();
-    let mut sections = Vec::new();
-    if !recent.is_empty() {
-        sections.push(Section {
-            id: 0,
-            title: gettext("Recent"),
-            icon: Icon::Named("ggram-clock-symbolic"),
-            count: recent.len(),
-            items: recent,
-        });
-    }
+    let recent = recent::items(allows_custom);
+    let mut sections = vec![Section {
+        id: 0,
+        title: gettext("Recent"),
+        icon: Icon::Named("ggram-clock-symbolic"),
+        count: recent.len(),
+        items: recent,
+    }];
     for (group, icon) in GROUPS {
         let items = all.iter().enumerate();
         let items: Vec<Item> = items
@@ -311,7 +355,7 @@ fn emoji_sections() -> Vec<Section> {
         sections.push(Section {
             id: 0,
             title: group_title(group),
-            icon: Icon::Text(icon),
+            icon: Icon::Category(icon),
             count: items.len(),
             items,
         });
@@ -349,23 +393,31 @@ fn found_emoji(query: &str) -> Vec<Section> {
     }]
 }
 
-fn pick_emoji(item: &Item, on_pick: &dyn Fn(Pick)) {
+fn pick_emoji(item: &Item, on_pick: &Rc<dyn Fn(Pick)>) {
     match item {
         Item::Emoji(text, _) => {
-            recent::add(text);
+            recent::add(item);
             on_pick(Pick::Emoji(text.clone()));
         }
         Item::Sticker(sticker) => {
             if let Some(id) = custom_emoji::id_of(sticker) {
+                recent::add(&Item::Custom(id));
                 on_pick(Pick::CustomEmoji(sticker.emoji.clone(), id));
             }
         }
-        _ => {}
+        Item::Custom(id) => {
+            recent::add(item);
+            let (on_pick, id) = (on_pick.clone(), *id);
+            custom_emoji::find(id, move |sticker| {
+                on_pick(Pick::CustomEmoji(sticker.emoji.clone(), id));
+            });
+        }
+        Item::Gif(_) => {}
     }
 }
 
 /// The skin tones of an emoji that has them, in a row above it.
-fn show_tones(item: &Item, button: &gtk::Widget, on_pick: &Rc<dyn Fn(Pick)>) {
+fn show_tones(item: &Item, button: &gtk::Widget, on_pick: &Rc<dyn Fn(&Item)>) {
     let Item::Emoji(_, Some(index)) = item else {
         return;
     };
@@ -386,7 +438,7 @@ fn show_tones(item: &Item, button: &gtk::Widget, on_pick: &Rc<dyn Fn(Pick)>) {
             .build();
         let (on_pick, popover) = (on_pick.clone(), popover.downgrade());
         button.connect_clicked(move |_| {
-            pick_emoji(&Item::Emoji(text.clone(), None), &*on_pick);
+            on_pick(&Item::Emoji(text.clone(), None));
             if let Some(popover) = popover.upgrade() {
                 popover.popdown();
             }

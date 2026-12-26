@@ -4,14 +4,17 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::time::Duration;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
+use relm4::tokio::sync::oneshot;
 use relm4::typed_view::list::{RelmListItem, TypedListView};
 use tdlib_rs::types::{Animation, Sticker};
 
 use super::load;
+use super::strip::{self, Strip};
 use crate::components::custom_emoji;
 use crate::components::sticker_view::StickerView;
 use crate::features::media;
@@ -19,7 +22,9 @@ use crate::features::media::animation::after_layout;
 use crate::libs::animation::Format;
 use crate::libs::emoji::Emoji;
 
-const STRIP_ICON: i32 = 24;
+/// Kept free beside the items: the scrollbar lies over the list.
+pub const SCROLLBAR: i32 = 16;
+const WIDTH_SETTLES: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug)]
 pub enum Item {
@@ -56,7 +61,8 @@ impl Item {
 
 pub enum Icon {
     Named(&'static str),
-    Text(&'static str),
+    /// One of the emoji categories, which share a place in the strip.
+    Category(&'static str),
     Sticker(Box<Sticker>),
 }
 
@@ -77,44 +83,101 @@ impl Section {
             // An unloaded set is the same as itself loaded.
             && (self.id != 0 || self.items.iter().map(Item::key).eq(other.items.iter().map(Item::key)))
     }
+
+    /// Takes the same place as `other`. Untitled ones are search results: new ones start over.
+    fn has_rows_of(&self, other: &Self, columns: usize) -> bool {
+        !self.title.is_empty()
+            && self.id == other.id
+            && self.title == other.title
+            && self.count.div_ceil(columns) == other.count.div_ceil(columns)
+    }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Shape {
     pub columns: usize,
     /// The side of an item's button and of the picture in it.
     pub cell: i32,
     pub picture: i32,
+    /// The pictures take the room that a wider cell gives them.
+    pub grows: bool,
+}
+
+impl Shape {
+    fn width(self) -> i32 {
+        self.columns as i32 * self.cell
+    }
+
+    /// As many columns as fit in `width`.
+    fn with_columns(self, width: i32) -> Self {
+        let columns = ((width - SCROLLBAR) / self.cell).max(1);
+        Self {
+            columns: columns as usize,
+            ..self
+        }
+    }
+
+    /// Shares out the rest of `width`.
+    fn stretched(self, width: i32) -> Self {
+        let cell = ((width - SCROLLBAR) / self.columns as i32).max(self.cell);
+        let picture = if self.grows {
+            self.picture + cell - self.cell
+        } else {
+            self.picture
+        };
+        Self {
+            cell,
+            picture,
+            ..self
+        }
+    }
 }
 
 type OnItem = Box<dyn Fn(&Item, &gtk::Widget)>;
 
 pub struct Board {
     pub root: gtk::Box,
-    strip: gtk::Box,
+    strip: Rc<Strip>,
     list: RefCell<TypedListView<Row, gtk::NoSelection>>,
     /// Shown in place of an empty grid.
     stack: gtk::Stack,
     inner: Rc<Inner>,
+    /// The shape at its smallest width.
+    shape: Shape,
+    /// The list row that each section starts at.
+    starts: RefCell<Vec<u32>>,
+    width_turn: Cell<u32>,
+    /// A look at the section in view is on its way.
+    is_following: Cell<bool>,
+    /// The strip already shows where the list is going.
+    is_jumping: Cell<bool>,
 }
 
 struct Inner {
-    shape: Shape,
+    shape: Cell<Shape>,
     sections: RefCell<Vec<Section>>,
     loading: RefCell<HashSet<i64>>,
-    /// The rows of the titles that have widgets, by section.
-    titles: RefCell<HashMap<usize, gtk::Box>>,
+    /// The rows that have widgets.
+    rows: RefCell<HashMap<Place, (gtk::Box, RowWidgets)>>,
     /// The rows in view that show pictures.
     in_view: RefCell<Vec<(Place, RowWidgets)>>,
     on_pick: OnItem,
     on_menu: OnItem,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Place {
     Title(usize),
     /// The section and the row in it.
     Items(usize, usize),
+}
+
+impl Place {
+    fn section(self) -> usize {
+        match self {
+            Self::Title(section) | Self::Items(section, _) => section,
+        }
+    }
 }
 
 impl Board {
@@ -143,117 +206,219 @@ impl Board {
         stack.add_named(&gtk::Box::default(), Some("blank"));
         stack.set_visible_child_name("blank");
 
-        let strip = gtk::Box::builder().spacing(2).build();
-        let strip_scroller = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .child(&strip)
-            .css_classes(["picker-strip"])
-            .build();
-        scroll_sideways(&strip_scroller);
-        strip
-            .bind_property("visible", &strip_scroller, "visible")
-            .sync_create()
-            .build();
-
+        let strip = Strip::new();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        root.append(&strip_scroller);
+        root.append(&strip.root);
         root.append(&stack);
-        Rc::new(Self {
+        let this = Rc::new(Self {
             root,
             strip,
             list: RefCell::new(list),
             stack,
             inner: Rc::new(Inner {
-                shape,
+                shape: Cell::new(shape),
                 sections: RefCell::default(),
                 loading: RefCell::default(),
-                titles: RefCell::default(),
+                rows: RefCell::default(),
                 in_view: RefCell::default(),
                 on_pick: Box::new(on_pick),
                 on_menu: Box::new(on_menu),
             }),
-        })
+            shape,
+            starts: RefCell::default(),
+            width_turn: Cell::default(),
+            is_following: Cell::default(),
+            is_jumping: Cell::default(),
+        });
+        let board = Rc::downgrade(&this);
+        scroller.vadjustment().connect_value_changed(move |_| {
+            if let Some(board) = board.upgrade() {
+                board.follow_scroll();
+            }
+        });
+        this
     }
 
-    /// Keeps the scroll position when nothing changed.
+    /// Keeps the scroll position unless the rows change.
     pub fn set(self: &Rc<Self>, sections: Vec<Section>) {
-        let is_same = {
-            let old = self.inner.sections.borrow();
-            old.len() == sections.len() && old.iter().zip(&sections).all(|(a, b)| a.is_like(b))
-        };
         let has_items = sections.iter().any(|section| section.count > 0);
         self.stack
             .set_visible_child_name(if has_items { "list" } else { "empty" });
-        if is_same {
+        let columns = self.inner.shape.get().columns;
+        let has_same_rows = {
+            let old = self.inner.sections.borrow();
+            let mut pairs = old.iter().zip(&sections);
+            old.len() == sections.len()
+                && pairs.all(|(old, new)| old.is_like(new) || old.has_rows_of(new, columns))
+        };
+        if has_same_rows {
+            for (index, section) in sections.into_iter().enumerate() {
+                self.inner.renew(index, section);
+            }
             return;
         }
 
+        let board = Rc::downgrade(self);
+        self.strip.fill(&sections, move |index| {
+            if let Some(board) = board.upgrade() {
+                board.jump_to(index);
+            }
+        });
+        // The old rows go before the sections that they show.
+        self.list.borrow_mut().clear();
+        self.inner.sections.replace(sections);
+        self.fill();
+        self.follow_scroll();
+    }
+
+    fn fill(&self) {
         let mut rows = Vec::new();
         let mut starts = Vec::new();
-        for (index, section) in sections.iter().enumerate() {
+        for (index, section) in self.inner.sections.borrow().iter().enumerate() {
             starts.push(rows.len() as u32);
             if !section.title.is_empty() {
                 rows.push(Place::Title(index));
             }
-            let count = section.count.div_ceil(self.inner.shape.columns);
+            let count = section.count.div_ceil(self.inner.shape.get().columns);
             rows.extend((0..count).map(|row| Place::Items(index, row)));
         }
-        self.fill_strip(&sections, &starts);
-
-        let mut list = self.list.borrow_mut();
-        list.clear();
-        self.inner.sections.replace(sections);
-        list.extend_from_iter(rows.into_iter().map(|place| Row {
-            place,
-            board: self.inner.clone(),
-        }));
+        self.starts.replace(starts);
+        self.list
+            .borrow_mut()
+            .extend_from_iter(rows.into_iter().map(|place| Row {
+                place,
+                board: self.inner.clone(),
+            }));
     }
 
-    fn fill_strip(self: &Rc<Self>, sections: &[Section], starts: &[u32]) {
-        while let Some(child) = self.strip.first_child() {
-            self.strip.remove(&child);
+    /// Fits the columns at once and the size of the items, which are drawn anew for it, when
+    /// the width stays.
+    pub fn set_width(self: &Rc<Self>, width: i32) {
+        let shape = self.shape.with_columns(width);
+        let old = self.inner.shape.get();
+        let is_too_wide = old.width() > shape.width().max(width - SCROLLBAR);
+        if old.columns != shape.columns || is_too_wide {
+            self.set_shape(shape);
         }
-        self.strip.set_visible(sections.len() > 1);
-        if sections.len() < 2 {
+
+        let turn = self.width_turn.get().wrapping_add(1);
+        self.width_turn.set(turn);
+        let this = self.clone();
+        glib::timeout_add_local_once(WIDTH_SETTLES, move || {
+            if this.width_turn.get() == turn {
+                this.set_shape(shape.stretched(width));
+            }
+        });
+    }
+
+    fn set_shape(self: &Rc<Self>, shape: Shape) {
+        if self.inner.shape.replace(shape) == shape {
             return;
         }
-        for (index, (section, &start)) in sections.iter().zip(starts).enumerate() {
-            let button = gtk::Button::builder()
-                .css_classes(["flat", "picker-tab"])
-                .tooltip_text(&section.title)
-                .child(&section.icon.widget())
-                .build();
-            button.update_property(&[gtk::accessible::Property::Label(&section.title)]);
-            let board = Rc::downgrade(self);
-            button.connect_clicked(move |_| {
-                if let Some(board) = board.upgrade() {
-                    board.jump_to(index, start);
-                }
-            });
-            self.strip.append(&button);
+        let section = self.strip.active();
+        self.list.borrow_mut().clear();
+        self.fill();
+        if let Some(section) = section.filter(|section| *section > 0) {
+            self.jump_to(section);
         }
+    }
+
+    pub fn has_sections(&self) -> bool {
+        self.inner.sections.borrow().len() > 1
+    }
+
+    /// The section at the top of the view.
+    pub fn active(&self) -> Option<usize> {
+        self.strip.active()
+    }
+
+    /// Marks the section in view in the strip, once the rows have their places.
+    fn follow_scroll(self: &Rc<Self>) {
+        if self.is_following.replace(true) {
+            return;
+        }
+        let this = self.clone();
+        let view = self.list.borrow().view.clone();
+        glib::spawn_future_local(async move {
+            next_frame(&view).await;
+            this.is_following.set(false);
+            if !this.is_jumping.get()
+                && this.has_sections()
+                && let Some(section) = this.section_at_top()
+            {
+                this.strip.set_active(section);
+            }
+        });
+    }
+
+    fn section_at_top(&self) -> Option<usize> {
+        let view = self.list.borrow().view.clone();
+        let mut widget = view.pick(8.0, 8.0, gtk::PickFlags::INSENSITIVE);
+        while let Some(root) = widget {
+            let rows = self.inner.rows.borrow();
+            if let Some(place) = rows
+                .iter()
+                .find_map(|(place, row)| (row.0 == root).then_some(place))
+            {
+                return Some(place.section());
+            }
+            widget = root.parent();
+        }
+        None
     }
 
     /// The list only brings a row into view, so the rest of the way to the top is scrolled by
     /// hand once the row has its place.
-    fn jump_to(&self, section: usize, row: u32) {
+    fn jump_to(self: &Rc<Self>, section: usize) {
+        let row = self.starts.borrow()[section];
+        self.strip.set_active(section);
+        self.is_jumping.set(true);
         let view = self.list.borrow().view.clone();
         view.scroll_to(row, gtk::ListScrollFlags::NONE, None);
-        let inner = self.inner.clone();
+        let this = self.clone();
         glib::spawn_future_local(async move {
             after_layout().await;
-            let title = inner.titles.borrow().get(&section).cloned();
-            if let Some(bounds) = title.and_then(|title| title.compute_bounds(&view))
+            let title = this
+                .inner
+                .rows
+                .borrow()
+                .get(&Place::Title(section))
+                .cloned();
+            if let Some(bounds) = title.and_then(|(title, _)| title.compute_bounds(&view))
                 && let Some(adjustment) = view.vadjustment()
             {
                 adjustment.set_value(adjustment.value() + f64::from(bounds.y()));
             }
+            next_frame(&view).await;
+            this.is_jumping.set(false);
         });
     }
 }
 
 impl Inner {
+    /// Changes the items of a section whose rows stay.
+    fn renew(self: &Rc<Self>, index: usize, section: Section) {
+        {
+            let mut sections = self.sections.borrow_mut();
+            if sections[index].is_like(&section) {
+                return;
+            }
+            sections[index] = section;
+        }
+        let rows = self.rows.borrow();
+        let changed = rows
+            .iter()
+            .filter(|(place, _)| matches!(place, Place::Items(section, _) if *section == index));
+        for (place, (root, widgets)) in changed {
+            self.leave(widgets);
+            if !self.has_pictures(*place) {
+                self.show_items(*place, widgets);
+            } else if root.is_mapped() {
+                self.enter(*place, widgets);
+            }
+        }
+    }
+
     /// Loads the items of a set once a row of it comes into view.
     fn load(self: &Rc<Self>, index: usize) {
         let id = {
@@ -301,9 +466,9 @@ impl Inner {
         let items = sections
             .get(index)
             .map_or(&[][..], |section| &section.items);
-        let first = row * self.shape.columns;
+        let first = row * self.shape.get().columns;
         for (column, slot) in widgets.slots.borrow().iter().enumerate() {
-            slot.show(items.get(first + column), self.shape.picture);
+            slot.show(items.get(first + column), self.shape.get().picture);
         }
     }
 }
@@ -345,16 +510,16 @@ impl Inner {
 }
 
 impl Icon {
-    fn widget(&self) -> gtk::Widget {
+    pub fn widget(&self) -> gtk::Widget {
         match self {
             Self::Named(name) => gtk::Image::builder()
                 .icon_name(*name)
                 .pixel_size(18)
                 .build()
                 .upcast(),
-            Self::Text(text) => gtk::Label::new(Some(text)).upcast(),
+            Self::Category(text) => gtk::Label::new(Some(text)).upcast(),
             Self::Sticker(sticker) => {
-                let mut media = media::sticker_media(sticker, STRIP_ICON);
+                let mut media = media::sticker_media(sticker, strip::ICON);
                 // Dozens of them move at once otherwise.
                 if media.image.is_some() {
                     media.motion = None;
@@ -382,6 +547,8 @@ pub struct RowWidgets {
     title: gtk::Label,
     items: gtk::Box,
     slots: Rc<RefCell<Vec<Slot>>>,
+    /// What the slots were made for.
+    shape: Rc<Cell<Option<Shape>>>,
     shown: Rc<RefCell<Option<Shown>>>,
 }
 
@@ -397,7 +564,8 @@ impl RelmListItem for Row {
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
-        let items = gtk::Box::default();
+        // The rest of the row would be shared out to the items otherwise.
+        let items = gtk::Box::builder().margin_end(SCROLLBAR).build();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&title);
         root.append(&items);
@@ -405,6 +573,7 @@ impl RelmListItem for Row {
             title,
             items,
             slots: Rc::default(),
+            shape: Rc::default(),
             shown: Rc::default(),
         };
         let row = widgets.clone();
@@ -429,11 +598,13 @@ impl RelmListItem for Row {
                 let sections = self.board.sections.borrow();
                 let title = sections.get(index).map_or("", |section| &section.title);
                 widgets.title.set_label(title);
-                self.board.titles.borrow_mut().insert(index, root.clone());
             }
             Place::Items(..) => {
-                if widgets.slots.borrow().is_empty() {
-                    let shape = self.board.shape;
+                let shape = self.board.shape.get();
+                if widgets.shape.replace(Some(shape)) != Some(shape) {
+                    for slot in widgets.slots.take() {
+                        widgets.items.remove(&slot.button);
+                    }
                     let slots = (0..shape.columns).map(|_| Slot::new(shape.cell, &self.board));
                     widgets.slots.replace(slots.collect());
                     for slot in widgets.slots.borrow().iter() {
@@ -445,6 +616,8 @@ impl RelmListItem for Row {
                 }
             }
         }
+        let row = (root.clone(), widgets.clone());
+        self.board.rows.borrow_mut().insert(self.place, row);
         widgets
             .shown
             .replace(Some((self.place, self.board.clone())));
@@ -454,10 +627,24 @@ impl RelmListItem for Row {
     }
 
     fn unbind(&mut self, widgets: &mut RowWidgets, root: &mut gtk::Box) {
-        self.board.titles.borrow_mut().retain(|_, row| row != root);
+        self.board.rows.borrow_mut().retain(|_, row| row.0 != *root);
         self.board.leave(widgets);
         widgets.shown.take();
     }
+}
+
+/// Once the rows have the places that a scroll gave them.
+async fn next_frame(view: &gtk::ListView) {
+    let (sender, receiver) = oneshot::channel();
+    let sender = Cell::new(Some(sender));
+    view.add_tick_callback(move |_, _| {
+        if let Some(sender) = sender.take() {
+            let _ = sender.send(());
+        }
+        glib::ControlFlow::Break
+    });
+    let _ = receiver.await;
+    after_layout().await;
 }
 
 fn enter_later(root: &gtk::Box, row: &RowWidgets) {
@@ -572,20 +759,4 @@ impl Slot {
         self.button
             .update_property(&[gtk::accessible::Property::Label(name)]);
     }
-}
-
-/// The wheel moves the strip, which has no scrollbar.
-fn scroll_sideways(scroller: &gtk::ScrolledWindow) {
-    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
-    wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let weak = scroller.downgrade();
-    wheel.connect_scroll(move |_, _, dy| {
-        let Some(scroller) = weak.upgrade() else {
-            return glib::Propagation::Proceed;
-        };
-        let adjustment = scroller.hadjustment();
-        adjustment.set_value(adjustment.value() + dy * f64::from(STRIP_ICON) * 2.0);
-        glib::Propagation::Stop
-    });
-    scroller.add_controller(wheel);
 }
