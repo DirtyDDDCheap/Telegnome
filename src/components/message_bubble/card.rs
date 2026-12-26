@@ -14,6 +14,8 @@ use crate::modules::message_body;
 
 /// Fits the narrowest window.
 const CARD_WIDTH: i32 = 256;
+/// Leaves room for the avatar and the time in the narrowest window.
+const LIST_CARD_WIDTH: i32 = 216;
 
 #[derive(Clone)]
 pub enum Card {
@@ -269,7 +271,11 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
         let item = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
-            .width_request(CARD_WIDTH)
+            .width_request(if super::IS_LIST.get() {
+                LIST_CARD_WIDTH
+            } else {
+                CARD_WIDTH
+            })
             .build();
         item.append(&line);
         item.append(&bar);

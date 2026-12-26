@@ -211,9 +211,8 @@ window.dark .bubble.outgoing .waveform {
   padding: 4px 2px;
 }
 
-/* Leaves room for the avatar and time in the narrowest window. */
 .bubble.listed .message-card {
-  min-width: 200px;
+  min-width: 0;
 }
 
 .message-card.call {
