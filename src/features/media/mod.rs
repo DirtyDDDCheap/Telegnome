@@ -13,11 +13,12 @@ use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{gdk, gio, glib};
 use tdlib_rs::enums::{MessageContent, StickerFormat};
-use tdlib_rs::types::{Animation, File, Sticker};
+use tdlib_rs::types::{Animation, File, Message, Sticker};
 
 use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
+use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
 use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, fit_box, media_size, photo_size_for};
 
@@ -239,6 +240,17 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         motion: None,
         sticker_set: 0,
     }
+}
+
+/// The text of a message beside its preview picture, which already says that it's a photo.
+pub fn preview_text(message: &Message) -> String {
+    let caption = match &message.content {
+        content @ MessageContent::MessagePhoto(_) if preview_thumbnail(content).is_some() => {
+            MessageBody::of(content).caption_text()
+        }
+        _ => None,
+    };
+    caption.unwrap_or_else(|| message_body::text_of(message))
 }
 
 /// The minithumbnail of a photo, video, animation or video note, for list previews.

@@ -64,7 +64,6 @@ pub struct ChatTile {
     identity: IdentityBadge,
     title_row: gtk::Box,
     pub subtitle: gtk::Label,
-    subtitle_line: gtk::Box,
     subtitle_column: gtk::Box,
     subtitle_row: gtk::Box,
     has_online_dot: bool,
@@ -103,12 +102,10 @@ impl ChatTile {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let subtitle_line = gtk::Box::builder().spacing(4).build();
-        subtitle_line.append(&subtitle);
         let subtitle_column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
-        subtitle_column.append(&subtitle_line);
+        subtitle_column.append(&subtitle);
         let subtitle_row = gtk::Box::builder().spacing(4).build();
         subtitle_row.append(&subtitle_column);
 
@@ -136,7 +133,6 @@ impl ChatTile {
             identity,
             title_row,
             subtitle,
-            subtitle_line,
             subtitle_column,
             subtitle_row,
             has_online_dot: layout.has_online_dot,
@@ -153,8 +149,9 @@ impl ChatTile {
         self.title_row.append(widget);
     }
 
+    /// Beside both lines of the subtitle.
     pub fn add_subtitle_start(&self, widget: &impl IsA<gtk::Widget>) {
-        self.subtitle_line.prepend(widget);
+        self.subtitle_row.prepend(widget);
     }
 
     pub fn add_above_subtitle(&self, widget: &impl IsA<gtk::Widget>) {

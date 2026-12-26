@@ -12,7 +12,7 @@ use crate::components::widgets::add_context_menu;
 use crate::features::media;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 
-const THUMBNAIL_SIZE: i32 = 20;
+const THUMBNAIL_SIZE: i32 = 36;
 
 pub(super) struct ChatRow {
     pub(super) id: i64,
@@ -69,6 +69,8 @@ pub struct ChatRowWidgets {
     date: gtk::Label,
     preview_author: gtk::Label,
     thumbnail: gtk::Picture,
+    /// Its size, whatever the picture's own is.
+    thumbnail_place: gtk::Overlay,
     thumbnail_generation: Rc<Cell<u64>>,
     badge: gtk::Label,
     mention: gtk::Label,
@@ -110,13 +112,22 @@ impl RelmListItem for ChatRow {
         let thumbnail = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Cover)
             .can_shrink(true)
-            .valign(gtk::Align::Start)
-            .visible(false)
             .css_classes(["preview-thumbnail"])
             .build();
-        thumbnail.set_size_request(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
         thumbnail.set_overflow(gtk::Overflow::Hidden);
-        tile.add_subtitle_start(&thumbnail);
+        let place = gtk::Box::builder()
+            .width_request(THUMBNAIL_SIZE)
+            .height_request(THUMBNAIL_SIZE)
+            .build();
+        let thumbnail_place = gtk::Overlay::builder()
+            .child(&place)
+            .valign(gtk::Align::Start)
+            .margin_top(2)
+            .margin_end(4)
+            .visible(false)
+            .build();
+        thumbnail_place.add_overlay(&thumbnail);
+        tile.add_subtitle_start(&thumbnail_place);
         tile.add_above_subtitle(&preview_author);
         let mention = gtk::Label::builder()
             .label("@")
@@ -150,6 +161,7 @@ impl RelmListItem for ChatRow {
                 date,
                 preview_author,
                 thumbnail,
+                thumbnail_place,
                 thumbnail_generation: Rc::default(),
                 badge,
                 mention,
@@ -224,7 +236,7 @@ fn bind_thumbnail(widgets: &ChatRowWidgets, bytes: Option<&[u8]>) {
     widgets.thumbnail_generation.set(generation);
     let picture = &widgets.thumbnail;
     picture.set_paintable(gdk::Paintable::NONE);
-    picture.set_visible(bytes.is_some());
+    widgets.thumbnail_place.set_visible(bytes.is_some());
     let Some(bytes) = bytes else { return };
 
     let show = {
