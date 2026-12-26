@@ -29,6 +29,22 @@ pub fn views(count: i32) -> String {
     )
 }
 
+/// "1 play", "1,234 plays", of a voice or video message.
+pub fn plays(count: i32) -> String {
+    counted(
+        ngettext("{count} play", "{count} plays", plural_count(count)),
+        count,
+    )
+}
+
+/// "1 reaction", "1,234 reactions".
+pub fn reactions(count: i32) -> String {
+    counted(
+        ngettext("{count} reaction", "{count} reactions", plural_count(count)),
+        count,
+    )
+}
+
 /// "1 comment", "1,234 comments".
 pub fn comments(count: i32) -> String {
     counted(

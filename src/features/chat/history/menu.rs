@@ -9,7 +9,6 @@ use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
 use crate::features::media::MediaKind;
-use crate::features::reactions;
 
 /// The message a menu opened on.
 pub struct Clicked {
@@ -22,7 +21,6 @@ type EntryOf = fn(&Clicked) -> Option<MenuEntry>;
 
 /// The message context menu, top to bottom. A feature adds its item with one line here.
 const ENTRIES: &[EntryOf] = &[
-    reactions,
     reply,
     reply_elsewhere,
     copy,
@@ -48,12 +46,7 @@ fn item(label: String, action: &'static str, row: &MessageRow) -> Option<MenuEnt
         label,
         action,
         target: Some(row.id),
-        custom: None,
     })
-}
-
-fn reactions(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
-    reactions::menu_entry(row.can_react)
 }
 
 fn reply(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
@@ -172,6 +165,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "emoji-sets",
         msg: HistoryMsg::ShowEmojiSets,
+    },
+    IdAction {
+        name: "readers",
+        msg: HistoryMsg::ShowReaders,
     },
     IdAction {
         name: "open-media",

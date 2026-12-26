@@ -31,6 +31,7 @@ use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::reactions::{self, Pick};
+use crate::features::readers;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::markup;
@@ -167,6 +168,9 @@ pub enum HistoryMsg {
     SaveGif(i64),
     /// The sets of the custom emoji in the text.
     ShowEmojiSets(i64),
+    /// Who reacted to the message and who saw it.
+    ShowReaders(i64),
+    ShowPerson(MessageSender),
     Delete(i64),
     ConfirmDelete {
         message_ids: Vec<i64>,
@@ -584,6 +588,21 @@ impl Component for MessageHistory {
                     set_dialog::present_all(root, sets, on_pick, on_error);
                 }
             }
+            HistoryMsg::ShowReaders(message_id) => {
+                if let Some(chat_id) = self.chat_id {
+                    let (open, fail) = (sender.clone(), sender.clone());
+                    readers::present(
+                        root,
+                        self.store.clone(),
+                        (chat_id, message_id),
+                        Rc::new(move |person| open.input(HistoryMsg::ShowPerson(person))),
+                        move |error| {
+                            let _ = fail.output(HistoryOutput::Toast(error));
+                        },
+                    );
+                }
+            }
+            HistoryMsg::ShowPerson(person) => self.show_person(person, &sender),
             HistoryMsg::SaveGif(message_id) => {
                 if let Some(media) = self.media_of(message_id) {
                     picker::save_gif(&media.file);
@@ -825,11 +844,13 @@ impl MessageHistory {
         if self.selection.is_some() {
             return;
         }
-        let Some((_, row)) = self.find_row(message_id) else {
-            return;
-        };
+        if let Some((_, row)) = self.find_row(message_id) {
+            self.show_person(row.sender, sender);
+        }
+    }
 
-        match row.sender {
+    fn show_person(&self, person: MessageSender, sender: &ComponentSender<Self>) {
+        match person {
             MessageSender::User(user) => {
                 self.open_user(user.user_id, HistoryMsg::ShowProfile, sender)
             }

@@ -7,5 +7,6 @@ pub mod new_group;
 pub mod picker;
 pub mod profile;
 pub mod reactions;
+pub mod readers;
 pub mod settings;
 pub mod sidebar;

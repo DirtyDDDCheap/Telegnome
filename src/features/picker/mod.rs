@@ -511,7 +511,7 @@ fn show_menu(
     let menu = gio::Menu::new();
     menu.append(Some(&label), Some("picker.run"));
     let (x, y) = (button.width() / 2, button.height() / 2);
-    popup_menu(Some(button), &menu, x.into(), y.into(), &|_, _| {});
+    popup_menu(Some(button), &menu, x.into(), y.into(), &|_| {});
 }
 
 /// Keeps the GIF of a message for the GIFs tab.

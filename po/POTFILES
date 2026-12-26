@@ -52,6 +52,7 @@ src/features/profile/mod.rs
 src/features/profile/rows.rs
 src/features/profile/shared_media.rs
 src/features/reactions/mod.rs
+src/features/readers/mod.rs
 src/features/settings/appearance.rs
 src/features/settings/devices.rs
 src/features/settings/folders.rs

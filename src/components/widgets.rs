@@ -19,8 +19,6 @@ pub struct MenuEntry {
     pub label: String,
     pub action: &'static str,
     pub target: Option<i64>,
-    /// A custom popover child with this id, shown at the item's place; see `add_context_menu_with`.
-    pub custom: Option<&'static str>,
 }
 
 pub fn id_actions<M: 'static>(
@@ -62,22 +60,12 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
     menu.remove_all();
 
     for entry in entries {
-        let item = match entry.custom {
-            Some(id) => {
-                let item = gio::MenuItem::new(None, None);
-                item.set_attribute_value("custom", Some(&id.to_variant()));
-                item
-            }
-            None => {
-                let item = gio::MenuItem::new(Some(&entry.label), None);
-                if let Some(icon) = menu_icon(entry.action) {
-                    item.set_icon(&gio::ThemedIcon::new(icon));
-                }
-                let target = entry.target.map(|id| id.to_variant());
-                item.set_action_and_target_value(Some(entry.action), target.as_ref());
-                item
-            }
-        };
+        let item = gio::MenuItem::new(Some(&entry.label), None);
+        if let Some(icon) = menu_icon(entry.action) {
+            item.set_icon(&gio::ThemedIcon::new(icon));
+        }
+        let target = entry.target.map(|id| id.to_variant());
+        item.set_action_and_target_value(Some(entry.action), target.as_ref());
         menu.append_item(&item);
     }
 }
@@ -105,21 +93,28 @@ fn menu_icon(action: &str) -> Option<&'static str> {
     })
 }
 
+/// An opening menu.
+pub struct MenuParts {
+    pub popover: gtk::Popover,
+    /// A card above the items, hidden while it is empty.
+    pub slot: gtk::Box,
+    pub items: gtk::Box,
+}
+
 /// Capture phase, so a link label doesn't take the click first.
 pub fn add_context_menu(widget: &impl IsA<gtk::Widget>, menu: &gio::Menu) {
-    let _ = add_context_menu_with(widget, menu, |_, _| {}, |_, _| {});
+    let _ = add_context_menu_with(widget, menu, |_, _| {}, |_| {});
 }
 
 /// `prepare` runs at each opening with the clicked point and may refill the menu.
-/// `on_open` runs after it, before the popover shows, with the popover and the slot
-/// above the items that a menu's custom entry (the reaction row) fills.
+/// `on_open` runs after it, before the popover shows, and may add to it.
 ///
 /// Returns what opens the menu at a point of the widget.
 pub fn add_context_menu_with(
     widget: &impl IsA<gtk::Widget>,
     menu: &gio::Menu,
     prepare: impl Fn(f64, f64) + Clone + 'static,
-    on_open: impl Fn(&gtk::Popover, &gtk::Box) + 'static,
+    on_open: impl Fn(&MenuParts) + 'static,
 ) -> impl Fn(f64, f64) + Clone + 'static {
     let (weak, menu, on_open) = (widget.downgrade(), menu.clone(), Rc::new(on_open));
     let open = move |x: f64, y: f64| {
@@ -159,7 +154,7 @@ pub fn popup_menu(
     menu: &gio::Menu,
     x: f64,
     y: f64,
-    on_open: &impl Fn(&gtk::Popover, &gtk::Box),
+    on_open: &impl Fn(&MenuParts),
 ) -> Option<gtk::Popover> {
     let parent = parent?;
 
@@ -191,12 +186,7 @@ pub fn popup_menu(
         glib::idle_add_local_once(move || popover.unparent());
     });
 
-    let mut has_custom = false;
     for index in 0..menu.n_items() {
-        if menu.item_attribute_value(index, "custom", None).is_some() {
-            has_custom = true;
-            continue;
-        }
         let Some(action) = menu
             .item_attribute_value(index, "action", Some(glib::VariantTy::STRING))
             .and_then(|value| value.get::<String>())
@@ -211,32 +201,37 @@ pub fn popup_menu(
         if is_destructive(&action) && items.first_child().is_some() {
             items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
-        items.append(&menu_button(&popover, &label, &action, target.as_ref()));
+        let icon = menu_icon(&action);
+        items.append(&menu_button(&popover, &label, icon, &action, target.as_ref()).0);
     }
-    if has_custom {
-        on_open(&popover, &slot);
-    }
-    popover.popup();
-    Some(popover)
+    let parts = MenuParts {
+        popover,
+        slot,
+        items,
+    };
+    on_open(&parts);
+    parts.popover.popup();
+    Some(parts.popover)
 }
 
 fn is_destructive(action: &str) -> bool {
     action.ends_with(".delete")
 }
 
-fn menu_button(
+/// A menu's item, and its label.
+pub fn menu_button(
     popover: &gtk::Popover,
     label: &str,
+    icon_name: Option<&str>,
     action: &str,
     target: Option<&glib::Variant>,
-) -> gtk::Button {
+) -> (gtk::Button, gtk::Label) {
     let icon = gtk::Image::builder().pixel_size(16).build();
-    if let Some(name) = menu_icon(action) {
-        icon.set_icon_name(Some(name));
-    }
+    icon.set_icon_name(icon_name);
+    let label = gtk::Label::builder().label(label).xalign(0.0).build();
     let content = gtk::Box::builder().spacing(12).build();
     content.append(&icon);
-    content.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+    content.append(&label);
 
     let button = gtk::Button::builder()
         .child(&content)
@@ -254,7 +249,7 @@ fn menu_button(
             popover.popdown();
         }
     });
-    button
+    (button, label)
 }
 
 /// Hides or shows the chat list. Copies outside the list show only while it is hidden.

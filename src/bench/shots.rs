@@ -394,15 +394,9 @@ fn show_menu(window: &gtk::Widget) {
         label: gettextrs::gettext(label),
         action,
         target: Some(1),
-        custom: None,
     };
     let menu = gtk::gio::Menu::new();
-    let mut entries = vec![MenuEntry {
-        label: String::new(),
-        action: "",
-        target: None,
-        custom: Some("reactions"),
-    }];
+    let mut entries = Vec::new();
     for (label, action) in [
         ("Reply", "msg.reply"),
         ("Copy Text", "msg.copy"),
@@ -414,25 +408,19 @@ fn show_menu(window: &gtk::Widget) {
         entries.push(entry(label, action));
     }
     fill_menu(&menu, &entries);
-    let popover = popup_menu(
-        Some(bubble.upcast_ref()),
-        &menu,
-        40.0,
-        20.0,
-        &|_, slot: &gtk::Box| {
-            for emoji in ["❤️", "👍", "🔥", "😂", "😮", "🙏"] {
-                let button = gtk::Button::with_label(emoji);
-                button.add_css_class("flat");
-                button.add_css_class("reaction-quick");
-                slot.append(&button);
-            }
-            let more = gtk::Button::from_icon_name("ggram-down-symbolic");
-            more.add_css_class("flat");
-            more.add_css_class("reaction-more");
-            slot.append(&more);
-            slot.set_visible(true);
-        },
-    );
+    let popover = popup_menu(Some(bubble.upcast_ref()), &menu, 40.0, 20.0, &|parts| {
+        for emoji in ["❤️", "👍", "🔥", "😂", "😮", "🙏"] {
+            let button = gtk::Button::with_label(emoji);
+            button.add_css_class("flat");
+            button.add_css_class("reaction-quick");
+            parts.slot.append(&button);
+        }
+        let more = gtk::Button::from_icon_name("ggram-down-symbolic");
+        more.add_css_class("flat");
+        more.add_css_class("reaction-more");
+        parts.slot.append(&more);
+        parts.slot.set_visible(true);
+    });
     if let Some(popover) = popover {
         glib::timeout_add_local_once(Duration::from_millis(300), move || {
             save_widget(popover.upcast_ref(), "menu-popover");

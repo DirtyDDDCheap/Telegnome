@@ -1059,7 +1059,7 @@ impl Composer {
             Some(&gettext("Change Recipient")),
             Some("forward.recipient"),
         );
-        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_, _| {});
+        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
     }
 
     fn forward_elsewhere(&self, root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Self>) {
@@ -1132,7 +1132,7 @@ impl Composer {
             menu.append(Some(&gettext("Poll")), Some("attach.poll"));
         }
         menu.append(Some(&gettext("Contact")), Some("attach.contact"));
-        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_, _| {});
+        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
     }
 
     fn send_content(&mut self, content: InputMessageContent, sender: &ComponentSender<Self>) {

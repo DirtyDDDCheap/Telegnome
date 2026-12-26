@@ -54,7 +54,6 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState) {
         label,
         action,
         target: Some(chat_id),
-        custom: None,
     };
 
     fill_menu(

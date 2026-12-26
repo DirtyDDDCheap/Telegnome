@@ -28,6 +28,7 @@ use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind};
 use crate::features::reactions::{self, Reaction};
+use crate::features::readers;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
 use crate::modules::rich_text;
@@ -807,8 +808,16 @@ impl RelmListItem for MessageRow {
                 }
             },
             {
-                let reaction_target = reaction_target.clone();
-                move |popover, slot| reactions::open_quick_row(popover, slot, reaction_target.get())
+                let (reaction_target, shown) = (reaction_target.clone(), shown.clone());
+                move |menu| {
+                    reactions::open_quick_row(&menu.popover, &menu.slot, reaction_target.get());
+                    if let Some(row) = shown.borrow().as_ref()
+                        && (row.is_outgoing || !row.reactions.is_empty())
+                    {
+                        let message = (row.chat_id, row.id);
+                        readers::add_menu_line(&menu.popover, &menu.items, message);
+                    }
+                }
             },
         );
         add_select_click(&bubble, message_id.clone());

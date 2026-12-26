@@ -22,7 +22,6 @@ pub fn menu_entry(message_id: i64) -> MenuEntry {
         label: gettext("Select"),
         action: "msg.select",
         target: Some(message_id),
-        custom: None,
     }
 }
 

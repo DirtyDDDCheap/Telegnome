@@ -7,14 +7,12 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, MessageInteractionInfo, ReactionTypeCustomEmoji, ReactionTypeEmoji};
 
 use crate::components::custom_emoji::CustomEmoji;
-use crate::components::widgets::MenuEntry;
 use crate::features::picker::reaction_chooser;
 use crate::libs::emoji::as_picture;
 use crate::libs::tdlib;
 
 const QUICK_COUNT: usize = 6;
 const ROW_SIZE: i32 = 8;
-const QUICK_ROW: &str = "reactions";
 const TOGGLE_ACTION: &str = "reaction.toggle";
 const PILL_EMOJI: i32 = 18;
 const QUICK_EMOJI: i32 = 24;
@@ -29,7 +27,7 @@ pub enum Symbol {
 
 impl Symbol {
     /// Paid reactions have none.
-    fn of(kind: &ReactionType) -> Option<Self> {
+    pub fn of(kind: &ReactionType) -> Option<Self> {
         match kind {
             ReactionType::Emoji(ReactionTypeEmoji { emoji }) => Some(Self::Emoji(emoji.clone())),
             ReactionType::CustomEmoji(custom) => Some(Self::Custom(custom.custom_emoji_id)),
@@ -347,16 +345,6 @@ fn quick_button(
         }
     });
     button
-}
-
-/// The quick row is the menu's first item, shown only where the chat allows reactions.
-pub fn menu_entry(can_react: bool) -> Option<MenuEntry> {
-    can_react.then_some(MenuEntry {
-        label: String::new(),
-        action: "",
-        target: None,
-        custom: Some(QUICK_ROW),
-    })
 }
 
 #[cfg(test)]
