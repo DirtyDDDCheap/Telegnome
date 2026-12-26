@@ -10,13 +10,13 @@ use tdlib_rs::types::Chat;
 
 use crate::libs::tdlib;
 use crate::libs::tdlib::fire;
-use crate::modules::store;
+use crate::modules::store::Store;
 use crate::modules::{chats, phone};
 
-pub fn notifications_row(chat: &Chat) -> adw::SwitchRow {
+pub fn notifications_row(store: &Store, chat: &Chat) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title(gettext("Notifications"))
-        .active(!store::is_muted(chat))
+        .active(!store.is_muted(chat))
         .build();
     let (chat_id, settings) = (chat.id, chat.notification_settings.clone());
     row.connect_active_notify(move |row| {

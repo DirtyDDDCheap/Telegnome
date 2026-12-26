@@ -1,4 +1,5 @@
 pub mod camera;
+pub mod fonts;
 pub mod format;
 pub mod keyring;
 pub mod paths;

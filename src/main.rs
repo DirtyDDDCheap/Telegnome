@@ -55,7 +55,10 @@ fn main() {
     use_chosen_language(language);
     init_translations(language);
     let app = relm4::RelmApp::new("dev.ggram.Ggram");
-    relm4::main_application().connect_startup(|_| load_styles());
+    relm4::main_application().connect_startup(|_| {
+        libs::fonts::follow_desktop();
+        load_styles();
+    });
     relm4::gtk::gio::resources_register_include!("ggram.gresource")
         .expect("the bundled icons are valid");
     add_adwaita_icon_fallback();

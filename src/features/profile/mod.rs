@@ -254,7 +254,7 @@ impl Profile {
 
         self.title = store.display_title(chat);
         self.subtitle = store.chat_subtitle(chat);
-        self.is_muted = store::is_muted(chat);
+        self.is_muted = store.is_muted(chat);
         let sender = sender.clone();
         self.avatar = store::chat_photo(chat)
             .and_then(|file| avatar::get(file, move || sender.input(ProfileMsg::ChatChanged)));
@@ -285,7 +285,7 @@ impl Profile {
         fire(chats::set_muted(
             chat.id,
             chat.notification_settings.clone(),
-            !store::is_muted(chat),
+            !store.is_muted(chat),
         ));
     }
 

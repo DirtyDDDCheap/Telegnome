@@ -131,7 +131,7 @@ fn run(
             };
             let settings = chat.notification_settings.clone();
             spawn(
-                chats::set_muted(chat_id, settings, !store::is_muted(chat)),
+                chats::set_muted(chat_id, settings, !store.is_muted(chat)),
                 on_error,
             );
         }

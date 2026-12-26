@@ -201,7 +201,7 @@ fn unread_count_update(chats: &[Chat], list: ChatList) -> Update {
     };
     let unread_count = in_list().filter(|chat| chat.unread_count > 0).count() as i32;
     let unread_unmuted_count = in_list()
-        .filter(|chat| chat.unread_count > 0 && !store::is_muted(chat))
+        .filter(|chat| chat.unread_count > 0 && chat.notification_settings.mute_for == 0)
         .count() as i32;
 
     Update::UnreadChatCount(UpdateUnreadChatCount {

@@ -666,7 +666,7 @@ impl Composer {
     }
 
     fn is_muted(&self) -> bool {
-        self.chat_is(|_, chat| store::is_muted(chat))
+        self.chat_is(Store::is_muted)
     }
 
     fn toggle_mute(&self) {
@@ -677,7 +677,7 @@ impl Composer {
         tdlib::fire(chats::set_muted(
             chat.id,
             chat.notification_settings.clone(),
-            !store::is_muted(chat),
+            !store.is_muted(chat),
         ));
     }
 

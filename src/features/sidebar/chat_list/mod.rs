@@ -410,7 +410,7 @@ impl ChatList {
             thumbnail,
             date: date.trim().to_owned(),
             unread_count: chat.unread_count,
-            is_muted: store::is_muted(chat),
+            is_muted: store.is_muted(chat),
             is_pinned,
             is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
             is_marked_unread: chat.is_marked_as_unread,

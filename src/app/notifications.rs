@@ -20,7 +20,7 @@ impl App {
         let Some(chat) = store.chats.get(&message.chat_id) else {
             return;
         };
-        let is_muted = store::is_muted(chat);
+        let is_muted = store.is_muted(chat);
 
         if message.is_outgoing || is_muted || store::main_list_order(chat) == 0 {
             return;

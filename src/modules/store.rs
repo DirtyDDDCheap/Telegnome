@@ -8,11 +8,11 @@ use crate::modules::identity::{Identity, Special, identity_of};
 use crate::modules::permissions::{is_channel, status_can_join, status_can_pin, status_can_send};
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, InputMessageContent, MessageOrigin,
-    MessageSender, Update, UserStatus,
+    MessageSender, NotificationSettingsScope, Update, UserStatus,
 };
 use tdlib_rs::types::{
     BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, File, Message, Supergroup,
-    UpdateChatAction, User,
+    UpdateChatAction, UpdateScopeNotificationSettings, User,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -24,6 +24,8 @@ pub struct Store {
     /// Chat folders in TDLib's order, and the position of the main list among them.
     pub chat_folders: Vec<ChatFolderInfo>,
     pub main_chat_list_position: i32,
+    /// How long each kind of chat is muted by default, from `updateScopeNotificationSettings`.
+    default_mutes: Vec<(NotificationSettingsScope, i32)>,
     /// Unread chats of each list, from `updateUnreadChatCount`.
     unread_counts: Vec<(ChatList, i32)>,
     /// Who is typing (or recording, uploading…) in each chat. TDLib sends `Cancel` when it stops.
@@ -175,6 +177,37 @@ impl Store {
             }
             _ => None,
         }
+    }
+
+    /// Returns the chats that follow the changed default.
+    pub fn set_default_mute(&mut self, update: UpdateScopeNotificationSettings) -> Vec<i64> {
+        let UpdateScopeNotificationSettings {
+            scope,
+            notification_settings,
+        } = update;
+        let followers = self
+            .chats
+            .values()
+            .filter(|chat| chat.notification_settings.use_default_mute_for)
+            .filter(|chat| notification_scope(chat) == scope)
+            .map(|chat| chat.id)
+            .collect();
+        self.default_mutes.retain(|(known, _)| *known != scope);
+        self.default_mutes
+            .push((scope, notification_settings.mute_for));
+        followers
+    }
+
+    pub fn is_muted(&self, chat: &Chat) -> bool {
+        let settings = &chat.notification_settings;
+        if !settings.use_default_mute_for {
+            return settings.mute_for > 0;
+        }
+
+        let scope = notification_scope(chat);
+        self.default_mutes
+            .iter()
+            .any(|(known, mute_for)| *known == scope && *mute_for > 0)
     }
 
     pub fn unread_count(&self, list: &ChatList) -> i32 {
@@ -526,8 +559,12 @@ pub fn draft_text(chat: &Chat) -> Option<(&str, i32)> {
     (!content.text.text.trim().is_empty()).then_some((content.text.text.as_str(), *date))
 }
 
-pub fn is_muted(chat: &Chat) -> bool {
-    chat.notification_settings.mute_for > 0
+fn notification_scope(chat: &Chat) -> NotificationSettingsScope {
+    match &chat.r#type {
+        ChatType::Private(_) | ChatType::Secret(_) => NotificationSettingsScope::PrivateChats,
+        ChatType::Supergroup(t) if t.is_channel => NotificationSettingsScope::ChannelChats,
+        ChatType::BasicGroup(_) | ChatType::Supergroup(_) => NotificationSettingsScope::GroupChats,
+    }
 }
 
 pub fn is_private(chat: &Chat) -> bool {

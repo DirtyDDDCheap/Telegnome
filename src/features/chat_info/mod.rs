@@ -66,7 +66,7 @@ fn show(
         message,
         &details,
     );
-    details.add(&notifications_row(chat));
+    details.add(&notifications_row(store, chat));
     for (label, value) in store.profile_details(chat) {
         details.add(&detail_row(label, &value, &toasts));
     }

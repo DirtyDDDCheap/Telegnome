@@ -35,6 +35,13 @@ impl App {
                 self.sidebar.emit(SidebarMsg::FoldersChanged);
                 self.settings.emit(SettingsMsg::FoldersChanged);
             }
+            Update::ScopeNotificationSettings(u) => {
+                let chat_ids = self.store.borrow_mut().set_default_mute(u);
+                for chat_id in chat_ids {
+                    self.sidebar.emit(SidebarMsg::Changed(chat_id));
+                    self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
+                }
+            }
             Update::MessageSendSucceeded(_)
             | Update::MessageSendFailed(_)
             | Update::MessageIsPinned(_)

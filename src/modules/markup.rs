@@ -8,6 +8,7 @@ use tdlib_rs::enums::{MessageContent, TextEntityType};
 use tdlib_rs::types::{FormattedText, TextEntity};
 
 use crate::components::links;
+use crate::libs::fonts;
 use crate::modules::message_body::{self, MessageBody};
 
 pub fn content(content: &MessageContent) -> String {
@@ -33,7 +34,7 @@ pub fn preview(text: Option<&FormattedText>, fallback: &str) -> String {
             &message_body::formatted_snippet(text),
             |kind, _| match kind {
                 kind if is_code(kind) => Some(("<tt>".to_owned(), "</tt>")),
-                kind => style_tag(kind).map(|(open, close)| (open.to_owned(), close)),
+                kind => style_tag(kind),
             },
         ),
         None => glib::markup_escape_text(&message_body::snippet(fallback)).into(),
@@ -155,17 +156,22 @@ fn is_code(kind: &TextEntityType) -> bool {
     )
 }
 
-/// The design's monospace style: Adwaita Mono at 14 px (10.5 pt, in Pango units of 1/1024 pt).
-const CODE_OPEN: &str =
-    "<span font_family=\"Adwaita Mono, monospace\" size=\"10752\" underline=\"none\">";
+/// The design's monospace style: 14 px (10.5 pt, in Pango units of 1/1024 pt).
+fn code_tag() -> String {
+    let family = fonts::monospace_family();
+    format!(
+        "<span font_family=\"{}\" size=\"10752\" underline=\"none\">",
+        glib::markup_escape_text(&family)
+    )
+}
 
-fn style_tag(kind: &TextEntityType) -> Option<(&'static str, &'static str)> {
+fn style_tag(kind: &TextEntityType) -> Option<Tag> {
     match kind {
-        TextEntityType::Bold => Some(("<b>", "</b>")),
-        TextEntityType::Italic => Some(("<i>", "</i>")),
-        TextEntityType::Underline => Some(("<u>", "</u>")),
-        TextEntityType::Strikethrough => Some(("<s>", "</s>")),
-        kind if is_code(kind) => Some((CODE_OPEN, "</span>")),
+        TextEntityType::Bold => Some(("<b>".to_owned(), "</b>")),
+        TextEntityType::Italic => Some(("<i>".to_owned(), "</i>")),
+        TextEntityType::Underline => Some(("<u>".to_owned(), "</u>")),
+        TextEntityType::Strikethrough => Some(("<s>".to_owned(), "</s>")),
+        kind if is_code(kind) => Some((code_tag(), "</span>")),
         _ => None,
     }
 }

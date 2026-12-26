@@ -8,7 +8,7 @@ use relm4::{adw, gtk};
 use tdlib_rs::enums::TextEntityType;
 use tdlib_rs::types::{FormattedText, TextEntity, TextEntityTypeTextUrl};
 
-const CODE_FONT: &str = "Adwaita Mono, monospace";
+use crate::libs::fonts;
 
 type Tags = Vec<(gtk::TextTag, TextEntityType)>;
 
@@ -374,7 +374,7 @@ fn add_tag(buffer: &gtk::TextBuffer, kind: &TextEntityType) -> gtk::TextTag {
             let accent = style.accent_color().to_standalone_rgba(style.is_dark());
             tag.set_foreground_rgba(Some(&accent));
         }
-        kind if is_code(kind) => tag.set_family(Some(CODE_FONT)),
+        kind if is_code(kind) => tag.set_family(Some(&fonts::monospace_family())),
         kind if is_quote(kind) => {
             tag.set_left_margin(16);
             tag.set_paragraph_background_rgba(Some(&shade));

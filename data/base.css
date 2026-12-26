@@ -206,12 +206,10 @@ avatar.color7, avatar.color14 {
   background-image: linear-gradient(180deg, var(--avatar-pink-top), var(--avatar-pink-bottom));
 }
 
-/* Type: the design's scale (tokens.json `type`). Adwaita Sans at a 15 px base, whatever the
- * desktop font; the libadwaita classes take the design's sizes, weights and line heights. */
+/* Type: the design's scale (tokens.json `type`). The desktop's own font at a 15 px base; the libadwaita classes take the design's sizes, weights and line heights. */
 window,
 popover,
 dialog {
-  font-family: "Adwaita Sans", Inter, Cantarell, system-ui, sans-serif;
   font-size: 15px;
 }
 
@@ -260,7 +258,7 @@ headerbar .subtitle {
 }
 
 .monospace {
-  font-family: "Adwaita Mono", "JetBrains Mono", "Source Code Pro", monospace;
+  font-family: var(--monospace-font-family);
   font-size: 14px;
   line-height: 20px;
 }
