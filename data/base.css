@@ -117,6 +117,10 @@ window {
   --sidebar-bg-color: var(--sidebar-bg);
   --sidebar-fg-color: var(--fg);
   --sidebar-border-color: var(--border);
+  /* The panes keep their colour when the window loses focus. */
+  --headerbar-backdrop-color: var(--headerbar-bg-color);
+  --sidebar-backdrop-color: var(--sidebar-bg-color);
+  --secondary-sidebar-backdrop-color: var(--secondary-sidebar-bg-color);
   --card-bg-color: var(--card-bg);
   --card-fg-color: var(--fg);
   --popover-bg-color: var(--popover-bg);

@@ -385,6 +385,7 @@ const BLACK_CSS: &str = "window.dark {
   --headerbar-bg: #000000; --sidebar-bg: #000000;
   --card-bg: #1a1a1c; --popover-bg: #1f1f22; --bubble-in: #1a1a1c; --glass: #1a1a1cd9;
   --badge-muted-bg: #3a3a3f; --service-bg: #2a2a2dcc;
+  --secondary-sidebar-bg-color: #000000; --active-toggle-bg-color: #2a2a2d;
 }";
 
 /// The accent tokens for both themes. Light values sit on `window`, dark ones on `window.dark`.

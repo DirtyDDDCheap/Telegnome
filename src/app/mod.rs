@@ -245,6 +245,8 @@ impl Component for App {
     }
 
     fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
+        // Before the pages: the history is laid out for bubbles or without them.
+        settings::apply_appearance(&preferences::load());
         for directory in [recorder::DIRECTORY, composer::paste::DIRECTORY] {
             paths::remove_stale_cache_files(directory);
         }
@@ -317,7 +319,6 @@ impl Component for App {
         };
         let widgets = view_output!();
 
-        settings::apply_appearance(&preferences::load());
         settings::follow_system_accent();
         track_dark_style(&root);
         // The last matching breakpoint wins: the narrow one goes after the panel's.

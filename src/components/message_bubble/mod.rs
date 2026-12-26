@@ -55,8 +55,8 @@ const SEND_SPRING_OFFSET: i32 = 48;
 const LIST_MARGIN: i32 = 12;
 const LIST_SPACING: i32 = 10;
 const LIST_AVATAR: i32 = 36;
-/// Never reached: the whole list is no wider.
-const LIST_WIDTH: i32 = 800;
+/// The widest list of bubbles, and the widest message without them.
+const COLUMN_WIDTH: i32 = 800;
 const LIST_REPLY_CHARS: i32 = 60;
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
@@ -82,6 +82,16 @@ thread_local! {
 /// made with, so lists in view need new rows after a change.
 pub fn set_list_mode(is_list: bool) {
     IS_LIST.set(is_list);
+}
+
+/// Bubbles stay in a column in the middle; a list starts at the left edge and its times are
+/// at the right one.
+pub fn column_width() -> i32 {
+    if IS_LIST.get() {
+        i32::MAX
+    } else {
+        COLUMN_WIDTH
+    }
 }
 
 /// The side of the user's own messages.
@@ -749,8 +759,11 @@ impl RelmListItem for MessageRow {
             row.set_spacing(LIST_SPACING);
             avatar.set_size(LIST_AVATAR);
             avatar.set_valign(gtk::Align::Start);
-            clamp.set_maximum_size(LIST_WIDTH);
-            clamp.set_tightening_threshold(LIST_WIDTH);
+            clamp.set_maximum_size(COLUMN_WIDTH);
+            clamp.set_tightening_threshold(COLUMN_WIDTH);
+            // An `adw::Clamp` centers its child in what it doesn't use.
+            clamp.set_halign(gtk::Align::Start);
+            clamp.set_valign(gtk::Align::Start);
             let starts: [&gtk::Widget; 7] = [
                 author.upcast_ref(),
                 forward.upcast_ref(),
@@ -898,7 +911,9 @@ impl RelmListItem for MessageRow {
             (gtk::Align::Start, BUBBLE_NEAR_MARGIN, BUBBLE_FAR_MARGIN)
         };
         widgets.row.set_halign(align);
-        widgets.bubble_overlay.set_halign(align);
+        // In a list the message is as wide as its widest part, not as the row.
+        let own_align = if is_list { gtk::Align::Start } else { align };
+        widgets.bubble_overlay.set_halign(own_align);
         widgets.check.set_visible(self.is_selected);
         widgets.message_id.set(self.id);
         self.place_row(widgets, start, end);
@@ -1023,8 +1038,7 @@ impl RelmListItem for MessageRow {
             .text_row
             .set_visible(!has_stamp && !(is_list && self.shown_text().is_empty()));
         widgets.stats.show(self);
-        let pills_align = if is_list { gtk::Align::Start } else { align };
-        widgets.pills.bind(self.id, &self.reactions, pills_align);
+        widgets.pills.bind(self.id, &self.reactions, own_align);
         widgets
             .reaction_target
             .set(self.can_react.then_some((self.chat_id, self.id)));

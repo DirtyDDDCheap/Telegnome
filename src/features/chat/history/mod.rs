@@ -450,7 +450,7 @@ impl Component for MessageHistory {
         // Width limit around the whole list (not a Clamp per row): rows
         // stay simple and wide windows resize without re-wrapping text.
         let column = adw::ClampScrollable::builder()
-            .maximum_size(800)
+            .maximum_size(message_bubble::column_width())
             .child(message_list)
             .build();
         scroller.set_child(Some(&column));
@@ -516,6 +516,10 @@ impl Component for MessageHistory {
             HistoryMsg::Scrolled => {}
             HistoryMsg::MessageStyleChanged => {
                 text_selection::clear();
+                let column = self.messages.view.parent();
+                if let Some(column) = column.and_downcast::<adw::ClampScrollable>() {
+                    column.set_maximum_size(message_bubble::column_width());
+                }
                 // Setting the factory again makes every row anew; the list keeps its place.
                 let list = &self.messages.view;
                 let factory = list.factory();
