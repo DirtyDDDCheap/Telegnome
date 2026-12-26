@@ -9,7 +9,7 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
-use crate::features::profile;
+use crate::features::picker::dock;
 use crate::modules::preferences::{self, SIDEBAR_WIDTH};
 
 const MAX_WIDTH: i32 = 520;
@@ -87,7 +87,7 @@ impl Resizer {
         self.collapse
             .set_condition(Some(&collapse_condition(width)));
         self.collapse_panel
-            .set_condition(Some(&profile::collapse_condition(width)));
+            .set_condition(Some(&dock::collapse_condition(width)));
         if self.split.is_collapsed() {
             return;
         }

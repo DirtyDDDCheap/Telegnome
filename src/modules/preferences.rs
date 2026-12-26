@@ -137,6 +137,8 @@ pub struct Preferences {
     pub language: Language,
     /// The chat list's width in a window wide enough for two panes.
     pub sidebar_width: i32,
+    /// Emoji, stickers and GIFs stay open beside the chat.
+    pub picker_panel: bool,
 }
 
 impl Default for Preferences {
@@ -149,6 +151,7 @@ impl Default for Preferences {
             show_preview: true,
             language: Language::Ukrainian,
             sidebar_width: SIDEBAR_WIDTH,
+            picker_panel: false,
         }
     }
 }
@@ -184,6 +187,9 @@ pub fn load() -> Preferences {
         sidebar_width: file
             .integer(WINDOW, "sidebar-width")
             .unwrap_or(defaults.sidebar_width),
+        picker_panel: file
+            .boolean(WINDOW, "picker-panel")
+            .unwrap_or(defaults.picker_panel),
     }
 }
 
@@ -204,5 +210,6 @@ pub fn save(preferences: &Preferences) {
     file.set_boolean(NOTIFICATIONS, "preview", preferences.show_preview);
     file.set_string(APPEARANCE, "language", preferences.language.key());
     file.set_integer(WINDOW, "sidebar-width", preferences.sidebar_width);
+    file.set_boolean(WINDOW, "picker-panel", preferences.picker_panel);
     let _ = file.save_to_file(path());
 }

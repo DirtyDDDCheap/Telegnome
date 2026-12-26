@@ -17,7 +17,7 @@ use crate::components::composer;
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
-use crate::features::profile;
+use crate::features::picker::dock;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput};
 use crate::libs::tdlib::{fire, run};
@@ -317,8 +317,8 @@ impl Component for App {
 
         settings::apply_appearance(&preferences::load());
         track_dark_style(&root);
-        // The last matching breakpoint wins: the narrow one goes after the profile's.
-        let panel_breakpoint = profile::add_breakpoint(&root, model.chat_page.widget());
+        // The last matching breakpoint wins: the narrow one goes after the panel's.
+        let panel_breakpoint = dock::add_breakpoint(&root, model.chat_page.widget());
         let sidebar_breakpoint =
             add_breakpoint(&root, &widgets.split_view, model.chat_page.widget());
         sidebar_resize::install(
@@ -605,7 +605,7 @@ fn load_main_chat_list(sender: &ComponentSender<App>) {
 fn add_breakpoint(
     window: &adw::ApplicationWindow,
     split_view: &adw::OverlaySplitView,
-    profile_panel: &adw::OverlaySplitView,
+    panel: &adw::OverlaySplitView,
 ) -> adw::Breakpoint {
     let breakpoint = adw::Breakpoint::new(sidebar_resize::collapse_condition(
         preferences::SIDEBAR_WIDTH,
@@ -627,7 +627,7 @@ fn add_breakpoint(
         "sidebar-width-fraction",
         Some(&1.0_f64.to_value()),
     );
-    profile::collapse_in(&breakpoint, profile_panel);
+    dock::collapse_in(&breakpoint, panel);
     window.add_breakpoint(breakpoint.clone());
     breakpoint
 }

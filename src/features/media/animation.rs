@@ -131,6 +131,28 @@ enum Audience {
     Watching,
 }
 
+/// On a widget whose animations stop after their first frame.
+const RESTING_CLASS: &str = "resting";
+
+fn is_resting(viewer: &gtk::Picture) -> bool {
+    let parents = std::iter::successors(viewer.parent(), gtk::Widget::parent);
+    parents
+        .into_iter()
+        .any(|parent| parent.has_css_class(RESTING_CLASS))
+}
+
+pub fn set_resting(widget: &impl IsA<gtk::Widget>, is_resting: bool) {
+    if is_resting {
+        widget.add_css_class(RESTING_CLASS);
+        return;
+    }
+    widget.remove_css_class(RESTING_CLASS);
+    let players: Vec<_> = PLAYERS.with_borrow(|players| players.values().cloned().collect());
+    for player in players.iter().filter_map(Weak::upgrade) {
+        player.start();
+    }
+}
+
 impl Player {
     fn start(self: &Rc<Self>) {
         if matches!(self.audience(), Audience::Nobody) || self.is_running.replace(true) {
@@ -143,6 +165,9 @@ impl Player {
         let mut audience = Audience::Nobody;
         for viewer in self.viewers.borrow().iter().filter(|v| v.is_mapped()) {
             let window = viewer.root().and_downcast::<gtk::Window>();
+            if self.frames.has_texture() && is_resting(viewer) {
+                continue;
+            }
             if !window.is_some_and(|window| window.is_suspended()) {
                 return Audience::Watching;
             }

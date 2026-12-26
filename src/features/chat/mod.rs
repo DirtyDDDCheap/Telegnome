@@ -15,8 +15,10 @@ use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
-use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput, Shape};
+use crate::features::picker::dock::{Dock, PANEL_WIDTH};
+use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
+use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use history::jump::Target;
 use history::thread::Thread;
@@ -57,9 +59,12 @@ pub struct ChatPage {
     is_collapsed: bool,
     /// The header shows its back button.
     has_back: bool,
-    /// The profile panel's split view, the root of this page.
+    /// The split view of the picker's panel, the root of this page.
     panel: adw::OverlaySplitView,
-    profile: Controller<Profile>,
+    dock: Dock,
+    /// The user keeps the picker open beside the chat.
+    wants_picker: bool,
+    can_write: bool,
     header: Controller<Header>,
     search: Controller<ChatSearch>,
     history: Controller<MessageHistory>,
@@ -89,9 +94,12 @@ pub enum ChatPageMsg {
     SetCollapsed(bool),
     Back,
     Person(ProfileOutput),
-    /// The header's profile button: shows or hides the panel, or the dialog when collapsed.
-    ToggleProfile,
-    Profile(ProfileOutput),
+    /// The header's profile button.
+    OpenProfile,
+    TogglePicker,
+    CanWrite(bool),
+    /// The window got too narrow for the picker's panel, or wide enough.
+    PanelCollapsed(bool),
     Td(Box<Update>),
     /// Quitting: store the draft and finish a pending deletion, then answer with `DraftSaved`.
     FlushDraft,
@@ -142,7 +150,7 @@ impl Component for ChatPage {
     type CommandOutput = ChatPageCmd;
 
     view! {
-        // The profile panel is a sibling of the chat pane: the message list keeps its parent.
+        // The picker's panel is a sibling of the chat pane: the message list keeps its parent.
         adw::OverlaySplitView {
             set_sidebar_position: gtk::PackType::End,
             // Fixed width, like the chat list: resizing the window never re-lays out the panel.
@@ -151,7 +159,10 @@ impl Component for ChatPage {
             set_show_sidebar: false,
             // Unpinned, uncollapsing would open the panel on its own.
             set_pin_sidebar: true,
-            set_sidebar: Some(model.profile.widget()),
+            set_sidebar: Some(&model.dock.root),
+            connect_collapsed_notify[sender] => move |panel| {
+                sender.input(ChatPageMsg::PanelCollapsed(panel.is_collapsed()));
+            },
 
             #[wrap(Some)]
             set_content = &gtk::Stack {
@@ -233,6 +244,8 @@ impl Component for ChatPage {
                     ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
                     ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
                     ComposerOutput::EditLast => ChatPageMsg::EditLast,
+                    ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
+                    ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
                     ComposerOutput::ForwardIn { chat_id, forward } => {
                         ChatPageMsg::ForwardIn { chat_id, forward }
                     }
@@ -247,11 +260,8 @@ impl Component for ChatPage {
                     PinnedOutput::Toast(text) => ChatPageMsg::Toast(text),
                 });
 
-        let profile = Profile::builder()
-            .launch((store.clone(), Shape::Panel))
-            .forward(sender.input_sender(), ChatPageMsg::Profile);
         let person = Profile::builder()
-            .launch((store.clone(), Shape::Page))
+            .launch(store.clone())
             .forward(sender.input_sender(), ChatPageMsg::Person);
 
         let header =
@@ -259,7 +269,7 @@ impl Component for ChatPage {
                 .launch(store.clone())
                 .forward(sender.input_sender(), |output| match output {
                     HeaderOutput::Back => ChatPageMsg::Back,
-                    HeaderOutput::Profile => ChatPageMsg::ToggleProfile,
+                    HeaderOutput::Profile => ChatPageMsg::OpenProfile,
                     HeaderOutput::SearchToggled(is_searching) => {
                         ChatPageMsg::SearchToggled(is_searching)
                     }
@@ -306,7 +316,9 @@ impl Component for ChatPage {
             is_collapsed: false,
             has_back: false,
             panel: root.clone(),
-            profile,
+            dock: Dock::new(),
+            wants_picker: preferences::load().picker_panel,
+            can_write: true,
             header,
             search,
             history,
@@ -383,7 +395,6 @@ impl Component for ChatPage {
             }
             ChatPageMsg::ChatChanged(chat_id) if self.chat_id == Some(chat_id) => {
                 self.header.emit(HeaderMsg::ChatChanged);
-                self.profile.emit(ProfileMsg::ChatChanged);
                 self.person.emit(ProfileMsg::ChatChanged);
                 self.history.emit(HistoryMsg::ChatChanged);
                 self.composer.emit(ComposerMsg::ChatChanged);
@@ -391,8 +402,20 @@ impl Component for ChatPage {
             }
             ChatPageMsg::ChatChanged(_) => {}
             ChatPageMsg::History(output) => self.on_history(*output, &sender),
-            ChatPageMsg::ToggleProfile => self.toggle_profile(&sender),
-            ChatPageMsg::Profile(output) => self.on_profile(output, &sender),
+            ChatPageMsg::OpenProfile => {
+                if let Some(chat_id) = self.chat_id {
+                    self.visit(Place::Profile(chat_id), &sender);
+                }
+            }
+            ChatPageMsg::TogglePicker => {
+                self.wants_picker = !self.panel.shows_sidebar();
+                let wants_picker = self.wants_picker;
+                preferences::update(|preferences| preferences.picker_panel = wants_picker);
+            }
+            ChatPageMsg::CanWrite(can_write) => self.can_write = can_write,
+            ChatPageMsg::PanelCollapsed(is_collapsed) => {
+                self.composer.emit(ComposerMsg::SetDocking(!is_collapsed));
+            }
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
             }
@@ -435,6 +458,7 @@ impl Component for ChatPage {
             }),
         }
         self.update_back();
+        self.update_picker(&sender);
     }
 
     fn update_cmd(&mut self, cmd: ChatPageCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
@@ -450,6 +474,7 @@ impl Component for ChatPage {
             }
         }
         self.update_back();
+        self.update_picker(&sender);
     }
 }
 
@@ -469,6 +494,24 @@ impl ChatPage {
         if has_back != self.has_back {
             self.has_back = has_back;
             self.header.emit(HeaderMsg::SetBack(has_back));
+        }
+    }
+
+    fn update_picker(&self, sender: &ComponentSender<Self>) {
+        let is_shown = self.wants_picker && !self.panel.is_collapsed();
+        if is_shown {
+            let composer = self.composer.sender().clone();
+            let input = sender.input_sender().clone();
+            self.dock.build(
+                move |pick| composer.emit(ComposerMsg::Pick(pick)),
+                move || input.emit(ChatPageMsg::TogglePicker),
+            );
+            self.dock.set_chat(self.chat_id.unwrap_or_default());
+            let is_chat = self.chat_id.is_some() && self.person_id.is_none();
+            self.dock.set_usable(is_chat && self.can_write);
+        }
+        if self.panel.shows_sidebar() != is_shown {
+            self.panel.set_show_sidebar(is_shown);
         }
     }
 
@@ -507,7 +550,6 @@ impl ChatPage {
         if let Place::Profile(chat_id) = place {
             self.visit = None;
             self.trail = visit.trail;
-            self.panel.set_show_sidebar(false);
             self.show_person(Some(chat_id));
             return;
         }
@@ -515,6 +557,7 @@ impl ChatPage {
             self.visit = None;
             self.trail = visit.trail;
             self.show_person(None);
+            self.composer.emit(ComposerMsg::Focus);
             return;
         }
 
@@ -542,7 +585,10 @@ impl ChatPage {
         }
         self.person_id = chat_id;
         self.person.emit(match chat_id {
-            Some(chat_id) => ProfileMsg::Open(chat_id),
+            Some(chat_id) => ProfileMsg::Open {
+                chat_id,
+                can_search: self.chat_id == Some(chat_id) && self.thread.is_none(),
+            },
             None => ProfileMsg::Close,
         });
     }
@@ -565,7 +611,6 @@ impl ChatPage {
         }
 
         self.chat_id = Some(chat_id);
-        self.profile.emit(ProfileMsg::Open(chat_id));
         self.header.emit(HeaderMsg::Open(chat_id));
         self.search.emit(ChatSearchMsg::Open(chat_id));
         self.composer.emit(ComposerMsg::Open(chat_id));
@@ -590,7 +635,6 @@ impl ChatPage {
         self.trail = visit.trail;
         self.chat_id = Some(chat_id);
         self.thread = Some(thread.clone());
-        self.profile.emit(ProfileMsg::Open(chat_id));
         self.header.emit(HeaderMsg::OpenThread(thread.clone()));
         self.composer.emit(ComposerMsg::OpenThread(thread.clone()));
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
@@ -612,8 +656,6 @@ impl ChatPage {
 
         self.thread = None;
         self.composer.emit(ComposerMsg::Close);
-        self.profile.emit(ProfileMsg::Close);
-        self.panel.set_show_sidebar(false);
         tdlib::fire(functions::close_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Close);
         self.end_search();
@@ -673,32 +715,6 @@ impl ChatPage {
         }
     }
 
-    /// A page replaces the panel where the panel is collapsed (narrow windows).
-    fn toggle_profile(&mut self, sender: &ComponentSender<Self>) {
-        if self.panel.is_collapsed() {
-            if let Some(chat_id) = self.chat_id {
-                self.visit(Place::Profile(chat_id), sender);
-            }
-        } else {
-            self.panel.set_show_sidebar(!self.panel.shows_sidebar());
-        }
-    }
-
-    fn on_profile(&self, output: ProfileOutput, sender: &ComponentSender<Self>) {
-        match output {
-            ProfileOutput::Message => {
-                self.panel.set_show_sidebar(false);
-                self.composer.emit(ComposerMsg::Focus);
-            }
-            ProfileOutput::Search => self.header.emit(HeaderMsg::SetSearching(true)),
-            ProfileOutput::Hide => self.panel.set_show_sidebar(false),
-            ProfileOutput::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
-            ProfileOutput::Toast(text) => {
-                let _ = sender.output(ChatPageOutput::Toast(text));
-            }
-        }
-    }
-
     fn on_person(&mut self, output: ProfileOutput, sender: &ComponentSender<Self>) {
         match output {
             ProfileOutput::Message => {
@@ -707,7 +723,14 @@ impl ChatPage {
                 }
             }
             ProfileOutput::Hide => self.back(sender),
-            output => self.on_profile(output, sender),
+            ProfileOutput::Search => {
+                self.back(sender);
+                self.header.emit(HeaderMsg::SetSearching(true));
+            }
+            ProfileOutput::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
+            ProfileOutput::Toast(text) => {
+                let _ = sender.output(ChatPageOutput::Toast(text));
+            }
         }
     }
 

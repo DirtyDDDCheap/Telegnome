@@ -14,29 +14,12 @@ use crate::components::chat_tile::{IdentityBadge, avatar_text};
 use crate::components::widgets::{close_only_layout, sidebar_button};
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
-use crate::modules::preferences;
 use crate::modules::store::{self, SharedStore};
 use shared_media::{SharedMedia, SharedMediaMsg, SharedMediaOutput};
 
-/// How a profile is shown.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Shape {
-    /// Beside its open chat.
-    Panel,
-    /// In place of the chat it was opened from.
-    Page,
-}
+const CONTENT_WIDTH: i32 = 560;
 
-/// The side panel's width; fixed, so the chat pane's width only changes with the window.
-pub const PANEL_WIDTH: f64 = 360.0;
-
-/// Wide enough for a comfortable column on a page; the panel is narrower.
-const PAGE_CONTENT_WIDTH: i32 = 560;
-
-/// With less room than this beside the chat list, the header button opens the profile as a page
-/// instead: the chat pane would be narrower than its minimum otherwise.
-const COLLAPSE_CONTENT_WIDTH: i32 = 720;
-
+/// A profile takes the place of the chat it was opened from.
 pub struct Profile {
     store: SharedStore,
     chat_id: Option<i64>,
@@ -44,13 +27,18 @@ pub struct Profile {
     subtitle: String,
     avatar: Option<gdk::Texture>,
     is_muted: bool,
+    can_search: bool,
     badge: IdentityBadge,
     shared: Controller<SharedMedia>,
 }
 
 #[derive(Debug)]
 pub enum ProfileMsg {
-    Open(i64),
+    Open {
+        chat_id: i64,
+        /// The profile is of the chat below it, so its messages can be searched.
+        can_search: bool,
+    },
     Close,
     /// Title, status, mute or photo of the chat changed in the store.
     ChatChanged,
@@ -68,7 +56,7 @@ pub enum ProfileMsg {
 pub enum ProfileOutput {
     Message,
     Search,
-    /// The panel's close button, or the page's back button.
+    /// The back button.
     Hide,
     /// A link in the bio or description.
     Link(String),
@@ -77,19 +65,21 @@ pub enum ProfileOutput {
 
 #[relm4::component(pub)]
 impl Component for Profile {
-    type Init = (SharedStore, Shape);
+    type Init = SharedStore;
     type Input = ProfileMsg;
     type Output = ProfileOutput;
     type CommandOutput = ();
 
     view! {
         adw::ToolbarView {
+            add_css_class: "profile-page",
+
             #[name = "header"]
             add_top_bar = &adw::HeaderBar {
                 pack_start = &gtk::Button {
-                    set_icon_name: hide_icon,
-                    set_tooltip_text: Some(&hide_label),
-                    update_property: &[gtk::accessible::Property::Label(&hide_label)],
+                    set_icon_name: "ggram-back-symbolic",
+                    set_tooltip_text: Some(&gettext("Back")),
+                    update_property: &[gtk::accessible::Property::Label(&gettext("Back"))],
                     connect_clicked => ProfileMsg::Hide,
                 },
 
@@ -104,7 +94,10 @@ impl Component for Profile {
             #[name = "toasts"]
             set_content = &adw::ToastOverlay {
                 #[wrap(Some)]
-                #[name = "column"]
+                set_child = &adw::Clamp {
+                set_maximum_size: CONTENT_WIDTH,
+
+                #[wrap(Some)]
                 set_child = &gtk::Box {
                     set_orientation: gtk::Orientation::Vertical,
 
@@ -160,7 +153,7 @@ impl Component for Profile {
 
                                     #[wrap(Some)]
                                     set_child = &adw::ButtonContent {
-                                        // Long translations ellipsize instead of widening the fixed panel.
+                                        // Long translations ellipsize instead of widening the page.
                                         set_can_shrink: true,
                                         set_icon_name: "ggram-compose-symbolic",
                                         set_label: &gettext("Message"),
@@ -181,7 +174,8 @@ impl Component for Profile {
                                 },
 
                                 gtk::Button {
-                                    set_visible: shape == Shape::Panel,
+                                    #[watch]
+                                    set_visible: model.can_search,
                                     connect_clicked => ProfileMsg::Search,
 
                                     #[wrap(Some)]
@@ -203,12 +197,13 @@ impl Component for Profile {
 
                     append: model.shared.widget(),
                 },
+                },
             },
         }
     }
 
     fn init(
-        (store, shape): Self::Init,
+        store: Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -220,10 +215,6 @@ impl Component for Profile {
         let info = gtk::Box::new(gtk::Orientation::Vertical, 12);
         let badge = IdentityBadge::new();
         let badge_root = badge.root.clone();
-        let (hide_icon, hide_label) = match shape {
-            Shape::Panel => ("ggram-close-symbolic", gettext("Close Profile")),
-            Shape::Page => ("ggram-back-symbolic", gettext("Back")),
-        };
 
         let model = Profile {
             store,
@@ -233,19 +224,11 @@ impl Component for Profile {
             subtitle: String::new(),
             avatar: None,
             is_muted: false,
+            can_search: false,
             shared,
         };
         let widgets = view_output!();
-        if shape == Shape::Page {
-            root.add_css_class("profile-page");
-            widgets.toasts.set_child(gtk::Widget::NONE);
-            let clamp = adw::Clamp::builder()
-                .maximum_size(PAGE_CONTENT_WIDTH)
-                .child(&widgets.column)
-                .build();
-            widgets.toasts.set_child(Some(&clamp));
-            widgets.header.pack_start(&sidebar_button(false));
-        }
+        widgets.header.pack_start(&sidebar_button(false));
 
         let link = gio::SimpleAction::new("link", Some(glib::VariantTy::STRING));
         link.connect_activate(move |_, uri| {
@@ -268,8 +251,12 @@ impl Component for Profile {
         _root: &Self::Root,
     ) {
         match msg {
-            ProfileMsg::Open(chat_id) => {
+            ProfileMsg::Open {
+                chat_id,
+                can_search,
+            } => {
                 self.chat_id = Some(chat_id);
+                self.can_search = can_search;
                 self.refresh(&sender);
                 self.show_details(&widgets.info, &widgets.toasts);
                 self.shared.emit(SharedMediaMsg::Open(chat_id));
@@ -375,32 +362,4 @@ fn clear_box(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
     }
-}
-
-/// Adds the panel's breakpoint: below it the panel is collapsed and a page takes over.
-pub fn add_breakpoint(
-    window: &adw::ApplicationWindow,
-    panel: &adw::OverlaySplitView,
-) -> adw::Breakpoint {
-    let breakpoint = adw::Breakpoint::new(collapse_condition(preferences::SIDEBAR_WIDTH));
-    collapse_in(&breakpoint, panel);
-    window.add_breakpoint(breakpoint.clone());
-    breakpoint
-}
-
-/// The panel needs the same room beside a chat list of any width.
-pub fn collapse_condition(sidebar_width: i32) -> adw::BreakpointCondition {
-    adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        f64::from(sidebar_width + COLLAPSE_CONTENT_WIDTH),
-        adw::LengthUnit::Sp,
-    )
-}
-
-/// Only one breakpoint applies at a time: every narrower window breakpoint must collapse
-/// the panel too, or its hidden 360 px adds to the window's minimum width. A collapsed
-/// split view still holds its content to the sidebar's minimum width, so that drops to 0.
-pub fn collapse_in(breakpoint: &adw::Breakpoint, panel: &adw::OverlaySplitView) {
-    breakpoint.add_setter(panel, "collapsed", Some(&true.to_value()));
-    breakpoint.add_setter(panel, "min-sidebar-width", Some(&0.0_f64.to_value()));
 }

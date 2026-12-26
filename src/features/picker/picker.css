@@ -32,3 +32,7 @@ button.picker-tab {
   border-radius: 8px;
   font-size: 18px;
 }
+
+.picker-note {
+  padding: 18px 24px;
+}

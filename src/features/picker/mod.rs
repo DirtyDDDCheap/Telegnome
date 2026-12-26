@@ -1,6 +1,7 @@
 //! The panel behind the composer's smiley: emoji, stickers and saved GIFs.
 
 mod board;
+pub mod dock;
 mod load;
 pub mod reaction_chooser;
 mod recent;
@@ -27,6 +28,8 @@ use crate::libs::tdlib::{TdError, client_id, fire};
 use board::{Board, Icon, Item, Section, Shape};
 
 const HEIGHT: i32 = 400;
+/// The emoji and the scrollbar.
+const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32 + 12;
 const EMOJI: Shape = Shape {
     columns: 9,
     cell: 40,
@@ -56,6 +59,7 @@ const GROUPS: [(u32, &str); 9] = [
     (9, "🏁"),
 ];
 
+#[derive(Debug)]
 pub enum Pick {
     Emoji(String),
     /// A custom emoji and the plain one that it stands for.
@@ -92,9 +96,12 @@ impl Tab {
 }
 
 struct Picker {
-    popover: gtk::Popover,
+    content: gtk::Box,
+    /// In the side panel, not in a popover.
+    is_docked: bool,
     search: gtk::SearchEntry,
     stack: gtk::Stack,
+    tabs: adw::ToggleGroup,
     tab: Cell<Tab>,
     emoji: Rc<Board>,
     stickers: Rc<Board>,
@@ -110,6 +117,27 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
         .css_classes(["picker"])
         .position(gtk::PositionType::Top)
         .build();
+    let weak = popover.downgrade();
+    let on_sent = move || {
+        if let Some(popover) = weak.upgrade() {
+            popover.popdown();
+        }
+    };
+    let picker = create(chat_id, on_pick, on_sent, false);
+    picker.content.append(&picker.stack);
+    picker.content.prepend(&picker.search);
+    picker.content.append(&picker.tabs);
+    picker.content.set_height_request(HEIGHT);
+    popover.set_child(Some(&picker.content));
+    popover
+}
+
+fn create(
+    chat_id: Rc<Cell<i64>>,
+    on_pick: impl Fn(Pick) + 'static,
+    on_sent: impl Fn() + Clone + 'static,
+    is_docked: bool,
+) -> Rc<Picker> {
     let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
 
     let picked = on_pick.clone();
@@ -121,14 +149,11 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
         move |item, button| show_tones(item, button, &toned),
     );
     let send = {
-        let popover = popover.downgrade();
         move |item: &Item, _: &gtk::Widget| {
             if let Some(content) = content_of(item) {
                 on_pick(Pick::Message(Box::new(content)));
             }
-            if let Some(popover) = popover.upgrade() {
-                popover.popdown();
-            }
+            on_sent();
         }
     };
     let this = Rc::new_cyclic(|this: &std::rc::Weak<Picker>| {
@@ -146,9 +171,18 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
             move |item, button| show_gif_menu(item, button, &for_gif),
         );
         Picker {
-            popover,
+            content: gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .width_request(WIDTH)
+                .build(),
+            is_docked,
             search: gtk::SearchEntry::new(),
             stack: gtk::Stack::builder().vexpand(true).build(),
+            tabs: adw::ToggleGroup::builder()
+                .homogeneous(true)
+                .css_classes(["round"])
+                .build(),
             tab: Cell::new(Tab::Emoji),
             emoji,
             stickers,
@@ -158,34 +192,20 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
         }
     });
     this.build();
-    this.popover.clone()
+    this
 }
 
 impl Picker {
     fn build(self: &Rc<Self>) {
-        let tabs = adw::ToggleGroup::builder()
-            .homogeneous(true)
-            .css_classes(["round"])
-            .build();
         for tab in TABS {
-            tabs.add(adw::Toggle::builder().label(tab.label()).build());
+            self.tabs
+                .add(adw::Toggle::builder().label(tab.label()).build());
             self.stack
                 .add_named(&self.board(tab).root, Some(tab.name()));
         }
-        let content = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .width_request(EMOJI.cell * EMOJI.columns as i32 + 12)
-            .height_request(HEIGHT)
-            .build();
-        content.append(&self.search);
-        content.append(&self.stack);
-        content.append(&tabs);
-        self.popover.set_child(Some(&content));
-
-        // The handlers own the picker, the popover owns the handlers.
+        // The handlers own the picker, its content owns the handlers.
         let this = Rc::downgrade(self);
-        tabs.connect_active_notify(move |tabs| {
+        self.tabs.connect_active_notify(move |tabs| {
             let tab = usize::try_from(tabs.active())
                 .ok()
                 .and_then(|index| TABS.get(index));
@@ -203,10 +223,13 @@ impl Picker {
             }
         });
         let this = self.clone();
-        self.popover.connect_map(move |_| {
+        self.content.connect_map(move |_| {
             this.search.set_text("");
             this.refresh();
-            this.search.grab_focus();
+            // Beside the chat the keyboard stays with the message.
+            if !this.is_docked {
+                this.search.grab_focus();
+            }
         });
     }
 

@@ -80,6 +80,12 @@ pub struct Composer {
     chat_id: Option<i64>,
     /// The same for the picker, which outlives a chat.
     open_chat: Rc<Cell<i64>>,
+    /// Made when its button is first pressed, not at startup.
+    picker: Option<gtk::Popover>,
+    /// The window has room for the picker beside the chat.
+    can_dock: bool,
+    /// What the page was told last.
+    can_write: bool,
     /// Set while everything goes to the comments of a post.
     thread: Option<Arc<Thread>>,
     text: RichText,
@@ -126,6 +132,9 @@ pub enum ComposerMsg {
     Poll,
     Contact,
     SendContent(Box<InputMessageContent>),
+    TogglePicker,
+    SetDocking(bool),
+    Pick(Pick),
     /// Shows picked or pasted files before they are sent.
     Preview(Vec<PathBuf>),
     SendFiles(Attachments),
@@ -142,6 +151,10 @@ pub enum ComposerMsg {
 #[derive(Debug)]
 pub enum ComposerOutput {
     Toast(String),
+    /// Shows or hides the picker beside the chat.
+    TogglePicker,
+    /// Whether the open chat takes messages.
+    CanWrite(bool),
     OpenChat(i64),
     EditLast,
     /// Another chat was picked for the messages.
@@ -376,7 +389,7 @@ impl Component for Composer {
                             },
                         },
 
-                        add_overlay: emoji = &gtk::MenuButton {
+                        add_overlay: emoji = &gtk::Button {
                             set_tooltip_text: Some(&gettext("Emoji, Stickers and GIFs")),
                             update_property: &[gtk::accessible::Property::Label(&gettext("Emoji, Stickers and GIFs"))],
                             set_halign: gtk::Align::End,
@@ -394,7 +407,7 @@ impl Component for Composer {
                                 set_pixel_size: 20,
                             },
 
-                            set_create_popup_func: create_picker(model.text.clone(), model.open_chat.clone(), sender.clone()),
+                            connect_clicked => ComposerMsg::TogglePicker,
                         },
                         add_overlay: placeholder = &gtk::Label {
                             set_label: &gettext("Message"),
@@ -479,6 +492,9 @@ impl Component for Composer {
             store,
             chat_id: None,
             open_chat: Rc::default(),
+            picker: None,
+            can_dock: true,
+            can_write: true,
             thread: None,
             text: RichText::new(),
             state: ComposerState::Idle,
@@ -538,6 +554,21 @@ impl Component for Composer {
         }
 
         match msg {
+            ComposerMsg::TogglePicker if self.can_dock => {
+                let _ = sender.output(ComposerOutput::TogglePicker);
+            }
+            ComposerMsg::TogglePicker => self.open_picker(&widgets.emoji, &sender),
+            ComposerMsg::SetDocking(can_dock) => self.can_dock = can_dock,
+            ComposerMsg::Pick(pick) => {
+                match pick {
+                    Pick::Emoji(text) => self.text.buffer.insert_at_cursor(&text),
+                    Pick::CustomEmoji(text, id) => self.text.insert_custom_emoji(text, id),
+                    Pick::Message(content) => self.send_content(*content, &sender),
+                }
+                if self.can_dock {
+                    widgets.composer_view.grab_focus();
+                }
+            }
             ComposerMsg::Open(chat_id) => {
                 self.open(chat_id, &sender);
                 widgets.composer_view.grab_focus();
@@ -629,6 +660,11 @@ impl Component for Composer {
 
         self.mic = self.is_mic();
         self.is_recording.set(self.recorder.is_some());
+        let can_write = self.can_join().is_none() && !self.is_read_only();
+        if self.chat_id.is_some() && self.can_write != can_write {
+            self.can_write = can_write;
+            let _ = sender.output(ComposerOutput::CanWrite(can_write));
+        }
         self.update_view(widgets, sender);
         widgets.levels_area.queue_draw();
         widgets
@@ -746,6 +782,18 @@ impl Composer {
                 .thumbnail
                 .show(target.and_then(|target| target.image.as_ref())),
         }
+    }
+
+    fn open_picker(&mut self, button: &gtk::Button, sender: &ComponentSender<Self>) {
+        let popover = self.picker.get_or_insert_with(|| {
+            let input = sender.input_sender().clone();
+            let popover = picker::popover(self.open_chat.clone(), move |pick| {
+                input.emit(ComposerMsg::Pick(pick));
+            });
+            popover.set_parent(button);
+            popover
+        });
+        popover.popup();
     }
 
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
@@ -1272,27 +1320,6 @@ fn composer_key(
 
     sender.input(ComposerMsg::Send);
     glib::Propagation::Stop
-}
-
-/// The picker is made when the button is first pressed, not at startup.
-fn create_picker(
-    text: RichText,
-    chat_id: Rc<Cell<i64>>,
-    sender: ComponentSender<Composer>,
-) -> impl Fn(&gtk::MenuButton) + 'static {
-    move |button| {
-        if button.popover().is_some() {
-            return;
-        }
-
-        let (rich_text, sender) = (text.clone(), sender.clone());
-        let popover = picker::popover(chat_id.clone(), move |pick| match pick {
-            Pick::Emoji(text) => rich_text.buffer.insert_at_cursor(&text),
-            Pick::CustomEmoji(text, id) => rich_text.insert_custom_emoji(text, id),
-            Pick::Message(content) => sender.input(ComposerMsg::SendContent(content)),
-        });
-        button.set_popover(Some(&popover));
-    }
 }
 
 fn compose_icon(state: &ComposerState) -> &'static str {

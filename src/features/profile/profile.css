@@ -2,7 +2,7 @@
   border-radius: 8px;
 }
 
-/* On a page the shared media lie on the window's background, not in a panel. */
+/* The shared media lie on the window's background. */
 .profile-page gridview,
 .profile-page listview {
   background: none;
