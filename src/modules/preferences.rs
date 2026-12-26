@@ -8,9 +8,9 @@ use crate::libs::paths::data_file;
 const APPEARANCE: &str = "appearance";
 const NOTIFICATIONS: &str = "notifications";
 const WINDOW: &str = "window";
-pub const SIDEBAR_WIDTH: i32 = 340;
+pub const SIDEBAR_WIDTH: i32 = 392;
 /// Nine emoji in a row.
-pub const PICKER_WIDTH: i32 = 392;
+pub const PICKER_WIDTH: i32 = SIDEBAR_WIDTH;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
