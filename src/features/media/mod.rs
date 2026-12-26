@@ -2,6 +2,7 @@
 //! blocking pool. A texture is always decoded to exactly the size the row reserves, so a
 //! thumbnail swapped for the real image never changes a row's size.
 
+pub mod animation;
 pub mod downloads;
 pub mod playback;
 pub mod player;
@@ -14,6 +15,7 @@ use relm4::gtk::{gdk, gio, glib};
 use tdlib_rs::enums::{MessageContent, StickerFormat};
 use tdlib_rs::types::File;
 
+use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
 use downloads::{download_now, latest};
@@ -57,6 +59,8 @@ pub struct Media {
     pub title: String,
     pub detail: String,
     pub waveform: Vec<u8>,
+    /// How `file` plays in place of `image`: animated stickers.
+    pub motion: Option<Format>,
 }
 
 impl Media {
@@ -152,13 +156,14 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
         }
         MessageContent::MessageSticker(m) => {
             let s = &m.sticker;
-            // Animated stickers (TGS, WebM) show their static thumbnail in phase 1.
+            // Animated stickers show their thumbnail until the first frame.
             let image = match s.format {
                 StickerFormat::Webp => Some(s.sticker.clone()),
                 _ => s.thumbnail.as_ref().map(|t| t.file.clone()),
             };
             Some(Media {
                 image,
+                motion: motion_of(&s.format),
                 ..base(
                     MediaKind::Sticker,
                     fit_box(s.width, s.height, STICKER_MAX),
@@ -206,6 +211,14 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
     }
 }
 
+pub fn motion_of(format: &StickerFormat) -> Option<Format> {
+    match format {
+        StickerFormat::Webp => None,
+        StickerFormat::Tgs => Some(Format::Lottie),
+        StickerFormat::Webm => Some(Format::Video),
+    }
+}
+
 fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
     Media {
         kind,
@@ -217,6 +230,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         title: String::new(),
         detail: String::new(),
         waveform: Vec::new(),
+        motion: None,
     }
 }
 

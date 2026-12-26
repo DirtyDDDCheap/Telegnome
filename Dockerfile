@@ -29,6 +29,9 @@ RUN mkdir -p /opt/linuxdeploy \
 # without opening one on the host session.
 RUN dnf install -y --setopt=install_weak_deps=False weston && dnf clean all
 
+# Draws animated (TGS) stickers.
+RUN dnf install -y --setopt=install_weak_deps=False thorvg-devel && dnf clean all
+
 # Faster linking: mold through clang, set up in .cargo/config.toml.
 RUN dnf install -y --setopt=install_weak_deps=False mold clang && dnf clean all
 

@@ -7,6 +7,7 @@ use tdlib_rs::types::File;
 
 use super::stats::Meta;
 use crate::features::media;
+use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{Media, MediaKind, MediaState};
 use crate::libs::format;
@@ -32,6 +33,7 @@ pub struct MediaContent {
     pub message_id: Rc<Cell<i64>>,
     /// The row's interest in its media file; dropped when the row is unbound.
     watch: Rc<RefCell<Vec<Watch>>>,
+    playback: Rc<RefCell<Option<Playback>>>,
 }
 
 impl MediaContent {
@@ -143,6 +145,7 @@ impl MediaContent {
             waveform_data: Rc::default(),
             message_id: Rc::default(),
             watch: Rc::default(),
+            playback: Rc::default(),
         };
         connect_media(&content);
         content
@@ -151,6 +154,7 @@ impl MediaContent {
     pub fn unbind(&self) {
         self.message_id.set(0);
         self.watch.borrow_mut().clear();
+        self.playback.take();
     }
 
     /// Shows the message's media, or hides the media widgets. Returns whether the time is on
@@ -164,6 +168,7 @@ impl MediaContent {
     ) -> bool {
         self.message_id.set(message_id);
         self.watch.borrow_mut().clear();
+        self.playback.take();
         self.picture_box.set_visible(false);
         self.card.set_visible(false);
         let Some(media) = media else {
@@ -217,6 +222,10 @@ impl MediaContent {
             _ => &["media"],
         });
         self.picture.set_paintable(Some(&media::placeholder(size)));
+        if let Some(motion) = media.motion {
+            let playback = animation::play(&self.picture, &media.file, motion, size);
+            self.playback.replace(Some(playback));
+        }
 
         let has_full = Rc::new(Cell::new(false));
         let show = {
@@ -227,7 +236,8 @@ impl MediaContent {
             );
             let id = message_id;
             move |texture: &gdk::Texture, is_full: bool| {
-                if current.get() != id || (has_full.get() && !is_full) {
+                let is_late = (has_full.get() && !is_full) || animation::is_playing(&picture);
+                if current.get() != id || is_late {
                     return;
                 }
                 has_full.set(has_full.get() || is_full);

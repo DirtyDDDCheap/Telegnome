@@ -1,7 +1,9 @@
+pub mod animation;
 pub mod camera;
 pub mod fonts;
 pub mod format;
 pub mod keyring;
+pub mod lottie;
 pub mod paths;
 pub mod recorder;
 pub mod tdlib;
