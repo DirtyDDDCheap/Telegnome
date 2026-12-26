@@ -21,6 +21,37 @@ pub fn subscribers(count: i32) -> String {
     )
 }
 
+/// "1 view", "1,234 views".
+pub fn views(count: i32) -> String {
+    counted(
+        ngettext("{count} view", "{count} views", plural_count(count)),
+        count,
+    )
+}
+
+/// "1 comment", "1,234 comments".
+pub fn comments(count: i32) -> String {
+    counted(
+        ngettext("{count} comment", "{count} comments", plural_count(count)),
+        count,
+    )
+}
+
+/// "987", "1.2K", "34K", "5.6M". Rounded down, like the official apps.
+pub fn short_count(count: i32) -> String {
+    let (unit, suffix) = match count {
+        ..1_000 => return count.to_string(),
+        1_000..1_000_000 => (1_000, "K"),
+        _ => (1_000_000, "M"),
+    };
+    let (whole, tenth) = (count / unit, count % unit * 10 / unit);
+    if whole < 100 && tenth > 0 {
+        format!("{whole}.{tenth}{suffix}")
+    } else {
+        format!("{whole}{suffix}")
+    }
+}
+
 fn plural_count(count: i32) -> u32 {
     u32::try_from(count).unwrap_or_default()
 }
@@ -180,4 +211,18 @@ pub fn format_file_size(bytes: i64) -> String {
         return format!("{} {}", value as i64, UNITS[0]);
     }
     format!("{value:.1} {}", UNITS[unit])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_get_shorter() {
+        let counts = [0, 999, 1_000, 1_250, 34_000, 99_990, 123_456, 5_670_000];
+        assert_eq!(
+            counts.map(short_count),
+            ["0", "999", "1K", "1.2K", "34K", "99.9K", "123K", "5.6M"]
+        );
+    }
 }

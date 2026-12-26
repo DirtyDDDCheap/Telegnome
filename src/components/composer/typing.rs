@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use tdlib_rs::enums::ChatAction;
+use tdlib_rs::enums::{ChatAction, MessageTopic};
 use tdlib_rs::functions;
 
 use crate::libs::tdlib;
@@ -18,16 +18,25 @@ enum TypingAction {
 #[derive(Default)]
 pub struct Typing {
     last_sent: Option<Instant>,
+    /// Where the last action went, to cancel it there.
+    topic: Option<MessageTopic>,
 }
 
 impl Typing {
-    pub fn on_text_changed(&mut self, chat_id: i64, is_empty: bool, is_editing: bool) {
+    pub fn on_text_changed(
+        &mut self,
+        chat_id: i64,
+        topic: Option<MessageTopic>,
+        is_empty: bool,
+        is_editing: bool,
+    ) {
         let now = Instant::now();
 
         match typing_action(self.last_sent, now, is_empty, is_editing) {
             TypingAction::Send => {
                 self.last_sent = Some(now);
-                send(chat_id, Some(ChatAction::Typing));
+                self.topic = topic.clone();
+                send(chat_id, topic, Some(ChatAction::Typing));
             }
             TypingAction::Cancel => self.cancel(chat_id),
             TypingAction::Skip => {}
@@ -36,7 +45,7 @@ impl Typing {
 
     pub fn cancel(&mut self, chat_id: i64) {
         if self.last_sent.take().is_some() {
-            send(chat_id, None);
+            send(chat_id, self.topic.take(), None);
         }
     }
 }
@@ -59,8 +68,8 @@ fn typing_action(
     }
 }
 
-fn send(chat_id: i64, action: Option<ChatAction>) {
+fn send(chat_id: i64, topic: Option<MessageTopic>, action: Option<ChatAction>) {
     relm4::spawn(async move {
-        let _ = functions::send_chat_action(chat_id, None, action, tdlib::client_id()).await;
+        let _ = functions::send_chat_action(chat_id, topic, action, tdlib::client_id()).await;
     });
 }

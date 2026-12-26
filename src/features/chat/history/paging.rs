@@ -1,4 +1,4 @@
-use super::source::{HistorySource, request_history};
+use super::source::{Feed, HistorySource, request_history};
 use super::*;
 use crate::components::message_bubble::id_and_day;
 
@@ -56,6 +56,13 @@ impl MessageHistory {
         self.request_sync_page(chat_id, sender);
     }
 
+    fn feed(&self, chat_id: i64) -> Feed {
+        Feed {
+            chat_id,
+            thread_id: self.thread.as_ref().map(|thread| thread.id),
+        }
+    }
+
     pub(super) fn begin_loading(&mut self, sender: &ComponentSender<Self>) {
         self.is_loading = true;
         if !self.messages.is_empty() {
@@ -77,7 +84,7 @@ impl MessageHistory {
         let generation = self.generation;
         request_history(
             sender,
-            chat_id,
+            self.feed(chat_id),
             from_message_id,
             0,
             true,
@@ -91,13 +98,18 @@ impl MessageHistory {
 
     pub(super) fn request_sync_page(&self, chat_id: i64, sender: &ComponentSender<Self>) {
         let generation = self.generation;
-        request_history(sender, chat_id, 0, 0, false, move |chat_id, messages| {
-            HistoryCmd::SyncHistory {
+        request_history(
+            sender,
+            self.feed(chat_id),
+            0,
+            0,
+            false,
+            move |chat_id, messages| HistoryCmd::SyncHistory {
                 chat_id,
                 generation,
                 messages,
-            }
-        });
+            },
+        );
     }
 
     pub(super) fn show_local_history(
@@ -226,6 +238,7 @@ impl MessageHistory {
         self.reveals_unread = None;
         self.pending_target = None;
         self.awaits_highlight = None;
+        self.awaits_place = None;
         self.lit_row = None;
         self.is_loading = false;
         self.has_more = true;
@@ -280,14 +293,19 @@ impl MessageHistory {
         }
 
         self.begin_loading(sender);
+        let generation = self.generation;
         let from_message_id = self.messages.get(0).map_or(0, |item| item.borrow().id);
         request_history(
             sender,
-            chat_id,
+            self.feed(chat_id),
             from_message_id,
             0,
             false,
-            |chat_id, messages| HistoryCmd::History { chat_id, messages },
+            move |chat_id, messages| HistoryCmd::History {
+                chat_id,
+                generation,
+                messages,
+            },
         );
     }
 
@@ -304,23 +322,29 @@ impl MessageHistory {
         }
 
         self.is_loading = true;
+        let generation = self.generation;
         request_history(
             sender,
-            chat_id,
+            self.feed(chat_id),
             newest_id,
             1 - PAGE_SIZE,
             false,
-            |chat_id, messages| HistoryCmd::Newer { chat_id, messages },
+            move |chat_id, messages| HistoryCmd::Newer {
+                chat_id,
+                generation,
+                messages,
+            },
         );
     }
 
     pub(super) fn prepend_history(
         &mut self,
         chat_id: i64,
+        generation: u64,
         messages: Vec<Message>,
         sender: &ComponentSender<Self>,
     ) {
-        if self.chat_id != Some(chat_id) {
+        if self.chat_id != Some(chat_id) || self.generation != generation {
             return;
         }
 
@@ -332,6 +356,9 @@ impl MessageHistory {
         }
 
         self.insert_messages(0, &messages, true, sender);
+        if !self.has_more {
+            self.insert_post(sender);
+        }
 
         if is_first_page {
             self.scroll_to_bottom();
@@ -344,10 +371,11 @@ impl MessageHistory {
     pub(super) fn append_newer(
         &mut self,
         chat_id: i64,
+        generation: u64,
         messages: Vec<Message>,
         sender: &ComponentSender<Self>,
     ) {
-        if self.chat_id != Some(chat_id) {
+        if self.chat_id != Some(chat_id) || self.generation != generation {
             return;
         }
 
@@ -397,7 +425,7 @@ impl MessageHistory {
         // would push it out of the view as it arrives.
         let is_partial = messages.len() < MIN_LOADED as usize
             || messages.iter().all(|message| message.id != target_id);
-        if messages.is_empty() || (is_partial && self.awaits_highlight.is_some()) {
+        if messages.is_empty() || (is_partial && self.awaits_target()) {
             self.request_around(chat_id, target_id, AroundKind::Network, sender);
             return;
         }
@@ -415,10 +443,13 @@ impl MessageHistory {
     ) {
         self.is_loading = false;
         // Loading may have outlasted the first hold, or almost.
-        if self.awaits_highlight.is_some() {
+        if self.awaits_target() {
             self.hold_view();
         }
         self.insert_messages(0, messages, false, sender);
+        if self.thread.as_ref().is_some_and(|t| t.is_post(target_id)) {
+            self.insert_post(sender);
+        }
         self.has_newer = self.newest_id() < Some(self.last_message_id());
         self.is_at_bottom = !self.has_newer;
         self.scroll_to_target(target_id, sender);
@@ -447,6 +478,9 @@ impl MessageHistory {
             .scroll_to(scroll_to, gtk::ListScrollFlags::NONE, None);
         if let Some(target) = &target {
             self.light_up(position, target, sender);
+        }
+        if let Some(place) = self.awaits_place.take_if(|(id, _)| *id == target_id) {
+            self.put_back(place);
         }
     }
 
@@ -483,11 +517,8 @@ impl MessageHistory {
         }
         self.regroup(position + count);
 
-        let Some(chat_id) = self.chat_id else {
-            return;
-        };
         if marks_read {
-            mark_read(chat_id, messages.iter().map(|m| m.id).collect());
+            self.mark_read(messages.iter().map(|m| m.id).collect());
         }
     }
 
@@ -501,8 +532,8 @@ impl MessageHistory {
         self.begin_loading(sender);
         self.pending_target = Some(message_id);
         let kind = match HistorySource::current() {
-            HistorySource::Synthetic => AroundKind::Network,
-            HistorySource::Tdlib => AroundKind::Local,
+            HistorySource::Tdlib if self.thread.is_none() => AroundKind::Local,
+            _ => AroundKind::Network,
         };
         self.request_around(chat_id, message_id, kind, sender);
     }
@@ -517,7 +548,7 @@ impl MessageHistory {
         let generation = self.generation;
         request_history(
             sender,
-            chat_id,
+            self.feed(chat_id),
             target_id,
             -PAGE_SIZE / 2,
             kind == AroundKind::Local,
@@ -593,15 +624,7 @@ impl MessageHistory {
     }
 
     pub(super) fn mark_unread_loaded(&self) {
-        let Some(chat_id) = self.chat_id else {
-            return;
-        };
-        let last_read_id = self
-            .store
-            .borrow()
-            .chats
-            .get(&chat_id)
-            .map_or(0, |chat| chat.last_read_inbox_message_id);
+        let last_read_id = self.last_read_id();
         let unread: Vec<i64> = self
             .message_ids()
             .into_iter()
@@ -609,7 +632,7 @@ impl MessageHistory {
             .collect();
 
         if !unread.is_empty() {
-            mark_read(chat_id, unread);
+            self.mark_read(unread);
         }
     }
 
@@ -764,11 +787,4 @@ pub(super) fn split_missing(loaded: &[i64], page: &[i64]) -> Missing {
         }
     }
     missing
-}
-
-pub(super) fn mark_read(chat_id: i64, message_ids: Vec<i64>) {
-    relm4::spawn(async move {
-        let _ =
-            functions::view_messages(chat_id, message_ids, None, true, tdlib::client_id()).await;
-    });
 }

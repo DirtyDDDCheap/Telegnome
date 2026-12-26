@@ -341,6 +341,17 @@ impl Store {
         }
     }
 
+    /// Most discussion groups take comments from people who never joined them.
+    pub fn must_join(&self, chat_id: i64) -> bool {
+        let chat = self.chats.get(&chat_id);
+        let Some(ChatType::Supergroup(t)) = chat.map(|chat| &chat.r#type) else {
+            return false;
+        };
+        self.supergroups
+            .get(&t.supergroup_id)
+            .is_some_and(|group| group.join_to_send_messages)
+    }
+
     /// `Some(is_channel)` when the chat is a public channel or supergroup the user hasn't joined.
     pub fn can_join(&self, chat: &Chat) -> Option<bool> {
         let ChatType::Supergroup(t) = &chat.r#type else {

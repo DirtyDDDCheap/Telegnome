@@ -1,7 +1,7 @@
 use gettextrs::gettext;
 use std::fmt;
 
-use tdlib_rs::enums::Messages;
+use tdlib_rs::enums::{MessageTopic, Messages};
 use tdlib_rs::functions;
 
 use super::Forward;
@@ -23,10 +23,14 @@ impl fmt::Display for ForwardError {
     }
 }
 
-pub async fn forward_messages(forward: Forward, to_chat_id: i64) -> Result<(), ForwardError> {
+pub async fn forward_messages(
+    forward: Forward,
+    to_chat_id: i64,
+    topic: Option<MessageTopic>,
+) -> Result<(), ForwardError> {
     let sent = call(functions::forward_messages(
         to_chat_id,
-        None,
+        topic,
         forward.from_chat_id,
         forward.message_ids,
         None,

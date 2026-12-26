@@ -10,6 +10,7 @@ use tdlib_rs::types::FormattedText;
 
 use super::MessageRow;
 use super::bubble_media::MediaContent;
+use super::stats::SharedStats;
 use crate::features::media::{Media, MediaKind};
 
 const WIDTH: i32 = 400;
@@ -27,6 +28,9 @@ pub struct Album {
     pub markup: String,
     pub plain: String,
     pub formatted: Option<FormattedText>,
+    /// Of the message that carries the album's comments, or else the first.
+    pub stats_id: i64,
+    pub stats: SharedStats,
 }
 
 /// Whether both belong to one album that is drawn as a grid. Albums of files stay separate cards.
@@ -60,6 +64,10 @@ fn combine_run(run: &mut [MessageRow]) {
     let ends_group = run.last().is_some_and(|row| row.ends_group);
     let album = (run.len() > 1).then(|| {
         let caption = run.iter().find(|row| !row.plain.is_empty());
+        let commented = run
+            .iter()
+            .find(|row| row.stats.borrow().comments.is_some())
+            .unwrap_or(&run[0]);
         Album {
             items: run
                 .iter()
@@ -68,6 +76,8 @@ fn combine_run(run: &mut [MessageRow]) {
             markup: caption.map(|row| row.markup.clone()).unwrap_or_default(),
             plain: caption.map(|row| row.plain.clone()).unwrap_or_default(),
             formatted: caption.and_then(|row| row.formatted.clone()),
+            stats_id: commented.id,
+            stats: commented.stats.clone(),
         }
     });
     let Some((lead, rest)) = run.split_first_mut() else {
@@ -184,6 +194,12 @@ impl AlbumContent {
             .iter()
             .find(|tile| widget.is_ancestor(&tile.picture_box) || widget == &tile.picture_box)
             .map(|tile| tile.message_id.get())
+    }
+
+    pub fn set_views(&self, count: i32) {
+        for tile in self.tiles.borrow().iter() {
+            tile.stamp.set_views(count);
+        }
     }
 
     /// Lights up the picture of one message, or none.

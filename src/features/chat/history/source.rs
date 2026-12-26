@@ -20,15 +20,23 @@ impl HistorySource {
     }
 }
 
-/// `get_chat_history` page from `from_message_id`; a negative `offset` reaches newer messages.
+/// The chat, or the thread in it, that the pages belong to.
+#[derive(Clone, Copy)]
+pub(super) struct Feed {
+    pub(super) chat_id: i64,
+    pub(super) thread_id: Option<i64>,
+}
+
+/// Page from `from_message_id`; a negative `offset` reaches newer messages.
 pub(super) fn request_history(
     sender: &ComponentSender<MessageHistory>,
-    chat_id: i64,
+    feed: Feed,
     from_message_id: i64,
     offset: i32,
     only_local: bool,
     into_cmd: impl FnOnce(i64, Vec<Message>) -> HistoryCmd + Send + 'static,
 ) {
+    let Feed { chat_id, thread_id } = feed;
     #[cfg(feature = "bench")]
     if HistorySource::current() == HistorySource::Synthetic {
         let page = bench::history_page(chat_id, from_message_id, offset, PAGE_SIZE);
@@ -40,15 +48,18 @@ pub(super) fn request_history(
     }
 
     sender.oneshot_command(async move {
-        let result = functions::get_chat_history(
-            chat_id,
-            from_message_id,
-            offset,
-            PAGE_SIZE,
-            only_local,
-            tdlib::client_id(),
-        )
-        .await;
+        let (from, id) = (from_message_id, tdlib::client_id());
+        let result = match thread_id {
+            Some(thread_id) => {
+                functions::get_message_thread_history(
+                    chat_id, thread_id, from, offset, PAGE_SIZE, id,
+                )
+                .await
+            }
+            None => {
+                functions::get_chat_history(chat_id, from, offset, PAGE_SIZE, only_local, id).await
+            }
+        };
         match result {
             Ok(Messages::Messages(page)) => {
                 into_cmd(chat_id, page.messages.into_iter().flatten().collect())

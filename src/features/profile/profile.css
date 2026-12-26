@@ -1,3 +1,9 @@
 .shared-thumb {
   border-radius: 8px;
 }
+
+/* On a page the shared media lie on the window's background, not in a panel. */
+.profile-page gridview,
+.profile-page listview {
+  background: none;
+}

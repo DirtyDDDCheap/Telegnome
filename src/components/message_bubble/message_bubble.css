@@ -213,3 +213,35 @@ window.dark .bubble.outgoing .waveform {
   padding: 6px 10px;
   font-weight: normal;
 }
+
+/* The button that opens a post's comments, set off from the post by a hairline. */
+.comments {
+  margin-top: 2px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.bubble.captioned > .comments {
+  padding: 0 6px 6px;
+}
+
+.comments-button {
+  margin-top: 4px;
+  padding: 4px 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+window.dark .bubble.outgoing .comments-button {
+  color: var(--bubble-out-fg);
+}
+
+.commenters > avatar:not(:first-child) {
+  margin-left: -8px;
+}
+
+.comments-button .unread-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 9999px;
+  background-color: var(--accent-bg);
+}

@@ -3,28 +3,14 @@ use std::pin::Pin;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::{adw, gtk};
+use relm4::gtk::glib;
+use relm4::{RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{self, ChatType};
 use tdlib_rs::functions;
-use tdlib_rs::types::Chat;
+use tdlib_rs::types::{Chat, FormattedText};
 
 use crate::libs::tdlib;
-use crate::libs::tdlib::fire;
-use crate::modules::store::Store;
-use crate::modules::{chats, phone};
-
-pub fn notifications_row(store: &Store, chat: &Chat) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title(gettext("Notifications"))
-        .active(!store.is_muted(chat))
-        .build();
-    let (chat_id, settings) = (chat.id, chat.notification_settings.clone());
-    row.connect_active_notify(move |row| {
-        let (settings, is_muted) = (settings.clone(), !row.is_active());
-        fire(chats::set_muted(chat_id, settings, is_muted));
-    });
-    row
-}
+use crate::modules::{markup, phone};
 
 /// A profile detail row: username (copies its link), phone (formatted once TDLib answers), or
 /// any other value (copies itself).
@@ -58,16 +44,10 @@ pub fn add_about(group: &adw::PreferencesGroup, chat: &Chat, toasts: &adw::Toast
     };
     let (group, toasts) = (group.clone(), toasts.clone());
     relm4::spawn_local(async move {
-        let Some(text) = request.await.filter(|text| !text.is_empty()) else {
+        let Some(text) = request.await.filter(|text| !text.text.is_empty()) else {
             return;
         };
-        group.add(&copy_row(
-            "ggram-info-symbolic",
-            &label,
-            &text,
-            &text,
-            &toasts,
-        ));
+        group.add(&about_row(&label, &text, &toasts));
     });
 }
 
@@ -100,7 +80,50 @@ fn copy_row(
     row
 }
 
-type AboutRequest = Pin<Box<dyn Future<Output = Option<String>>>>;
+/// Names and links in the text can be clicked, a click beside them copies all of it.
+fn about_row(title: &str, text: &FormattedText, toasts: &adw::ToastOverlay) -> adw::ActionRow {
+    let row = copy_row("ggram-info-symbolic", title, "", &text.text, toasts);
+    row.set_title("");
+    relm4::view! {
+        content = gtk::Box {
+            set_orientation: gtk::Orientation::Vertical,
+            set_spacing: 3,
+            set_hexpand: true,
+            set_margin_vertical: 10,
+
+            gtk::Label {
+                add_css_class: "caption",
+                add_css_class: "dim-label",
+                set_xalign: 0.0,
+                set_label: title,
+            },
+            gtk::Label {
+                set_xalign: 0.0,
+                set_wrap: true,
+                set_wrap_mode: gtk::pango::WrapMode::WordChar,
+                set_markup: &markup::formatted(text),
+                connect_activate_link => |label, uri| {
+                    let _ = label.activate_action("profile.link", Some(&uri.to_variant()));
+                    glib::Propagation::Stop
+                },
+            },
+        }
+    }
+    row.add_suffix(&content);
+    row
+}
+
+/// A group's description comes without its links.
+async fn with_links(text: String) -> FormattedText {
+    let found = functions::get_text_entities(text.clone(), tdlib::client_id()).await;
+    let entities = match found {
+        Ok(enums::TextEntities::TextEntities(found)) => found.entities,
+        Err(_) => Vec::new(),
+    };
+    FormattedText { text, entities }
+}
+
+type AboutRequest = Pin<Box<dyn Future<Output = Option<FormattedText>>>>;
 
 fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
     let client_id = tdlib::client_id();
@@ -116,7 +139,7 @@ fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
                     else {
                         return None;
                     };
-                    info.bio.map(|bio| bio.text)
+                    info.bio
                 }),
             ))
         }
@@ -130,7 +153,7 @@ fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
                     else {
                         return None;
                     };
-                    Some(info.description)
+                    Some(with_links(info.description).await)
                 }),
             ))
         }
@@ -144,7 +167,7 @@ fn about_request(chat_type: &ChatType) -> Option<(String, AboutRequest)> {
                     else {
                         return None;
                     };
-                    Some(info.description)
+                    Some(with_links(info.description).await)
                 }),
             ))
         }

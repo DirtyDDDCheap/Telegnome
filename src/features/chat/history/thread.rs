@@ -1,0 +1,169 @@
+//! The comments of a channel post: a thread in the channel's discussion group.
+
+use tdlib_rs::enums::{self, MessageSource, MessageTopic};
+use tdlib_rs::types::{DraftMessage, Error, MessageThreadInfo, MessageTopicThread};
+
+use super::paging::splice_rows;
+use super::*;
+
+#[derive(Debug)]
+pub struct Thread {
+    /// The discussion group.
+    pub chat_id: i64,
+    pub id: i64,
+    /// The post in its channel.
+    pub channel_id: i64,
+    pub post_id: i64,
+    /// The post as the group has it, newest first: an album has several messages.
+    pub post: Vec<Message>,
+    pub count: i32,
+    pub unread_count: i32,
+    pub last_read_id: i64,
+    pub last_message_id: i64,
+    pub draft: Option<DraftMessage>,
+}
+
+impl Thread {
+    pub async fn load(channel_id: i64, post_id: i64) -> Result<Self, Error> {
+        let client_id = tdlib::client_id();
+        let enums::MessageThreadInfo::MessageThreadInfo(info) =
+            functions::get_message_thread(channel_id, post_id, client_id).await?;
+        // Makes sure that TDLib has told about the group.
+        functions::get_chat(info.chat_id, client_id).await?;
+        Ok(Self::new(channel_id, post_id, info))
+    }
+
+    pub fn new(channel_id: i64, post_id: i64, info: MessageThreadInfo) -> Self {
+        let replies = info.reply_info.unwrap_or_default();
+        Self {
+            chat_id: info.chat_id,
+            id: info.message_thread_id,
+            channel_id,
+            post_id,
+            post: info.messages,
+            count: replies.reply_count,
+            unread_count: info.unread_message_count,
+            last_read_id: replies.last_read_inbox_message_id,
+            last_message_id: replies.last_message_id,
+            draft: info.draft_message,
+        }
+    }
+
+    pub fn topic(&self) -> MessageTopic {
+        MessageTopic::Thread(MessageTopicThread {
+            message_thread_id: self.id,
+        })
+    }
+
+    pub(super) fn is_post(&self, message_id: i64) -> bool {
+        message_id == self.id || self.post.iter().any(|message| message.id == message_id)
+    }
+
+    fn has(&self, message: &Message) -> bool {
+        message.topic_id == Some(self.topic()) || self.is_post(message.id)
+    }
+}
+
+impl MessageHistory {
+    /// Opens at the first unread comment; at the post, when no comment was read yet.
+    pub(super) fn open_thread(&mut self, thread: Arc<Thread>, sender: &ComponentSender<Self>) {
+        self.close(sender);
+        let (chat_id, post_id) = (thread.chat_id, thread.id);
+        let (last_read_id, unread_count) = (thread.last_read_id, thread.unread_count);
+        let is_unread = thread.last_message_id > last_read_id;
+        self.chat_id = Some(chat_id);
+        self.newest_comment_id = thread.last_message_id;
+        self.thread = Some(thread);
+        self.generation += 1;
+
+        if last_read_id == 0 {
+            self.jump_to(post_id, sender);
+        } else if is_unread {
+            self.jump_to(last_read_id, sender);
+            self.reveals_unread = Some(unread_count);
+        } else {
+            self.load_older(sender);
+        }
+    }
+
+    pub(super) fn is_shown_here(&self, message: &Message) -> bool {
+        self.chat_id == Some(message.chat_id)
+            && self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.has(message))
+    }
+
+    /// The post goes above the first comments: TDLib's thread history may leave it out.
+    pub(super) fn insert_post(&mut self, sender: &ComponentSender<Self>) {
+        let Some(thread) = self.thread.clone() else {
+            return;
+        };
+        let loaded = self.message_ids();
+        let missing: Vec<Message> = thread
+            .post
+            .iter()
+            .filter(|message| !loaded.contains(&message.id))
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            self.insert_messages(0, &missing, false, sender);
+        }
+        self.has_more = false;
+    }
+
+    pub(super) fn last_read_id(&self) -> i64 {
+        if let Some(thread) = &self.thread {
+            return thread.last_read_id;
+        }
+        let store = self.store.borrow();
+        self.chat_id
+            .and_then(|id| store.chats.get(&id))
+            .map_or(0, |chat| chat.last_read_inbox_message_id)
+    }
+
+    pub(super) fn mark_read(&self, message_ids: Vec<i64>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let source = self
+            .thread
+            .is_some()
+            .then_some(MessageSource::MessageThreadHistory);
+        relm4::spawn(async move {
+            let id = tdlib::client_id();
+            let _ = functions::view_messages(chat_id, message_ids, source, true, id).await;
+        });
+    }
+
+    /// Views and comments change without replacing the row, which would cost the list its
+    /// place. Returns whether the row has to be replaced after all.
+    pub(super) fn set_stats(&self, message_id: i64, stats: Stats) -> bool {
+        let Some((position, row)) = self.find_row(message_id) else {
+            return false;
+        };
+        let had_comments = row.stats.borrow().comments.is_some();
+        let has_comments = stats.comments.is_some();
+        if *row.stats.borrow() == stats {
+            return false;
+        }
+        row.stats.replace(stats);
+        if had_comments != has_comments {
+            return true;
+        }
+        if let Some(shown) = self.row_at(self.album_run(position).start) {
+            jump::activate_row(&self.messages.view, shown.id, STATS_ACTION);
+        }
+        false
+    }
+
+    /// Draws a row again whose shape changed, with the rest of its album.
+    pub(super) fn redraw_row(&self, message_id: i64) {
+        let rows = self.album_rows(message_id);
+        if let Some(first) = rows.first()
+            && let Some((position, _)) = self.find_row(first.id)
+        {
+            splice_rows(&self.messages, position, rows.len() as u32, rows);
+        }
+    }
+}

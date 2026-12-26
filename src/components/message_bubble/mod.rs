@@ -4,6 +4,7 @@ pub mod album;
 pub mod beside;
 pub mod bubble_media;
 pub mod card;
+pub mod stats;
 pub mod text_selection;
 
 use gettextrs::gettext;
@@ -31,6 +32,7 @@ use crate::modules::rich_text;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
+use stats::{Meta, STATS_ACTION, SharedStats, Stats};
 
 /// Messages from one sender closer together than this form one visual group.
 const GROUP_GAP_SECONDS: i32 = 300;
@@ -117,6 +119,8 @@ pub struct MessageRow {
     /// Arrived live (not from history): fades in, and an outgoing one springs in.
     pub arrived: Option<Instant>,
     pub reactions: Vec<Reaction>,
+    /// Shared with the bound row, like `highlight`.
+    pub stats: SharedStats,
     /// The chat allows reactions: the context menu offers a quick row.
     pub can_react: bool,
     /// Picked in selection mode: ringed, with a check beside it.
@@ -322,7 +326,17 @@ impl MessageRow {
             .media
             .as_ref()
             .is_some_and(|media| media.kind.is_visual() && media.kind != MediaKind::Sticker);
-        is_visual && !self.shown_text().is_empty()
+        is_visual && (!self.shown_text().is_empty() || self.shown_stats().1.comments.is_some())
+    }
+
+    /// The message whose comments the row opens, with its stats: in an album the one that
+    /// carries the comments.
+    fn shown_stats(&self) -> (i64, Stats) {
+        let (id, stats) = match &self.album {
+            Some(album) => (album.stats_id, &album.stats),
+            None => (self.id, &self.stats),
+        };
+        (id, stats.borrow().clone())
     }
 
     /// A photo or video with nothing else in its bubble: shown without the bubble's frame.
@@ -336,6 +350,7 @@ impl MessageRow {
             && self.shown_text().is_empty()
             && self.reply.is_none()
             && self.forwarded_from.is_none()
+            && self.shown_stats().1.comments.is_none()
             && !shows_name
     }
 }
@@ -359,7 +374,7 @@ pub struct MessageRowWidgets {
     reply_quote_icon: gtk::Image,
     text_row: gtk::Grid,
     text: gtk::Label,
-    date: gtk::Label,
+    date: Meta,
     media: MediaContent,
     album: AlbumContent,
     card: gtk::Box,
@@ -371,6 +386,26 @@ pub struct MessageRowWidgets {
     shown: Rc<RefCell<Option<MessageRow>>>,
     spring: Option<adw::SpringAnimation>,
     light: Light,
+    stats: StatsView,
+}
+
+/// The parts of a row that show its stats.
+#[derive(Clone)]
+struct StatsView {
+    date: Meta,
+    media: MediaContent,
+    album: AlbumContent,
+    comments: gtk::Box,
+}
+
+impl StatsView {
+    fn show(&self, row: &MessageRow) {
+        let (id, stats) = row.shown_stats();
+        self.date.set_views(stats.views);
+        self.media.stamp.set_views(stats.views);
+        self.album.set_views(stats.views);
+        stats::bind_comments(&self.comments, id, stats.comments.as_ref());
+    }
 }
 
 /// The parts of a row that can light up.
@@ -432,6 +467,8 @@ impl RelmListItem for MessageRow {
         let pills_root = &pills.root;
         let reply_thumbnail = Thumbnail::new();
         let reply_picture = &reply_thumbnail.root;
+        let date = Meta::new(&["message-meta", "numeric"]);
+        let date_root = &date.root;
         item.set_activatable(false);
         item.set_focusable(false);
 
@@ -606,13 +643,13 @@ impl RelmListItem for MessageRow {
                                             },
                                         },
 
-                                        #[name = "date"]
-                                        attach[1, 0, 1, 1] = &gtk::Label {
-                                            add_css_class: "message-meta",
-                                            add_css_class: "numeric",
-                                            set_halign: gtk::Align::End,
-                                            set_valign: gtk::Align::End,
-                                        },
+                                        attach[1, 0, 1, 1]: date_root,
+                                    },
+
+                                    #[name = "comments"]
+                                    gtk::Box {
+                                        add_css_class: "comments",
+                                        set_visible: false,
                                     },
                                 },
 
@@ -681,7 +718,28 @@ impl RelmListItem for MessageRow {
                 }
             }
         };
-        add_row_actions(&root, &bubble, message_id.clone(), open_menu, show_light);
+        let stats = StatsView {
+            date: date.clone(),
+            media: media.clone(),
+            album: album.clone(),
+            comments,
+        };
+        let show_stats = {
+            let (stats, shown) = (stats.clone(), shown.clone());
+            move || {
+                if let Some(row) = shown.borrow().as_ref() {
+                    stats.show(row);
+                }
+            }
+        };
+        add_row_actions(
+            &root,
+            &bubble,
+            message_id.clone(),
+            open_menu,
+            show_light,
+            show_stats,
+        );
         (
             root,
             MessageRowWidgets {
@@ -713,6 +771,7 @@ impl RelmListItem for MessageRow {
                 shown,
                 spring: None,
                 light,
+                stats,
             },
         )
     }
@@ -817,11 +876,9 @@ impl RelmListItem for MessageRow {
             .text
             .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
         widgets.text.set_visible(!self.shown_text().is_empty());
-        widgets
-            .date
-            .set_markup(&message_body::receipt_markup(&self.date_label()));
         // A picture without a caption carries the time on a chip over its corner.
         let date = self.date_label();
+        widgets.date.set_date(&date);
         let own_media = self.media.as_ref().filter(|_| self.album.is_none());
         let has_stamp = widgets
             .media
@@ -829,9 +886,12 @@ impl RelmListItem for MessageRow {
             | widgets.album.bind(self.album.as_ref(), &date);
         widgets.light.show(root, self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
-        // Without a text beside it the time goes to the end of the card.
-        widgets.date.set_hexpand(self.card.is_some());
+        // The time goes to the end of what is wider than the text.
+        let has_comments = self.shown_stats().1.comments.is_some();
+        let is_at_end = self.card.is_some() || self.is_captioned_media() || has_comments;
+        widgets.date.root.set_hexpand(is_at_end);
         widgets.text_row.set_visible(!has_stamp);
+        widgets.stats.show(self);
         widgets.pills.bind(self.id, &self.reactions, align);
         widgets
             .reaction_target
@@ -909,13 +969,15 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
     widget.add_controller(click);
 }
 
-/// The actions for clicks beside the bubble, see [`beside`], and [`LIGHT_ACTION`].
+/// The actions for clicks beside the bubble, see [`beside`], [`LIGHT_ACTION`] and
+/// [`STATS_ACTION`].
 fn add_row_actions(
     root: &gtk::Box,
     bubble: &gtk::Box,
     message_id: Rc<Cell<i64>>,
     open_menu: impl Fn(f64, f64) + 'static,
     show_light: impl Fn(&gtk::Box) + 'static,
+    show_stats: impl Fn() + 'static,
 ) {
     let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();
@@ -951,7 +1013,12 @@ fn add_row_actions(
         }
     });
 
+    let name = STATS_ACTION.trim_start_matches("row.");
+    let stats = gio::SimpleAction::new(name, None);
+    stats.connect_activate(move |_, _| show_stats());
+
     let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&stats);
     actions.add_action(&light);
     actions.add_action(&reply);
     actions.add_action(&menu);

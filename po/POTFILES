@@ -18,6 +18,7 @@ src/components/composer/state.rs
 src/components/links.rs
 src/components/message_bubble/card.rs
 src/components/message_bubble/mod.rs
+src/components/message_bubble/stats.rs
 src/components/widgets.rs
 src/features/auth/mod.rs
 src/features/chat/history/delete.rs
@@ -32,8 +33,6 @@ src/features/chat/mod.rs
 src/features/chat/pinned/geometry.rs
 src/features/chat/pinned/mod.rs
 src/features/chat/selection/mod.rs
-src/features/chat_info/mod.rs
-src/features/chat_info/rows.rs
 src/features/contacts/mod.rs
 src/features/contacts/picker.rs
 src/features/forward/mod.rs
@@ -44,6 +43,7 @@ src/features/media/playback.rs
 src/features/media/viewer.rs
 src/features/new_group/mod.rs
 src/features/profile/mod.rs
+src/features/profile/rows.rs
 src/features/profile/shared_media.rs
 src/features/reactions/mod.rs
 src/features/settings/appearance.rs

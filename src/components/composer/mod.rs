@@ -21,20 +21,22 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::{InputMessageContent, InputMessageReplyTo, UserType};
+use tdlib_rs::enums::{InputMessageContent, InputMessageReplyTo, MessageTopic, UserType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, Error, File, FormattedText, InputMessageText, InputTextQuote, Message,
+    Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote, Message,
 };
 
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
+use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media};
@@ -74,6 +76,8 @@ pub struct ReplyTarget {
 pub struct Composer {
     store: SharedStore,
     chat_id: Option<i64>,
+    /// Set while everything goes to the comments of a post.
+    thread: Option<Arc<Thread>>,
     text: RichText,
     state: ComposerState,
     thumbnail: Thumbnail,
@@ -93,6 +97,7 @@ pub struct Composer {
 #[derive(Debug)]
 pub enum ComposerMsg {
     Open(i64),
+    OpenThread(Arc<Thread>),
     Close,
     ChatChanged,
     FlushDraft,
@@ -469,6 +474,7 @@ impl Component for Composer {
         let model = Composer {
             store,
             chat_id: None,
+            thread: None,
             text: RichText::new(),
             state: ComposerState::Idle,
             thumbnail: Thumbnail::new(),
@@ -527,6 +533,12 @@ impl Component for Composer {
 
         match msg {
             ComposerMsg::Open(chat_id) => {
+                self.open(chat_id, &sender);
+                widgets.composer_view.grab_focus();
+            }
+            ComposerMsg::OpenThread(thread) => {
+                let chat_id = thread.chat_id;
+                self.thread = Some(thread);
                 self.open(chat_id, &sender);
                 widgets.composer_view.grab_focus();
             }
@@ -645,7 +657,23 @@ impl Component for Composer {
 
 impl Composer {
     fn can_join(&self) -> Option<bool> {
-        join::can_join(&self.store.borrow(), self.chat_id)
+        let store = self.store.borrow();
+        if self.thread.is_some() && !self.chat_id.is_some_and(|id| store.must_join(id)) {
+            return None;
+        }
+        join::can_join(&store, self.chat_id)
+    }
+
+    fn topic(&self) -> Option<MessageTopic> {
+        self.thread.as_ref().map(|thread| thread.topic())
+    }
+
+    fn stored_draft(&self, chat_id: i64) -> Option<DraftMessage> {
+        if let Some(thread) = &self.thread {
+            return thread.draft.clone();
+        }
+        let store = self.store.borrow();
+        store.chats.get(&chat_id)?.draft_message.clone()
     }
 
     /// Reads the open chat; `false` without one.
@@ -727,10 +755,12 @@ impl Composer {
 
         self.typing.cancel(chat_id);
         let change = self.draft_change(chat_id);
+        let topic = self.topic();
+        self.thread = None;
         self.draft = DraftState::None;
         if let Some(change) = change {
             relm4::spawn(async move {
-                let _ = drafts::store_draft(chat_id, change).await;
+                let _ = drafts::store_draft(chat_id, topic, change).await;
             });
         }
         self.text.clear();
@@ -738,12 +768,7 @@ impl Composer {
     }
 
     fn draft_change(&self, chat_id: i64) -> Option<DraftChange> {
-        let has_stored_draft = self
-            .store
-            .borrow()
-            .chats
-            .get(&chat_id)
-            .is_some_and(|chat| chat.draft_message.is_some());
+        let has_stored_draft = self.stored_draft(chat_id).is_some();
 
         draft_change(
             &self.draft,
@@ -760,22 +785,17 @@ impl Composer {
             .chat_id
             .and_then(|chat_id| Some((chat_id, self.draft_change(chat_id)?)));
 
+        let topic = self.topic();
         sender.oneshot_command(async move {
             if let Some((chat_id, draft)) = draft {
-                let _ = drafts::store_draft(chat_id, draft).await;
+                let _ = drafts::store_draft(chat_id, topic, draft).await;
             }
             ComposerCmd::DraftSaved
         });
     }
 
     fn restore_draft(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
-        let restore = self
-            .store
-            .borrow()
-            .chats
-            .get(&chat_id)
-            .and_then(|chat| chat.draft_message.clone())
-            .and_then(drafts::restore_of);
+        let restore = self.stored_draft(chat_id).and_then(drafts::restore_of);
         let Some(drafts::Restore { text, reply_to }) = restore else {
             return;
         };
@@ -840,8 +860,13 @@ impl Composer {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        self.typing
-            .on_text_changed(chat_id, self.text.is_empty(), self.state.is_editing());
+        let topic = self.topic();
+        self.typing.on_text_changed(
+            chat_id,
+            topic,
+            self.text.is_empty(),
+            self.state.is_editing(),
+        );
     }
 
     fn start_edit(&mut self, target: EditTarget) {
@@ -908,6 +933,7 @@ impl Composer {
         self.typing.cancel(chat_id);
         let state = self.state.clone();
         self.set_state(Event::Sent);
+        let topic = self.topic();
 
         run(sender, async move {
             let id = tdlib::client_id();
@@ -916,7 +942,7 @@ impl Composer {
                 return edit.save(chat_id, target.message_id, text, id).await;
             }
             let content = text_content(parse_markdown(text, id).await);
-            functions::send_message(chat_id, None, state.reply_to(), None, content, id)
+            functions::send_message(chat_id, topic, state.reply_to(), None, content, id)
                 .await
                 .map(drop)
         });
@@ -987,17 +1013,19 @@ impl Composer {
         self.text.clear();
         self.typing.cancel(chat_id);
         self.set_state(Event::Sent);
+        let topic = self.topic();
 
         sender.oneshot_command(async move {
             if !text.text.is_empty() {
                 let id = tdlib::client_id();
                 let content = text_content(parse_markdown(text, id).await);
-                let sent = functions::send_message(chat_id, None, None, None, content, id).await;
+                let sent =
+                    functions::send_message(chat_id, topic.clone(), None, None, content, id).await;
                 if let Err(error) = sent {
                     return ComposerCmd::Failed(error.message);
                 }
             }
-            match forward_messages(forward, chat_id).await {
+            match forward_messages(forward, chat_id, topic).await {
                 Ok(()) => ComposerCmd::Done,
                 Err(error) => ComposerCmd::Failed(error.to_string()),
             }
@@ -1044,8 +1072,9 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
+        let topic = self.topic();
         run(sender, async move {
-            functions::send_message(chat_id, None, reply, None, content, tdlib::client_id())
+            functions::send_message(chat_id, topic, reply, None, content, tdlib::client_id())
                 .await
                 .map(drop)
         });
@@ -1060,6 +1089,7 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
+        let topic = self.topic();
         run(sender, async move {
             let id = tdlib::client_id();
             let caption = std::mem::take(&mut attachments.caption);
@@ -1070,11 +1100,12 @@ impl Composer {
             };
             // One after another, so they arrive in this order; only the first is a reply.
             for mut contents in attachments.into_messages(caption) {
-                let reply = reply.take();
+                let (topic, reply) = (topic.clone(), reply.take());
                 if contents.len() > 1 {
-                    functions::send_message_album(chat_id, None, reply, None, contents, id).await?;
+                    functions::send_message_album(chat_id, topic, reply, None, contents, id)
+                        .await?;
                 } else if let Some(content) = contents.pop() {
-                    functions::send_message(chat_id, None, reply, None, content, id).await?;
+                    functions::send_message(chat_id, topic, reply, None, content, id).await?;
                 }
             }
             Ok(())
@@ -1149,10 +1180,11 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
+        let topic = self.topic();
         run(sender, async move {
             functions::send_message(
                 chat_id,
-                None,
+                topic,
                 reply,
                 None,
                 voice_content(&clip),

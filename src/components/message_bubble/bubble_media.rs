@@ -5,6 +5,7 @@ use relm4::gtk;
 use relm4::gtk::{gdk, prelude::*};
 use tdlib_rs::types::File;
 
+use super::stats::Meta;
 use crate::features::media;
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{Media, MediaKind, MediaState};
@@ -18,7 +19,8 @@ pub struct MediaContent {
     picture: gtk::Picture,
     button: gtk::Image,
     chip: gtk::Label,
-    stamp: gtk::Label,
+    /// The time over a picture without a text.
+    pub stamp: Meta,
     progress: gtk::ProgressBar,
     pub card: gtk::Box,
     card_button: gtk::Button,
@@ -34,6 +36,9 @@ pub struct MediaContent {
 
 impl MediaContent {
     pub fn new() -> Self {
+        let stamp = Meta::new(&["osd", "media-chip", "numeric"]);
+        stamp.root.set_can_target(false);
+        let stamp_root = &stamp.root;
         relm4::view! {
             #[name = "picture_box"]
             gtk::Overlay {
@@ -65,14 +70,7 @@ impl MediaContent {
                     set_can_target: false,
                 },
 
-                add_overlay: stamp = &gtk::Label {
-                    add_css_class: "osd",
-                    add_css_class: "media-chip",
-                    add_css_class: "numeric",
-                    set_halign: gtk::Align::End,
-                    set_valign: gtk::Align::End,
-                    set_can_target: false,
-                },
+                add_overlay: stamp_root,
 
                 add_overlay: progress = &gtk::ProgressBar {
                     add_css_class: "osd",
@@ -175,8 +173,7 @@ impl MediaContent {
         let has_stamp = media.kind.is_visual() && has_no_text;
         if media.kind.is_visual() {
             self.bind_picture(message_id, media);
-            self.stamp
-                .set_markup(&crate::modules::message_body::receipt_markup(date));
+            self.stamp.set_date(date);
         } else {
             self.card.set_visible(true);
             self.card_title.set_label(&media.title);
@@ -186,7 +183,7 @@ impl MediaContent {
             self.waveform_data.replace(media.waveform.clone());
             self.waveform.queue_draw();
         }
-        self.stamp.set_visible(has_stamp);
+        self.stamp.root.set_visible(has_stamp);
 
         refresh_media(self, media, &downloads::latest(&media.file));
         let (view, shown) = (self.clone(), media.clone());

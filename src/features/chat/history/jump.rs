@@ -94,6 +94,51 @@ impl MessageHistory {
         self.scroll_to_target(message_id, sender);
     }
 
+    /// Something to show is still loading.
+    pub(super) fn awaits_target(&self) -> bool {
+        self.awaits_highlight.is_some() || self.awaits_place.is_some()
+    }
+
+    /// For [`HistoryMsg::Return`]; a chat left at its end opens there anyway.
+    pub(super) fn remember_place(&mut self, chat_id: i64) {
+        let top = visible_rows(&self.messages.view).into_iter().next();
+        match top.filter(|_| self.has_newer || !self.is_at_bottom()) {
+            Some(place) => self.left_at.insert(chat_id, place),
+            None => self.left_at.remove(&chat_id),
+        };
+    }
+
+    pub(super) fn return_to_place(&mut self, sender: &ComponentSender<Self>) {
+        let Some(place) = self.chat_id.and_then(|id| self.left_at.remove(&id)) else {
+            return;
+        };
+        let (message_id, _) = place;
+        self.hold_view();
+        if self.find_row(message_id).is_none() {
+            self.jump_to(message_id, sender);
+        }
+        self.reveals_unread = None;
+        self.awaits_place = Some(place);
+        self.scroll_to_target(message_id, sender);
+    }
+
+    pub(super) fn put_back(&self, (message_id, top): (i64, f64)) {
+        self.reveal_when(
+            move |view| {
+                let bounds = row_widget(view, message_id)
+                    .and_then(|row| row.compute_bounds(view))
+                    .filter(|bounds| bounds.height() > 0.0);
+                let (Some(bounds), Some(adjustment)) = (bounds, view.vadjustment()) else {
+                    return false;
+                };
+                let value = adjustment.value();
+                adjustment.set_value(value + f64::from(bounds.y()) - top);
+                (adjustment.value() - value).abs() < 1.0
+            },
+            |_| (),
+        );
+    }
+
     /// Brings a loaded message well into view, then lights it up. `position` is the row that
     /// draws it: in an album the first one.
     pub(super) fn light_up(
@@ -125,7 +170,7 @@ impl MessageHistory {
             move |view| center_row(view, id),
             move |view| {
                 row.highlight.replace(Some(highlight.clone()));
-                show_light(view, id);
+                activate_row(view, id, LIGHT_ACTION);
                 let sender = sender.clone();
                 glib::timeout_add_local_once(HIGHLIGHT_TIME, move || {
                     sender.input(HistoryMsg::HighlightEnded(count));
@@ -139,7 +184,7 @@ impl MessageHistory {
             && let Some((_, row)) = self.find_row(id)
         {
             row.highlight.take();
-            show_light(&self.messages.view, id);
+            activate_row(&self.messages.view, id, LIGHT_ACTION);
         }
     }
 
@@ -218,9 +263,10 @@ fn offset_to_center(view: &gtk::ListView, id: i64) -> Option<f64> {
     ))
 }
 
-fn show_light(view: &gtk::ListView, id: i64) {
+/// Tells the row of a message to do something; nothing while it isn't bound.
+pub(super) fn activate_row(view: &gtk::ListView, id: i64, action: &str) {
     if let Some(row) = row_widget(view, id) {
-        let _ = row.activate_action(LIGHT_ACTION, None);
+        let _ = row.activate_action(action, None);
     }
 }
 

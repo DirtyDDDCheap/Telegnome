@@ -76,6 +76,12 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::ToggleSidebar,
     },
     WindowAction {
+        name: "back",
+        title: || gettext("Back"),
+        accels: &["<Alt>Left"],
+        msg: || AppMsg::Back,
+    },
+    WindowAction {
         name: "next-chat",
         title: || gettext("Next Chat"),
         accels: &["<Alt>Down"],
@@ -139,6 +145,8 @@ pub enum AppMsg {
     ChatsLoaded,
     ShowChat(i64),
     CloseChat,
+    /// To the chat or profile that was open before.
+    Back,
     Collapsed(bool),
     Page(Page),
     SettingsBack,
@@ -370,6 +378,10 @@ impl Component for App {
             AppMsg::ChatsLoaded => self.sidebar.emit(SidebarMsg::Loaded),
             AppMsg::ShowChat(chat_id) => {
                 root.present();
+                // The list doesn't open a chat again; comments or a profile may cover this one.
+                if self.open_chat == Some(chat_id) {
+                    self.chat_page.emit(ChatPageMsg::Open(chat_id));
+                }
                 self.sidebar.emit(SidebarMsg::Show(chat_id));
             }
             AppMsg::CloseChat => {
@@ -381,6 +393,7 @@ impl Component for App {
                 self.is_sidebar_hidden = false;
                 widgets.split_view.set_show_sidebar(true);
             }
+            AppMsg::Back => self.chat_page.emit(ChatPageMsg::Back),
             AppMsg::Page(page) => {
                 self.page = page;
                 self.shows_settings = page == Page::Settings;

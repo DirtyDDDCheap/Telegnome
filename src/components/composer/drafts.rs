@@ -1,4 +1,4 @@
-use tdlib_rs::enums::{self, InputMessageContent, InputMessageReplyTo};
+use tdlib_rs::enums::{self, InputMessageContent, InputMessageReplyTo, MessageTopic};
 use tdlib_rs::functions;
 use tdlib_rs::types::{DraftMessage, Error, FormattedText, InputMessageText};
 
@@ -72,7 +72,11 @@ pub fn restore_of(draft: DraftMessage) -> Option<Restore> {
 }
 
 /// The text goes through the Markdown parser, so other Telegram clients see its formatting.
-pub async fn store_draft(chat_id: i64, change: DraftChange) -> Result<(), Error> {
+pub async fn store_draft(
+    chat_id: i64,
+    topic: Option<MessageTopic>,
+    change: DraftChange,
+) -> Result<(), Error> {
     let id = tdlib::client_id();
     let draft = match change {
         DraftChange::Clear => None,
@@ -89,7 +93,7 @@ pub async fn store_draft(chat_id: i64, change: DraftChange) -> Result<(), Error>
         }),
     };
 
-    functions::set_chat_draft_message(chat_id, None, draft, id).await
+    functions::set_chat_draft_message(chat_id, topic, draft, id).await
 }
 
 /// Also formats typed `**bold**`, `__italic__`, `` `code` `` and `[text](url)`; on error sends

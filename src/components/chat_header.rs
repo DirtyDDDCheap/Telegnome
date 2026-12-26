@@ -1,4 +1,6 @@
 use gettextrs::gettext;
+use std::sync::Arc;
+
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio};
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
@@ -6,13 +8,16 @@ use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
 use crate::components::avatar;
 use crate::components::chat_tile::avatar_text;
 use crate::components::widgets::{animations_enabled, drag_moves_window, sidebar_button};
-use crate::features::chat_info;
+use crate::features::chat::history::thread::Thread;
+use crate::libs::format;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 
 pub struct Header {
     store: SharedStore,
     chat_id: Option<i64>,
+    /// The header is that of a post's comments.
+    thread: Option<Arc<Thread>>,
     title: String,
     subtitle: String,
     /// The subtitle is a typing status: it ends with the animated dots.
@@ -20,8 +25,7 @@ pub struct Header {
     /// Typing or online: the status is in the accent colour, as in the design.
     is_accented: bool,
     avatar: Option<gdk::Texture>,
-    /// The window shows one pane at a time: the header gets a back button.
-    is_collapsed: bool,
+    has_back: bool,
     is_searching: bool,
     /// The selection bar replaces the header.
     is_selecting: bool,
@@ -30,14 +34,14 @@ pub struct Header {
 #[derive(Debug)]
 pub enum HeaderMsg {
     Open(i64),
+    OpenThread(Arc<Thread>),
     Close,
     /// Title, status, typing or photo of the chat changed in the store.
     ChatChanged,
-    SetCollapsed(bool),
+    /// Back leads to the previous place, or to the chat list in a narrow window.
+    SetBack(bool),
     SetSearching(bool),
     SetSelecting(bool),
-    /// Opens the chat info dialog (narrow windows).
-    ShowProfile,
     Profile,
     Back,
     SearchToggled(bool),
@@ -46,7 +50,7 @@ pub enum HeaderMsg {
 #[derive(Debug)]
 pub enum HeaderOutput {
     Back,
-    /// The profile button: the page shows its side panel or the dialog.
+    /// The profile button: the page shows its side panel or the profile as a page.
     Profile,
     SearchToggled(bool),
 }
@@ -71,7 +75,7 @@ impl Component for Header {
                 set_tooltip_text: Some(&gettext("Back")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Back"))],
                 #[watch]
-                set_visible: model.is_collapsed,
+                set_visible: model.has_back,
                 connect_clicked => HeaderMsg::Back,
             },
 
@@ -92,7 +96,7 @@ impl Component for Header {
                         set_size: 34,
                         set_show_initials: true,
                         #[watch]
-                        set_text: Some(&avatar_text(&model.title)),
+                        set_text: Some(&avatar_text(model.avatar_name())),
                         #[watch]
                         set_custom_image: model.avatar.as_ref(),
                     },
@@ -167,7 +171,7 @@ impl Component for Header {
                 set_tooltip_text: Some(&gettext("Search in Chat")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Search in Chat"))],
                 #[watch]
-                set_visible: model.chat_id.is_some(),
+                set_visible: model.chat_id.is_some() && model.thread.is_none(),
                 #[watch]
                 set_active: model.is_searching,
                 connect_toggled[sender] => move |button| {
@@ -185,12 +189,13 @@ impl Component for Header {
         let model = Header {
             store,
             chat_id: None,
+            thread: None,
             title: String::new(),
             subtitle: String::new(),
             is_typing: false,
             is_accented: false,
             avatar: None,
-            is_collapsed: false,
+            has_back: false,
             is_searching: false,
             is_selecting: false,
         };
@@ -205,25 +210,30 @@ impl Component for Header {
         widgets: &mut Self::Widgets,
         msg: HeaderMsg,
         sender: ComponentSender<Self>,
-        root: &Self::Root,
+        _root: &Self::Root,
     ) {
         match msg {
             HeaderMsg::Open(chat_id) => {
                 self.chat_id = Some(chat_id);
                 self.refresh(&sender);
             }
+            HeaderMsg::OpenThread(thread) => {
+                self.chat_id = Some(thread.chat_id);
+                self.thread = Some(thread);
+                self.refresh(&sender);
+            }
             HeaderMsg::Close => {
                 self.chat_id = None;
+                self.thread = None;
                 self.title.clear();
                 self.subtitle.clear();
                 self.is_typing = false;
                 self.avatar = None;
             }
             HeaderMsg::ChatChanged => self.refresh(&sender),
-            HeaderMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
+            HeaderMsg::SetBack(has_back) => self.has_back = has_back,
             HeaderMsg::SetSearching(is_searching) => self.is_searching = is_searching,
             HeaderMsg::SetSelecting(is_selecting) => self.is_selecting = is_selecting,
-            HeaderMsg::ShowProfile => self.show_profile(root),
             HeaderMsg::Profile => {
                 let _ = sender.output(HeaderOutput::Profile);
             }
@@ -243,7 +253,11 @@ impl Component for Header {
 impl Header {
     fn refresh(&mut self, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
-        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+        let shown_id = self.thread.as_ref().map(|thread| thread.channel_id);
+        let Some(chat) = shown_id
+            .or(self.chat_id)
+            .and_then(|id| store.chats.get(&id))
+        else {
             return;
         };
 
@@ -255,6 +269,25 @@ impl Header {
         let sender = sender.clone();
         self.avatar = store::chat_photo(chat)
             .and_then(|file| avatar::get(file, move || sender.input(HeaderMsg::ChatChanged)));
+        if let Some(thread) = &self.thread {
+            self.is_typing = false;
+            self.is_accented = false;
+            self.subtitle = std::mem::take(&mut self.title);
+            self.title = if thread.count > 0 {
+                format::comments(thread.count)
+            } else {
+                gettext("Comments")
+            };
+        }
+    }
+
+    /// Comments show their channel's name below the title.
+    fn avatar_name(&self) -> &str {
+        if self.thread.is_some() {
+            &self.subtitle
+        } else {
+            &self.title
+        }
     }
 
     fn status_classes(&self) -> &'static [&'static str] {
@@ -272,15 +305,6 @@ impl Header {
         } else {
             &["typing-dots", "accent"]
         }
-    }
-
-    fn show_profile(&self, root: &adw::HeaderBar) {
-        let store = self.store.borrow();
-        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
-            return;
-        };
-
-        chat_info::present(root, &store, chat, self.avatar.as_ref());
     }
 }
 

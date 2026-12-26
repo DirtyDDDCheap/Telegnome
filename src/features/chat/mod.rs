@@ -1,4 +1,6 @@
 use gettextrs::gettext;
+use std::sync::Arc;
+
 use relm4::adw::prelude::*;
 use relm4::gtk::gio;
 use relm4::{
@@ -6,29 +8,35 @@ use relm4::{
 };
 use tdlib_rs::enums::Update;
 use tdlib_rs::functions;
+use tdlib_rs::types::Error;
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
-use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput};
+use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput, Shape};
 use crate::libs::tdlib;
 use crate::modules::store::SharedStore;
 use history::jump::Target;
+use history::thread::Thread;
 use history::{HistoryMsg, HistoryOutput, MessageHistory};
 use message_search::{ChatSearch, ChatSearchInit, ChatSearchMsg, ChatSearchOutput};
 use pinned::{PinnedBar, PinnedMsg, PinnedOutput};
 use selection::{SelectionBar, SelectionMsg, SelectionOutput, Summary};
+use trail::{Place, Visit};
 
 pub mod history;
 pub mod message_search;
 pub mod pinned;
 pub mod selection;
+mod trail;
 pub mod wallpaper;
 
 /// Chat switch and page fade duration, within the 150–200 ms the design asks for.
 const FADE_MS: u32 = 180;
+/// The extra button of many mice that goes back in browsers.
+const MOUSE_BACK: u32 = 8;
 /// On the chat overlay while the pinned card shows: the history and its day chip move below it.
 const PINNED_SHOWN_CLASS: &str = "pinned-shown";
 /// On the chat overlay while the search bar shows: the insets grow by its card.
@@ -37,6 +45,18 @@ const SEARCH_SHOWN_CLASS: &str = "search-shown";
 pub struct ChatPage {
     store: SharedStore,
     chat_id: Option<i64>,
+    /// The comments shown instead of all of the chat, which is their discussion group then.
+    thread: Option<Arc<Thread>>,
+    /// Whose profile covers the chat.
+    person_id: Option<i64>,
+    person: Controller<Profile>,
+    trail: Vec<Place>,
+    visit: Option<Visit>,
+    /// The chat that is open in the chat list, which stays behind while comments are shown.
+    listed_id: Option<i64>,
+    is_collapsed: bool,
+    /// The header shows its back button.
+    has_back: bool,
     /// The profile panel's split view, the root of this page.
     panel: adw::OverlaySplitView,
     profile: Controller<Profile>,
@@ -68,6 +88,7 @@ pub enum ChatPageMsg {
     Reset,
     SetCollapsed(bool),
     Back,
+    Person(ProfileOutput),
     /// The header's profile button: shows or hides the panel, or the dialog when collapsed.
     ToggleProfile,
     Profile(ProfileOutput),
@@ -78,6 +99,7 @@ pub enum ChatPageMsg {
     ChatChanged(i64),
     History(Box<HistoryOutput>),
     JumpTo(i64),
+    /// A click on the chat that is open in the list.
     ScrollToBottom,
     EditLast,
     ForwardIn {
@@ -93,6 +115,11 @@ pub enum ChatPageMsg {
     FinishDelete(i64),
     DraftSaved,
     Selection(SelectionOutput),
+}
+
+#[derive(Debug)]
+pub enum ChatPageCmd {
+    Thread(Place, Result<Arc<Thread>, Error>),
 }
 
 #[derive(Debug)]
@@ -112,7 +139,7 @@ impl Component for ChatPage {
     type Init = SharedStore;
     type Input = ChatPageMsg;
     type Output = ChatPageOutput;
-    type CommandOutput = ();
+    type CommandOutput = ChatPageCmd;
 
     view! {
         // The profile panel is a sibling of the chat pane: the message list keeps its parent.
@@ -127,7 +154,11 @@ impl Component for ChatPage {
             set_sidebar: Some(model.profile.widget()),
 
             #[wrap(Some)]
-            set_content = &adw::ToolbarView {
+            set_content = &gtk::Stack {
+                set_transition_type: gtk::StackTransitionType::Crossfade,
+                set_transition_duration: FADE_MS,
+
+                add_named[Some("chat")] = &adw::ToolbarView {
                 add_css_class: "chat-pane",
                 // The wallpaper spans the whole pane: the composer floats on it too.
                 add_css_class: "chat-wallpaper",
@@ -180,6 +211,12 @@ impl Component for ChatPage {
 
                 append: model.composer.widget(),
                 },
+                },
+
+                add_named: (model.person.widget(), Some("person")),
+
+                #[watch]
+                set_visible_child_name: if model.person_id.is_some() { "person" } else { "chat" },
             },
         }
     }
@@ -211,8 +248,11 @@ impl Component for ChatPage {
                 });
 
         let profile = Profile::builder()
-            .launch(store.clone())
+            .launch((store.clone(), Shape::Panel))
             .forward(sender.input_sender(), ChatPageMsg::Profile);
+        let person = Profile::builder()
+            .launch((store.clone(), Shape::Page))
+            .forward(sender.input_sender(), ChatPageMsg::Person);
 
         let header =
             Header::builder()
@@ -257,6 +297,14 @@ impl Component for ChatPage {
         let model = ChatPage {
             store,
             chat_id: None,
+            thread: None,
+            person_id: None,
+            person,
+            trail: Vec::new(),
+            visit: None,
+            listed_id: None,
+            is_collapsed: false,
+            has_back: false,
             panel: root.clone(),
             profile,
             header,
@@ -289,43 +337,61 @@ impl Component for ChatPage {
         root.add_controller(controller);
         text_selection::install_copy_key(&root);
 
+        let back = gtk::GestureClick::builder()
+            .button(MOUSE_BACK)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let input = sender.input_sender().clone();
+        back.connect_pressed(move |_, _, _, _| input.emit(ChatPageMsg::Back));
+        root.add_controller(back);
+
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, msg: ChatPageMsg, sender: ComponentSender<Self>, _root: &Self::Root) {
         match msg {
-            ChatPageMsg::Open(chat_id) => self.open(chat_id),
-            ChatPageMsg::OpenOther(chat_id) => {
-                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            ChatPageMsg::Open(chat_id) => {
+                self.listed_id = Some(chat_id);
+                self.open(chat_id);
             }
-            ChatPageMsg::Close => self.close(),
+            ChatPageMsg::OpenOther(chat_id) => self.visit(Place::Chat(chat_id), &sender),
+            ChatPageMsg::Close => self.leave_all(),
             ChatPageMsg::Reset => {
-                self.close();
+                self.leave_all();
                 self.history.emit(HistoryMsg::Reset);
             }
             ChatPageMsg::SetCollapsed(is_collapsed) => {
-                self.header.emit(HeaderMsg::SetCollapsed(is_collapsed));
+                self.is_collapsed = is_collapsed;
+                self.person.emit(ProfileMsg::SetCollapsed(is_collapsed));
                 // Three window buttons leave no room for the chat title in a narrow window.
                 let layout = is_collapsed.then(close_only_layout).flatten();
                 for bar in [self.header.widget(), self.selection.widget()] {
                     bar.set_decoration_layout(layout.as_deref());
                 }
             }
-            ChatPageMsg::ScrollToBottom => self.history.emit(HistoryMsg::ScrollToBottom),
-            ChatPageMsg::Back => {
-                let _ = sender.output(ChatPageOutput::Back);
-            }
+            ChatPageMsg::ScrollToBottom => match self.listed_id {
+                Some(chat_id) if self.place() != Some(Place::Chat(chat_id)) => self.open(chat_id),
+                _ => self.history.emit(HistoryMsg::ScrollToBottom),
+            },
+            ChatPageMsg::Back => self.back(&sender),
+            ChatPageMsg::Person(output) => self.on_person(output, &sender),
             ChatPageMsg::Td(update) => self.history.emit(HistoryMsg::Td(update)),
+            ChatPageMsg::ChatChanged(chat_id)
+                if self.person_id == Some(chat_id) && self.chat_id != Some(chat_id) =>
+            {
+                self.person.emit(ProfileMsg::ChatChanged);
+            }
             ChatPageMsg::ChatChanged(chat_id) if self.chat_id == Some(chat_id) => {
                 self.header.emit(HeaderMsg::ChatChanged);
                 self.profile.emit(ProfileMsg::ChatChanged);
+                self.person.emit(ProfileMsg::ChatChanged);
                 self.history.emit(HistoryMsg::ChatChanged);
                 self.composer.emit(ComposerMsg::ChatChanged);
                 self.pinned.emit(PinnedMsg::ChatChanged);
             }
             ChatPageMsg::ChatChanged(_) => {}
             ChatPageMsg::History(output) => self.on_history(*output, &sender),
-            ChatPageMsg::ToggleProfile => self.toggle_profile(),
+            ChatPageMsg::ToggleProfile => self.toggle_profile(&sender),
             ChatPageMsg::Profile(output) => self.on_profile(output, &sender),
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
@@ -368,6 +434,22 @@ impl Component for ChatPage {
                 SelectionOutput::Delete => HistoryMsg::DeleteSelected,
             }),
         }
+        self.update_back();
+    }
+
+    fn update_cmd(&mut self, cmd: ChatPageCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
+        let ChatPageCmd::Thread(place, thread) = cmd;
+        // Something else was opened meanwhile.
+        let Some(visit) = self.visit.take_if(|visit| visit.place == place) else {
+            return;
+        };
+        match thread {
+            Ok(thread) => self.open_thread(thread, visit),
+            Err(error) => {
+                let _ = sender.output(ChatPageOutput::Toast(error.message));
+            }
+        }
+        self.update_back();
     }
 }
 
@@ -382,8 +464,97 @@ impl ChatPage {
         "chat"
     }
 
+    fn update_back(&mut self) {
+        let has_back = self.is_collapsed || !self.trail.is_empty();
+        if has_back != self.has_back {
+            self.has_back = has_back;
+            self.header.emit(HeaderMsg::SetBack(has_back));
+        }
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.person_id
+            .map(Place::Profile)
+            .or_else(|| self.place_below_profile())
+    }
+
+    fn place_below_profile(&self) -> Option<Place> {
+        match &self.thread {
+            Some(thread) => Some(Place::Comments {
+                chat_id: thread.channel_id,
+                message_id: thread.post_id,
+            }),
+            None => self.chat_id.map(Place::Chat),
+        }
+    }
+
+    fn visit(&mut self, place: Place, sender: &ComponentSender<Self>) {
+        if let Some(visit) = Visit::onward(&self.trail, self.place(), place) {
+            self.go(visit, sender);
+        }
+    }
+
+    fn back(&mut self, sender: &ComponentSender<Self>) {
+        if let Some(visit) = Visit::back(&self.trail) {
+            self.go(visit, sender);
+        } else if self.is_collapsed {
+            let _ = sender.output(ChatPageOutput::Back);
+        }
+    }
+
+    fn go(&mut self, visit: Visit, sender: &ComponentSender<Self>) {
+        let place = visit.place;
+        if let Place::Profile(chat_id) = place {
+            self.visit = None;
+            self.trail = visit.trail;
+            self.panel.set_show_sidebar(false);
+            self.show_person(Some(chat_id));
+            return;
+        }
+        if self.place_below_profile() == Some(place) {
+            self.visit = None;
+            self.trail = visit.trail;
+            self.show_person(None);
+            return;
+        }
+
+        self.visit = Some(visit);
+        match place {
+            // The list has it open already and would not answer.
+            Place::Chat(chat_id) if self.listed_id == Some(chat_id) => self.open(chat_id),
+            Place::Chat(chat_id) => {
+                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            }
+            Place::Comments {
+                chat_id,
+                message_id,
+            } => sender.oneshot_command(async move {
+                let thread = Thread::load(chat_id, message_id).await;
+                ChatPageCmd::Thread(place, thread.map(Arc::new))
+            }),
+            Place::Profile(_) => {}
+        }
+    }
+
+    fn show_person(&mut self, chat_id: Option<i64>) {
+        if self.person_id == chat_id {
+            return;
+        }
+        self.person_id = chat_id;
+        self.person.emit(match chat_id {
+            Some(chat_id) => ProfileMsg::Open(chat_id),
+            None => ProfileMsg::Close,
+        });
+    }
+
+    /// From the chat list, or as a step of the trail when a visit waits for the chat.
     fn open(&mut self, chat_id: i64) {
-        if self.chat_id == Some(chat_id) {
+        let visit = self.visit.take();
+        let visit = visit.filter(|visit| visit.place == Place::Chat(chat_id));
+        let is_back = visit.as_ref().is_some_and(|visit| visit.is_back);
+        self.trail = visit.map(|visit| visit.trail).unwrap_or_default();
+        self.show_person(None);
+        if self.place() == Some(Place::Chat(chat_id)) {
             return;
         }
 
@@ -404,9 +575,34 @@ impl ChatPage {
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Open(chat_id));
         self.history.emit(HistoryMsg::Open(chat_id));
+        if is_back {
+            self.history.emit(HistoryMsg::Return);
+        }
         if let Some((_, target)) = self.pending_jump.take_if(|(id, _)| *id == chat_id) {
             self.history.emit(HistoryMsg::JumpTo(target));
         }
+    }
+
+    fn open_thread(&mut self, thread: Arc<Thread>, visit: Visit) {
+        self.show_person(None);
+        self.close();
+        let chat_id = thread.chat_id;
+        self.trail = visit.trail;
+        self.chat_id = Some(chat_id);
+        self.thread = Some(thread.clone());
+        self.profile.emit(ProfileMsg::Open(chat_id));
+        self.header.emit(HeaderMsg::OpenThread(thread.clone()));
+        self.composer.emit(ComposerMsg::OpenThread(thread.clone()));
+        tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
+        self.history.emit(HistoryMsg::OpenThread(thread));
+    }
+
+    fn leave_all(&mut self) {
+        self.close();
+        self.show_person(None);
+        self.trail.clear();
+        self.visit = None;
+        self.listed_id = None;
     }
 
     fn close(&mut self) {
@@ -414,6 +610,7 @@ impl ChatPage {
             return;
         };
 
+        self.thread = None;
         self.composer.emit(ComposerMsg::Close);
         self.profile.emit(ProfileMsg::Close);
         self.panel.set_show_sidebar(false);
@@ -429,12 +626,21 @@ impl ChatPage {
             HistoryOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }
-            HistoryOutput::OpenChat(chat_id) => {
-                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
-            }
+            HistoryOutput::Visit(chat_id) => self.visit(Place::Chat(chat_id), sender),
+            HistoryOutput::OpenProfile(chat_id) => self.visit(Place::Profile(chat_id), sender),
+            HistoryOutput::OpenComments {
+                chat_id,
+                message_id,
+            } => self.visit(
+                Place::Comments {
+                    chat_id,
+                    message_id,
+                },
+                sender,
+            ),
             HistoryOutput::OpenMessage { chat_id, target } => {
                 self.pending_jump = Some((chat_id, target));
-                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+                self.visit(Place::Chat(chat_id), sender);
             }
             HistoryOutput::DeletePending(message_id) => {
                 let _ = sender.output(ChatPageOutput::DeletePending(message_id));
@@ -456,18 +662,20 @@ impl ChatPage {
     }
 
     fn compose_in(&mut self, chat_id: i64, msg: ComposerMsg, sender: &ComponentSender<Self>) {
-        if self.chat_id == Some(chat_id) {
+        if self.place() == Some(Place::Chat(chat_id)) {
             self.composer.emit(msg);
         } else {
             self.pending_compose = Some((chat_id, msg));
-            let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            self.visit(Place::Chat(chat_id), sender);
         }
     }
 
-    /// The dialog replaces the panel where the panel is collapsed (narrow windows).
-    fn toggle_profile(&self) {
+    /// A page replaces the panel where the panel is collapsed (narrow windows).
+    fn toggle_profile(&mut self, sender: &ComponentSender<Self>) {
         if self.panel.is_collapsed() {
-            self.header.emit(HeaderMsg::ShowProfile);
+            if let Some(chat_id) = self.chat_id {
+                self.visit(Place::Profile(chat_id), sender);
+            }
         } else {
             self.panel.set_show_sidebar(!self.panel.shows_sidebar());
         }
@@ -481,9 +689,22 @@ impl ChatPage {
             }
             ProfileOutput::Search => self.header.emit(HeaderMsg::SetSearching(true)),
             ProfileOutput::Hide => self.panel.set_show_sidebar(false),
+            ProfileOutput::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
             ProfileOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }
+        }
+    }
+
+    fn on_person(&mut self, output: ProfileOutput, sender: &ComponentSender<Self>) {
+        match output {
+            ProfileOutput::Message => {
+                if let Some(chat_id) = self.person_id {
+                    self.visit(Place::Chat(chat_id), sender);
+                }
+            }
+            ProfileOutput::Hide => self.back(sender),
+            output => self.on_profile(output, sender),
         }
     }
 

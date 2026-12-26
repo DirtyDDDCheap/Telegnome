@@ -1,10 +1,14 @@
+use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Instant;
 
-use super::paging::{group_rows, mark_read, splice_rows};
+use tdlib_rs::types::{MessageInteractionInfo, MessageReplyToMessage};
+
+use super::paging::{group_rows, splice_rows};
 use super::*;
 use crate::modules::markup;
 use crate::modules::message_body::MessageBody;
+use crate::modules::permissions::is_channel;
 
 impl MessageHistory {
     pub(super) fn apply(&mut self, update: Update, sender: &ComponentSender<Self>) {
@@ -33,6 +37,10 @@ impl MessageHistory {
             }
             Update::MessageInteractionInfo(u) if self.chat_id == Some(u.chat_id) => {
                 let reactions = reactions::from_info(u.interaction_info.as_ref());
+                let stats = self.stats_of(u.chat_id, u.interaction_info.as_ref());
+                if self.set_stats(u.message_id, stats) {
+                    self.redraw_row(u.message_id);
+                }
                 // Channels report every new view this way: no reason to rebuild the row.
                 let is_changed = self
                     .find_row(u.message_id)
@@ -46,9 +54,10 @@ impl MessageHistory {
     }
 
     pub(super) fn append_message(&mut self, message: &Message, sender: &ComponentSender<Self>) {
-        if self.chat_id != Some(message.chat_id) {
+        if !self.is_shown_here(message) {
             return;
         }
+        self.newest_comment_id = self.newest_comment_id.max(message.id);
         // The loaded page ends before the newest messages: appending would leave a gap.
         if self.has_newer {
             if message.is_outgoing {
@@ -65,7 +74,7 @@ impl MessageHistory {
         self.messages.insert(position, row);
         self.regroup(position.saturating_sub(1));
         self.regroup(position);
-        mark_read(message.chat_id, vec![message.id]);
+        self.mark_read(vec![message.id]);
 
         if should_scroll {
             self.scroll_to_bottom();
@@ -244,7 +253,9 @@ impl MessageHistory {
         let store = self.store.borrow();
         let chat = store.chats.get(&message.chat_id);
         let reply = match &message.reply_to {
-            Some(MessageReplyTo::Message(r)) => Some(self.reply_shown(message, r, sender, pending)),
+            Some(MessageReplyTo::Message(r)) if !self.answers_post(r) => {
+                Some(self.reply_shown(message, r, sender, pending))
+            }
             _ => None,
         };
         let shows_author = chat.is_some_and(store::is_group) && !message.is_outgoing;
@@ -263,6 +274,8 @@ impl MessageHistory {
             forwarded_from: message
                 .forward_info
                 .as_ref()
+                // The post is forwarded to the group from its channel, which its author names.
+                .filter(|_| !self.is_post(message.id))
                 .map(|info| message_body::snippet(&store.origin_name(&info.origin))),
             markup: String::new(),
             plain: String::new(),
@@ -289,6 +302,9 @@ impl MessageHistory {
             accent: store.sender_accent(&message.sender_id),
             arrived: is_new.then(Instant::now),
             reactions: reactions::from_info(message.interaction_info.as_ref()),
+            stats: Rc::new(RefCell::new(
+                self.stats_of(message.chat_id, message.interaction_info.as_ref()),
+            )),
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             is_selected: false,
@@ -296,6 +312,23 @@ impl MessageHistory {
         };
         row.set_content(&message.content);
         row
+    }
+
+    fn stats_of(&self, chat_id: i64, info: Option<&MessageInteractionInfo>) -> Stats {
+        let store = self.store.borrow();
+        let is_channel = store.chats.get(&chat_id).is_some_and(is_channel);
+        Stats::of(info, is_channel, &store)
+    }
+
+    fn is_post(&self, message_id: i64) -> bool {
+        self.thread
+            .as_ref()
+            .is_some_and(|thread| thread.is_post(message_id))
+    }
+
+    /// Every comment replies to the post: only a quote of it is worth showing.
+    fn answers_post(&self, reply: &MessageReplyToMessage) -> bool {
+        self.is_post(reply.message_id) && reply.quote.as_ref().is_none_or(|quote| !quote.is_manual)
     }
 
     /// The quoted message from the loaded rows, or a placeholder while TDLib fetches it.
@@ -365,6 +398,9 @@ impl MessageHistory {
     }
 
     pub(super) fn last_message_id(&self) -> i64 {
+        if self.thread.is_some() {
+            return self.newest_comment_id;
+        }
         let store = self.store.borrow();
         self.chat_id
             .and_then(|id| store.chats.get(&id))
@@ -462,9 +498,15 @@ impl MessageHistory {
         let Some(chat_id) = chat_of(update) else {
             return;
         };
-        if self.chat_id == Some(chat_id) {
+        if self.chat_id == Some(chat_id) && self.thread.is_none() {
             return;
         }
+        let stats = match update {
+            Update::MessageInteractionInfo(u) => {
+                self.stats_of(chat_id, u.interaction_info.as_ref())
+            }
+            _ => Stats::default(),
+        };
         let Some(rows) = self.cache.rows_mut(chat_id) else {
             return;
         };
@@ -488,6 +530,7 @@ impl MessageHistory {
             Update::MessageInteractionInfo(u) => {
                 if let Some(row) = rows.iter_mut().find(|row| row.id == u.message_id) {
                     row.reactions = reactions::from_info(u.interaction_info.as_ref());
+                    row.stats.replace(stats);
                 }
             }
             Update::DeleteMessages(u) => rows.retain(|row| !u.message_ids.contains(&row.id)),

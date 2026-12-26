@@ -1,8 +1,9 @@
 use gettextrs::{gettext, ngettext};
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
@@ -14,17 +15,16 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
-use crate::components::avatar;
 use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
+use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{MessageRow, Reply, album, beside};
 use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
-use crate::features::chat_info;
 use crate::features::forward::{self, Forward};
 use crate::features::media::{self, Media, MediaKind, MediaState, viewer};
 use crate::features::reactions::{self, Pick};
@@ -39,6 +39,7 @@ use cache::HistoryCache;
 use delete::DeleteChoice;
 use jump::Target;
 use menu::MESSAGE_ACTIONS;
+use thread::Thread;
 
 mod cache;
 mod delete;
@@ -49,6 +50,7 @@ pub mod menu;
 mod paging;
 mod reply;
 mod source;
+pub mod thread;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
 const SKELETON_DELAY: Duration = Duration::from_millis(300);
@@ -58,6 +60,9 @@ const GREETING: &str = "👋";
 pub struct MessageHistory {
     store: SharedStore,
     chat_id: Option<i64>,
+    /// Set while only the comments of one post are shown, in their discussion group.
+    thread: Option<Arc<Thread>>,
+    newest_comment_id: i64,
     messages: TypedListView<MessageRow, gtk::NoSelection>,
     glide: Glide,
     is_loading: bool,
@@ -84,6 +89,10 @@ pub struct MessageHistory {
     /// Lights up once its row is loaded.
     awaits_highlight: Option<Target>,
     lit_row: Option<i64>,
+    /// The topmost message of a chat that was left while scrolled up, and how far down it was.
+    left_at: HashMap<i64, (i64, f64)>,
+    /// Goes back to its place once its row is loaded.
+    awaits_place: Option<(i64, f64)>,
     /// Counts the highlights, so an older one's timer doesn't end a newer one.
     highlight_count: u64,
     transition: Transition,
@@ -103,6 +112,10 @@ struct PendingDelete {
 #[derive(Debug)]
 pub enum HistoryMsg {
     Open(i64),
+    /// Shows the comments of a channel post.
+    OpenThread(Arc<Thread>),
+    /// After `Open`: goes back to where the chat was left.
+    Return,
     Close,
     /// Log out: close and forget the cached history of every chat.
     Reset,
@@ -127,12 +140,15 @@ pub enum HistoryMsg {
     },
     /// A double click beside a message.
     ReplyBeside(i64),
+    /// The button below a channel post.
+    OpenComments(i64),
     /// A click on the sender's name or photo: their profile.
     OpenSender(i64),
     /// The button on a contact message.
     OpenContact(i64),
     RetractVote(i64),
     ShowProfile(Result<i64, TdError>),
+    ShowChat(Result<i64, TdError>),
     Pin(i64),
     Unpin(i64),
     /// A click on a message's picture: the viewer.
@@ -174,7 +190,12 @@ pub enum HistoryMsg {
 #[derive(Debug)]
 pub enum HistoryOutput {
     Toast(String),
-    OpenChat(i64),
+    Visit(i64),
+    OpenProfile(i64),
+    OpenComments {
+        chat_id: i64,
+        message_id: i64,
+    },
     /// A message of another chat.
     OpenMessage {
         chat_id: i64,
@@ -205,6 +226,7 @@ pub enum HistoryOutput {
 pub enum HistoryCmd {
     History {
         chat_id: i64,
+        generation: u64,
         messages: Vec<Message>,
     },
     LocalHistory {
@@ -220,6 +242,7 @@ pub enum HistoryCmd {
     /// A newer page after a jump, newest first.
     Newer {
         chat_id: i64,
+        generation: u64,
         messages: Vec<Message>,
     },
     Around {
@@ -386,6 +409,8 @@ impl Component for MessageHistory {
         let model = MessageHistory {
             store,
             chat_id: None,
+            thread: None,
+            newest_comment_id: 0,
             messages: TypedListView::new(),
             glide: Glide::install(scroller),
             is_loading: false,
@@ -404,6 +429,8 @@ impl Component for MessageHistory {
             announced_selection: None,
             awaits_highlight: None,
             lit_row: None,
+            left_at: HashMap::new(),
+            awaits_place: None,
             highlight_count: 0,
             transition: Transition::new(scroller),
             seen_rows: Vec::new(),
@@ -467,10 +494,13 @@ impl Component for MessageHistory {
 
         match msg {
             HistoryMsg::Open(chat_id) => self.open(chat_id, &sender),
+            HistoryMsg::OpenThread(thread) => self.open_thread(thread, &sender),
+            HistoryMsg::Return => self.return_to_place(&sender),
             HistoryMsg::Close => self.close(&sender),
             HistoryMsg::Reset => {
                 self.close(&sender);
                 self.cache.clear();
+                self.left_at.clear();
             }
             HistoryMsg::Td(update) => self.apply(*update, &sender),
             HistoryMsg::ChatChanged => self.refresh_receipts(),
@@ -501,9 +531,20 @@ impl Component for MessageHistory {
             HistoryMsg::ReplyBeside(message_id) => self.reply_beside(message_id, &sender),
             HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
             HistoryMsg::RetractVote(message_id) => self.retract_vote(message_id),
+            HistoryMsg::OpenComments(message_id) => {
+                if let (None, Some(chat_id)) = (&self.selection, self.chat_id) {
+                    let _ = sender.output(HistoryOutput::OpenComments {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
             HistoryMsg::OpenSender(message_id) => self.open_sender(message_id, &sender),
-            HistoryMsg::ShowProfile(Ok(chat_id)) => self.show_profile(chat_id, root, &sender),
-            HistoryMsg::ShowProfile(Err(error)) => {
+            HistoryMsg::ShowProfile(Ok(chat_id)) => self.show_profile(chat_id, &sender),
+            HistoryMsg::ShowChat(Ok(chat_id)) => {
+                let _ = sender.output(HistoryOutput::Visit(chat_id));
+            }
+            HistoryMsg::ShowProfile(Err(error)) | HistoryMsg::ShowChat(Err(error)) => {
                 let _ = sender.output(HistoryOutput::Toast(error.to_string()));
             }
             HistoryMsg::Pin(message_id) => {
@@ -552,12 +593,16 @@ impl Component for MessageHistory {
 
     fn update_cmd(&mut self, cmd: HistoryCmd, sender: ComponentSender<Self>, root: &Self::Root) {
         match cmd {
-            HistoryCmd::History { chat_id, messages } => {
-                self.prepend_history(chat_id, messages, &sender)
-            }
-            HistoryCmd::Newer { chat_id, messages } => {
-                self.append_newer(chat_id, messages, &sender)
-            }
+            HistoryCmd::History {
+                chat_id,
+                generation,
+                messages,
+            } => self.prepend_history(chat_id, generation, messages, &sender),
+            HistoryCmd::Newer {
+                chat_id,
+                generation,
+                messages,
+            } => self.append_newer(chat_id, generation, messages, &sender),
             HistoryCmd::LocalHistory {
                 chat_id,
                 generation,
@@ -630,6 +675,11 @@ impl MessageHistory {
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
+        if self.thread.take().is_some() {
+            self.reset_history();
+            return;
+        }
+        self.remember_place(chat_id);
 
         // A range away from the latest message would leave a gap above the next sync page;
         // a quote still loading would stay a placeholder, its answer finds no open row.
@@ -714,7 +764,7 @@ impl MessageHistory {
         if let Some((_, row)) = self.find_row(message_id)
             && let Some(Card::Contact(contact)) = row.card
         {
-            self.open_user(contact.user_id, sender);
+            self.open_user(contact.user_id, HistoryMsg::ShowProfile, sender);
         }
     }
 
@@ -727,15 +777,23 @@ impl MessageHistory {
         };
 
         match row.sender {
-            MessageSender::User(user) => self.open_user(user.user_id, sender),
+            MessageSender::User(user) => {
+                self.open_user(user.user_id, HistoryMsg::ShowProfile, sender)
+            }
             MessageSender::Chat(chat) => sender.input(HistoryMsg::ShowProfile(Ok(chat.chat_id))),
         }
     }
 
-    /// A private chat's id is its user's id.
-    fn open_user(&self, user_id: i64, sender: &ComponentSender<Self>) {
+    /// Asks for the chat with a user and hands it to `then`.
+    fn open_user(
+        &self,
+        user_id: i64,
+        then: fn(Result<i64, TdError>) -> HistoryMsg,
+        sender: &ComponentSender<Self>,
+    ) {
+        // A private chat's id is its user's id.
         if self.store.borrow().chats.contains_key(&user_id) {
-            sender.input(HistoryMsg::ShowProfile(Ok(user_id)));
+            sender.input(then(Ok(user_id)));
             return;
         }
         let sender = sender.clone();
@@ -747,7 +805,7 @@ impl MessageHistory {
             ))
             .await
             .map(|enums::Chat::Chat(chat)| chat.id);
-            sender.input(HistoryMsg::ShowProfile(chat));
+            sender.input(then(chat));
         });
     }
 
@@ -758,31 +816,30 @@ impl MessageHistory {
             return;
         }
         match links::person(uri) {
-            Some(Person::User(user_id)) => self.open_user(user_id, sender),
+            Some(Person::User(user_id)) => self.open_user(user_id, HistoryMsg::ShowChat, sender),
             Some(Person::Username(name)) => {
                 let sender = sender.clone();
                 relm4::spawn(async move {
                     let chat = call(functions::search_public_chat(name, tdlib::client_id()))
                         .await
                         .map(|enums::Chat::Chat(chat)| chat.id);
-                    sender.input(HistoryMsg::ShowProfile(chat));
+                    sender.input(HistoryMsg::ShowChat(chat));
                 });
             }
             None => links::open(root, uri),
         }
     }
 
-    fn show_profile(&self, chat_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
+    /// A person's profile; a group or a channel opens itself, as in the other clients.
+    fn show_profile(&self, chat_id: i64, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
         let Some(chat) = store.chats.get(&chat_id) else {
             return;
         };
-
-        // The message's own photo is this one, so it is decoded already.
-        let photo = store::chat_photo(chat).and_then(|file| avatar::get(file, || ()));
-        let sender = sender.clone();
-        chat_info::present_with_message(root, &store, chat, photo.as_ref(), move || {
-            let _ = sender.output(HistoryOutput::OpenChat(chat_id));
+        let _ = sender.output(if store::is_private(chat) {
+            HistoryOutput::OpenProfile(chat_id)
+        } else {
+            HistoryOutput::Visit(chat_id)
         });
     }
 
