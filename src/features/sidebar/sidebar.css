@@ -47,12 +47,7 @@ headerbar.sidebar-header {
   min-height: 47px;
 }
 
-/* Tight enough for the window buttons and the narrowest sidebar. */
-headerbar.sidebar-header box.start > button,
-headerbar.sidebar-header box.start > menubutton {
-  margin-left: -4px;
-}
-
+/* Keeps the status beside the title. */
 headerbar.sidebar-header .title {
   padding: 0;
 }

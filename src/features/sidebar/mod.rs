@@ -143,8 +143,7 @@ impl SimpleComponent for Sidebar {
                                 },
                             },
 
-                            pack_start = &sidebar_button(true),
-                            pack_start = &gtk::MenuButton {
+                            pack_end = &gtk::MenuButton {
                                 // Our own: themes like Fluent draw open-menu-symbolic as three dots.
                                 set_icon_name: "ggram-menu-symbolic",
                                 set_tooltip_text: Some(&gettext("Main Menu")),
@@ -154,16 +153,7 @@ impl SimpleComponent for Sidebar {
                                 set_primary: true,
                                 set_menu_model: Some(&primary_menu()),
                             },
-
-                            // No private-chat composer exists yet: the pencil starts a group.
-                            pack_end = &gtk::Button {
-                                set_icon_name: "ggram-edit-symbolic",
-                                set_tooltip_text: Some(&gettext("New Group")),
-                                update_property: &[gtk::accessible::Property::Label(&gettext("New Group"))],
-                                set_valign: gtk::Align::Center,
-                                add_css_class: "flat",
-                                connect_clicked => SidebarMsg::NewGroup,
-                            },
+                            pack_end = &sidebar_button(true),
                         },
 
                         add_top_bar = &adw::Banner {
