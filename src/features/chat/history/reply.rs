@@ -132,13 +132,15 @@ impl MessageHistory {
         let quote = reply.quote.clone().filter(|quote| quote.is_manual);
         let quoted = quote
             .as_ref()
-            .map(|quote| markup::preview(Some(&quote.text), ""));
+            .map(|quote| Some(&quote.text))
+            .map(|text| (markup::preview(text, ""), markup::preview_emoji(text)));
         // Only replies to other chats' messages carry the origin.
         let Some(origin) = &reply.origin else {
             let found = self.find_reply(message, reply.message_id, sender, pending);
             return match quoted {
-                Some(markup) => Reply {
+                Some((markup, emoji)) => Reply {
                     markup,
+                    emoji,
                     quote,
                     ..found
                 },
@@ -147,8 +149,13 @@ impl MessageHistory {
         };
         let content = reply.content.as_ref().map(|content| {
             let body = MessageBody::of(content);
-            markup::preview(body.formatted(), &body.summary())
+            let text = body.formatted();
+            let markup = markup::preview(text, &body.summary());
+            (markup, markup::preview_emoji(text))
         });
+        let (markup, emoji) = quoted
+            .or(content)
+            .unwrap_or_else(|| (gettext("Message"), Vec::new()));
         Reply {
             chat_id: reply.chat_id,
             message_id: reply.message_id,
@@ -158,7 +165,8 @@ impl MessageHistory {
                 .as_ref()
                 .and_then(media::media_of)
                 .and_then(Media::into_preview),
-            markup: quoted.or(content).unwrap_or_else(|| gettext("Message")),
+            markup,
+            emoji,
             quote,
         }
     }

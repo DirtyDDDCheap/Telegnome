@@ -8,8 +8,12 @@ use tdlib_rs::enums::UserStatus;
 use tdlib_rs::types::{Chat, File, User};
 
 use crate::components::avatar;
-use crate::modules::identity::{Identity, Special, identity_of};
-use crate::modules::store::{Store, user_name, user_status};
+use crate::components::custom_emoji::{CustomEmoji, EmojiLabel, PREVIEW_SIDE, Places};
+use crate::features::media::animation::set_resting;
+use crate::modules::identity::{Identity, Special};
+use crate::modules::store::{Store, identity_of_user, user_name, user_status};
+
+const BADGE_EMOJI: i32 = 18;
 
 #[derive(Clone, Copy)]
 pub struct TileLayout {
@@ -24,6 +28,8 @@ pub struct TileLayout {
 pub struct ChatTileData {
     pub title: String,
     pub subtitle: String,
+    /// The custom emoji in the subtitle.
+    pub emoji: Places,
     pub photo: Option<File>,
     pub special: Option<Special>,
     pub identity: Option<Identity>,
@@ -36,6 +42,7 @@ impl ChatTileData {
         Self {
             title: store.display_title(chat),
             subtitle: String::new(),
+            emoji: Places::new(),
             photo: crate::modules::store::chat_photo(chat).cloned(),
             special: store.special(chat),
             identity: store.identity(chat, in_list),
@@ -47,9 +54,10 @@ impl ChatTileData {
         Self {
             title: user_name(user),
             subtitle: user_status(user),
+            emoji: Places::new(),
             photo: user.profile_photo.as_ref().map(|photo| photo.small.clone()),
             special: None,
-            identity: identity_of(user.verification_status.as_ref(), user.is_premium),
+            identity: identity_of_user(user),
             is_online: matches!(user.status, UserStatus::Online(_)),
         }
     }
@@ -64,6 +72,7 @@ pub struct ChatTile {
     identity: IdentityBadge,
     title_row: gtk::Box,
     pub subtitle: gtk::Label,
+    subtitle_emoji: EmojiLabel,
     subtitle_column: gtk::Box,
     subtitle_row: gtk::Box,
     has_online_dot: bool,
@@ -105,7 +114,9 @@ impl ChatTile {
         let subtitle_column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
-        subtitle_column.append(&subtitle);
+        let subtitle_emoji = EmojiLabel::new(&subtitle, PREVIEW_SIDE);
+        set_resting(&subtitle_emoji.root, true);
+        subtitle_column.append(&subtitle_emoji.root);
         let subtitle_row = gtk::Box::builder().spacing(4).build();
         subtitle_row.append(&subtitle_column);
 
@@ -133,6 +144,7 @@ impl ChatTile {
             identity,
             title_row,
             subtitle,
+            subtitle_emoji,
             subtitle_column,
             subtitle_row,
             has_online_dot: layout.has_online_dot,
@@ -189,6 +201,7 @@ impl ChatTile {
         self.title.set_label(&data.title);
         self.identity.set(data.identity);
         self.subtitle.set_label(&data.subtitle);
+        self.subtitle_emoji.bind(data.emoji.clone());
     }
 }
 
@@ -254,8 +267,10 @@ pub fn avatar_text(title: &str) -> String {
     }
 }
 
+/// Follows a name: a status emoji, a star or check mark, or a warning.
 pub struct IdentityBadge {
     pub root: gtk::Box,
+    emoji: CustomEmoji,
     icon: gtk::Image,
     chip: gtk::Label,
 }
@@ -270,21 +285,41 @@ impl IdentityBadge {
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
+        // A list of moving badges would never let the screen rest.
+        set_resting(&root, true);
+        let emoji = CustomEmoji::new(BADGE_EMOJI);
+        emoji.root().set_visible(false);
+        emoji.root().add_css_class("identity-badge");
+        root.append(emoji.root());
         root.append(&icon);
         root.append(&chip);
 
-        IdentityBadge { root, icon, chip }
+        IdentityBadge {
+            root,
+            emoji,
+            icon,
+            chip,
+        }
     }
 
     pub fn set(&self, identity: Option<Identity>) {
         let (icon, word) = match identity {
             Some(Identity::Verified) => (Some("ggram-verified-symbolic"), None),
+            Some(Identity::Emoji { is_verified, .. }) => {
+                (is_verified.then_some("ggram-verified-symbolic"), None)
+            }
             Some(Identity::Premium) => (Some("ggram-star-symbolic"), None),
             Some(Identity::Scam) => (None, Some(gettext("SCAM"))),
             Some(Identity::Fake) => (None, Some(gettext("FAKE"))),
             None => (None, None),
         };
 
+        let emoji_id = identity.and_then(Identity::emoji_id);
+        match emoji_id {
+            Some(id) => self.emoji.show(id),
+            None => self.emoji.clear(),
+        }
+        self.emoji.root().set_visible(emoji_id.is_some());
         self.icon.set_icon_name(icon);
         self.icon.set_visible(icon.is_some());
         self.chip.set_label(word.as_deref().unwrap_or_default());

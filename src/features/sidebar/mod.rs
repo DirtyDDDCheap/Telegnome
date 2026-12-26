@@ -13,8 +13,10 @@ use relm4::{
 };
 use tdlib_rs::enums::ChatList as TdChatList;
 
+use crate::components::chat_tile::IdentityBadge;
 use crate::components::widgets::sidebar_button;
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
+use crate::features::picker::status_chooser;
 use crate::modules::store::SharedStore;
 use chat_list::{ChatList, ChatListMsg, ChatListOutput};
 use folders::{Folders, FoldersMsg, FoldersOutput};
@@ -36,6 +38,9 @@ pub struct Sidebar {
     search: Controller<GlobalSearch>,
     contacts: Controller<Contacts>,
     bottom_bar: PageButtons,
+    /// The user's own status emoji; only Premium users have one.
+    status: IdentityBadge,
+    has_status: bool,
     search_entry: gtk::SearchEntry,
     page: Page,
     is_collapsed: bool,
@@ -117,9 +122,25 @@ impl SimpleComponent for Sidebar {
                         add_top_bar = &adw::HeaderBar {
                             add_css_class: "sidebar-header",
                             #[wrap(Some)]
-                            set_title_widget = &adw::WindowTitle::new(&gettext("Chats"), "") {
-                                #[watch]
-                                set_title: &if model.is_archive_shown { gettext("Archived Chats") } else { gettext("Chats") },
+                            set_title_widget = &gtk::Box {
+                                set_spacing: 2,
+
+                                adw::WindowTitle::new(&gettext("Chats"), "") {
+                                    #[watch]
+                                    set_title: &if model.is_archive_shown { gettext("Archived Chats") } else { gettext("Chats") },
+                                },
+
+                                gtk::MenuButton {
+                                    add_css_class: "flat",
+                                    add_css_class: "own-status",
+                                    set_valign: gtk::Align::Center,
+                                    set_child: Some(&model.status.root),
+                                    set_popover: Some(&status_popover),
+                                    #[watch]
+                                    set_visible: model.has_status && !model.is_archive_shown,
+                                    set_tooltip_text: Some(&gettext("Change Emoji Status")),
+                                    update_property: &[gtk::accessible::Property::Label(&gettext("Change Emoji Status"))],
+                                },
                             },
 
                             pack_start = &sidebar_button(true),
@@ -295,6 +316,11 @@ impl SimpleComponent for Sidebar {
         });
         search_entry.add_controller(keys);
 
+        let toasts = sender.input_sender().clone();
+        let status_popover = status_chooser::popover(move |error| {
+            toasts.emit(SidebarMsg::Toast(error));
+        });
+
         let model = Sidebar {
             store,
             chat_list,
@@ -302,6 +328,8 @@ impl SimpleComponent for Sidebar {
             search,
             contacts,
             bottom_bar,
+            status: IdentityBadge::new(),
+            has_status: false,
             search_entry,
             page: Page::Chats,
             is_collapsed: false,
@@ -329,6 +357,7 @@ impl SimpleComponent for Sidebar {
     fn update(&mut self, msg: SidebarMsg, sender: ComponentSender<Self>) {
         match msg {
             SidebarMsg::Changed(chat_id) => {
+                self.refresh_status();
                 self.chat_list.emit(ChatListMsg::Changed(chat_id));
                 self.refresh_unread();
             }
@@ -349,6 +378,7 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::Restore(chat_id) => self.chat_list.emit(ChatListMsg::Restore(chat_id)),
             SidebarMsg::Loaded => {
+                self.refresh_status();
                 self.chat_list.emit(ChatListMsg::Loaded);
                 self.refresh_unread();
             }
@@ -411,6 +441,12 @@ impl SimpleComponent for Sidebar {
 }
 
 impl Sidebar {
+    fn refresh_status(&mut self) {
+        let identity = self.store.borrow().my_identity();
+        self.has_status = identity.is_some();
+        self.status.set(identity);
+    }
+
     fn refresh_unread(&self) {
         let unread = self.store.borrow().unread_count(&TdChatList::Main);
         self.bottom_bar.set_unread(unread);

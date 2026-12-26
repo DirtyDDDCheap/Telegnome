@@ -21,10 +21,11 @@ use tdlib_rs::enums::{MessageContent, MessageSender};
 use tdlib_rs::types::{File, FormattedText, TextQuote};
 
 use crate::components::avatar;
-use crate::components::custom_emoji::EmojiLabel;
+use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
+use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind};
 use crate::features::reactions::{self, Reaction};
 use crate::modules::markup;
@@ -149,6 +150,8 @@ pub struct Reply {
     pub author: String,
     /// One line with its formatting.
     pub markup: String,
+    /// The custom emoji in it.
+    pub emoji: Places,
     /// The part of the message that was quoted, and `markup` shows it.
     pub quote: Option<TextQuote>,
     /// The replied message's picture.
@@ -311,6 +314,7 @@ impl MessageRow {
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
             (self.is_captioned_media(), "captioned"),
+            (self.has_heading(), "headed"),
         ];
 
         let mut classes = vec!["bubble", side];
@@ -327,6 +331,15 @@ impl MessageRow {
         self.media
             .as_ref()
             .is_some_and(|media| media.kind == MediaKind::Sticker)
+    }
+
+    fn has_author_line(&self) -> bool {
+        self.shows_author && self.starts_group
+    }
+
+    /// Something stands above the picture or text.
+    fn has_heading(&self) -> bool {
+        self.has_author_line() || self.forwarded_from.is_some() || self.reply.is_some()
     }
 
     fn is_captioned_media(&self) -> bool {
@@ -378,6 +391,7 @@ pub struct MessageRowWidgets {
     reply: gtk::Box,
     reply_author: gtk::Label,
     reply_text: gtk::Label,
+    reply_emoji: EmojiLabel,
     reply_thumbnail: Thumbnail,
     reply_quote_icon: gtk::Image,
     text_row: gtk::Grid,
@@ -490,8 +504,18 @@ impl RelmListItem for MessageRow {
                 },
             }
         }
-        let emoji_text = EmojiLabel::new(&text);
+        let emoji_text = EmojiLabel::new(&text, custom_emoji::SIDE);
         let text_root = &emoji_text.root;
+        // Asks for no width: a bubble is as wide as its message or the name in the reply.
+        let reply_text = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .max_width_chars(0)
+            .build();
+        let reply_emoji = EmojiLabel::new(&reply_text, PREVIEW_SIDE);
+        set_resting(&reply_emoji.root, true);
+        let reply_text_root = &reply_emoji.root;
         let reply_thumbnail = Thumbnail::new();
         let reply_picture = &reply_thumbnail.root;
         let date = Meta::new(&["message-meta", "numeric"]);
@@ -593,7 +617,7 @@ impl RelmListItem for MessageRow {
                                         set_spacing: 8,
 
                                         #[local_ref]
-                                        reply_picture -> gtk::Picture {},
+                                        reply_picture -> gtk::Overlay {},
 
                                         gtk::Box {
                                             set_orientation: gtk::Orientation::Vertical,
@@ -609,13 +633,8 @@ impl RelmListItem for MessageRow {
                                                 set_max_width_chars: 30,
                                             },
 
-                                            #[name = "reply_text"]
-                                            gtk::Label {
-                                                set_xalign: 0.0,
-                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
-                                                set_single_line_mode: true,
-                                                set_max_width_chars: 40,
-                                            },
+                                            #[local_ref]
+                                            reply_text_root -> gtk::Overlay {},
                                         },
 
                                         #[name = "reply_quote_icon"]
@@ -767,6 +786,7 @@ impl RelmListItem for MessageRow {
                 reply,
                 reply_author,
                 reply_text,
+                reply_emoji,
                 reply_thumbnail,
                 reply_quote_icon,
                 text_row,
@@ -850,9 +870,7 @@ impl RelmListItem for MessageRow {
         widgets
             .author
             .set_css_classes(&["message-author", name_color(self.accent)]);
-        widgets
-            .author
-            .set_visible(self.shows_author && self.starts_group);
+        widgets.author.set_visible(self.has_author_line());
 
         widgets.forward.set_visible(self.forwarded_from.is_some());
         if let Some(name) = &self.forwarded_from {
@@ -867,6 +885,7 @@ impl RelmListItem for MessageRow {
             widgets.reply_author.set_label(&reply.author);
             widgets.reply_author.set_visible(!reply.author.is_empty());
             widgets.reply_text.set_markup(&reply.markup);
+            widgets.reply_emoji.bind(reply.emoji.clone());
             widgets.reply_thumbnail.show(reply.image.as_ref());
             widgets.reply_quote_icon.set_visible(reply.quote.is_some());
         }
@@ -880,7 +899,8 @@ impl RelmListItem for MessageRow {
         }
 
         widgets.text.set_markup(self.shown_markup());
-        widgets.light.text.bind(self.shown_formatted_ref());
+        let emoji = self.shown_formatted_ref().map(custom_emoji::emoji_in);
+        widgets.light.text.bind(emoji.unwrap_or_default());
         // The minimum is for wrapping only: it would leave a gap after a short text.
         let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
         widgets
@@ -899,7 +919,10 @@ impl RelmListItem for MessageRow {
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         // The time goes to the end of what is wider than the text.
         let has_comments = self.shown_stats().1.comments.is_some();
-        let is_at_end = self.card.is_some() || self.is_captioned_media() || has_comments;
+        let is_at_end = self.card.is_some()
+            || self.reply.is_some()
+            || self.is_captioned_media()
+            || has_comments;
         widgets.date.root.set_hexpand(is_at_end);
         widgets.text_row.set_visible(!has_stamp);
         widgets.stats.show(self);

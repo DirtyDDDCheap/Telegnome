@@ -1,7 +1,8 @@
-use gettextrs::gettext;
+use gettextrs::{gettext, ngettext};
 use relm4::gtk::gio;
 
 use super::HistoryMsg;
+use crate::components::custom_emoji;
 use crate::components::message_bubble::MessageRow;
 use crate::components::message_bubble::card::Card;
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
@@ -34,6 +35,7 @@ const ENTRIES: &[EntryOf] = &[
     select,
     edit,
     delete,
+    emoji_sets,
 ];
 
 pub fn fill_message_menu(menu: &gio::Menu, clicked: &Clicked) {
@@ -127,6 +129,17 @@ fn delete(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Delete"), "msg.delete", row)
 }
 
+fn emoji_sets(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let count = custom_emoji::sets_in(&row.shown_formatted()).len();
+    let label = ngettext(
+        "This message contains emoji from {count} set",
+        "This message contains emoji from {count} sets",
+        count as u32,
+    );
+    let label = label.replace("{count}", &count.to_string());
+    item(label, "msg.emoji-sets", row).filter(|_| count > 0)
+}
+
 pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "reply",
@@ -155,6 +168,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "save-gif",
         msg: HistoryMsg::SaveGif,
+    },
+    IdAction {
+        name: "emoji-sets",
+        msg: HistoryMsg::ShowEmojiSets,
     },
     IdAction {
         name: "open-media",

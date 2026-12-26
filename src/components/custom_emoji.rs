@@ -18,9 +18,17 @@ use crate::libs::tdlib::{call, client_id};
 
 /// In a line of text.
 pub const SIDE: i32 = 20;
+/// In the smaller text of previews.
+pub const PREVIEW_SIDE: i32 = 18;
+/// Out of sight.
+const NOWHERE: i32 = -10_000;
+/// Marks the "…" of a cut text (PANGO_ANALYSIS_FLAG_IS_ELLIPSIS).
+const IS_ELLIPSIS: u8 = 1 << 1;
 /// TDLib answers for this many at a time.
 const REQUEST_LIMIT: usize = 200;
 
+/// Where a text has custom emoji, in bytes, and which.
+pub type Places = Vec<(Range<u32>, i64)>;
 type OnFound = Box<dyn FnOnce(&Sticker)>;
 
 thread_local! {
@@ -34,6 +42,20 @@ pub fn id_of(sticker: &Sticker) -> Option<i64> {
         StickerFullType::CustomEmoji(emoji) => Some(emoji.custom_emoji_id),
         _ => None,
     }
+}
+
+/// The sets of the custom emoji in a text, as far as the emoji are loaded.
+pub fn sets_in(text: &FormattedText) -> Vec<i64> {
+    let mut sets = Vec::new();
+    KNOWN.with_borrow(|known| {
+        for (_, id) in emoji_in(text) {
+            let set = known.get(&id).map_or(0, |sticker| sticker.set_id);
+            if set != 0 && !sets.contains(&set) {
+                sets.push(set);
+            }
+        }
+    });
+    sets
 }
 
 /// Drawn in one color, which is the text's.
@@ -163,6 +185,8 @@ struct Spot {
     /// The bytes of the emoji that the picture stands for.
     range: Range<u32>,
     picture: CustomEmoji,
+    /// Behind the "…" of a cut text.
+    is_cut_off: Cell<bool>,
 }
 
 /// A label with pictures over its custom emoji. The text keeps the plain emoji: it gives the
@@ -171,13 +195,14 @@ struct Spot {
 pub struct EmojiLabel {
     pub root: gtk::Overlay,
     label: gtk::Label,
+    side: i32,
     spots: Rc<RefCell<Vec<Spot>>>,
     /// Such as a highlight.
     extra: Rc<RefCell<Vec<pango::Attribute>>>,
 }
 
 impl EmojiLabel {
-    pub fn new(label: &gtk::Label) -> Self {
+    pub fn new(label: &gtk::Label, side: i32) -> Self {
         let root = gtk::Overlay::builder().child(label).build();
         label
             .bind_property("visible", &root, "visible")
@@ -185,19 +210,33 @@ impl EmojiLabel {
             .build();
 
         let spots: Rc<RefCell<Vec<Spot>>> = Rc::default();
-        let (placed, text) = (spots.clone(), label.clone());
+        let extra: Rc<RefCell<Vec<pango::Attribute>>> = Rc::default();
+        let (placed, text, others) = (spots.clone(), label.clone(), extra.clone());
         root.connect_get_child_position(move |_, child| {
             let spots = placed.borrow();
             let spot = spots
                 .iter()
                 .find(|spot| spot.picture.root().upcast_ref::<gtk::Widget>() == child)?;
-            Some(place_of(&text, spot.range.start))
+            let is_cut_off = is_cut_off(&text.layout(), spot.range.start);
+            if spot.is_cut_off.replace(is_cut_off) != is_cut_off {
+                // Not now: the label is being laid out.
+                let (text, spots, extra) = (text.clone(), placed.clone(), others.clone());
+                glib::idle_add_local_once(move || {
+                    style(&text, &spots.borrow(), &extra.borrow());
+                });
+            }
+            Some(if is_cut_off {
+                gdk::Rectangle::new(NOWHERE, NOWHERE, side, side)
+            } else {
+                place_of(&text, spot.range.start, side)
+            })
         });
         let this = Self {
             root,
             label: label.clone(),
+            side,
             spots,
-            extra: Rc::default(),
+            extra,
         };
         this.style();
         this
@@ -214,19 +253,23 @@ impl EmojiLabel {
     }
 
     /// Goes with the label's new text.
-    pub fn bind(&self, text: Option<&FormattedText>) {
-        let old = self.spots.take();
-        let new = text.map(emoji_in).unwrap_or_default();
-        if old.is_empty() && new.is_empty() {
+    pub fn bind(&self, new: Places) {
+        let is_same = {
+            let old = self.spots.borrow();
+            let old = old.iter().map(|spot| (&spot.range, spot.picture.id.get()));
+            old.eq(new.iter().map(|(range, id)| (range, *id)))
+        };
+        if is_same {
             return;
         }
+        let old = self.spots.take();
         for spot in old {
             spot.picture.clear();
             self.root.remove_overlay(spot.picture.root());
         }
 
         let spots = new.into_iter().map(|(range, id)| {
-            let picture = CustomEmoji::new(SIDE);
+            let picture = CustomEmoji::new(self.side);
             picture.show(id);
             let (label, extra) = (self.label.downgrade(), self.extra.clone());
             let spots = Rc::downgrade(&self.spots);
@@ -235,7 +278,11 @@ impl EmojiLabel {
                     style(&label, &spots.borrow(), &extra.borrow());
                 }
             });
-            Spot { range, picture }
+            Spot {
+                range,
+                picture,
+                is_cut_off: Cell::default(),
+            }
         });
         self.spots.replace(spots.collect());
         for spot in self.spots.borrow().iter() {
@@ -245,7 +292,7 @@ impl EmojiLabel {
     }
 }
 
-fn place_of(label: &gtk::Label, index: u32) -> gdk::Rectangle {
+fn place_of(label: &gtk::Label, index: u32, side: i32) -> gdk::Rectangle {
     let (left, top) = label.layout_offsets();
     let place = label.layout().index_to_pos(index as i32);
     let units = |size: i32| size / pango::SCALE;
@@ -257,11 +304,30 @@ fn place_of(label: &gtk::Label, index: u32) -> gdk::Rectangle {
         .and_then(|parent| label.compute_point(&parent, &graphene::Point::new(0.0, 0.0)));
     let (dx, dy) = bounds.map_or((0, 0), |origin| (origin.x() as i32, origin.y() as i32));
     gdk::Rectangle::new(
-        dx + x + (width - SIDE) / 2,
-        dy + y + (height - SIDE) / 2,
-        SIDE,
-        SIDE,
+        dx + x + (width - side) / 2,
+        dy + y + (height - side) / 2,
+        side,
+        side,
     )
+}
+
+fn is_cut_off(layout: &pango::Layout, index: u32) -> bool {
+    if !layout.is_ellipsized() {
+        return false;
+    }
+    let mut runs = layout.iter();
+    loop {
+        if let Some(run) = runs.run_readonly() {
+            let item = run.item();
+            let hidden = item.offset()..item.offset() + item.length();
+            if item.analysis().flags() & IS_ELLIPSIS != 0 && hidden.contains(&(index as i32)) {
+                return true;
+            }
+        }
+        if !runs.next_run() {
+            return false;
+        }
+    }
 }
 
 fn style(label: &gtk::Label, spots: &[Spot], extra: &[pango::Attribute]) {
@@ -270,7 +336,9 @@ fn style(label: &gtk::Label, spots: &[Spot], extra: &[pango::Attribute]) {
     for attribute in extra {
         attributes.insert(attribute.clone());
     }
-    for spot in spots.iter().filter(|spot| has_picture(spot.picture.root())) {
+    // The "…" looks like the first thing it hides, which must not be transparent.
+    let is_replaced = |spot: &&Spot| !spot.is_cut_off.get() && has_picture(spot.picture.root());
+    for spot in spots.iter().filter(is_replaced) {
         let mut hidden = pango::AttrInt::new_foreground_alpha(1);
         hidden.set_start_index(spot.range.start);
         hidden.set_end_index(spot.range.end);
@@ -280,7 +348,7 @@ fn style(label: &gtk::Label, spots: &[Spot], extra: &[pango::Attribute]) {
 }
 
 /// The custom emoji of a text and their places in bytes; Telegram counts UTF-16 units.
-fn emoji_in(text: &FormattedText) -> Vec<(Range<u32>, i64)> {
+pub fn emoji_in(text: &FormattedText) -> Places {
     let emoji = text
         .entities
         .iter()

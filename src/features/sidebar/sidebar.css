@@ -47,6 +47,16 @@ headerbar.sidebar-header {
   min-height: 47px;
 }
 
+/* Tight enough for the window buttons and the narrowest sidebar. */
+headerbar.sidebar-header box.start > button,
+headerbar.sidebar-header box.start > menubutton {
+  margin-left: -4px;
+}
+
+headerbar.sidebar-header .title {
+  padding: 0;
+}
+
 /* The page bar: a floating pill of tabs over the list. */
 box.bottom-bar {
   padding: 4px;
@@ -84,4 +94,14 @@ statuspage.status-icon-circle image.icon {
 .sidebar-handle:focus-visible,
 .sidebar-handle.dragging {
   border-left-color: var(--accent);
+}
+
+.own-status > button {
+  min-width: 24px;
+  min-height: 28px;
+  padding: 0;
+}
+
+.own-status .identity-badge {
+  margin-left: 0;
 }

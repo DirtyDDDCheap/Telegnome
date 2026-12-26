@@ -9,6 +9,7 @@ use tdlib_rs::types::{Chat, MessageInteractionInfo, ReactionTypeCustomEmoji, Rea
 use crate::components::custom_emoji::CustomEmoji;
 use crate::components::widgets::MenuEntry;
 use crate::features::picker::reaction_chooser;
+use crate::libs::emoji::as_picture;
 use crate::libs::tdlib;
 
 const QUICK_COUNT: usize = 6;
@@ -192,7 +193,8 @@ impl Pill {
         match &reaction.symbol {
             Symbol::Emoji(emoji) => {
                 self.picture.clear();
-                self.label.set_label(&format!("{emoji} {}", reaction.count));
+                self.label
+                    .set_label(&format!("{} {}", as_picture(emoji), reaction.count));
             }
             Symbol::Custom(id) => {
                 self.picture.show(*id);
@@ -326,7 +328,7 @@ fn quick_button(
         .css_classes(["flat", "reaction-quick"])
         .build();
     match symbol {
-        Symbol::Emoji(emoji) => button.set_label(emoji),
+        Symbol::Emoji(emoji) => button.set_label(&as_picture(emoji)),
         Symbol::Custom(id) => {
             let picture = CustomEmoji::new(QUICK_EMOJI);
             picture.show(*id);

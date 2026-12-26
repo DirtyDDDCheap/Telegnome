@@ -34,12 +34,14 @@ use tdlib_rs::types::{
     Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote, Message,
 };
 
+use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
 use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
+use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media};
 use crate::features::picker::{self, Pick};
 use crate::libs::recorder::{self, Clip, Recorder};
@@ -91,6 +93,8 @@ pub struct Composer {
     text: RichText,
     state: ComposerState,
     thumbnail: Thumbnail,
+    target_label: gtk::Label,
+    target_emoji: EmojiLabel,
     /// Mirrors `state != Idle` for the key handler, which must answer synchronously.
     is_composing: Rc<Cell<bool>>,
     draft: DraftState,
@@ -212,7 +216,7 @@ impl Component for Composer {
                     },
 
                     #[local_ref]
-                    thumbnail -> gtk::Picture {},
+                    thumbnail -> gtk::Overlay {},
 
                     gtk::Box {
                         add_css_class: "composer-target-text",
@@ -228,15 +232,8 @@ impl Component for Composer {
                             set_label: model.state.target().map_or("", |t| t.title.as_str()),
                         },
 
-                        gtk::Label {
-                            add_css_class: "caption",
-                            add_css_class: "dim-label",
-                            set_xalign: 0.0,
-                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                            set_single_line_mode: true,
-                            #[watch]
-                            set_markup: model.state.target().map_or("", |t| t.markup.as_str()),
-                        },
+                        #[local_ref]
+                        target_text -> gtk::Overlay {},
                     },
 
                     #[name = "forward_button"]
@@ -488,6 +485,12 @@ impl Component for Composer {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let target_label = gtk::Label::builder()
+            .css_classes(["caption", "dim-label"])
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .build();
         let model = Composer {
             store,
             chat_id: None,
@@ -499,6 +502,8 @@ impl Component for Composer {
             text: RichText::new(),
             state: ComposerState::Idle,
             thumbnail: Thumbnail::new(),
+            target_emoji: EmojiLabel::new(&target_label, PREVIEW_SIDE),
+            target_label,
             is_composing: Rc::new(Cell::new(false)),
             draft: DraftState::None,
             typing: Typing::default(),
@@ -509,6 +514,8 @@ impl Component for Composer {
             elapsed: Duration::ZERO,
         };
         let thumbnail = &model.thumbnail.root;
+        set_resting(&model.target_emoji.root, true);
+        let target_text = &model.target_emoji.root;
         let widgets = view_output!();
         add_menu_actions(&root, &sender);
         format::install(&widgets.composer_view, &model.text);
@@ -769,11 +776,18 @@ impl Composer {
     fn set_state(&mut self, event: Event) {
         self.state = std::mem::take(&mut self.state).next(event);
         self.is_composing.set(self.state != ComposerState::Idle);
-        self.show_thumbnail();
+        self.show_target();
     }
 
-    fn show_thumbnail(&self) {
+    fn show_target(&self) {
         let target = self.state.target();
+        self.target_label
+            .set_markup(target.map_or("", |target| target.markup.as_str()));
+        self.target_emoji.bind(
+            target
+                .map(|target| target.emoji.clone())
+                .unwrap_or_default(),
+        );
         let edit = target.and_then(|target| target.edit.as_ref());
         match edit.and_then(|edit| edit.new_file.as_ref()) {
             Some(path) if attach::is_photo(path) => self.thumbnail.show_path(path),
@@ -937,6 +951,7 @@ impl Composer {
                 gettext("Edit Message")
             },
             markup: markup::preview(Some(&target.text), &target.summary),
+            emoji: markup::preview_emoji(Some(&target.text)),
             image: target.image,
             edit: Some(Edit {
                 original: self.text.get(),
@@ -954,7 +969,7 @@ impl Composer {
             return;
         };
         if self.state.replace_file(path) {
-            self.show_thumbnail();
+            self.show_target();
         } else {
             let error = gettext("The file of this message can't be changed");
             let _ = sender.output(ComposerOutput::Toast(error));
@@ -1007,6 +1022,7 @@ impl Composer {
         self.set_state(Event::Forward(ComposeTarget {
             title: forward.title(),
             markup: forward.markup.clone(),
+            emoji: forward.emoji.clone(),
             image: forward.image.clone(),
             forward: Some(forward),
             ..Default::default()
@@ -1268,6 +1284,7 @@ fn compose_target(target: ReplyTarget) -> ComposeTarget {
         message_id: target.message_id,
         title: gettext("Reply to {author}").replace("{author}", &target.author),
         markup: markup::preview(text, &target.summary),
+        emoji: markup::preview_emoji(text),
         quote: target.quote,
         image: target.image,
         from_chat_id: target.from_chat_id,

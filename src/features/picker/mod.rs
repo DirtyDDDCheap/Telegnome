@@ -6,6 +6,7 @@ mod load;
 pub mod reaction_chooser;
 mod recent;
 pub mod set_dialog;
+pub mod status_chooser;
 mod strip;
 
 use std::cell::Cell;

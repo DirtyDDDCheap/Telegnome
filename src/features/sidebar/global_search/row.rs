@@ -25,6 +25,7 @@ pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
         ChatTileData {
             title: store::user_name(user),
             subtitle: username,
+            emoji: Vec::new(),
             photo: user.profile_photo.as_ref().map(|p| p.small.clone()),
             special: None,
             identity: None,

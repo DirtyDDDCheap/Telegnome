@@ -9,6 +9,7 @@ use tdlib_rs::types::{
 
 use super::attach::is_photo;
 use super::edit::Edit;
+use crate::components::custom_emoji::Places;
 use crate::features::forward::Forward;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -17,6 +18,8 @@ pub struct ComposeTarget {
     pub title: String,
     /// One line about the message.
     pub markup: String,
+    /// The custom emoji in it.
+    pub emoji: Places,
     /// The part of the message that a reply quotes.
     pub quote: Option<InputTextQuote>,
     /// The replied message's picture.
@@ -106,6 +109,7 @@ impl ComposerState {
                 .unwrap_or_default()
         };
         target.markup = glib::markup_escape_text(&text).into();
+        target.emoji.clear();
         edit.new_file = Some(path);
         true
     }

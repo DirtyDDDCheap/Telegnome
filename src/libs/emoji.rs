@@ -10,10 +10,27 @@ const DATA: &str = "/org/gtk/libgtk/emoji/en.data";
 const DATA_TYPE: &str = "a(aussasasu)";
 /// Joins the parts of the skin tone samples, which are not emoji on their own.
 const COMPONENTS: u32 = 2;
+/// Glues the parts of one emoji together.
+const JOINER: char = '\u{200d}';
 /// Forces the picture form of a character that is also a plain symbol.
 const PICTURE: char = '\u{fe0f}';
 
 pub const SKIN_TONES: [char; 5] = ['🏻', '🏼', '🏽', '🏾', '🏿'];
+
+/// Telegram leaves out what makes a symbol such as ❤ a picture in its reactions.
+pub fn as_picture(emoji: &str) -> String {
+    let mut text = String::new();
+    let mut codes = emoji.chars().peekable();
+    while let Some(code) = codes.next() {
+        text.push(code);
+        let is_symbol =
+            ('\u{2000}'..'\u{3300}').contains(&code) && ![JOINER, PICTURE].contains(&code);
+        if is_symbol && codes.peek() != Some(&PICTURE) {
+            text.push(PICTURE);
+        }
+    }
+    text
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Emoji {
@@ -93,6 +110,17 @@ fn read() -> Option<Vec<Emoji>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbols_become_pictures() {
+        assert_eq!(as_picture("\u{2764}"), "\u{2764}\u{fe0f}");
+        assert_eq!(as_picture("\u{2764}\u{fe0f}"), "\u{2764}\u{fe0f}");
+        assert_eq!(
+            as_picture("\u{2764}\u{200d}\u{1f525}"),
+            "\u{2764}\u{fe0f}\u{200d}\u{1f525}"
+        );
+        assert_eq!(as_picture("🔥"), "🔥");
+    }
 
     #[test]
     fn tones_and_search() {

@@ -230,6 +230,7 @@ impl MessageHistory {
         let author = self.store.borrow().full_author(replied);
         let body = MessageBody::of(&replied.content);
         let markup = markup::preview(body.formatted(), &message_body::text_of(replied));
+        let emoji = markup::preview_emoji(body.formatted());
         let image = media::media_of(&replied.content).and_then(Media::into_preview);
         self.update_row(message_id, |row| {
             if let Some(reply) = &mut row.reply {
@@ -237,6 +238,7 @@ impl MessageHistory {
                 reply.image = image;
                 if reply.quote.is_none() {
                     reply.markup = markup;
+                    reply.emoji = emoji;
                 }
             }
         });
@@ -350,6 +352,7 @@ impl MessageHistory {
                 message_id: replied_id,
                 author: self.full_name(&row),
                 markup: markup::preview(row.formatted.as_ref(), &row.summary),
+                emoji: markup::preview_emoji(row.formatted.as_ref()),
                 quote: None,
                 image: row.media.and_then(Media::into_preview),
             };
@@ -371,6 +374,7 @@ impl MessageHistory {
             message_id: replied_id,
             author: String::new(),
             markup: gettext("Message"),
+            emoji: Vec::new(),
             quote: None,
             image: None,
         }

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 19:09+0000\n"
+"POT-Creation-Date: 2026-12-26 19:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,16 +22,16 @@ msgstr ""
 msgid "Quit"
 msgstr ""
 
-#: src/app/mod.rs:50 src/features/sidebar/mod.rs:457
+#: src/app/mod.rs:50 src/features/sidebar/mod.rs:493
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/app/mod.rs:56 src/features/sidebar/mod.rs:458
+#: src/app/mod.rs:56 src/features/sidebar/mod.rs:494
 msgid "About Telegnome"
 msgstr ""
 
 #: src/app/mod.rs:62 src/features/settings/mod.rs:284
-#: src/features/sidebar/mod.rs:461
+#: src/features/sidebar/mod.rs:497
 msgid "Log Out"
 msgstr ""
 
@@ -39,14 +39,14 @@ msgstr ""
 msgid "Search Chats"
 msgstr ""
 
-#: src/app/mod.rs:74 src/components/widgets.rs:263
-#: src/components/widgets.rs:269
+#: src/app/mod.rs:74 src/components/widgets.rs:264
+#: src/components/widgets.rs:270
 msgid "Toggle Chat List"
 msgstr ""
 
-#: src/app/mod.rs:80 src/app/mod.rs:722 src/components/chat_header.rs:75
-#: src/components/chat_header.rs:76 src/features/profile/mod.rs:81
-#: src/features/profile/mod.rs:82 src/features/settings/mod.rs:70
+#: src/app/mod.rs:80 src/app/mod.rs:722 src/components/chat_header.rs:76
+#: src/components/chat_header.rs:77 src/features/profile/mod.rs:89
+#: src/features/profile/mod.rs:90 src/features/settings/mod.rs:70
 #: src/features/settings/mod.rs:71
 msgid "Back"
 msgstr ""
@@ -61,12 +61,12 @@ msgstr ""
 
 #: src/app/mod.rs:98 src/features/contacts/mod.rs:135
 #: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:147
-#: src/features/sidebar/mod.rs:140 src/features/sidebar/mod.rs:141
-#: src/features/sidebar/mod.rs:455
+#: src/features/sidebar/mod.rs:161 src/features/sidebar/mod.rs:162
+#: src/features/sidebar/mod.rs:491
 msgid "New Group"
 msgstr ""
 
-#: src/app/mod.rs:104 src/components/chat_header.rs:313
+#: src/app/mod.rs:104 src/components/chat_header.rs:325
 msgid "Close Chat"
 msgstr ""
 
@@ -93,7 +93,7 @@ msgstr ""
 #: src/app/mod.rs:704 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:162
-#: src/features/sidebar/mod.rs:120 src/features/sidebar/mod.rs:122
+#: src/features/sidebar/mod.rs:128 src/features/sidebar/mod.rs:130
 #: src/features/sidebar/nav.rs:27
 msgid "Chats"
 msgstr ""
@@ -142,31 +142,31 @@ msgstr ""
 msgid "Updating…"
 msgstr ""
 
-#: src/app/sidebar_resize.rs:32
+#: src/app/sidebar_resize.rs:31
 msgid "Chat list width"
 msgstr ""
 
-#: src/components/chat_header.rs:86 src/components/chat_header.rs:87
+#: src/components/chat_header.rs:87 src/components/chat_header.rs:88
 msgid "Chat Info"
 msgstr ""
 
-#: src/components/chat_header.rs:162 src/components/chat_header.rs:163
+#: src/components/chat_header.rs:171 src/components/chat_header.rs:172
 msgid "Chat Menu"
 msgstr ""
 
-#: src/components/chat_header.rs:171 src/components/chat_header.rs:172
+#: src/components/chat_header.rs:180 src/components/chat_header.rs:181
 msgid "Search in Chat"
 msgstr ""
 
-#: src/components/chat_header.rs:279
+#: src/components/chat_header.rs:291
 msgid "Comments"
 msgstr ""
 
-#: src/components/chat_tile.rs:283
+#: src/components/chat_tile.rs:303
 msgid "SCAM"
 msgstr ""
 
-#: src/components/chat_tile.rs:284
+#: src/components/chat_tile.rs:304
 msgid "FAKE"
 msgstr ""
 
@@ -188,7 +188,7 @@ msgstr ""
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
-#: src/components/composer/attach.rs:146 src/components/widgets.rs:308
+#: src/components/composer/attach.rs:146 src/components/widgets.rs:309
 #: src/features/chat/history/delete.rs:82 src/features/settings/folders.rs:82
 msgid "_Cancel"
 msgstr ""
@@ -210,7 +210,7 @@ msgstr ""
 #: src/components/composer/format.rs:152 src/components/composer/mod.rs:256
 #: src/components/composer/mod.rs:257 src/components/composer/mod.rs:456
 #: src/features/chat/selection/mod.rs:84 src/features/chat/selection/mod.rs:85
-#: src/features/new_group/mod.rs:83 src/features/sidebar/mod.rs:273
+#: src/features/new_group/mod.rs:83 src/features/sidebar/mod.rs:294
 msgid "Cancel"
 msgstr ""
 
@@ -257,12 +257,12 @@ msgstr ""
 msgid "Caption"
 msgstr ""
 
-#: src/components/composer/channel.rs:12 src/features/profile/mod.rs:346
+#: src/components/composer/channel.rs:12 src/features/profile/mod.rs:389
 #: src/features/sidebar/row_actions/mod.rs:73
 msgid "Unmute"
 msgstr ""
 
-#: src/components/composer/channel.rs:14 src/features/profile/mod.rs:348
+#: src/components/composer/channel.rs:14 src/features/profile/mod.rs:391
 #: src/features/sidebar/row_actions/mod.rs:75
 msgid "Mute"
 msgstr ""
@@ -349,7 +349,7 @@ msgstr ""
 
 #: src/components/composer/mod.rs:382 src/components/composer/mod.rs:413
 #: src/features/chat/history/live.rs:373 src/features/chat/history/reply.rs:161
-#: src/features/profile/mod.rs:159
+#: src/features/profile/mod.rs:181
 msgid "Message"
 msgstr ""
 
@@ -361,7 +361,7 @@ msgstr ""
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:870 src/features/chat/history/menu.rs:61
+#: src/components/composer/mod.rs:870 src/features/chat/history/menu.rs:63
 msgid "Reply"
 msgstr ""
 
@@ -397,7 +397,7 @@ msgstr ""
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:1053 src/features/chat/history/mod.rs:880
+#: src/components/composer/mod.rs:1053 src/features/chat/history/mod.rs:897
 msgid "Forward To"
 msgstr ""
 
@@ -548,7 +548,7 @@ msgid "Right answer"
 msgstr ""
 
 #: src/components/message_bubble/card.rs:307
-#: src/features/chat/history/menu.rs:81
+#: src/features/chat/history/menu.rs:83
 msgid "View Profile"
 msgstr ""
 
@@ -718,80 +718,87 @@ msgstr ""
 msgid "This message isn't available"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:59
+#: src/features/chat/history/menu.rs:61
 msgid "Quote and Reply"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:68
+#: src/features/chat/history/menu.rs:70
 msgid "Quote in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:70
+#: src/features/chat/history/menu.rs:72
 msgid "Reply in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:86
+#: src/features/chat/history/menu.rs:88
 msgid "Retract Vote"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:91
+#: src/features/chat/history/menu.rs:93
 msgid "Copy Selected Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:93
+#: src/features/chat/history/menu.rs:95
 msgid "Copy Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:103
+#: src/features/chat/history/menu.rs:105
 msgid "Copy Image"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:111
+#: src/features/chat/history/menu.rs:113
 msgid "Save GIF"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:115
+#: src/features/chat/history/menu.rs:117
 msgid "Edit"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:127 src/features/chat/selection/mod.rs:101
-#: src/features/chat/selection/mod.rs:102 src/features/picker/mod.rs:482
+#: src/features/chat/history/menu.rs:129 src/features/chat/selection/mod.rs:101
+#: src/features/chat/selection/mod.rs:102 src/features/picker/mod.rs:483
 msgid "Delete"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:356
+#: src/features/chat/history/menu.rs:135
+#, rust-format
+msgid "This message contains emoji from {count} set"
+msgid_plural "This message contains emoji from {count} sets"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/chat/history/mod.rs:360
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:357
+#: src/features/chat/history/mod.rs:361
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:363 src/features/chat/history/mod.rs:364
+#: src/features/chat/history/mod.rs:367 src/features/chat/history/mod.rs:368
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:379 src/features/chat/history/mod.rs:380
+#: src/features/chat/history/mod.rs:383 src/features/chat/history/mod.rs:384
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:566
+#: src/features/chat/history/mod.rs:577
 msgid "GIF saved"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:838 src/features/chat/history/mod.rs:922
+#: src/features/chat/history/mod.rs:855 src/features/chat/history/mod.rs:939
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:930
+#: src/features/chat/history/mod.rs:947
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1013
+#: src/features/chat/history/mod.rs:1030
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1105
+#: src/features/chat/history/mod.rs:1122
 msgid "Image copied"
 msgstr ""
 
@@ -943,7 +950,7 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/features/forward/mod.rs:94 src/features/sidebar/mod.rs:268
+#: src/features/forward/mod.rs:94 src/features/sidebar/mod.rs:289
 msgid "Search chats"
 msgstr ""
 
@@ -1003,99 +1010,99 @@ msgstr ""
 msgid "Group Name"
 msgstr ""
 
-#: src/features/picker/dock.rs:118
+#: src/features/picker/dock.rs:116
 msgid "Nothing can be sent here"
 msgstr ""
 
-#: src/features/picker/dock.rs:120
+#: src/features/picker/dock.rs:118
 msgid "Hide Panel"
 msgstr ""
 
-#: src/features/picker/dock.rs:197
+#: src/features/picker/dock.rs:195
 msgid "Panel width"
 msgstr ""
 
-#: src/features/picker/load.rs:28 src/features/picker/mod.rs:344
+#: src/features/picker/load.rs:33 src/features/picker/mod.rs:345
 msgid "Recent"
 msgstr ""
 
-#: src/features/picker/load.rs:30
+#: src/features/picker/load.rs:35
 msgid "Favorites"
 msgstr ""
 
-#: src/features/picker/load.rs:73
+#: src/features/picker/load.rs:105
 msgid "Results"
 msgstr ""
 
-#: src/features/picker/mod.rs:86
+#: src/features/picker/mod.rs:87
 msgid "Emoji"
 msgstr ""
 
-#: src/features/picker/mod.rs:87
+#: src/features/picker/mod.rs:88
 msgid "Stickers"
 msgstr ""
 
-#: src/features/picker/mod.rs:88
+#: src/features/picker/mod.rs:89
 msgid "GIFs"
 msgstr ""
 
-#: src/features/picker/mod.rs:161
+#: src/features/picker/mod.rs:162 src/features/picker/status_chooser.rs:39
 msgid "No Emoji Found"
 msgstr ""
 
-#: src/features/picker/mod.rs:178
+#: src/features/picker/mod.rs:179
 msgid ""
 "No Stickers\n"
 "Click a sticker in a chat to add its set."
 msgstr ""
 
-#: src/features/picker/mod.rs:184
+#: src/features/picker/mod.rs:185
 msgid ""
 "No Saved GIFs\n"
 "Right-click a GIF in a chat to save it."
 msgstr ""
 
-#: src/features/picker/mod.rs:368
+#: src/features/picker/mod.rs:369
 msgid "Smileys & Emotions"
 msgstr ""
 
-#: src/features/picker/mod.rs:369
+#: src/features/picker/mod.rs:370
 msgid "People"
 msgstr ""
 
-#: src/features/picker/mod.rs:370
+#: src/features/picker/mod.rs:371
 msgid "Animals & Nature"
 msgstr ""
 
-#: src/features/picker/mod.rs:371
+#: src/features/picker/mod.rs:372
 msgid "Food & Drink"
 msgstr ""
 
-#: src/features/picker/mod.rs:372
+#: src/features/picker/mod.rs:373
 msgid "Travel & Places"
 msgstr ""
 
-#: src/features/picker/mod.rs:373
+#: src/features/picker/mod.rs:374
 msgid "Activities"
 msgstr ""
 
-#: src/features/picker/mod.rs:374
+#: src/features/picker/mod.rs:375
 msgid "Objects"
 msgstr ""
 
-#: src/features/picker/mod.rs:375
+#: src/features/picker/mod.rs:376
 msgid "Symbols"
 msgstr ""
 
-#: src/features/picker/mod.rs:376
+#: src/features/picker/mod.rs:377
 msgid "Flags"
 msgstr ""
 
-#: src/features/picker/mod.rs:471
+#: src/features/picker/mod.rs:472
 msgid "Remove from Favorites"
 msgstr ""
 
-#: src/features/picker/mod.rs:474
+#: src/features/picker/mod.rs:475
 msgid "Add to Favorites"
 msgstr ""
 
@@ -1103,26 +1110,54 @@ msgstr ""
 msgid "No Reactions"
 msgstr ""
 
-#: src/features/picker/set_dialog.rs:49
+#: src/features/picker/set_dialog.rs:89
+msgid "Emoji Sets"
+msgstr ""
+
+#: src/features/picker/set_dialog.rs:130
+#, rust-format
+msgid "{count} emoji"
+msgid_plural "{count} emoji"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/picker/set_dialog.rs:132
 #, rust-format
 msgid "{count} sticker"
 msgid_plural "{count} stickers"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/picker/set_dialog.rs:116
+#: src/features/picker/set_dialog.rs:231
+msgid "Remove Emoji"
+msgstr ""
+
+#: src/features/picker/set_dialog.rs:232
+msgid "Add Emoji"
+msgstr ""
+
+#: src/features/picker/set_dialog.rs:233
 msgid "Remove Stickers"
 msgstr ""
 
-#: src/features/picker/set_dialog.rs:119
+#: src/features/picker/set_dialog.rs:234
 msgid "Add Stickers"
 msgstr ""
 
-#: src/features/profile/mod.rs:89
+#: src/features/picker/status_chooser.rs:56
+msgid "Remove Status"
+msgstr ""
+
+#: src/features/picker/status_chooser.rs:71 src/features/profile/mod.rs:156
+#: src/features/profile/mod.rs:157
+msgid "Emoji Status"
+msgstr ""
+
+#: src/features/profile/mod.rs:97
 msgid "Profile"
 msgstr ""
 
-#: src/features/profile/mod.rs:185
+#: src/features/profile/mod.rs:207
 msgid "Search"
 msgstr ""
 
@@ -1162,7 +1197,7 @@ msgstr ""
 msgid "Voice"
 msgstr ""
 
-#: src/features/reactions/mod.rs:314
+#: src/features/reactions/mod.rs:316
 msgid "More Reactions"
 msgstr ""
 
@@ -1501,7 +1536,7 @@ msgid "Who can add you to groups and channels"
 msgstr ""
 
 #: src/features/settings/privacy/rule_page.rs:46
-#: src/features/sidebar/mod.rs:194 src/features/sidebar/nav.rs:29
+#: src/features/sidebar/mod.rs:215 src/features/sidebar/nav.rs:29
 msgid "Calls"
 msgstr ""
 
@@ -1657,19 +1692,23 @@ msgstr ""
 msgid "Global Search"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:122 src/features/sidebar/mod.rs:456
+#: src/features/sidebar/mod.rs:130 src/features/sidebar/mod.rs:492
 msgid "Archived Chats"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:129 src/features/sidebar/mod.rs:130
+#: src/features/sidebar/mod.rs:141 src/features/sidebar/mod.rs:142
+msgid "Change Emoji Status"
+msgstr ""
+
+#: src/features/sidebar/mod.rs:150 src/features/sidebar/mod.rs:151
 msgid "Main Menu"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:200
+#: src/features/sidebar/mod.rs:221
 msgid "No Calls"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:201
+#: src/features/sidebar/mod.rs:222
 msgid "Calls aren't supported yet"
 msgstr ""
 
@@ -1848,15 +1887,15 @@ msgstr ""
 msgid "Not authorized"
 msgstr ""
 
-#: src/modules/identity.rs:12
+#: src/modules/identity.rs:15
 msgid "Saved Messages"
 msgstr ""
 
-#: src/modules/identity.rs:13
+#: src/modules/identity.rs:16
 msgid "Replies"
 msgstr ""
 
-#: src/modules/identity.rs:14
+#: src/modules/identity.rs:17
 msgid "Deleted Account"
 msgstr ""
 
@@ -2024,74 +2063,74 @@ msgstr ""
 msgid "Unsupported message"
 msgstr ""
 
-#: src/modules/store.rs:237
+#: src/modules/store.rs:242
 #, rust-format
 msgid "{count} people are {verb}…"
 msgstr ""
 
-#: src/modules/store.rs:246
+#: src/modules/store.rs:251
 #, rust-format
 msgid "{name} is {verb}…"
 msgstr ""
 
-#: src/modules/store.rs:254 src/modules/store.rs:302
+#: src/modules/store.rs:259 src/modules/store.rs:307
 msgid "You"
 msgstr ""
 
-#: src/modules/store.rs:439
+#: src/modules/store.rs:444
 msgid "Unknown"
 msgstr ""
 
-#: src/modules/store.rs:494
+#: src/modules/store.rs:499
 msgid "Channel"
 msgstr ""
 
-#: src/modules/store.rs:516
+#: src/modules/store.rs:521
 msgid "Group"
 msgstr ""
 
-#: src/modules/store.rs:521
+#: src/modules/store.rs:526
 #, rust-format
 msgid "{members}, {online} online"
 msgstr ""
 
-#: src/modules/store.rs:601
+#: src/modules/store.rs:606
 msgid "online"
 msgstr ""
 
-#: src/modules/store.rs:603
+#: src/modules/store.rs:608
 #, rust-format
 msgid "last seen {when}"
 msgstr ""
 
-#: src/modules/store.rs:605
+#: src/modules/store.rs:610
 msgid "last seen recently"
 msgstr ""
 
-#: src/modules/store.rs:606
+#: src/modules/store.rs:611
 msgid "last seen within a week"
 msgstr ""
 
-#: src/modules/store.rs:607
+#: src/modules/store.rs:612
 msgid "last seen within a month"
 msgstr ""
 
-#: src/modules/store.rs:608
+#: src/modules/store.rs:613
 msgid "last seen a long time ago"
 msgstr ""
 
-#: src/modules/store.rs:616
+#: src/modules/store.rs:621
 msgid "recording"
 msgstr ""
 
-#: src/modules/store.rs:621
+#: src/modules/store.rs:626
 msgid "sending a file"
 msgstr ""
 
-#: src/modules/store.rs:622
+#: src/modules/store.rs:627
 msgid "choosing a sticker"
 msgstr ""
 
-#: src/modules/store.rs:623
+#: src/modules/store.rs:628
 msgid "typing"
 msgstr ""

@@ -6,7 +6,7 @@ use relm4::gtk::{gdk, gio};
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
 
 use crate::components::avatar;
-use crate::components::chat_tile::avatar_text;
+use crate::components::chat_tile::{IdentityBadge, avatar_text};
 use crate::components::widgets::{animations_enabled, drag_moves_window, sidebar_button};
 use crate::features::chat::history::thread::Thread;
 use crate::libs::format;
@@ -25,6 +25,7 @@ pub struct Header {
     /// Typing or online: the status is in the accent colour, as in the design.
     is_accented: bool,
     avatar: Option<gdk::Texture>,
+    badge: IdentityBadge,
     has_back: bool,
     is_searching: bool,
     /// The selection bar replaces the header.
@@ -106,16 +107,24 @@ impl Component for Header {
                         set_valign: gtk::Align::Center,
                         set_margin_start: 4,
 
-                        // Header bars ignore hexpand, so the title asks for more width than there
-                        // is: the button then fills the bar, and all of it opens the profile.
+                        gtk::Box {
+                            gtk::Label {
+                                add_css_class: "heading",
+                                add_css_class: "chat-title",
+                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                #[watch]
+                                set_label: &model.title,
+                            },
+
+                            append: &model.badge.root,
+                        },
+
+                        // Header bars ignore hexpand, so this asks for more width than there is:
+                        // the button then fills the bar, and all of it opens the profile.
                         gtk::Inscription {
-                            add_css_class: "heading",
-                            add_css_class: "chat-title",
-                            set_xalign: 0.0,
-                            set_nat_chars: 1000,
-                            set_text_overflow: gtk::InscriptionOverflow::EllipsizeEnd,
-                            #[watch]
-                            set_text: Some(&model.title),
+                            add_css_class: "chat-title-filler",
+                            set_can_target: false,
+                            set_nat_chars: 10_000,
                         },
 
                         gtk::Box {
@@ -195,6 +204,7 @@ impl Component for Header {
             is_typing: false,
             is_accented: false,
             avatar: None,
+            badge: IdentityBadge::new(),
             has_back: false,
             is_searching: false,
             is_selecting: false,
@@ -262,6 +272,8 @@ impl Header {
         };
 
         self.title = store.display_title(chat);
+        let identity = store.identity(chat, false);
+        self.badge.set(identity.filter(|_| self.thread.is_none()));
         let activity = store.chat_activity(chat);
         self.is_typing = activity.is_some();
         self.is_accented = self.is_typing || store.is_online(chat);

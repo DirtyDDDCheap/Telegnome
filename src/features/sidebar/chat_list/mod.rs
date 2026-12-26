@@ -16,6 +16,7 @@ use tdlib_rs::functions;
 use super::SelectDirection;
 use super::row_actions::{ShownList, row_actions};
 use crate::components::chat_tile::ChatTileData;
+use crate::components::custom_emoji;
 use crate::features::media;
 use crate::libs::format::format_date;
 use crate::libs::tdlib;
@@ -391,6 +392,10 @@ impl ChatList {
         };
 
         let is_typing = activity.is_some();
+        let subtitle = activity
+            .map(message_body::plain)
+            .or(preview)
+            .unwrap_or_default();
         let thumbnail = last_message
             .filter(|_| draft.is_none() && !is_typing)
             .and_then(|m| media::preview_thumbnail(&m.content));
@@ -399,7 +404,8 @@ impl ChatList {
             id: chat_id,
             order,
             tile: ChatTileData {
-                subtitle: activity.or(preview).unwrap_or_default(),
+                emoji: custom_emoji::emoji_in(&subtitle),
+                subtitle: subtitle.text,
                 ..ChatTileData::from_chat(&store, chat, true)
             },
             has_mention: chat.unread_mention_count > 0,

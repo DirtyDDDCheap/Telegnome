@@ -11,6 +11,12 @@
   line-height: 20px;
 }
 
+/* Only as tall as it must be. */
+.chat-title-filler {
+  font-size: 1px;
+  margin-bottom: -1px;
+}
+
 /* Three dots, each a small box; GTK CSS has no transforms, so they pulse in opacity. */
 .typing-dot {
   min-width: 6px;

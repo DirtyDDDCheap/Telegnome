@@ -11,8 +11,8 @@ use tdlib_rs::enums::{
     MessageSender, NotificationSettingsScope, Update, UserStatus,
 };
 use tdlib_rs::types::{
-    BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, File, Message, Supergroup,
-    UpdateChatAction, UpdateScopeNotificationSettings, User,
+    BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, File, FormattedText, Message,
+    Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -136,7 +136,12 @@ impl Store {
             Update::User(u) => {
                 let id = u.user.id;
                 self.users.insert(id, u.user);
-                self.chats.contains_key(&id).then_some(id)
+                // The user's own badge shows without a chat.
+                (self.chats.contains_key(&id) || id == self.my_id).then_some(id)
+            }
+            Update::ChatEmojiStatus(u) => {
+                self.chats.get_mut(&u.chat_id)?.emoji_status = u.emoji_status;
+                Some(u.chat_id)
             }
             Update::Option(u) => {
                 let tdlib_rs::enums::OptionValue::Integer(value) = u.value else {
@@ -557,7 +562,7 @@ pub fn is_pinned(chat: &Chat, list: &ChatList) -> bool {
 }
 
 /// The draft's text and date, when the chat has a non-empty text draft.
-pub fn draft_text(chat: &Chat) -> Option<(&str, i32)> {
+pub fn draft_text(chat: &Chat) -> Option<(&FormattedText, i32)> {
     let DraftMessage {
         input_message_text: InputMessageContent::InputMessageText(content),
         date,
@@ -567,7 +572,7 @@ pub fn draft_text(chat: &Chat) -> Option<(&str, i32)> {
         return None;
     };
 
-    (!content.text.text.trim().is_empty()).then_some((content.text.text.as_str(), *date))
+    (!content.text.text.trim().is_empty()).then_some((&content.text, *date))
 }
 
 fn notification_scope(chat: &Chat) -> NotificationSettingsScope {
@@ -648,19 +653,39 @@ impl Store {
             .map_or_else(|| chat.title.clone(), |s| s.name().to_owned())
     }
 
+    /// The user's own badge; only Premium users have one.
+    pub fn my_identity(&self) -> Option<Identity> {
+        let me = self.users.get(&self.my_id).filter(|me| me.is_premium)?;
+        identity_of_user(me)
+    }
+
     /// Premium is left out of the chat list for the user's own chat.
     pub fn identity(&self, chat: &Chat, in_list: bool) -> Option<Identity> {
         match &chat.r#type {
             ChatType::Private(t) => {
                 let user = self.users.get(&t.user_id)?;
-                let is_premium = user.is_premium && !(in_list && user.id == self.my_id);
-                identity_of(user.verification_status.as_ref(), is_premium)
+                if in_list && user.id == self.my_id {
+                    return identity_of(user.verification_status.as_ref(), None, false);
+                }
+                identity_of_user(user)
             }
             ChatType::Supergroup(t) => {
                 let group = self.supergroups.get(&t.supergroup_id)?;
-                identity_of(group.verification_status.as_ref(), false)
+                identity_of(
+                    group.verification_status.as_ref(),
+                    chat.emoji_status.as_ref(),
+                    false,
+                )
             }
             _ => None,
         }
     }
+}
+
+pub fn identity_of_user(user: &User) -> Option<Identity> {
+    identity_of(
+        user.verification_status.as_ref(),
+        user.emoji_status.as_ref(),
+        user.is_premium,
+    )
 }

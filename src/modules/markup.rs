@@ -7,6 +7,7 @@ use relm4::gtk::glib;
 use tdlib_rs::enums::{MessageContent, TextEntityType};
 use tdlib_rs::types::{FormattedText, TextEntity};
 
+use crate::components::custom_emoji::{self, Places};
 use crate::components::links;
 use crate::libs::fonts;
 use crate::modules::message_body::{self, MessageBody};
@@ -39,6 +40,12 @@ pub fn preview(text: Option<&FormattedText>, fallback: &str) -> String {
         ),
         None => glib::markup_escape_text(&message_body::snippet(fallback)).into(),
     }
+}
+
+/// The custom emoji of a [`preview`].
+pub fn preview_emoji(text: Option<&FormattedText>) -> Places {
+    text.map(|text| custom_emoji::emoji_in(&message_body::formatted_snippet(text)))
+        .unwrap_or_default()
 }
 
 /// For pasting into other apps.

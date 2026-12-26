@@ -20,7 +20,7 @@ use crate::components::sticker_view::StickerView;
 use crate::features::media;
 use crate::features::media::animation::after_layout;
 use crate::libs::animation::Format;
-use crate::libs::emoji::Emoji;
+use crate::libs::emoji::{Emoji, as_picture};
 
 /// Kept free beside the items: the scrollbar lies over the list.
 pub const SCROLLBAR: i32 = 16;
@@ -733,7 +733,7 @@ impl Slot {
         let name = match item {
             None => return,
             Some(Item::Emoji(text, _)) => {
-                self.label.set_label(text);
+                self.label.set_label(&as_picture(text));
                 text
             }
             Some(Item::Sticker(sticker)) => {

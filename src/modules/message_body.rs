@@ -74,6 +74,17 @@ impl<'a> MessageBody<'a> {
             .map(|caption| caption.text.clone())
     }
 
+    /// [`MessageBody::summary`] with its formatting.
+    pub fn formatted_summary(&self) -> FormattedText {
+        match self {
+            MessageBody::Text(text) => (*text).clone(),
+            MessageBody::Media { label, caption } => {
+                rich_text::join([plain(label.clone()), (*caption).clone()], ", ")
+            }
+            MessageBody::Service(text) => plain(text.clone()),
+        }
+    }
+
     /// The text or caption with its formatting; `None` when there is none.
     pub fn formatted(&self) -> Option<&'a FormattedText> {
         let text = match self {
@@ -88,6 +99,13 @@ impl<'a> MessageBody<'a> {
             MessageBody::Media { caption, .. } => Some(caption),
             _ => None,
         }
+    }
+}
+
+pub fn plain(text: String) -> FormattedText {
+    FormattedText {
+        text,
+        entities: Vec::new(),
     }
 }
 
@@ -178,8 +196,8 @@ pub fn formatted_snippet(text: &FormattedText) -> FormattedText {
 }
 
 /// The same for the chat list's two-line previews.
-pub fn two_line_snippet(text: &str) -> String {
-    start_of(text, 2 * SNIPPET_CHARS)
+pub fn two_line_snippet(text: &FormattedText) -> FormattedText {
+    rich_text::one_line(text, 2 * SNIPPET_CHARS)
 }
 
 fn start_of(text: &str, max_chars: usize) -> String {

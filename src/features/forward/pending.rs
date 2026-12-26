@@ -1,6 +1,8 @@
 use gettextrs::{gettext, ngettext};
 use tdlib_rs::types::File;
 
+use crate::components::custom_emoji::Places;
+
 /// Messages on their way to another chat, shown over its composer until they are sent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Forward {
@@ -8,6 +10,8 @@ pub struct Forward {
     pub message_ids: Vec<i64>,
     /// One line about the messages.
     pub markup: String,
+    /// The custom emoji in it.
+    pub emoji: Places,
     pub image: Option<File>,
     pub has_caption: bool,
     pub hides_sender: bool,

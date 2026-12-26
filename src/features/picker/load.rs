@@ -1,5 +1,10 @@
+use std::collections::HashSet;
+
 use gettextrs::gettext;
-use tdlib_rs::enums::{Animations, StickerSet, StickerSets, StickerType, Stickers};
+use tdlib_rs::enums::{
+    Animations, EmojiStatusCustomEmojis, EmojiStatusType, EmojiStatuses, StickerSet, StickerSets,
+    StickerType, Stickers,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Sticker, StickerSetInfo};
 
@@ -47,6 +52,33 @@ pub async fn installed_emoji() -> Vec<Section> {
         Ok(StickerSets::StickerSets(sets)) => sets.sets.iter().map(section_of).collect(),
         Err(_) => Vec::new(),
     }
+}
+
+/// The ids of the emoji that Telegram suggests as a status, the last used first.
+pub async fn statuses() -> Vec<i64> {
+    let mut ids = Vec::new();
+    if let Ok(EmojiStatuses::EmojiStatuses(recent)) =
+        call(functions::get_recent_emoji_statuses(client_id())).await
+    {
+        ids.extend(recent.emoji_statuses.iter().filter_map(|status| {
+            match &status.r#type {
+                EmojiStatusType::CustomEmoji(custom) => Some(custom.custom_emoji_id),
+                // Belongs to a gift that is set in another way.
+                EmojiStatusType::UpgradedGift(_) => None,
+            }
+        }));
+    }
+    let suggested = [
+        call(functions::get_themed_emoji_statuses(client_id())).await,
+        call(functions::get_default_emoji_statuses(client_id())).await,
+    ];
+    for found in suggested.into_iter().flatten() {
+        let EmojiStatusCustomEmojis::EmojiStatusCustomEmojis(found) = found;
+        ids.extend(found.custom_emoji_ids);
+    }
+    let mut seen = HashSet::new();
+    ids.retain(|id| seen.insert(*id));
+    ids
 }
 
 pub async fn favorites() -> Vec<Sticker> {

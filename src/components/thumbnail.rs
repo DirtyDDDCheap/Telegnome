@@ -18,25 +18,35 @@ const LOCAL: i32 = -1;
 
 #[derive(Clone)]
 pub struct Thumbnail {
-    pub root: gtk::Picture,
+    /// Always as wide as the picture's place: a picture alone asks for more when it is given
+    /// more height.
+    pub root: gtk::Overlay,
+    picture: gtk::Picture,
     /// The file shown now; a picture that is decoded too late is dropped.
     file_id: Rc<Cell<i32>>,
 }
 
 impl Thumbnail {
     pub fn new() -> Self {
-        let root = gtk::Picture::builder()
-            .css_classes(["reply-thumbnail"])
-            .overflow(gtk::Overflow::Hidden)
+        let picture = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Cover)
+            .build();
+        let place = gtk::Box::builder()
             .width_request(SIZE)
             .height_request(SIZE)
+            .build();
+        let root = gtk::Overlay::builder()
+            .child(&place)
+            .css_classes(["reply-thumbnail"])
+            .overflow(gtk::Overflow::Hidden)
             .valign(gtk::Align::Center)
             .can_target(false)
             .visible(false)
             .build();
+        root.add_overlay(&picture);
         Self {
             root,
+            picture,
             file_id: Rc::default(),
         }
     }
@@ -48,7 +58,7 @@ impl Thumbnail {
         glib::spawn_future_local(async move {
             let texture = textures::decode_file(path, (SIZE, SIZE)).await;
             if this.file_id.get() == LOCAL {
-                this.root.set_paintable(texture.as_ref());
+                this.picture.set_paintable(texture.as_ref());
                 this.root.set_visible(texture.is_some());
             }
         });
@@ -58,7 +68,7 @@ impl Thumbnail {
         self.root.set_visible(image.is_some());
         self.file_id.set(image.map_or(0, |file| file.id));
         let Some(image) = image else {
-            self.root.set_paintable(None::<&gtk::gdk::Paintable>);
+            self.picture.set_paintable(None::<&gtk::gdk::Paintable>);
             return;
         };
 
@@ -66,9 +76,9 @@ impl Thumbnail {
         let texture = media::texture(image, (SIZE, SIZE), move || {
             if this.file_id.get() == file.id {
                 let texture = media::texture(&file, (SIZE, SIZE), || {});
-                this.root.set_paintable(texture.as_ref());
+                this.picture.set_paintable(texture.as_ref());
             }
         });
-        self.root.set_paintable(texture.as_ref());
+        self.picture.set_paintable(texture.as_ref());
     }
 }

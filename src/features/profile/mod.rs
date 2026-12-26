@@ -1,6 +1,8 @@
 mod rows;
 mod shared_media;
 
+use std::rc::Rc;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
@@ -11,9 +13,13 @@ use relm4::{
 
 use crate::components::avatar;
 use crate::components::chat_tile::{IdentityBadge, avatar_text};
+use crate::components::custom_emoji;
 use crate::components::widgets::{close_only_layout, sidebar_button};
+use crate::features::media::animation::set_resting;
+use crate::features::picker::set_dialog;
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
+use crate::modules::identity::Identity;
 use crate::modules::store::{self, SharedStore};
 use shared_media::{SharedMedia, SharedMediaMsg, SharedMediaOutput};
 
@@ -29,6 +35,7 @@ pub struct Profile {
     is_muted: bool,
     can_search: bool,
     badge: IdentityBadge,
+    identity: Option<Identity>,
     shared: Controller<SharedMedia>,
 }
 
@@ -48,6 +55,7 @@ pub enum ProfileMsg {
     Message,
     Search,
     Hide,
+    ShowEmojiSet,
     Link(String),
     Toast(String),
 }
@@ -133,8 +141,22 @@ impl Component for Profile {
                                     set_label: &model.title,
                                 },
 
-                                #[local_ref]
-                                badge_root -> gtk::Box {},
+                                // Opens the set that the emoji beside the name is from.
+                                gtk::Button {
+                                    add_css_class: "flat",
+                                    add_css_class: "profile-badge",
+                                    set_valign: gtk::Align::Center,
+                                    set_child: Some(&model.badge.root),
+                                    #[watch]
+                                    set_visible: model.identity.is_some(),
+                                    #[watch]
+                                    set_can_target: model.emoji_id().is_some(),
+                                    #[watch]
+                                    set_focusable: model.emoji_id().is_some(),
+                                    set_tooltip_text: Some(&gettext("Emoji Status")),
+                                    update_property: &[gtk::accessible::Property::Label(&gettext("Emoji Status"))],
+                                    connect_clicked => ProfileMsg::ShowEmojiSet,
+                                },
                             },
 
                             gtk::Label {
@@ -214,11 +236,12 @@ impl Component for Profile {
             });
         let info = gtk::Box::new(gtk::Orientation::Vertical, 12);
         let badge = IdentityBadge::new();
-        let badge_root = badge.root.clone();
+        set_resting(&badge.root, false);
 
         let model = Profile {
             store,
             badge,
+            identity: None,
             chat_id: None,
             title: String::new(),
             subtitle: String::new(),
@@ -248,7 +271,7 @@ impl Component for Profile {
         widgets: &mut Self::Widgets,
         msg: ProfileMsg,
         sender: ComponentSender<Self>,
-        _root: &Self::Root,
+        root: &Self::Root,
     ) {
         match msg {
             ProfileMsg::Open {
@@ -287,6 +310,7 @@ impl Component for Profile {
             ProfileMsg::Hide => {
                 let _ = sender.output(ProfileOutput::Hide);
             }
+            ProfileMsg::ShowEmojiSet => self.show_emoji_set(root, &sender),
             ProfileMsg::Toast(text) => {
                 let _ = sender.output(ProfileOutput::Toast(text));
             }
@@ -306,7 +330,8 @@ impl Profile {
         self.title = store.display_title(chat);
         self.subtitle = store.chat_subtitle(chat);
         self.is_muted = store.is_muted(chat);
-        self.badge.set(store.identity(chat, false));
+        self.identity = store.identity(chat, false);
+        self.badge.set(self.identity);
         let sender = sender.clone();
         self.avatar = store::chat_photo(chat)
             .and_then(|file| avatar::get(file, move || sender.input(ProfileMsg::ChatChanged)));
@@ -339,6 +364,24 @@ impl Profile {
             chat.notification_settings.clone(),
             !store.is_muted(chat),
         ));
+    }
+
+    fn emoji_id(&self) -> Option<i64> {
+        self.identity.and_then(Identity::emoji_id)
+    }
+
+    fn show_emoji_set(&self, root: &adw::ToolbarView, sender: &ComponentSender<Self>) {
+        let Some(id) = self.emoji_id() else {
+            return;
+        };
+        let (root, sender) = (root.clone(), sender.clone());
+        custom_emoji::find(id, move |sticker| {
+            // The emoji of gifts have no set.
+            if sticker.set_id != 0 {
+                let on_error = move |error| sender.input(ProfileMsg::Toast(error));
+                set_dialog::present(&root, sticker.set_id, None, Rc::new(on_error));
+            }
+        });
     }
 
     fn mute_label(&self) -> String {

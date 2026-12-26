@@ -111,8 +111,17 @@ window.dark .bubble.outgoing .waveform {
   padding: 0 12px 6px;
 }
 
+.bubble.captioned > .reply-quote {
+  margin: 8px 12px 2px;
+  padding: 4px 8px;
+}
+
 .bubble.captioned .media {
   border-radius: 18px 18px 0 0;
+}
+
+.bubble.captioned.headed .media {
+  border-radius: 0;
 }
 
 /* Photos, videos and stickers; the corner radius is Unigram's overlay radius. */

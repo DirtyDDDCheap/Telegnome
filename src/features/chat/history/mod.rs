@@ -17,6 +17,7 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 use crate::bench;
 use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
+use crate::components::custom_emoji::{self, Places};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
@@ -161,6 +162,8 @@ pub enum HistoryMsg {
     Copy(i64),
     CopyImage(i64),
     SaveGif(i64),
+    /// The sets of the custom emoji in the text.
+    ShowEmojiSets(i64),
     Delete(i64),
     ConfirmDelete {
         message_ids: Vec<i64>,
@@ -204,7 +207,8 @@ pub enum HistoryOutput {
         target: Target,
     },
     /// A sticker from the set of another.
-    Send(Box<InputMessageContent>),
+    /// Out of a set opened from a message.
+    Pick(picker::Pick),
     /// The message is hidden; the Undo toast decides whether it is deleted.
     DeletePending(i64),
     Reply(Box<ReplyTarget>),
@@ -560,6 +564,13 @@ impl Component for MessageHistory {
             HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root, &sender),
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
             HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
+            HistoryMsg::ShowEmojiSets(message_id) => {
+                if let Some((_, row)) = self.find_row(message_id) {
+                    let sets = custom_emoji::sets_in(&row.shown_formatted());
+                    let (on_pick, on_error) = set_handlers(&sender);
+                    set_dialog::present_all(root, sets, on_pick, on_error);
+                }
+            }
             HistoryMsg::SaveGif(message_id) => {
                 if let Some(media) = self.media_of(message_id) {
                     picker::save_gif(&media.file);
@@ -670,6 +681,21 @@ impl Component for MessageHistory {
     }
 }
 
+/// What a set opened from a message does with a pick and an error.
+fn set_handlers(
+    sender: &ComponentSender<MessageHistory>,
+) -> (set_dialog::OnPick, set_dialog::OnError) {
+    let (pick, fail) = (sender.clone(), sender.clone());
+    (
+        Rc::new(move |picked| {
+            let _ = pick.output(HistoryOutput::Pick(picked));
+        }),
+        Rc::new(move |error| {
+            let _ = fail.output(HistoryOutput::Toast(error));
+        }),
+    )
+}
+
 impl MessageHistory {
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.close(sender);
@@ -735,17 +761,8 @@ impl MessageHistory {
 
         match media.kind {
             MediaKind::Sticker if media.sticker_set != 0 => {
-                let (send, fail) = (sender.clone(), sender.clone());
-                set_dialog::present(
-                    root,
-                    media.sticker_set,
-                    move |content| {
-                        let _ = send.output(HistoryOutput::Send(Box::new(content)));
-                    },
-                    move |error| {
-                        let _ = fail.output(HistoryOutput::Toast(error));
-                    },
-                );
+                let (on_pick, on_error) = set_handlers(sender);
+                set_dialog::present(root, media.sticker_set, Some(on_pick), on_error);
             }
             MediaKind::Sticker => {}
             kind if kind.is_visual() => self.present_viewer(message_id, &media, root),
@@ -897,16 +914,24 @@ impl MessageHistory {
         let mut authors: Vec<String> = rows.iter().map(|row| self.full_name(row)).collect();
         authors.dedup();
         let is_album = first.album_id != 0 && rows.iter().all(|r| r.album_id == first.album_id);
+        let mut emoji = Places::new();
         let markup = if rows.len() == 1 || is_album {
             let shown = captioned.unwrap_or(first);
             let text = markup::preview(shown.formatted.as_ref(), &shown.summary);
-            format!("{}: {text}", glib::markup_escape_text(&authors.join(", ")))
+            let author = format!("{}: ", authors.join(", "));
+            let start = author.len() as u32;
+            emoji = markup::preview_emoji(shown.formatted.as_ref())
+                .into_iter()
+                .map(|(place, id)| (place.start + start..place.end + start, id))
+                .collect();
+            format!("{}{text}", glib::markup_escape_text(&author))
         } else {
             markup::preview(None, &authors.join(", "))
         };
         Some(Forward {
             from_chat_id: self.chat_id?,
             markup,
+            emoji,
             image: first.media.clone().and_then(Media::into_preview),
             has_caption: rows
                 .iter()

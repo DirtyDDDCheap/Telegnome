@@ -688,9 +688,7 @@ impl ChatPage {
             HistoryOutput::DeletePending(message_id) => {
                 let _ = sender.output(ChatPageOutput::DeletePending(message_id));
             }
-            HistoryOutput::Send(content) => {
-                self.composer.emit(ComposerMsg::SendContent(content));
-            }
+            HistoryOutput::Pick(pick) => self.composer.emit(ComposerMsg::Pick(pick)),
             HistoryOutput::Reply(target) => self.composer.emit(ComposerMsg::Reply(target)),
             HistoryOutput::ReplyIn { chat_id, target } => {
                 self.compose_in(chat_id, ComposerMsg::Reply(target), sender);

@@ -12,9 +12,12 @@ pub mod viewer;
 use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{gdk, gio, glib};
-use tdlib_rs::enums::{MessageContent, StickerFormat};
-use tdlib_rs::types::{Animation, File, Message, Sticker};
+use tdlib_rs::enums::{MessageContent, StickerFormat, TextEntityType};
+use tdlib_rs::types::{
+    Animation, File, FormattedText, Message, Sticker, TextEntity, TextEntityTypeCustomEmoji,
+};
 
+use crate::components::custom_emoji;
 use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
@@ -243,14 +246,30 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
 }
 
 /// The text of a message beside its preview picture, which already says that it's a photo.
-pub fn preview_text(message: &Message) -> String {
-    let caption = match &message.content {
-        content @ MessageContent::MessagePhoto(_) if preview_thumbnail(content).is_some() => {
-            MessageBody::of(content).caption_text()
+pub fn preview_text(message: &Message) -> FormattedText {
+    let body = MessageBody::of(&message.content);
+    match &message.content {
+        content @ MessageContent::MessagePhoto(_) if preview_thumbnail(content).is_some() => body
+            .formatted()
+            .cloned()
+            .unwrap_or_else(|| body.formatted_summary()),
+        MessageContent::MessageAnimatedEmoji(single) => {
+            let mut text = body.formatted_summary();
+            let sticker = single.animated_emoji.sticker.as_ref();
+            if let Some(custom_emoji_id) = sticker.and_then(custom_emoji::id_of) {
+                text.entities.push(TextEntity {
+                    offset: 0,
+                    length: text.text.encode_utf16().count() as i32,
+                    r#type: TextEntityType::CustomEmoji(TextEntityTypeCustomEmoji {
+                        custom_emoji_id,
+                    }),
+                });
+            }
+            text
         }
-        _ => None,
-    };
-    caption.unwrap_or_else(|| message_body::text_of(message))
+        MessageContent::MessageCall(_) => message_body::plain(message_body::text_of(message)),
+        _ => body.formatted_summary(),
+    }
 }
 
 /// The minithumbnail of a photo, video, animation or video note, for list previews.
