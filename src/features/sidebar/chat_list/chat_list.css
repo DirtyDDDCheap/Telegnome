@@ -53,7 +53,8 @@ listview.navigation-sidebar.chat-list > row:selected {
 
 /* A pinned row that is the last of the pinned group: a hairline under its content. */
 .unread-badge {
-  min-width: 20px;
+  /* With the padding a circle around one digit. */
+  min-width: 8px;
   min-height: 20px;
   padding: 0 6px;
   border-radius: 999px;

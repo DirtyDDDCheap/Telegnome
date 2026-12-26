@@ -3,6 +3,7 @@
 //! MessageBubble, Popover and dialogs (widgets).
 
 pub mod avatar;
+pub mod badge;
 pub mod chat_header;
 pub mod chat_tile;
 pub mod clipboard;

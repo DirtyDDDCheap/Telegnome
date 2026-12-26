@@ -2,6 +2,8 @@ use gettextrs::{gettext, pgettext};
 use relm4::adw::prelude::*;
 use relm4::gtk;
 
+use crate::components::badge::Badge;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Chats,
@@ -55,7 +57,7 @@ pub struct PageButtons {
     pub root: gtk::Box,
     buttons: Vec<(Page, gtk::ToggleButton)>,
     /// The Chats badge: the unread total of the main list.
-    unread: Option<gtk::Label>,
+    unread: Option<Badge>,
 }
 
 impl PageButtons {
@@ -104,14 +106,13 @@ impl PageButtons {
 
     pub fn set_unread(&self, count: i32) {
         if let Some(badge) = &self.unread {
-            badge.set_label(&count.to_string());
-            badge.set_visible(count > 0);
+            badge.set_count(count);
         }
     }
 }
 
 /// A tab: an icon in a 56 × 30 pill with the caption under it. The badge sits on the pill.
-fn page_tab(page: Page) -> (gtk::ToggleButton, gtk::Label) {
+fn page_tab(page: Page) -> (gtk::ToggleButton, Badge) {
     let pill = gtk::Box::builder()
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
@@ -135,12 +136,11 @@ fn page_tab(page: Page) -> (gtk::ToggleButton, gtk::Label) {
     }
     pill.append(&icons);
 
-    let badge = gtk::Label::builder()
-        .css_classes(["unread-badge", "numeric", "page-tab-badge"])
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .visible(false)
-        .build();
+    let badge = Badge::default();
+    badge.add_css_class("page-tab-badge");
+    badge.set_halign(gtk::Align::End);
+    badge.set_valign(gtk::Align::Start);
+    badge.set_visible(false);
     let pill_overlay = gtk::Overlay::builder()
         .child(&pill)
         .halign(gtk::Align::Center)

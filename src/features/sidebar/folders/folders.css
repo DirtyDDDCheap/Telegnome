@@ -34,7 +34,7 @@ button.folder-tab:checked {
 
 /* A grey count on the other tabs; the checked tab's count takes the accent. */
 button.folder-tab .unread-badge {
-  min-width: 18px;
+  min-width: 8px;
   min-height: 18px;
   padding: 0 5px;
   font-size: 11px;

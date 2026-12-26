@@ -15,6 +15,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
+use crate::components::badge::Badge;
 use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::custom_emoji::{self, Places};
@@ -388,16 +389,12 @@ impl Component for MessageHistory {
                 connect_clicked => HistoryMsg::ScrollToBottom,
             },
 
-            add_overlay = &gtk::Label {
-                add_css_class: "unread-badge",
-                add_css_class: "numeric",
+            add_overlay = &Badge {
                 set_halign: gtk::Align::Center,
                 set_valign: gtk::Align::Start,
                 set_can_target: false,
                 #[watch]
-                set_label: &model.unseen_count.to_string(),
-                #[watch]
-                set_visible: model.unseen_count > 0,
+                set_count: model.unseen_count as i32,
             },
         },
         }

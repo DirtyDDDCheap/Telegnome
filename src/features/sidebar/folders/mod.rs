@@ -4,6 +4,7 @@ use relm4::{ComponentParts, ComponentSender, SimpleComponent, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::types::ChatListFolder;
 
+use crate::components::badge::Badge;
 use crate::modules::store::{SharedStore, Store};
 
 fn all_chats() -> String {
@@ -24,7 +25,7 @@ struct Tab {
     list: TdChatList,
     name: String,
     button: gtk::ToggleButton,
-    badge: gtk::Label,
+    badge: Badge,
 }
 
 #[derive(Debug)]
@@ -172,11 +173,7 @@ impl Folders {
         let store = self.store.borrow();
         for tab in &self.tabs {
             let count = store.unread_count(&tab.list);
-            let text = count.to_string();
-            if tab.badge.label().as_str() != text {
-                tab.badge.set_label(&text);
-            }
-            tab.badge.set_visible(count > 0);
+            tab.badge.set_count(count);
         }
     }
 }
@@ -189,8 +186,7 @@ fn new_tab(
     sender: &ComponentSender<Folders>,
 ) -> Tab {
     let label = gtk::Label::new(Some(&name));
-    let badge = gtk::Label::new(None);
-    badge.add_css_class("unread-badge");
+    let badge = Badge::default();
     badge.set_valign(gtk::Align::Center);
     badge.set_visible(false);
 

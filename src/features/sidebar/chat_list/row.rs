@@ -7,6 +7,7 @@ use relm4::gtk;
 use relm4::gtk::{gdk, gio};
 use relm4::typed_view::list::RelmListItem;
 
+use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::widgets::add_context_menu;
 use crate::features::media;
@@ -72,8 +73,8 @@ pub struct ChatRowWidgets {
     /// Its size, whatever the picture's own is.
     thumbnail_place: gtk::Overlay,
     thumbnail_generation: Rc<Cell<u64>>,
-    badge: gtk::Label,
-    mention: gtk::Label,
+    badge: Badge,
+    mention: Badge,
     reaction: gtk::Image,
     menu: gio::Menu,
 }
@@ -129,23 +130,19 @@ impl RelmListItem for ChatRow {
         thumbnail_place.add_overlay(&thumbnail);
         tile.add_subtitle_start(&thumbnail_place);
         tile.add_above_subtitle(&preview_author);
-        let mention = gtk::Label::builder()
-            .label("@")
-            .css_classes(["unread-badge", "mention"])
-            .valign(gtk::Align::End)
-            .margin_start(4)
-            .build();
+        let mention = Badge::default();
+        mention.set_label("@");
+        mention.set_valign(gtk::Align::End);
+        mention.set_margin_start(4);
         let reaction = gtk::Image::builder()
             .icon_name("emote-love-symbolic")
             .css_classes(["unread-badge", "reaction"])
             .valign(gtk::Align::End)
             .margin_start(4)
             .build();
-        let badge = gtk::Label::builder()
-            .css_classes(["unread-badge", "numeric"])
-            .valign(gtk::Align::End)
-            .margin_start(4)
-            .build();
+        let badge = Badge::default();
+        badge.set_valign(gtk::Align::End);
+        badge.set_margin_start(4);
         tile.add_subtitle_end(&mention);
         tile.add_subtitle_end(&reaction);
         tile.add_subtitle_end(&badge);
@@ -213,7 +210,7 @@ impl RelmListItem for ChatRow {
         } else {
             self.unread_count.to_string()
         });
-        let mut badge_classes = vec!["unread-badge", "numeric"];
+        let mut badge_classes = vec!["unread-badge"];
         badge_classes.extend(self.is_muted.then_some("muted"));
         badge_classes.extend(is_dot.then_some("dot"));
         widgets.badge.set_css_classes(&badge_classes);
