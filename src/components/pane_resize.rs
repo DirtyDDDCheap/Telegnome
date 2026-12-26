@@ -10,17 +10,19 @@ use relm4::{adw, gtk};
 
 const HANDLE_WIDTH: i32 = 6;
 const KEY_STEP: i32 = 10;
+/// The narrowest chat beside a pane; with less room the pane goes. Even the widest messages
+/// need less.
+pub const MIN_CHAT_WIDTH: i32 = 400;
+const MIN_WIDTH: i32 = 312;
+const MAX_WIDTH: i32 = 640;
+/// Dragged this close to the default width, the pane takes it.
+const SNAP: i32 = 12;
 
 pub struct PaneResize {
     pub split: adw::OverlaySplitView,
     /// What the handle is called for a screen reader.
     pub label: String,
     pub default: i32,
-    /// `None` takes what the pane's content needs.
-    pub min: Option<i32>,
-    pub max: i32,
-    /// The narrowest content beside the pane; with less, the pane collapses.
-    pub min_content: i32,
     /// Moves the point at which the pane collapses.
     pub on_width: Box<dyn Fn(i32)>,
     pub save: fn(i32),
@@ -57,7 +59,7 @@ impl PaneResize {
             width: Cell::new(self.default),
             pane: self,
         });
-        resizer.apply(width.min(resizer.pane.max));
+        resizer.apply(width.clamp(MIN_WIDTH, MAX_WIDTH));
 
         // Uncollapsing restores the width from before the last drag.
         let this = resizer.clone();
@@ -94,13 +96,8 @@ impl Resizer {
     /// Stops short of the width at which the pane would collapse.
     fn resize(&self, width: i32) {
         let split = &self.pane.split;
-        let room = split.width() - self.pane.min_content - 1;
-        let min = self.pane.min.unwrap_or_else(|| {
-            split.sidebar().map_or(self.pane.default, |sidebar| {
-                sidebar.measure(gtk::Orientation::Horizontal, -1).0
-            })
-        });
-        let width = width.min(room).min(self.pane.max).max(min);
+        let room = split.width() - MIN_CHAT_WIDTH - 1;
+        let width = width.min(room).clamp(MIN_WIDTH, MAX_WIDTH);
         if width != self.width.get() {
             self.apply(width);
         }
@@ -146,7 +143,9 @@ impl Resizer {
             } else {
                 -offset
             };
-            this.resize(start_width.get() + offset.round() as i32);
+            let width = start_width.get() + offset.round() as i32;
+            let is_near = (width - this.pane.default).abs() <= SNAP;
+            this.resize(if is_near { this.pane.default } else { width });
         });
         let this = self.clone();
         drag.connect_drag_end(move |_, _, _| {

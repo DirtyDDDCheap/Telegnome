@@ -8,15 +8,11 @@ use relm4::adw::prelude::*;
 use relm4::{adw, gtk};
 
 use super::{Pick, Picker, create};
-use crate::components::pane_resize::PaneResize;
+use crate::components::pane_resize::{MIN_CHAT_WIDTH, PaneResize};
 use crate::features::media::animation::set_resting;
 use crate::modules::preferences::{self, PICKER_WIDTH};
 
 const MARGIN: i32 = 8;
-const MIN_WIDTH: i32 = 312;
-const MAX_WIDTH: i32 = 640;
-/// With less room than this for the chat the picker is a popover.
-const MIN_CHAT_WIDTH: i32 = 360;
 
 /// Its content is made when it is first shown.
 #[derive(Clone)]
@@ -196,9 +192,6 @@ pub fn install_resize(panel: &adw::OverlaySplitView, breakpoint: Rc<PanelBreakpo
         split: panel.clone(),
         label: gettext("Panel width"),
         default: PICKER_WIDTH,
-        min: Some(MIN_WIDTH),
-        max: MAX_WIDTH,
-        min_content: MIN_CHAT_WIDTH,
         on_width: Box::new(move |width| breakpoint.set_panel_width(width)),
         save: |width| {
             preferences::update(|preferences| preferences.picker_width = width);

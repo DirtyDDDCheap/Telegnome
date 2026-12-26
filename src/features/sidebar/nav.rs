@@ -61,8 +61,7 @@ pub struct PageButtons {
 impl PageButtons {
     pub fn new(on_pick: impl Fn(Page) + Clone + 'static) -> Self {
         let root = gtk::Box::builder()
-            .spacing(4)
-            .homogeneous(true)
+            // Not homogeneous: one long caption would widen all four.
             .hexpand(true)
             .css_classes(["page-buttons"])
             .build();
@@ -121,8 +120,8 @@ fn page_tab(page: Page) -> (gtk::ToggleButton, gtk::Label) {
     pill.set_size_request(56, 30);
     // Room in the overlay's corner for the badge to overlap the pill's corner.
     pill.set_margin_top(6);
-    pill.set_margin_start(10);
-    pill.set_margin_end(10);
+    pill.set_margin_start(3);
+    pill.set_margin_end(3);
     // The outline while the page is away, the filled glyph while it is the active one.
     let icons = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::None)
@@ -164,7 +163,7 @@ fn page_tab(page: Page) -> (gtk::ToggleButton, gtk::Label) {
         .child(&content)
         .tooltip_text(page.label())
         .css_classes(["flat", "page-tab"])
-        .halign(gtk::Align::Center)
+        .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
     button.connect_toggled(move |button| {

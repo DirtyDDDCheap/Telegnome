@@ -12,7 +12,8 @@ use crate::libs::format::format_duration;
 use crate::libs::tdlib::{self, fire};
 use crate::modules::message_body;
 
-const CARD_WIDTH: i32 = 280;
+/// Fits the narrowest window.
+const CARD_WIDTH: i32 = 256;
 
 #[derive(Clone)]
 pub enum Card {
