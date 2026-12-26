@@ -1,4 +1,5 @@
 use gettextrs::{gettext, ngettext};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::future::Future;
 use std::time::Duration;
@@ -31,10 +32,12 @@ use crate::modules::store;
 use crate::modules::store::SharedStore;
 use cache::HistoryCache;
 use delete::DeleteChoice;
+use jump::Target;
 use menu::MESSAGE_ACTIONS;
 
 mod cache;
 mod delete;
+pub mod jump;
 mod live;
 pub mod menu;
 mod paging;
@@ -72,6 +75,11 @@ pub struct MessageHistory {
     selection: Option<HashSet<i64>>,
     /// The selection summary the page was last told about.
     announced_selection: Option<Summary>,
+    /// Lights up once its row is loaded.
+    awaits_highlight: Option<Target>,
+    lit_row: Option<i64>,
+    /// Counts the highlights, so an older one's timer doesn't end a newer one.
+    highlight_count: u64,
 }
 
 struct PendingDelete {
@@ -90,7 +98,10 @@ pub enum HistoryMsg {
     Td(Box<Update>),
     /// Read state of the open chat changed in the store.
     ChatChanged,
-    JumpTo(i64),
+    JumpTo(Target),
+    HighlightEnded(u64),
+    /// A click on the quote above a message.
+    OpenReply(i64),
     Scrolled,
     SkeletonDue(u64),
     ScrollToBottom,
@@ -151,6 +162,11 @@ pub enum HistoryMsg {
 pub enum HistoryOutput {
     Toast(String),
     OpenChat(i64),
+    /// A message of another chat.
+    OpenMessage {
+        chat_id: i64,
+        target: Target,
+    },
     /// The message is hidden; the Undo toast decides whether it is deleted.
     DeletePending(i64),
     Reply(ReplyTarget),
@@ -214,6 +230,10 @@ pub enum HistoryCmd {
         chat_id: i64,
         message_id: i64,
         replied: Box<Message>,
+    },
+    OpenMessage {
+        chat_id: i64,
+        target: Target,
     },
     DeleteChoice(DeleteChoice),
     ReplyElsewhere(ReplyTarget),
@@ -377,6 +397,9 @@ impl Component for MessageHistory {
             pending_delete: None,
             selection: None,
             announced_selection: None,
+            awaits_highlight: None,
+            lit_row: None,
+            highlight_count: 0,
         };
         let message_list = &model.messages.view;
         let widgets = view_output!();
@@ -438,7 +461,13 @@ impl Component for MessageHistory {
                 self.shows_skeleton =
                     generation == self.generation && self.is_loading && self.messages.is_empty();
             }
-            HistoryMsg::JumpTo(message_id) => self.jump_to(message_id, &sender),
+            HistoryMsg::JumpTo(target) => self.show_message(target, &sender),
+            HistoryMsg::HighlightEnded(count) => {
+                if count == self.highlight_count {
+                    self.end_highlight();
+                }
+            }
+            HistoryMsg::OpenReply(message_id) => self.open_reply(message_id, &sender),
             HistoryMsg::ScrollToBottom => self.jump_to_latest(&sender),
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
             HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
@@ -545,6 +574,9 @@ impl Component for MessageHistory {
                 message_id,
                 replied,
             } => self.set_reply(chat_id, message_id, &replied),
+            HistoryCmd::OpenMessage { chat_id, target } => {
+                self.open_message(chat_id, target, &sender)
+            }
             HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
             HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(target, root, &sender),
             HistoryCmd::Image(path) => {
@@ -584,6 +616,7 @@ impl MessageHistory {
                 .filter_map(|position| self.row_at(position))
                 .map(|row| MessageRow {
                     is_new: false,
+                    highlight: None,
                     ..row
                 })
                 .collect();

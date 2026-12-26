@@ -33,6 +33,30 @@ overlay.messages {
   background: none;
 }
 
+/* The message that was jumped to. Without animations it stays lit until the class goes. */
+.messages .highlighted {
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--accent-bg) 35%, transparent);
+  animation: message-highlight 2100ms ease-in;
+}
+
+@keyframes message-highlight {
+  to { background-color: transparent; }
+}
+
+/* A picture covers its background; the outline is drawn over it. */
+.messages .media.highlighted {
+  border-radius: 0;
+  background: none;
+  outline: 4px solid var(--accent-bg);
+  outline-offset: -4px;
+  animation: picture-highlight 2100ms ease-in;
+}
+
+@keyframes picture-highlight {
+  to { outline-color: transparent; }
+}
+
 @keyframes message-appear {
   from { opacity: 0; }
   to { opacity: 1; }

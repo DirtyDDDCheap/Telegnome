@@ -183,6 +183,16 @@ impl AlbumContent {
             .map(|tile| tile.message_id.get())
     }
 
+    pub fn light_up(&self, message_id: i64) {
+        let tiles = self.tiles.borrow();
+        if let Some(tile) = tiles
+            .iter()
+            .find(|tile| tile.message_id.get() == message_id)
+        {
+            tile.picture_box.add_css_class("highlighted");
+        }
+    }
+
     pub fn unbind(&self) {
         for tile in self.tiles.borrow().iter() {
             tile.unbind();

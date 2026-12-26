@@ -207,7 +207,7 @@ impl MessageHistory {
         self.merge_page(&page, sender);
         self.has_newer = self.newest_id() < Some(self.last_message_id());
         if let Some(target_id) = self.pending_target {
-            self.scroll_to_target(target_id);
+            self.scroll_to_target(target_id, sender);
         }
     }
 
@@ -224,6 +224,8 @@ impl MessageHistory {
         self.shows_skeleton = false;
         self.reveals_unread = None;
         self.pending_target = None;
+        self.awaits_highlight = None;
+        self.lit_row = None;
         self.is_loading = false;
         self.has_more = true;
         self.has_newer = false;
@@ -407,12 +409,12 @@ impl MessageHistory {
         self.insert_messages(0, messages, false, sender);
         self.has_newer = self.newest_id() < Some(self.last_message_id());
         self.is_at_bottom = !self.has_newer;
-        self.scroll_to_target(target_id);
+        self.scroll_to_target(target_id, sender);
     }
 
-    pub(super) fn scroll_to_target(&mut self, target_id: i64) -> bool {
+    pub(super) fn scroll_to_target(&mut self, target_id: i64, sender: &ComponentSender<Self>) {
         let Some(position) = self.messages.find(|row| row.id == target_id) else {
-            return false;
+            return;
         };
         let position = self.album_run(position).start;
         self.pending_target = None;
@@ -425,10 +427,18 @@ impl MessageHistory {
             }
             None => position,
         };
+        let target = self
+            .awaits_highlight
+            .take_if(|target| target.message_id == target_id);
+        if let Some(target) = &target {
+            self.light_up(position, target, sender);
+        }
         self.messages
             .view
             .scroll_to(scroll_to, gtk::ListScrollFlags::NONE, None);
-        true
+        if target.is_some() {
+            self.center_lit_row();
+        }
     }
 
     /// Inserts a TDLib page (newest first) at `position` with one `items-changed`: rows are

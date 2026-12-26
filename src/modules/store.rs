@@ -223,6 +223,16 @@ impl Store {
         self.sender_name(&message.sender_id)
     }
 
+    /// The sender's name, also for the user's own messages.
+    pub fn full_author(&self, message: &Message) -> String {
+        let name = self.sender_name(&message.sender_id);
+        if name.is_empty() {
+            self.message_author(message)
+        } else {
+            name
+        }
+    }
+
     pub fn sender_name(&self, sender: &MessageSender) -> String {
         match sender {
             MessageSender::User(s) => self

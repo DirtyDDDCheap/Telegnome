@@ -7,6 +7,7 @@ pub mod text_selection;
 
 use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
@@ -14,9 +15,10 @@ use relm4::gtk::{gio, glib};
 use relm4::typed_view::list::RelmListItem;
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{MessageContent, MessageSender};
-use tdlib_rs::types::{File, FormattedText};
+use tdlib_rs::types::{File, FormattedText, TextQuote};
 
 use crate::components::avatar;
+use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::media::{self, Media, MediaKind};
@@ -38,6 +40,10 @@ const BUBBLE_NEAR_MARGIN: i32 = 4;
 const MIN_WIDTH_CHARS: i32 = 10;
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
+/// The row of the message that was jumped to.
+pub const LIT_CLASS: &str = "lit";
+/// Of 65535.
+const QUOTE_HIGHLIGHT_ALPHA: u16 = 26_000;
 /// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
 const NAME_COLORS: [&str; 7] = [
     "name-red",
@@ -108,15 +114,31 @@ pub struct MessageRow {
     pub can_react: bool,
     /// Picked in selection mode: ringed, with a check beside it.
     pub is_selected: bool,
+    /// Lit for a moment after a jump to the message.
+    pub highlight: Option<Highlight>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Highlight {
+    Message,
+    /// One message of an album.
+    Picture(i64),
+    /// A part of the shown text, in bytes.
+    Text(Range<usize>),
 }
 
 #[derive(Clone)]
 pub struct Reply {
+    /// The replied message; both are 0 when Telegram doesn't tell.
+    pub chat_id: i64,
+    pub message_id: i64,
     /// Empty until the replied message is loaded.
     pub author: String,
     pub text: String,
-    /// `text` is the part of the message that was quoted.
-    pub is_quote: bool,
+    /// The part of the message that was quoted, and `text` is it.
+    pub quote: Option<TextQuote>,
+    /// The replied message's picture.
+    pub image: Option<File>,
 }
 
 impl MessageRow {
@@ -190,6 +212,45 @@ impl MessageRow {
         } else {
             widgets.row.set_margin_end(end);
         }
+    }
+
+    fn bind_highlight(&self, widgets: &mut MessageRowWidgets, root: &gtk::Box) {
+        let classes: &[&str] = match self.highlight {
+            Some(Highlight::Message) => &[LIT_CLASS, "highlighted"],
+            Some(_) => &[LIT_CLASS],
+            None => &[],
+        };
+        root.set_css_classes(classes);
+        if let Some(Highlight::Picture(id)) = self.highlight {
+            widgets.album.light_up(id);
+        }
+
+        let range = match &self.highlight {
+            Some(Highlight::Text(range)) => Some(range),
+            _ => None,
+        };
+        // Only on a change: new attributes lay the text out again.
+        if range.is_none() && !widgets.has_lit_text {
+            return;
+        }
+        widgets.has_lit_text = range.is_some();
+        let attributes = text_attributes();
+        if let Some(range) = range {
+            let color = widgets.reply_author.color();
+            let channel = |value: f32| (value * f32::from(u16::MAX)) as u16;
+            let (red, green, blue) = (color.red(), color.green(), color.blue());
+            let mut background =
+                gtk::pango::AttrColor::new_background(channel(red), channel(green), channel(blue));
+            let mut alpha = gtk::pango::AttrInt::new_background_alpha(QUOTE_HIGHLIGHT_ALPHA);
+            let (start, end) = (range.start as u32, range.end as u32);
+            background.set_start_index(start);
+            background.set_end_index(end);
+            alpha.set_start_index(start);
+            alpha.set_end_index(end);
+            attributes.insert(background);
+            attributes.insert(alpha);
+        }
+        widgets.text.set_attributes(Some(&attributes));
     }
 
     /// Whether the neighbours give both the same look; the messages themselves are the same.
@@ -305,6 +366,8 @@ pub struct MessageRowWidgets {
     reply: gtk::Box,
     reply_author: gtk::Label,
     reply_text: gtk::Label,
+    reply_thumbnail: Thumbnail,
+    reply_quote_icon: gtk::Image,
     text_row: gtk::Grid,
     text: gtk::Label,
     date: gtk::Label,
@@ -318,6 +381,8 @@ pub struct MessageRowWidgets {
     /// The bound message, for the context menu.
     shown: Rc<RefCell<Option<MessageRow>>>,
     spring: Option<adw::SpringAnimation>,
+    /// The text has a lit part, which stays until its attributes are reset.
+    has_lit_text: bool,
 }
 
 impl RelmListItem for MessageRow {
@@ -331,6 +396,8 @@ impl RelmListItem for MessageRow {
         let album_root = &album.root;
         let pills = reactions::Pills::new();
         let pills_root = &pills.root;
+        let reply_thumbnail = Thumbnail::new();
+        let reply_picture = &reply_thumbnail.root;
         item.set_activatable(false);
         item.set_focusable(false);
 
@@ -425,22 +492,41 @@ impl RelmListItem for MessageRow {
                                     #[name = "reply"]
                                     gtk::Box {
                                         add_css_class: "reply-quote",
-                                        set_spacing: 6,
+                                        set_spacing: 8,
 
-                                        #[name = "reply_author"]
-                                        gtk::Label {
-                                            add_css_class: "reply-author",
-                                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                                            set_single_line_mode: true,
-                                            set_max_width_chars: 20,
+                                        #[local_ref]
+                                        reply_picture -> gtk::Picture {},
+
+                                        gtk::Box {
+                                            set_orientation: gtk::Orientation::Vertical,
+                                            set_valign: gtk::Align::Center,
+                                            set_hexpand: true,
+
+                                            #[name = "reply_author"]
+                                            gtk::Label {
+                                                add_css_class: "reply-author",
+                                                set_xalign: 0.0,
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                set_single_line_mode: true,
+                                                set_max_width_chars: 30,
+                                            },
+
+                                            #[name = "reply_text"]
+                                            gtk::Label {
+                                                set_xalign: 0.0,
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                set_single_line_mode: true,
+                                                set_max_width_chars: 40,
+                                            },
                                         },
 
-                                        #[name = "reply_text"]
-                                        gtk::Label {
-                                            set_xalign: 0.0,
-                                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                                            set_single_line_mode: true,
-                                            set_max_width_chars: 40,
+                                        #[name = "reply_quote_icon"]
+                                        gtk::Image {
+                                            add_css_class: "reply-author",
+                                            set_icon_name: Some("ggram-quote-symbolic"),
+                                            set_pixel_size: 12,
+                                            set_valign: gtk::Align::Start,
+                                            set_tooltip_text: Some(&gettext("Quote")),
                                         },
                                     },
 
@@ -513,9 +599,7 @@ impl RelmListItem for MessageRow {
             }
         }
 
-        let no_hyphens = gtk::pango::AttrList::new();
-        no_hyphens.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
-        text.set_attributes(Some(&no_hyphens));
+        text.set_attributes(Some(&text_attributes()));
 
         let message_id: Rc<Cell<i64>> = Rc::default();
         text_selection::install(&text, message_id.clone());
@@ -546,8 +630,9 @@ impl RelmListItem for MessageRow {
         );
         add_select_click(&bubble, message_id.clone());
         for sender in [avatar.upcast_ref::<gtk::Widget>(), author.upcast_ref()] {
-            add_profile_click(sender, message_id.clone());
+            add_click(sender, message_id.clone(), "msg.profile");
         }
+        add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
         (
             root,
             MessageRowWidgets {
@@ -565,6 +650,8 @@ impl RelmListItem for MessageRow {
                 reply,
                 reply_author,
                 reply_text,
+                reply_thumbnail,
+                reply_quote_icon,
                 text_row,
                 text,
                 date,
@@ -576,6 +663,7 @@ impl RelmListItem for MessageRow {
                 message_id,
                 shown,
                 spring: None,
+                has_lit_text: false,
             },
         )
     }
@@ -653,6 +741,8 @@ impl RelmListItem for MessageRow {
             widgets.reply_author.set_label(&reply.author);
             widgets.reply_author.set_visible(!reply.author.is_empty());
             widgets.reply_text.set_label(&reply.text);
+            widgets.reply_thumbnail.show(reply.image.as_ref());
+            widgets.reply_quote_icon.set_visible(reply.quote.is_some());
         }
 
         widgets.retry.set_visible(self.is_failed());
@@ -680,6 +770,7 @@ impl RelmListItem for MessageRow {
             .media
             .bind(self.id, own_media, self.plain.is_empty(), &date)
             | widgets.album.bind(self.album.as_ref(), &date);
+        self.bind_highlight(widgets, root);
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         // Without a text beside it the time goes to the end of the card.
         widgets.date.set_hexpand(self.card.is_some());
@@ -695,6 +786,12 @@ impl RelmListItem for MessageRow {
         widgets.media.unbind();
         widgets.album.unbind();
     }
+}
+
+fn text_attributes() -> gtk::pango::AttrList {
+    let attributes = gtk::pango::AttrList::new();
+    attributes.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
+    attributes
 }
 
 /// What the menu acts on: in an album the clicked picture's message.
@@ -728,18 +825,18 @@ fn add_select_click(bubble: &gtk::Box, message_id: Rc<Cell<i64>>) {
     bubble.add_controller(click);
 }
 
-/// A click on the sender's name or photo opens their profile; in selection mode the history
-/// ignores it, and the bubble's own click still picks the message.
-fn add_profile_click(sender: &gtk::Widget, message_id: Rc<Cell<i64>>) {
-    sender.set_cursor_from_name(Some("pointer"));
+/// In selection mode the history ignores these clicks, and the bubble's own click still picks
+/// the message.
+fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static str) {
+    widget.set_cursor_from_name(Some("pointer"));
     let click = gtk::GestureClick::new();
     click.connect_released(move |gesture, _, _, _| {
         if let Some(widget) = gesture.widget() {
             let target = glib::Variant::from(message_id.get());
-            let _ = widget.activate_action("msg.profile", Some(&target));
+            let _ = widget.activate_action(action, Some(&target));
         }
     });
-    sender.add_controller(click);
+    widget.add_controller(click);
 }
 
 /// Damping 0.75 and stiffness 380 are the design's send spring.

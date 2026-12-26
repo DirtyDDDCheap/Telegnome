@@ -1,6 +1,6 @@
 use tdlib_rs::enums::InputMessageReplyTo;
 use tdlib_rs::types::{
-    InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
+    File, InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
 };
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -10,6 +10,8 @@ pub struct ComposeTarget {
     pub text: String,
     /// The part of the message that a reply quotes.
     pub quote: Option<InputTextQuote>,
+    /// The replied message's picture.
+    pub image: Option<File>,
     /// The message's chat, when the reply goes to another one.
     pub from_chat_id: Option<i64>,
 }

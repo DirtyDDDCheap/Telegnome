@@ -75,11 +75,22 @@ impl MessageHistory {
         text_selection::clear();
         Some(ReplyTarget {
             message_id: row.id,
-            author: row.author,
+            author: self.full_name(&row),
+            image: row.media.and_then(Media::into_preview),
             summary: row.summary,
             quote,
             from_chat_id: None,
         })
+    }
+
+    /// The sender's name, where `author` has "You" for the user's own messages.
+    pub(super) fn full_name(&self, row: &MessageRow) -> String {
+        let name = self.store.borrow().sender_name(&row.sender);
+        if name.is_empty() {
+            row.author.clone()
+        } else {
+            name
+        }
     }
 
     /// The selection in the bubble that shows the message.
@@ -103,10 +114,9 @@ impl MessageHistory {
         sender: &ComponentSender<Self>,
         pending: &[MessageRow],
     ) -> Reply {
-        let quoted = reply
-            .quote
+        let quote = reply.quote.clone().filter(|quote| quote.is_manual);
+        let quoted = quote
             .as_ref()
-            .filter(|quote| quote.is_manual)
             .map(|quote| message_body::snippet(&quote.text.text));
         // Only replies to other chats' messages carry the origin.
         let Some(origin) = &reply.origin else {
@@ -114,7 +124,7 @@ impl MessageHistory {
             return match quoted {
                 Some(text) => Reply {
                     text,
-                    is_quote: true,
+                    quote,
                     ..found
                 },
                 None => found,
@@ -122,11 +132,18 @@ impl MessageHistory {
         };
         let content = reply.content.as_ref().map(message_body::message_text);
         Reply {
+            chat_id: reply.chat_id,
+            message_id: reply.message_id,
             author: self.store.borrow().origin_name(origin),
-            is_quote: quoted.is_some(),
+            image: reply
+                .content
+                .as_ref()
+                .and_then(media::media_of)
+                .and_then(Media::into_preview),
             text: quoted
                 .or_else(|| content.map(|text| message_body::snippet(&text)))
                 .unwrap_or_else(|| gettext("Message")),
+            quote,
         }
     }
 }

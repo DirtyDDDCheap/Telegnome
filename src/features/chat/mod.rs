@@ -14,6 +14,7 @@ use crate::components::widgets::close_only_layout;
 use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
 use crate::modules::store::SharedStore;
+use history::jump::Target;
 use history::{HistoryMsg, HistoryOutput, MessageHistory};
 use message_search::{ChatSearch, ChatSearchInit, ChatSearchMsg, ChatSearchOutput};
 use pinned::{PinnedBar, PinnedMsg, PinnedOutput};
@@ -52,6 +53,8 @@ pub struct ChatPage {
     leave_selection: gio::SimpleAction,
     /// A reply that waits for the chat it goes to.
     pending_reply: Option<(i64, ReplyTarget)>,
+    /// A message to show in a chat that is about to open.
+    pending_jump: Option<(i64, Target)>,
 }
 
 #[derive(Debug)]
@@ -72,7 +75,7 @@ pub enum ChatPageMsg {
     FlushDraft,
     /// Title, status, typing or read state of a chat changed in the store.
     ChatChanged(i64),
-    History(HistoryOutput),
+    History(Box<HistoryOutput>),
     JumpTo(i64),
     Toast(String),
     SearchToggled(bool),
@@ -118,12 +121,9 @@ impl Component for ChatPage {
 
             #[wrap(Some)]
             set_content = &adw::ToolbarView {
-                // The composer floats on the chat background (flat bar, no separator line),
-                // so the gap above it reads as space, not as a stripe.
                 add_css_class: "chat-pane",
                 // The wallpaper spans the whole pane: the composer floats on it too.
                 add_css_class: "chat-wallpaper",
-                set_bottom_bar_style: adw::ToolbarStyle::Flat,
                 // The header cards float over the history, which scrolls under them.
                 set_extend_content_to_top_edge: true,
 
@@ -133,8 +133,14 @@ impl Component for ChatPage {
 
                 // The pinned bar floats over the history, inset from the edges.
                 #[wrap(Some)]
+                // The composer isn't a bottom bar: dragging in one moves the window, so text
+                // couldn't always be selected.
+                set_content = &gtk::Box {
+                set_orientation: gtk::Orientation::Vertical,
+
                 #[name = "content"]
-                set_content = &gtk::Overlay {
+                gtk::Overlay {
+                set_vexpand: true,
                 #[wrap(Some)]
                 set_child = &gtk::Stack {
                     set_transition_type: gtk::StackTransitionType::Crossfade,
@@ -165,7 +171,8 @@ impl Component for ChatPage {
                 },
                 },
 
-                add_bottom_bar: model.composer.widget(),
+                append: model.composer.widget(),
+                },
             },
         }
     }
@@ -222,7 +229,9 @@ impl Component for ChatPage {
             });
         let history = MessageHistory::builder()
             .launch(store.clone())
-            .forward(sender.input_sender(), ChatPageMsg::History);
+            .forward(sender.input_sender(), |output| {
+                ChatPageMsg::History(Box::new(output))
+            });
 
         let selection = SelectionBar::builder()
             .launch(())
@@ -249,6 +258,7 @@ impl Component for ChatPage {
             selection,
             leave_selection: leave_selection.clone(),
             pending_reply: None,
+            pending_jump: None,
         };
         let widgets = view_output!();
         model.search.widget().set_visible(false);
@@ -302,10 +312,12 @@ impl Component for ChatPage {
                 self.pinned.emit(PinnedMsg::ChatChanged);
             }
             ChatPageMsg::ChatChanged(_) => {}
-            ChatPageMsg::History(output) => self.on_history(output, &sender),
+            ChatPageMsg::History(output) => self.on_history(*output, &sender),
             ChatPageMsg::ToggleProfile => self.toggle_profile(),
             ChatPageMsg::Profile(output) => self.on_profile(output, &sender),
-            ChatPageMsg::JumpTo(message_id) => self.history.emit(HistoryMsg::JumpTo(message_id)),
+            ChatPageMsg::JumpTo(message_id) => {
+                self.history.emit(HistoryMsg::JumpTo(message_id.into()));
+            }
             ChatPageMsg::FlushDraft => {
                 self.history.emit(HistoryMsg::FlushDelete);
                 self.composer.emit(ComposerMsg::FlushDraft);
@@ -331,7 +343,7 @@ impl Component for ChatPage {
             ChatPageMsg::SearchHasResults(has_results) => self.has_search_results = has_results,
             ChatPageMsg::SearchJump(message_id) => {
                 self.end_search();
-                self.history.emit(HistoryMsg::JumpTo(message_id));
+                self.history.emit(HistoryMsg::JumpTo(message_id.into()));
             }
             ChatPageMsg::Selection(output) => self.history.emit(match output {
                 SelectionOutput::Cancel => HistoryMsg::CancelSelection,
@@ -376,6 +388,9 @@ impl ChatPage {
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Open(chat_id));
         self.history.emit(HistoryMsg::Open(chat_id));
+        if let Some((_, target)) = self.pending_jump.take_if(|(id, _)| *id == chat_id) {
+            self.history.emit(HistoryMsg::JumpTo(target));
+        }
     }
 
     fn close(&mut self) {
@@ -399,6 +414,10 @@ impl ChatPage {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }
             HistoryOutput::OpenChat(chat_id) => {
+                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            }
+            HistoryOutput::OpenMessage { chat_id, target } => {
+                self.pending_jump = Some((chat_id, target));
                 let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
             }
             HistoryOutput::DeletePending(message_id) => {

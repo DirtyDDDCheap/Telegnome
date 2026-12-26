@@ -59,6 +59,14 @@ pub struct Media {
     pub waveform: Vec<u8>,
 }
 
+impl Media {
+    /// The picture for a small preview of the message.
+    pub fn into_preview(self) -> Option<File> {
+        self.image
+            .filter(|_| self.kind.is_visual() && self.kind != MediaKind::Sticker)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaState {
     Download,

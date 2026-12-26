@@ -215,18 +215,17 @@ impl MessageHistory {
         if self.chat_id != Some(chat_id) {
             return;
         }
-        let author = self.store.borrow().message_author(replied);
+        let author = self.store.borrow().full_author(replied);
         let text = message_body::snippet(&message_body::text_of(replied));
+        let image = media::media_of(&replied.content).and_then(Media::into_preview);
         self.update_row(message_id, |row| {
-            let quote = row.reply.take().filter(|reply| reply.is_quote);
-            row.reply = Some(match quote {
-                Some(quote) => Reply { author, ..quote },
-                None => Reply {
-                    author,
-                    text,
-                    is_quote: false,
-                },
-            });
+            if let Some(reply) = &mut row.reply {
+                reply.author = author;
+                reply.image = image;
+                if reply.quote.is_none() {
+                    reply.text = text;
+                }
+            }
         });
     }
 
@@ -289,6 +288,7 @@ impl MessageHistory {
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             is_selected: false,
+            highlight: None,
         };
         row.set_content(&message.content);
         row
@@ -309,9 +309,12 @@ impl MessageHistory {
             .or_else(|| self.find_row(replied_id).map(|(_, row)| row));
         if let Some(row) = loaded {
             return Reply {
-                author: row.author,
+                chat_id: row.chat_id,
+                message_id: replied_id,
+                author: self.full_name(&row),
                 text: message_body::snippet(&row.summary),
-                is_quote: false,
+                quote: None,
+                image: row.media.and_then(Media::into_preview),
             };
         }
 
@@ -327,13 +330,21 @@ impl MessageHistory {
             }
         });
         Reply {
+            chat_id,
+            message_id: replied_id,
             author: String::new(),
             text: gettext("Message"),
-            is_quote: false,
+            quote: None,
+            image: None,
         }
     }
 
     pub(super) fn row_at(&self, position: u32) -> Option<MessageRow> {
+        // GListStore may answer with its last item for the position after it (gliststore.c
+        // steps back from the end it remembers).
+        if position >= self.messages.len() {
+            return None;
+        }
         self.messages
             .get(position)
             .map(|item| item.borrow().clone())

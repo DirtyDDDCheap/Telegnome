@@ -19,6 +19,7 @@ src/components/message_bubble/mod.rs
 src/components/widgets.rs
 src/features/auth/mod.rs
 src/features/chat/history/delete.rs
+src/features/chat/history/jump.rs
 src/features/chat/history/live.rs
 src/features/chat/history/menu.rs
 src/features/chat/history/mod.rs

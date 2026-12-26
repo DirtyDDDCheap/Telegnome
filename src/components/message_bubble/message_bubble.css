@@ -85,6 +85,10 @@ window.dark .bubble.outgoing link {
   font-weight: 600;
 }
 
+.reply-thumbnail {
+  border-radius: 6px;
+}
+
 .waveform {
   color: var(--accent);
 }

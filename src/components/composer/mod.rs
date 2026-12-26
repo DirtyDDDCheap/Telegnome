@@ -5,6 +5,7 @@ mod channel;
 mod drafts;
 pub mod format;
 mod join;
+mod keep_cursor;
 pub mod paste;
 mod poll_dialog;
 mod record;
@@ -25,10 +26,14 @@ use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{InputMessageContent, InputMessageReplyTo, UserType};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Chat, Error, FormattedText, InputMessageText, InputTextQuote, Message};
+use tdlib_rs::types::{
+    Chat, Error, File, FormattedText, InputMessageText, InputTextQuote, Message,
+};
 
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
+use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
+use crate::features::media::{self, Media};
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
@@ -50,6 +55,8 @@ pub struct ReplyTarget {
     pub message_id: i64,
     pub author: String,
     pub summary: String,
+    /// The message's picture.
+    pub image: Option<File>,
     pub quote: Option<InputTextQuote>,
     /// Set when the reply goes to another chat than the message's.
     pub from_chat_id: Option<i64>,
@@ -60,6 +67,7 @@ pub struct Composer {
     chat_id: Option<i64>,
     text: RichText,
     state: ComposerState,
+    thumbnail: Thumbnail,
     /// Mirrors `state != Idle` for the key handler, which must answer synchronously.
     is_composing: Rc<Cell<bool>>,
     draft: DraftState,
@@ -161,6 +169,9 @@ impl Component for Composer {
                         #[watch]
                         set_icon_name: Some(compose_icon(&model.state)),
                     },
+
+                    #[local_ref]
+                    thumbnail -> gtk::Picture {},
 
                     gtk::Box {
                         add_css_class: "composer-target-text",
@@ -428,6 +439,7 @@ impl Component for Composer {
             chat_id: None,
             text: RichText::new(),
             state: ComposerState::Idle,
+            thumbnail: Thumbnail::new(),
             is_composing: Rc::new(Cell::new(false)),
             draft: DraftState::None,
             typing: Typing::default(),
@@ -437,10 +449,12 @@ impl Component for Composer {
             levels: Rc::default(),
             elapsed: Duration::ZERO,
         };
+        let thumbnail = &model.thumbnail.root;
         let widgets = view_output!();
         add_attach_actions(&root, &sender);
         format::install(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
+        keep_cursor::install(&widgets.composer_view);
 
         let levels = model.levels.clone();
         widgets
@@ -641,6 +655,8 @@ impl Composer {
     fn set_state(&mut self, event: Event) {
         self.state = std::mem::take(&mut self.state).next(event);
         self.is_composing.set(self.state != ComposerState::Idle);
+        let image = self.state.target().and_then(|target| target.image.as_ref());
+        self.thumbnail.show(image);
     }
 
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
@@ -753,11 +769,12 @@ impl Composer {
             return;
         };
 
-        let author = self.store.borrow().message_author(replied);
+        let author = self.store.borrow().full_author(replied);
         self.set_state(Event::ReplyLoaded(compose_target(ReplyTarget {
             message_id: target.message_id,
             author,
             summary: message_body::text_of(replied),
+            image: media::media_of(&replied.content).and_then(Media::into_preview),
             quote: target.quote,
             from_chat_id: target.from_chat_id,
         })));
@@ -1008,6 +1025,7 @@ fn compose_target(target: ReplyTarget) -> ComposeTarget {
         title: gettext("Reply to {author}").replace("{author}", &target.author),
         text: message_body::snippet(text),
         quote: target.quote,
+        image: target.image,
         from_chat_id: target.from_chat_id,
     }
 }
