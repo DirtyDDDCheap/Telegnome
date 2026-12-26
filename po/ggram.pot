@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 01:55+0000\n"
+"POT-Creation-Date: 2026-12-26 02:08+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -393,7 +393,7 @@ msgstr ""
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:796
+#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:800
 msgid "Forward To"
 msgstr ""
 
@@ -548,11 +548,11 @@ msgstr ""
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:286
+#: src/components/message_bubble/mod.rs:250
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:772
+#: src/components/message_bubble/mod.rs:800
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
@@ -743,35 +743,35 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:326
+#: src/features/chat/history/mod.rs:329
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:327
+#: src/features/chat/history/mod.rs:330
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:333 src/features/chat/history/mod.rs:334
+#: src/features/chat/history/mod.rs:336 src/features/chat/history/mod.rs:337
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:349 src/features/chat/history/mod.rs:350
+#: src/features/chat/history/mod.rs:352 src/features/chat/history/mod.rs:353
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:753 src/features/chat/history/mod.rs:838
+#: src/features/chat/history/mod.rs:757 src/features/chat/history/mod.rs:842
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:846
+#: src/features/chat/history/mod.rs:850
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:929
+#: src/features/chat/history/mod.rs:933
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1021
+#: src/features/chat/history/mod.rs:1025
 msgid "Image copied"
 msgstr ""
 

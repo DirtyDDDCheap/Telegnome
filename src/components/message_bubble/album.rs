@@ -186,13 +186,14 @@ impl AlbumContent {
             .map(|tile| tile.message_id.get())
     }
 
-    pub fn light_up(&self, message_id: i64) {
-        let tiles = self.tiles.borrow();
-        if let Some(tile) = tiles
-            .iter()
-            .find(|tile| tile.message_id.get() == message_id)
-        {
-            tile.picture_box.add_css_class("highlighted");
+    /// Lights up the picture of one message, or none.
+    pub fn light_up(&self, message_id: Option<i64>) {
+        for tile in self.tiles.borrow().iter() {
+            if message_id == Some(tile.message_id.get()) {
+                tile.picture_box.add_css_class("highlighted");
+            } else {
+                tile.picture_box.remove_css_class("highlighted");
+            }
         }
     }
 

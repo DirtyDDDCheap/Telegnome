@@ -442,14 +442,11 @@ impl MessageHistory {
         let target = self
             .awaits_highlight
             .take_if(|target| target.message_id == target_id);
-        if let Some(target) = &target {
-            self.light_up(position, target, sender);
-        }
         self.messages
             .view
             .scroll_to(scroll_to, gtk::ListScrollFlags::NONE, None);
-        if target.is_some() {
-            self.center_lit_row();
+        if let Some(target) = &target {
+            self.light_up(position, target, sender);
         }
     }
 
@@ -645,10 +642,13 @@ impl MessageHistory {
             .view
             .scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
         self.glide.follow_bottom();
-        self.reveal_when(|view| {
-            view.vadjustment()
-                .is_none_or(|a| a.value() + a.page_size() >= a.upper() - 1.0)
-        });
+        self.reveal_when(
+            |view| {
+                view.vadjustment()
+                    .is_none_or(|a| a.value() + a.page_size() >= a.upper() - 1.0)
+            },
+            |_| (),
+        );
     }
 
     /// At the bottom, or on the way there: a new row counts only after its layout.

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 01:42+0000\n"
+"POT-Creation-Date: 2026-12-26 02:08+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -391,7 +391,7 @@ msgstr "Приховати підпис"
 msgid "Change Recipient"
 msgstr "Змінити отримувача"
 
-#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:796
+#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:800
 msgid "Forward To"
 msgstr "Переслати до"
 
@@ -547,11 +547,11 @@ msgstr "Правильна відповідь"
 msgid "View Profile"
 msgstr "Переглянути профіль"
 
-#: src/components/message_bubble/mod.rs:286
+#: src/components/message_bubble/mod.rs:250
 msgid "edited"
 msgstr "ред."
 
-#: src/components/message_bubble/mod.rs:772
+#: src/components/message_bubble/mod.rs:800
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -746,35 +746,35 @@ msgstr "Редагувати"
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/features/chat/history/mod.rs:326
+#: src/features/chat/history/mod.rs:329
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:327
+#: src/features/chat/history/mod.rs:330
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:333 src/features/chat/history/mod.rs:334
+#: src/features/chat/history/mod.rs:336 src/features/chat/history/mod.rs:337
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:349 src/features/chat/history/mod.rs:350
+#: src/features/chat/history/mod.rs:352 src/features/chat/history/mod.rs:353
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:753 src/features/chat/history/mod.rs:838
+#: src/features/chat/history/mod.rs:757 src/features/chat/history/mod.rs:842
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
-#: src/features/chat/history/mod.rs:846
+#: src/features/chat/history/mod.rs:850
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:929
+#: src/features/chat/history/mod.rs:933
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1021
+#: src/features/chat/history/mod.rs:1025
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 

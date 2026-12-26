@@ -2,6 +2,7 @@ use gettextrs::{gettext, ngettext};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::future::Future;
+use std::rc::Rc;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
@@ -88,6 +89,8 @@ pub struct MessageHistory {
     transition: Transition,
     /// The rows in the view that the transition holds.
     seen_rows: Vec<(i64, f64)>,
+    /// Counts the waits for the list to settle; a newer one ends the others.
+    reveal_count: Rc<Cell<u64>>,
 }
 
 struct PendingDelete {
@@ -404,6 +407,7 @@ impl Component for MessageHistory {
             highlight_count: 0,
             transition: Transition::new(scroller),
             seen_rows: Vec::new(),
+            reveal_count: Rc::default(),
         };
         let message_list = &model.messages.view;
         message_list.add_css_class("messages");
@@ -634,7 +638,7 @@ impl MessageHistory {
                 .filter_map(|position| self.row_at(position))
                 .map(|row| MessageRow {
                     arrived: None,
-                    highlight: None,
+                    highlight: Rc::default(),
                     ..row
                 })
                 .collect();

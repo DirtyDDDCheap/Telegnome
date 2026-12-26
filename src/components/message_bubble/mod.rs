@@ -48,7 +48,9 @@ const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
 /// The row of the message that was jumped to.
-pub const LIT_CLASS: &str = "lit";
+const LIT_CLASS: &str = "lit";
+/// Shows what is lit in the message now.
+pub const LIGHT_ACTION: &str = "row.light";
 /// Of 65535.
 const QUOTE_HIGHLIGHT_ALPHA: u16 = 26_000;
 /// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
@@ -121,8 +123,9 @@ pub struct MessageRow {
     pub can_react: bool,
     /// Picked in selection mode: ringed, with a check beside it.
     pub is_selected: bool,
-    /// Lit for a moment after a jump to the message.
-    pub highlight: Option<Highlight>,
+    /// Lit for a moment after a jump to the message. Shared with the bound row, which shows a
+    /// change on [`LIGHT_ACTION`]: replacing the row would cost the list its place.
+    pub highlight: Rc<RefCell<Option<Highlight>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -226,45 +229,6 @@ impl MessageRow {
         } else {
             widgets.row.set_margin_end(end);
         }
-    }
-
-    fn bind_highlight(&self, widgets: &mut MessageRowWidgets, root: &gtk::Box) {
-        let classes: &[&str] = match self.highlight {
-            Some(Highlight::Message) => &[LIT_CLASS, "highlighted"],
-            Some(_) => &[LIT_CLASS],
-            None => &[],
-        };
-        root.set_css_classes(classes);
-        if let Some(Highlight::Picture(id)) = self.highlight {
-            widgets.album.light_up(id);
-        }
-
-        let range = match &self.highlight {
-            Some(Highlight::Text(range)) => Some(range),
-            _ => None,
-        };
-        // Only on a change: new attributes lay the text out again.
-        if range.is_none() && !widgets.has_lit_text {
-            return;
-        }
-        widgets.has_lit_text = range.is_some();
-        let attributes = text_attributes();
-        if let Some(range) = range {
-            let color = widgets.reply_author.color();
-            let channel = |value: f32| (value * f32::from(u16::MAX)) as u16;
-            let (red, green, blue) = (color.red(), color.green(), color.blue());
-            let mut background =
-                gtk::pango::AttrColor::new_background(channel(red), channel(green), channel(blue));
-            let mut alpha = gtk::pango::AttrInt::new_background_alpha(QUOTE_HIGHLIGHT_ALPHA);
-            let (start, end) = (range.start as u32, range.end as u32);
-            background.set_start_index(start);
-            background.set_end_index(end);
-            alpha.set_start_index(start);
-            alpha.set_end_index(end);
-            attributes.insert(background);
-            attributes.insert(alpha);
-        }
-        widgets.text.set_attributes(Some(&attributes));
     }
 
     /// Whether the neighbours give both the same look; the messages themselves are the same.
@@ -408,8 +372,58 @@ pub struct MessageRowWidgets {
     /// The bound message, for the context menu.
     shown: Rc<RefCell<Option<MessageRow>>>,
     spring: Option<adw::SpringAnimation>,
+    light: Light,
+}
+
+/// The parts of a row that can light up.
+#[derive(Clone)]
+struct Light {
+    album: AlbumContent,
+    text: gtk::Label,
+    /// Gives the color.
+    author: gtk::Label,
     /// The text has a lit part, which stays until its attributes are reset.
-    has_lit_text: bool,
+    has_lit_text: Rc<Cell<bool>>,
+}
+
+impl Light {
+    fn show(&self, root: &gtk::Box, highlight: Option<&Highlight>) {
+        let classes: &[&str] = match highlight {
+            Some(Highlight::Message) => &[LIT_CLASS, "highlighted"],
+            Some(_) => &[LIT_CLASS],
+            None => &[],
+        };
+        root.set_css_classes(classes);
+        let (picture, range) = match highlight {
+            Some(Highlight::Picture(id)) => (Some(*id), None),
+            Some(Highlight::Text(range)) => (None, Some(range)),
+            _ => (None, None),
+        };
+        self.album.light_up(picture);
+
+        // Only on a change: new attributes lay the text out again.
+        if range.is_none() && !self.has_lit_text.get() {
+            return;
+        }
+        self.has_lit_text.set(range.is_some());
+        let attributes = text_attributes();
+        if let Some(range) = range {
+            let color = self.author.color();
+            let channel = |value: f32| (value * f32::from(u16::MAX)) as u16;
+            let (red, green, blue) = (color.red(), color.green(), color.blue());
+            let mut background =
+                gtk::pango::AttrColor::new_background(channel(red), channel(green), channel(blue));
+            let mut alpha = gtk::pango::AttrInt::new_background_alpha(QUOTE_HIGHLIGHT_ALPHA);
+            let (start, end) = (range.start as u32, range.end as u32);
+            background.set_start_index(start);
+            background.set_end_index(end);
+            alpha.set_start_index(start);
+            alpha.set_end_index(end);
+            attributes.insert(background);
+            attributes.insert(alpha);
+        }
+        self.text.set_attributes(Some(&attributes));
+    }
 }
 
 impl RelmListItem for MessageRow {
@@ -660,7 +674,21 @@ impl RelmListItem for MessageRow {
             add_click(sender, message_id.clone(), "msg.profile");
         }
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
-        add_row_actions(&root, &bubble, message_id.clone(), open_menu);
+        let light = Light {
+            album: album.clone(),
+            text: text.clone(),
+            author: reply_author.clone(),
+            has_lit_text: Rc::default(),
+        };
+        let show_light = {
+            let (light, shown) = (light.clone(), shown.clone());
+            move |root: &gtk::Box| {
+                if let Some(row) = shown.borrow().as_ref() {
+                    light.show(root, row.highlight.borrow().as_ref());
+                }
+            }
+        };
+        add_row_actions(&root, &bubble, message_id.clone(), open_menu, show_light);
         (
             root,
             MessageRowWidgets {
@@ -691,7 +719,7 @@ impl RelmListItem for MessageRow {
                 message_id,
                 shown,
                 spring: None,
-                has_lit_text: false,
+                light,
             },
         )
     }
@@ -806,7 +834,7 @@ impl RelmListItem for MessageRow {
             .media
             .bind(self.id, own_media, self.plain.is_empty(), &date)
             | widgets.album.bind(self.album.as_ref(), &date);
-        self.bind_highlight(widgets, root);
+        widgets.light.show(root, self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         // Without a text beside it the time goes to the end of the card.
         widgets.date.set_hexpand(self.card.is_some());
@@ -875,12 +903,13 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
     widget.add_controller(click);
 }
 
-/// The actions for clicks beside the bubble, see [`beside`].
+/// The actions for clicks beside the bubble, see [`beside`], and [`LIGHT_ACTION`].
 fn add_row_actions(
     root: &gtk::Box,
     bubble: &gtk::Box,
     message_id: Rc<Cell<i64>>,
     open_menu: impl Fn(f64, f64) + 'static,
+    show_light: impl Fn(&gtk::Box) + 'static,
 ) {
     let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();
@@ -908,7 +937,16 @@ fn add_row_actions(
         }
     });
 
+    let light = gio::SimpleAction::new("light", None);
+    let weak = root.downgrade();
+    light.connect_activate(move |_, _| {
+        if let Some(root) = weak.upgrade() {
+            show_light(&root);
+        }
+    });
+
     let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&light);
     actions.add_action(&reply);
     actions.add_action(&menu);
     root.insert_action_group("row", Some(&actions));

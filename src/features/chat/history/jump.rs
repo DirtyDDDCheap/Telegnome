@@ -6,7 +6,7 @@ use std::ops::Range;
 use tdlib_rs::types::TextQuote;
 
 use super::*;
-use crate::components::message_bubble::{Highlight, LIT_CLASS, id_and_day};
+use crate::components::message_bubble::{Highlight, LIGHT_ACTION, id_and_day};
 use crate::components::transition::Motion;
 
 /// As long as the fade in history.css.
@@ -92,7 +92,8 @@ impl MessageHistory {
         self.scroll_to_target(message_id, sender);
     }
 
-    /// `position` is the row that draws the message: in an album the first one.
+    /// Brings a loaded message well into view, then lights it up. `position` is the row that
+    /// draws it: in an album the first one.
     pub(super) fn light_up(
         &mut self,
         position: u32,
@@ -113,24 +114,27 @@ impl MessageHistory {
             Highlight::Message
         });
         self.lit_row = Some(row.id);
-        self.set_row(
-            position,
-            MessageRow {
-                highlight: Some(highlight),
-                ..row
+        self.highlight_count += 1;
+        let (id, count, sender) = (row.id, self.highlight_count, sender.clone());
+        self.reveal_when(
+            move |view| center_row(view, id),
+            move |view| {
+                row.highlight.replace(Some(highlight.clone()));
+                show_light(view, id);
+                let sender = sender.clone();
+                glib::timeout_add_local_once(HIGHLIGHT_TIME, move || {
+                    sender.input(HistoryMsg::HighlightEnded(count));
+                });
             },
         );
-
-        self.highlight_count += 1;
-        let (count, sender) = (self.highlight_count, sender.clone());
-        glib::timeout_add_local_once(HIGHLIGHT_TIME, move || {
-            sender.input(HistoryMsg::HighlightEnded(count));
-        });
     }
 
     pub(super) fn end_highlight(&mut self) {
-        if let Some(id) = self.lit_row.take() {
-            self.update_row(id, |row| row.highlight = None);
+        if let Some(id) = self.lit_row.take()
+            && let Some((_, row)) = self.find_row(id)
+        {
+            row.highlight.take();
+            show_light(&self.messages.view, id);
         }
     }
 
@@ -142,32 +146,22 @@ impl MessageHistory {
         self.transition.hold();
     }
 
-    /// The list scrolls a row just to its edge, where the header may cover it.
-    pub(super) fn center_lit_row(&self) {
-        self.reveal_when(|view| {
-            let (Some(row), Some(adjustment)) = (lit_widget(view), view.vadjustment()) else {
-                return false;
-            };
-            // A row that was just bound has no place yet.
-            let Some(bounds) = row.compute_bounds(view).filter(|b| b.height() > 0.0) else {
-                return false;
-            };
-            let page = adjustment.page_size();
-            let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
-            let offset = centering_offset(top, height, page);
-            let value = adjustment.value();
-            adjustment.set_value(value + offset);
-            // At the ends of the chat a row can't be centered.
-            (adjustment.value() - value).abs() < 1.0
-        });
-    }
-
     /// Runs `is_in_place` in each frame, which may scroll. Once the list keeps its place, it
-    /// takes the held view's.
-    pub(super) fn reveal_when(&self, is_in_place: impl Fn(&gtk::ListView) -> bool + 'static) {
+    /// takes the held view's, and `on_shown` runs.
+    pub(super) fn reveal_when(
+        &self,
+        is_in_place: impl Fn(&gtk::ListView) -> bool + 'static,
+        on_shown: impl Fn(&gtk::ListView) + 'static,
+    ) {
         let (frames, settled) = (Cell::new(0), Cell::new(0));
         let (transition, seen) = (self.transition.clone(), self.seen_rows.clone());
+        let reveal_count = self.reveal_count.clone();
+        let count = reveal_count.get() + 1;
+        reveal_count.set(count);
         self.messages.view.add_tick_callback(move |view, _| {
+            if reveal_count.get() != count {
+                return glib::ControlFlow::Break;
+            }
             frames.set(frames.get() + 1);
             settled.set(if is_in_place(view) {
                 settled.get() + 1
@@ -179,8 +173,33 @@ impl MessageHistory {
             }
             let page = f64::from(view.height());
             transition.release(motion(&seen, &visible_rows(view), page));
+            on_shown(view);
             glib::ControlFlow::Break
         });
+    }
+}
+
+/// The list scrolls a row just to its edge, where the header may cover it. Returns whether the
+/// row was in place already.
+fn center_row(view: &gtk::ListView, id: i64) -> bool {
+    let (Some(row), Some(adjustment)) = (row_widget(view, id), view.vadjustment()) else {
+        return false;
+    };
+    // A row that was just bound has no place yet.
+    let Some(bounds) = row.compute_bounds(view).filter(|b| b.height() > 0.0) else {
+        return false;
+    };
+    let page = adjustment.page_size();
+    let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
+    let value = adjustment.value();
+    adjustment.set_value(value + centering_offset(top, height, page));
+    // At the ends of the chat a row can't be centered.
+    (adjustment.value() - value).abs() < 1.0
+}
+
+fn show_light(view: &gtk::ListView, id: i64) {
+    if let Some(row) = row_widget(view, id) {
+        let _ = row.activate_action(LIGHT_ACTION, None);
     }
 }
 
@@ -213,11 +232,11 @@ fn motion(before: &[(i64, f64)], after: &[(i64, f64)], page: f64) -> Motion {
     }
 }
 
-fn lit_widget(view: &gtk::ListView) -> Option<gtk::Widget> {
+fn row_widget(view: &gtk::ListView, id: i64) -> Option<gtk::Widget> {
     std::iter::successors(view.first_child(), |item| item.next_sibling())
         .filter(|item| item.is_mapped())
         .filter_map(|item| item.first_child())
-        .find(|row| row.has_css_class(LIT_CLASS))
+        .find(|row| id_and_day(row).is_some_and(|(shown, _)| shown == id))
 }
 
 /// How far to scroll for a row at `top`; nothing when it is well in view.

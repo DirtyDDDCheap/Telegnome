@@ -292,7 +292,7 @@ impl MessageHistory {
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             is_selected: false,
-            highlight: None,
+            highlight: Rc::default(),
         };
         row.set_content(&message.content);
         row
