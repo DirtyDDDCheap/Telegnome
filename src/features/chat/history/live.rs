@@ -216,7 +216,7 @@ impl MessageHistory {
             return;
         }
         let author = self.store.borrow().full_author(replied);
-        let text = message_body::snippet(&message_body::text_of(replied));
+        let text = message_body::snippet(&message_body::reply_text(replied));
         let image = media::media_of(&replied.content).and_then(Media::into_preview);
         self.update_row(message_id, |row| {
             if let Some(reply) = &mut row.reply {

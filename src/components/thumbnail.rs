@@ -1,15 +1,20 @@
 //! The small square picture in a reply bar.
 
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 
 use relm4::gtk;
+use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 use tdlib_rs::types::File;
 
 use crate::features::media;
+use crate::libs::textures;
 
 const SIZE: i32 = 36;
+/// In `file_id`: a file that isn't Telegram's yet.
+const LOCAL: i32 = -1;
 
 #[derive(Clone)]
 pub struct Thumbnail {
@@ -34,6 +39,19 @@ impl Thumbnail {
             root,
             file_id: Rc::default(),
         }
+    }
+
+    pub fn show_path(&self, path: &Path) {
+        self.show(None);
+        self.file_id.set(LOCAL);
+        let (this, path) = (self.clone(), path.to_string_lossy().into_owned());
+        glib::spawn_future_local(async move {
+            let texture = textures::decode_file(path, (SIZE, SIZE)).await;
+            if this.file_id.get() == LOCAL {
+                this.root.set_paintable(texture.as_ref());
+                this.root.set_visible(texture.is_some());
+            }
+        });
     }
 
     pub fn show(&self, image: Option<&File>) {

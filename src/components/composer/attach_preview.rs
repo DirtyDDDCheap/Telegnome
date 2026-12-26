@@ -8,6 +8,7 @@ use relm4::gtk::glib;
 use relm4::{adw, gtk};
 
 use super::attach::{self, ALBUM_MAX, Attachments, is_photo};
+use super::caption::Caption;
 use super::paste;
 use crate::features::media;
 use crate::libs::format::format_file_size;
@@ -25,6 +26,7 @@ struct Preview {
     files: gtk::Box,
     compress: adw::SwitchRow,
     group: adw::SwitchRow,
+    caption: Caption,
 }
 
 struct Item {
@@ -35,7 +37,7 @@ struct Item {
     widget: gtk::Widget,
 }
 
-/// Shows the picked files before they are sent: the images (decoded on a worker thread) in
+/// Shows the picked files before they are sent; Enter sends them. Previewed are the images (decoded on a worker thread) in
 /// the albums they go out in, the name and size of other files, the caption and, for images,
 /// whether to compress and group them. More files can be added or pasted.
 pub fn present(
@@ -46,7 +48,7 @@ pub fn present(
     let vertical = |spacing| gtk::Box::new(gtk::Orientation::Vertical, spacing);
     let page = vertical(12);
     page.set_margin_top(12);
-    page.set_margin_bottom(16);
+    page.set_margin_bottom(8);
     page.set_margin_start(16);
     page.set_margin_end(16);
 
@@ -55,7 +57,13 @@ pub fn present(
         .title(gettext("Group Images"))
         .active(true)
         .build();
-    let caption = adw::EntryRow::builder().title(gettext("Caption")).build();
+    let send = gtk::Button::with_label(&gettext("Send"));
+    let enter = send.downgrade();
+    let caption = Caption::new(move || {
+        if let Some(send) = enter.upgrade() {
+            send.emit_clicked();
+        }
+    });
     let add = adw::ButtonRow::builder()
         .title(gettext("Add Files"))
         .start_icon_name("list-add-symbolic")
@@ -63,11 +71,9 @@ pub fn present(
     let options = adw::PreferencesGroup::new();
     options.add(&compress);
     options.add(&group);
-    options.add(&caption);
     options.add(&add);
 
     let cancel = gtk::Button::with_label(&gettext("Cancel"));
-    let send = gtk::Button::with_label(&gettext("Send"));
     send.add_css_class("suggested-action");
     // Cancel already closes the dialog.
     let header = adw::HeaderBar::builder()
@@ -79,17 +85,32 @@ pub fn present(
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(
+    // Below the scrolling part, so that it stays in view while it grows.
+    let caption_group = adw::PreferencesGroup::builder()
+        .margin_top(4)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    caption_group.add(&caption.row);
+    let content = vertical(0);
+    content.append(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
+            .vexpand(true)
             .child(&page)
             .build(),
-    ));
+    );
+    content.append(&caption_group);
+    toolbar.set_content(Some(&content));
     let dialog = adw::Dialog::builder()
         .content_width(400)
         .child(&toolbar)
+        .default_widget(&send)
+        .focus_widget(&caption.view)
         .build();
+    caption.take_typing_of(&dialog);
 
     let preview = Rc::new(Preview {
         dialog: dialog.downgrade(),
@@ -98,6 +119,7 @@ pub fn present(
         files: vertical(8),
         compress,
         group,
+        caption,
     });
     page.append(&preview.images);
     page.append(&preview.files);
@@ -128,7 +150,7 @@ pub fn present(
     });
     let sending = preview.clone();
     send.connect_clicked(move |_| {
-        on_send(sending.attachments(caption.text().into()));
+        on_send(sending.attachments());
         sending.close();
     });
 
@@ -191,6 +213,7 @@ impl Preview {
             });
         }
         self.arrange();
+        self.caption.view.grab_focus();
     }
 
     fn remove(&self, widget: &gtk::Widget) {
@@ -201,6 +224,7 @@ impl Preview {
             self.close();
         } else {
             self.arrange();
+            self.caption.view.grab_focus();
         }
     }
 
@@ -267,7 +291,7 @@ impl Preview {
         }
     }
 
-    fn attachments(&self, caption: String) -> Attachments {
+    fn attachments(&self) -> Attachments {
         let items = self.items.borrow();
         let (images, files): (Vec<_>, Vec<_>) =
             items.iter().partition(|item| item.picture.is_some());
@@ -275,7 +299,7 @@ impl Preview {
         Attachments {
             images: paths(images),
             files: paths(files),
-            caption,
+            caption: self.caption.text.get(),
             as_photos: self.compress.is_active(),
             is_grouped: self.group.is_active(),
         }

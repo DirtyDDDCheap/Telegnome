@@ -24,7 +24,7 @@ pub const ALBUM_MAX: usize = 10;
 pub struct Attachments {
     pub images: Vec<PathBuf>,
     pub files: Vec<PathBuf>,
-    pub caption: String,
+    pub caption: FormattedText,
     /// Images go as photos (Telegram compresses them) rather than as documents.
     pub as_photos: bool,
     /// Images go together, in albums of up to `ALBUM_MAX`.
@@ -72,7 +72,7 @@ pub fn pick_files(parent: &impl IsA<gtk::Widget>, on_pick: impl FnOnce(Vec<PathB
     });
 }
 
-fn file_content(
+pub fn file_content(
     path: &Path,
     caption: Option<FormattedText>,
     as_photo: bool,

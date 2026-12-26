@@ -348,12 +348,12 @@ impl ChatList {
         let (preview_author, preview, date) = match draft {
             Some((text, date)) => (
                 Some(gettext("Draft")),
-                Some(message_body::snippet(text)),
+                Some(message_body::two_line_snippet(text)),
                 format_date(date),
             ),
             None => (
                 last_message.and_then(|m| store.preview_author(chat, m)),
-                last_message.map(|m| message_body::snippet(&message_body::text_of(m))),
+                last_message.map(|m| message_body::two_line_snippet(&message_body::text_of(m))),
                 last_message
                     .map(|m| format!("{} {}", message_body::receipt(chat, m), format_date(m.date)))
                     .unwrap_or_default(),

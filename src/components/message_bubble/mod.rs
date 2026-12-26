@@ -72,7 +72,7 @@ pub struct MessageRow {
     pub markup: String,
     /// Plain text for copying: the text, or a media message's caption.
     pub plain: String,
-    /// One line describing the message, for reply bars and quotes: "Photo, caption".
+    /// One line describing the message, for reply bars: a caption, "Photo" without one.
     pub summary: String,
     pub media: Option<Media>,
     pub card: Option<Card>,
@@ -142,14 +142,14 @@ pub struct Reply {
 }
 
 impl MessageRow {
-    /// Telegram edits captions too, but ggram only texts.
+    /// Has a text or may have a caption. Telegram has the last word.
     pub fn can_edit(&self) -> bool {
-        self.is_outgoing && self.media.is_none() && self.formatted.is_some()
+        self.is_outgoing && self.forwarded_from.is_none() && self.formatted.is_some()
     }
 
     pub fn set_content(&mut self, content: &MessageContent) {
         let body = MessageBody::of(content);
-        self.summary = body.summary();
+        self.summary = body.caption_text().unwrap_or_else(|| body.summary());
         self.media = media::media_of(content);
         self.card = Card::of(content, self.is_outgoing);
         if let Some(Card::Call { call, .. }) = &self.card {
@@ -755,7 +755,7 @@ impl RelmListItem for MessageRow {
 
         widgets.text.set_markup(self.shown_markup());
         // The minimum is for wrapping only: it would leave a gap after a short text.
-        let is_short = self.shown_text().chars().count() < MIN_WIDTH_CHARS as usize;
+        let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
         widgets
             .text
             .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });

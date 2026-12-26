@@ -77,6 +77,7 @@ pub enum ChatPageMsg {
     ChatChanged(i64),
     History(Box<HistoryOutput>),
     JumpTo(i64),
+    EditLast,
     Toast(String),
     SearchToggled(bool),
     SearchClosed,
@@ -188,6 +189,7 @@ impl Component for ChatPage {
                 .forward(sender.input_sender(), |output| match output {
                     ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
                     ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
+                    ComposerOutput::EditLast => ChatPageMsg::EditLast,
                     ComposerOutput::DraftSaved => ChatPageMsg::DraftSaved,
                 });
 
@@ -318,6 +320,7 @@ impl Component for ChatPage {
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
             }
+            ChatPageMsg::EditLast => self.history.emit(HistoryMsg::EditLast),
             ChatPageMsg::FlushDraft => {
                 self.history.emit(HistoryMsg::FlushDelete);
                 self.composer.emit(ComposerMsg::FlushDraft);
@@ -428,15 +431,7 @@ impl ChatPage {
                 self.pending_reply = Some((chat_id, target));
                 let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
             }
-            HistoryOutput::Edit {
-                message_id,
-                plain,
-                formatted,
-            } => self.composer.emit(ComposerMsg::Edit {
-                message_id,
-                plain,
-                formatted,
-            }),
+            HistoryOutput::Edit(target) => self.composer.emit(ComposerMsg::Edit(target)),
             HistoryOutput::Pin(message_id) => self.pinned.emit(PinnedMsg::Pin(message_id)),
             HistoryOutput::Unpin(message_id) => self.pinned.emit(PinnedMsg::Unpin(message_id)),
             HistoryOutput::PinChanged => self.pinned.emit(PinnedMsg::PinChanged),

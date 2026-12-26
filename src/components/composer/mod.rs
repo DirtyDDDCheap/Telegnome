@@ -1,8 +1,10 @@
 mod attach;
 mod attach_preview;
 mod camera_dialog;
+mod caption;
 mod channel;
 mod drafts;
+mod edit;
 pub mod format;
 mod join;
 mod keep_cursor;
@@ -42,6 +44,8 @@ use crate::modules::permissions;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
 use drafts::{DraftChange, DraftState, draft_change, parse_markdown};
+use edit::Edit;
+pub use edit::{EditTarget, MediaTarget};
 use record::{elapsed_label, send_icon, send_label, voice_content};
 use rich_text::RichText;
 use state::{ComposeTarget, ComposerState, Event};
@@ -88,11 +92,9 @@ pub enum ComposerMsg {
     ChatChanged,
     FlushDraft,
     Reply(ReplyTarget),
-    Edit {
-        message_id: i64,
-        plain: String,
-        formatted: FormattedText,
-    },
+    Edit(Box<EditTarget>),
+    /// Arrow up in the empty text: the user's last message.
+    EditLast,
     TextChanged,
     Focus,
     Send,
@@ -121,6 +123,7 @@ pub enum ComposerMsg {
 pub enum ComposerOutput {
     Toast(String),
     OpenChat(i64),
+    EditLast,
     /// The draft is stored (or there was none): TDLib can close.
     DraftSaved,
 }
@@ -328,8 +331,9 @@ impl Component for Composer {
                                 set_right_margin: 36,
                                 update_property: &[gtk::accessible::Property::Label(&gettext("Message"))],
                                 add_controller = gtk::EventControllerKey {
-                                    connect_key_pressed[sender, is_composing = model.is_composing.clone()] => move |_, key, _, state| {
-                                        composer_key(&sender, &is_composing, key, state)
+                                    connect_key_pressed[sender, is_composing = model.is_composing.clone(), buffer = model.text.buffer.clone()] => move |_, key, _, state| {
+                                        let is_empty = buffer.char_count() == 0;
+                                        composer_key(&sender, &is_composing, is_empty, key, state)
                                     },
                                 },
                             },
@@ -504,13 +508,12 @@ impl Component for Composer {
                 self.set_state(Event::Reply(compose_target(target)));
                 widgets.composer_view.grab_focus();
             }
-            ComposerMsg::Edit {
-                message_id,
-                plain,
-                formatted,
-            } => {
-                self.start_edit(message_id, &plain, &formatted);
+            ComposerMsg::Edit(target) => {
+                self.start_edit(*target);
                 widgets.composer_view.grab_focus();
+            }
+            ComposerMsg::EditLast => {
+                let _ = sender.output(ComposerOutput::EditLast);
             }
             ComposerMsg::Focus => {
                 widgets.composer_view.grab_focus();
@@ -541,6 +544,10 @@ impl Component for Composer {
                 let sender = sender.clone();
                 attach::pick_files(root, move |paths| sender.input(ComposerMsg::Preview(paths)));
             }
+            ComposerMsg::Preview(paths) if self.state.is_editing() => {
+                self.replace_file(paths, &sender);
+                widgets.composer_view.grab_focus();
+            }
             ComposerMsg::Preview(paths) => {
                 let sender = sender.clone();
                 attach_preview::present(root, paths, move |attachments| {
@@ -551,7 +558,7 @@ impl Component for Composer {
             ComposerMsg::SendButton => {
                 if self.recorder.is_some() {
                     self.stop_recording(&sender);
-                } else if self.text.is_empty() {
+                } else if self.text.is_empty() && !self.state.is_editing() {
                     self.start_recording(&sender);
                     widgets.send_button.grab_focus();
                 } else {
@@ -655,8 +662,19 @@ impl Composer {
     fn set_state(&mut self, event: Event) {
         self.state = std::mem::take(&mut self.state).next(event);
         self.is_composing.set(self.state != ComposerState::Idle);
-        let image = self.state.target().and_then(|target| target.image.as_ref());
-        self.thumbnail.show(image);
+        self.show_thumbnail();
+    }
+
+    fn show_thumbnail(&self) {
+        let target = self.state.target();
+        let edit = target.and_then(|target| target.edit.as_ref());
+        match edit.and_then(|edit| edit.new_file.as_ref()) {
+            Some(path) if attach::is_photo(path) => self.thumbnail.show_path(path),
+            Some(_) => self.thumbnail.show(None),
+            None => self
+                .thumbnail
+                .show(target.and_then(|target| target.image.as_ref())),
+        }
     }
 
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
@@ -773,7 +791,7 @@ impl Composer {
         self.set_state(Event::ReplyLoaded(compose_target(ReplyTarget {
             message_id: target.message_id,
             author,
-            summary: message_body::text_of(replied),
+            summary: message_body::reply_text(replied),
             image: media::media_of(&replied.content).and_then(Media::into_preview),
             quote: target.quote,
             from_chat_id: target.from_chat_id,
@@ -788,17 +806,41 @@ impl Composer {
             .on_text_changed(chat_id, self.text.is_empty(), self.state.is_editing());
     }
 
-    fn start_edit(&mut self, message_id: i64, plain: &str, formatted: &FormattedText) {
+    fn start_edit(&mut self, target: EditTarget) {
         if let Some(chat_id) = self.chat_id {
             self.typing.cancel(chat_id);
         }
-        self.text.set(formatted);
+        self.text.set(&target.text);
         self.set_state(Event::Edit(ComposeTarget {
-            message_id,
-            title: gettext("Edit Message"),
-            text: message_body::snippet(plain),
+            message_id: target.message_id,
+            title: if target.is_caption {
+                gettext("Edit Caption")
+            } else {
+                gettext("Edit Message")
+            },
+            text: message_body::snippet(&target.summary),
+            image: target.image,
+            edit: Some(Edit {
+                original: self.text.get(),
+                is_caption: target.is_caption,
+                media: target.media,
+                new_file: None,
+            }),
             ..Default::default()
         }));
+    }
+
+    /// A file pasted or picked during an edit takes the place of the message's own.
+    fn replace_file(&mut self, paths: Vec<PathBuf>, sender: &ComponentSender<Self>) {
+        let Some(path) = paths.into_iter().next() else {
+            return;
+        };
+        if self.state.replace_file(path) {
+            self.show_thumbnail();
+        } else {
+            let error = gettext("The file of this message can't be changed");
+            let _ = sender.output(ComposerOutput::Toast(error));
+        }
     }
 
     fn cancel(&mut self) {
@@ -814,7 +856,9 @@ impl Composer {
         };
         let text = self.text.get();
 
-        if text.text.is_empty() {
+        let edit = self.state.target().and_then(|target| target.edit.as_ref());
+        let can_send = edit.map_or(!text.text.is_empty(), |edit| edit.takes(&text));
+        if !can_send {
             return;
         }
 
@@ -825,21 +869,14 @@ impl Composer {
 
         run(sender, async move {
             let id = tdlib::client_id();
-            let content = text_content(parse_markdown(text, id).await);
-            let reply = state.reply_to();
-
-            match state {
-                ComposerState::Edit(target) => {
-                    functions::edit_message_text(chat_id, target.message_id, content, id)
-                        .await
-                        .map(drop)
-                }
-                ComposerState::Reply(_) | ComposerState::Idle => {
-                    functions::send_message(chat_id, None, reply, None, content, id)
-                        .await
-                        .map(drop)
-                }
+            if let ComposerState::Edit(target) = state {
+                let edit = target.edit.unwrap_or_default();
+                return edit.save(chat_id, target.message_id, text, id).await;
             }
+            let content = text_content(parse_markdown(text, id).await);
+            functions::send_message(chat_id, None, state.reply_to(), None, content, id)
+                .await
+                .map(drop)
         });
     }
 
@@ -902,13 +939,9 @@ impl Composer {
         run(sender, async move {
             let id = tdlib::client_id();
             let caption = std::mem::take(&mut attachments.caption);
-            let caption = if caption.is_empty() {
+            let caption = if caption.text.is_empty() {
                 None
             } else {
-                let caption = FormattedText {
-                    text: caption,
-                    entities: Vec::new(),
-                };
                 Some(parse_markdown(caption, id).await)
             };
             // One after another, so they arrive in this order; only the first is a reply.
@@ -925,7 +958,7 @@ impl Composer {
     }
 
     fn is_mic(&self) -> bool {
-        self.recorder.is_none() && self.text.is_empty()
+        self.recorder.is_none() && self.text.is_empty() && !self.state.is_editing()
     }
 
     fn start_recording(&mut self, sender: &ComponentSender<Self>) {
@@ -1027,6 +1060,7 @@ fn compose_target(target: ReplyTarget) -> ComposeTarget {
         quote: target.quote,
         image: target.image,
         from_chat_id: target.from_chat_id,
+        edit: None,
     }
 }
 
@@ -1047,15 +1081,24 @@ fn draft_target(reply_to: &InputMessageReplyTo) -> Option<ComposeTarget> {
     })
 }
 
-/// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit.
+/// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit. Arrow up in the
+/// empty text edits the last message.
 fn composer_key(
     sender: &ComponentSender<Composer>,
     is_composing: &Cell<bool>,
+    is_empty: bool,
     key: gdk::Key,
     state: gdk::ModifierType,
 ) -> glib::Propagation {
     if key == gdk::Key::Escape && is_composing.get() {
         sender.input(ComposerMsg::Cancel);
+        return glib::Propagation::Stop;
+    }
+
+    let is_plain = (state & gtk::accelerator_get_default_mod_mask()).is_empty();
+    let is_up = matches!(key, gdk::Key::Up | gdk::Key::KP_Up);
+    if is_up && is_plain && is_empty && !is_composing.get() {
+        sender.input(ComposerMsg::EditLast);
         return glib::Propagation::Stop;
     }
 

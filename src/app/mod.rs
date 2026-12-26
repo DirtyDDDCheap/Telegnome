@@ -702,6 +702,7 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
         &gettext("New Line"),
         "<Shift>Return",
     ));
+    composer_section.add(adw::ShortcutsItem::new(&gettext("Edit Last Message"), "Up"));
     for (title, accel) in composer::format::shortcuts() {
         composer_section.add(adw::ShortcutsItem::new(&title, accel));
     }

@@ -66,6 +66,12 @@ impl<'a> MessageBody<'a> {
         }
     }
 
+    pub fn caption_text(&self) -> Option<String> {
+        self.caption()
+            .filter(|caption| !caption.text.is_empty())
+            .map(|caption| caption.text.clone())
+    }
+
     pub fn caption(&self) -> Option<&'a FormattedText> {
         match self {
             MessageBody::Media { caption, .. } => Some(caption),
@@ -80,6 +86,13 @@ pub fn text_of(message: &Message) -> String {
         MessageContent::MessageCall(call) => call_title(call, message.is_outgoing),
         content => message_text(content),
     }
+}
+
+/// What a reply shows of the message: the caption alone where there is one.
+pub fn reply_text(message: &Message) -> String {
+    MessageBody::of(&message.content)
+        .caption_text()
+        .unwrap_or_else(|| text_of(message))
 }
 
 pub fn call_title(call: &MessageCall, is_outgoing: bool) -> String {
@@ -153,17 +166,26 @@ const SNIPPET_CHARS: usize = 100;
 /// label's whole text to measure it, even when only one line shows, so feeding a long
 /// post to a preview label costs milliseconds on every resize frame.
 pub fn snippet(text: &str) -> String {
+    start_of(text, SNIPPET_CHARS)
+}
+
+/// The same for the chat list's two-line previews.
+pub fn two_line_snippet(text: &str) -> String {
+    start_of(text, 2 * SNIPPET_CHARS)
+}
+
+fn start_of(text: &str, max_chars: usize) -> String {
     let mut line = String::new();
     for word in text.split_whitespace() {
         if !line.is_empty() {
             line.push(' ');
         }
         line.push_str(word);
-        if line.len() >= SNIPPET_CHARS * 4 {
+        if line.len() >= max_chars * 4 {
             break;
         }
     }
-    line.chars().take(SNIPPET_CHARS).collect()
+    line.chars().take(max_chars).collect()
 }
 
 /// Stable id of a message author, a user or a chat (channel posts, anonymous admins).

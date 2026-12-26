@@ -14,7 +14,7 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
 use crate::components::avatar;
-use crate::components::composer::ReplyTarget;
+use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
@@ -37,6 +37,7 @@ use menu::MESSAGE_ACTIONS;
 
 mod cache;
 mod delete;
+mod edit;
 pub mod jump;
 mod live;
 pub mod menu;
@@ -108,6 +109,7 @@ pub enum HistoryMsg {
     Reply(i64),
     ReplyElsewhere(i64),
     Edit(i64),
+    EditLast,
     Forward(i64),
     ForwardTo {
         from_chat_id: i64,
@@ -175,11 +177,7 @@ pub enum HistoryOutput {
         chat_id: i64,
         target: ReplyTarget,
     },
-    Edit {
-        message_id: i64,
-        plain: String,
-        formatted: FormattedText,
-    },
+    Edit(Box<EditTarget>),
     Pin(i64),
     Unpin(i64),
     PinChanged,
@@ -237,6 +235,10 @@ pub enum HistoryCmd {
     },
     DeleteChoice(DeleteChoice),
     ReplyElsewhere(ReplyTarget),
+    Edit {
+        chat_id: i64,
+        target: Box<EditTarget>,
+    },
     /// The path of a picture to copy.
     Image(String),
     Notice(String),
@@ -472,6 +474,7 @@ impl Component for MessageHistory {
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
             HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
+            HistoryMsg::EditLast => self.edit_last(&sender),
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
             }
@@ -578,6 +581,11 @@ impl Component for MessageHistory {
                 self.open_message(chat_id, target, &sender)
             }
             HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
+            HistoryCmd::Edit { chat_id, target } => {
+                if self.chat_id == Some(chat_id) {
+                    let _ = sender.output(HistoryOutput::Edit(target));
+                }
+            }
             HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(target, root, &sender),
             HistoryCmd::Image(path) => {
                 let _ = sender.output(HistoryOutput::Toast(copy_picture(root, &path)));
@@ -761,21 +769,6 @@ impl MessageHistory {
         let sender = sender.clone();
         chat_info::present_with_message(root, &store, chat, photo.as_ref(), move || {
             let _ = sender.output(HistoryOutput::OpenChat(chat_id));
-        });
-    }
-
-    fn start_edit(&self, message_id: i64, sender: &ComponentSender<Self>) {
-        let Some((_, row)) = self.find_row(message_id).filter(|(_, row)| row.can_edit()) else {
-            return;
-        };
-        let Some(formatted) = row.formatted else {
-            return;
-        };
-
-        let _ = sender.output(HistoryOutput::Edit {
-            message_id,
-            plain: row.plain,
-            formatted,
         });
     }
 

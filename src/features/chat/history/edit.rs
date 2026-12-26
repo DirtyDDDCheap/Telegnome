@@ -1,0 +1,84 @@
+//! Which message an edit changes; the composer does the rest.
+
+use super::*;
+use crate::components::composer::{EditTarget, MediaTarget};
+
+impl MessageHistory {
+    /// Arrow up in the empty composer.
+    pub(super) fn edit_last(&self, sender: &ComponentSender<Self>) {
+        // The user's last message isn't loaded after a jump to older ones.
+        if self.has_newer || self.selection.is_some() {
+            return;
+        }
+        let last = (0..self.messages.len())
+            .rev()
+            .filter_map(|position| self.row_at(position))
+            .find(MessageRow::can_edit);
+        if let Some(row) = last {
+            let id = self.captioned(row.id).map_or(row.id, |row| row.id);
+            self.start_edit(id, sender);
+        }
+    }
+
+    pub(super) fn start_edit(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), Some((_, clicked))) = (
+            self.chat_id,
+            self.find_row(message_id).filter(|(_, row)| row.can_edit()),
+        ) else {
+            return;
+        };
+        let row = self
+            .captioned(message_id)
+            .unwrap_or_else(|| clicked.clone());
+        let is_document = clicked
+            .media
+            .as_ref()
+            .is_some_and(|media| media.kind == MediaKind::Document);
+        let target = EditTarget {
+            message_id: row.id,
+            text: row.formatted.unwrap_or_default(),
+            summary: row.summary,
+            is_caption: clicked.media.is_some(),
+            image: clicked.media.and_then(Media::into_preview),
+            media: Some(MediaTarget {
+                message_id,
+                caption: clicked.formatted.unwrap_or_default(),
+                is_document,
+            }),
+        };
+
+        // Telegram allows it only for a while after sending.
+        sender.oneshot_command(async move {
+            match can_edit(chat_id, target).await {
+                Ok(Some(target)) => HistoryCmd::Edit {
+                    chat_id,
+                    target: Box::new(target),
+                },
+                Ok(None) => HistoryCmd::Notice(gettext("This message can't be edited anymore")),
+                Err(error) => HistoryCmd::Notice(error.message),
+            }
+        });
+    }
+}
+
+async fn can_edit(
+    chat_id: i64,
+    target: EditTarget,
+) -> Result<Option<EditTarget>, tdlib_rs::types::Error> {
+    let text = delete::properties(chat_id, target.message_id).await?;
+    if !text.can_be_edited {
+        return Ok(None);
+    }
+    let can_edit_media = match &target.media {
+        Some(media) if media.message_id != target.message_id => {
+            delete::properties(chat_id, media.message_id)
+                .await?
+                .can_edit_media
+        }
+        _ => text.can_edit_media,
+    };
+    Ok(Some(EditTarget {
+        media: target.media.filter(|_| can_edit_media),
+        ..target
+    }))
+}

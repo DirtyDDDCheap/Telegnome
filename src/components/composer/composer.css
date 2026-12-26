@@ -14,6 +14,8 @@
   box-shadow: var(--shadow-float);
 }
 
+.caption-row textview,
+.caption-row textview > text,
 .composer textview,
 .composer textview > text {
   background: none;
@@ -89,4 +91,8 @@ button.send-button.recording {
 .camera-shutter {
   min-width: 48px;
   min-height: 48px;
+}
+
+.caption-row {
+  padding: 0;
 }

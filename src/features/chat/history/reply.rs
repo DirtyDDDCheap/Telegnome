@@ -7,6 +7,7 @@ use tdlib_rs::types::{InputTextQuote, MessageReplyToMessage, TextEntity};
 use super::*;
 use crate::components::composer::ReplyTarget;
 use crate::components::message_bubble::text_selection::{self, Selection};
+use crate::modules::message_body::MessageBody;
 
 impl MessageHistory {
     pub(super) fn start_reply(&self, message_id: i64, sender: &ComponentSender<Self>) {
@@ -130,7 +131,11 @@ impl MessageHistory {
                 None => found,
             };
         };
-        let content = reply.content.as_ref().map(message_body::message_text);
+        let content = reply.content.as_ref().map(|content| {
+            MessageBody::of(content)
+                .caption_text()
+                .unwrap_or_else(|| message_body::message_text(content))
+        });
         Reply {
             chat_id: reply.chat_id,
             message_id: reply.message_id,

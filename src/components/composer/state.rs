@@ -1,7 +1,13 @@
+use gettextrs::gettext;
+use std::path::PathBuf;
+
 use tdlib_rs::enums::InputMessageReplyTo;
 use tdlib_rs::types::{
     File, InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
 };
+
+use super::attach::is_photo;
+use super::edit::Edit;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComposeTarget {
@@ -14,6 +20,8 @@ pub struct ComposeTarget {
     pub image: Option<File>,
     /// The message's chat, when the reply goes to another one.
     pub from_chat_id: Option<i64>,
+    /// Set when the message is edited, not replied to.
+    pub edit: Option<Edit>,
 }
 
 impl ComposeTarget {
@@ -64,6 +72,25 @@ impl ComposerState {
 
     pub fn is_editing(&self) -> bool {
         matches!(self, Self::Edit(_))
+    }
+
+    /// Returns whether the edited message takes another file.
+    pub fn replace_file(&mut self, path: PathBuf) -> bool {
+        let Self::Edit(target) = self else {
+            return false;
+        };
+        let Some(edit) = target.edit.as_mut().filter(|edit| edit.media.is_some()) else {
+            return false;
+        };
+        target.text = if is_photo(&path) {
+            gettext("New image")
+        } else {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        edit.new_file = Some(path);
+        true
     }
 
     pub fn reply_to(&self) -> Option<InputMessageReplyTo> {
