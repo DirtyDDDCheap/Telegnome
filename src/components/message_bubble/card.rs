@@ -1,14 +1,16 @@
-//! Polls and contacts inside a bubble.
+//! Polls, contacts and calls inside a bubble.
 
 use gettextrs::{gettext, ngettext};
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{MessageContent, PollType};
+use tdlib_rs::enums::{CallDiscardReason, MessageContent, PollType};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Contact, Poll};
+use tdlib_rs::types::{Contact, MessageCall, Poll};
 
+use crate::libs::format::format_duration;
 use crate::libs::tdlib::{self, fire};
+use crate::modules::message_body;
 
 const CARD_WIDTH: i32 = 280;
 
@@ -16,13 +18,21 @@ const CARD_WIDTH: i32 = 280;
 pub enum Card {
     Poll(Box<Poll>),
     Contact(Box<Contact>),
+    Call {
+        call: MessageCall,
+        is_outgoing: bool,
+    },
 }
 
 impl Card {
-    pub fn of(content: &MessageContent) -> Option<Self> {
+    pub fn of(content: &MessageContent, is_outgoing: bool) -> Option<Self> {
         match content {
             MessageContent::MessagePoll(m) => Some(Card::Poll(Box::new(m.poll.clone()))),
             MessageContent::MessageContact(m) => Some(Card::Contact(Box::new(m.contact.clone()))),
+            MessageContent::MessageCall(call) => Some(Card::Call {
+                call: call.clone(),
+                is_outgoing,
+            }),
             _ => None,
         }
     }
@@ -35,7 +45,7 @@ impl Card {
                     && matches!(poll.r#type, PollType::Regular(_))
                     && poll.options.iter().any(|option| option.is_chosen)
             }
-            Card::Contact(_) => false,
+            Card::Contact(_) | Card::Call { .. } => false,
         }
     }
 }
@@ -46,11 +56,55 @@ pub fn bind(root: &gtk::Box, chat_id: i64, message_id: i64, card: Option<&Card>)
         root.remove(&child);
     }
     root.set_visible(card.is_some());
+    // The other cards share a minimum width.
+    if matches!(card, Some(Card::Call { .. })) {
+        root.add_css_class("call");
+    } else {
+        root.remove_css_class("call");
+    }
     match card {
         Some(Card::Poll(poll)) => fill_poll(root, chat_id, message_id, poll),
         Some(Card::Contact(contact)) => fill_contact(root, message_id, contact),
+        Some(Card::Call { call, is_outgoing }) => fill_call(root, call, *is_outgoing),
         None => {}
     }
+}
+
+fn fill_call(root: &gtk::Box, call: &MessageCall, is_outgoing: bool) {
+    let never_started = matches!(
+        call.discard_reason,
+        CallDiscardReason::Missed | CallDiscardReason::Declined
+    );
+    let icon = gtk::Image::builder()
+        .icon_name(if call.is_video {
+            "ggram-video-symbolic"
+        } else {
+            "ggram-calls-symbolic"
+        })
+        .pixel_size(20)
+        .css_classes(["call-icon"])
+        .valign(gtk::Align::Center)
+        .build();
+    if never_started {
+        icon.add_css_class("failed");
+    }
+
+    let texts = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    texts.append(&label(
+        &message_body::call_title(call, is_outgoing),
+        &["heading"],
+    ));
+    if call.duration > 0 {
+        let duration = format_duration(call.duration);
+        texts.append(&label(&duration, &["caption", "numeric", "dim-label"]));
+    }
+    let line = gtk::Box::builder().spacing(10).build();
+    line.append(&icon);
+    line.append(&texts);
+    root.append(&line);
 }
 
 pub fn set_votes(chat_id: i64, message_id: i64, option_ids: Vec<i32>) {

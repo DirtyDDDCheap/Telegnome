@@ -1,6 +1,9 @@
 //! Photos and videos sent together. Each stays a row of its own in the list, so message ids
 //! keep working everywhere; the first row draws the whole album and the others take no space.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use relm4::gtk;
 use relm4::gtk::prelude::*;
 
@@ -116,9 +119,10 @@ fn layout(sizes: &[(i32, i32)]) -> Vec<Vec<(i32, i32)>> {
 }
 
 /// The grid's widgets. The tiles are reused by the messages that this row shows later.
+#[derive(Clone)]
 pub struct AlbumContent {
     pub root: gtk::Box,
-    tiles: Vec<MediaContent>,
+    tiles: Rc<RefCell<Vec<MediaContent>>>,
 }
 
 impl AlbumContent {
@@ -134,23 +138,24 @@ impl AlbumContent {
             .build();
         Self {
             root,
-            tiles: Vec::new(),
+            tiles: Rc::default(),
         }
     }
 
     /// Returns whether the time is on the last picture instead of in the text row.
-    pub fn bind(&mut self, album: Option<&Album>, date: &str) -> bool {
+    pub fn bind(&self, album: Option<&Album>, date: &str) -> bool {
         self.unbind();
         self.root.set_visible(album.is_some());
         let Some(album) = album else {
             return false;
         };
 
-        while self.tiles.len() < album.items.len() {
-            self.tiles.push(MediaContent::new());
+        let mut tiles = self.tiles.borrow_mut();
+        while tiles.len() < album.items.len() {
+            tiles.push(MediaContent::new());
         }
         let sizes: Vec<(i32, i32)> = album.items.iter().map(|(_, media)| media.size).collect();
-        let mut tiles = album.items.iter().zip(&self.tiles).enumerate();
+        let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
         let has_stamp = album.plain.is_empty();
         for row_sizes in layout(&sizes) {
             let row = gtk::Box::builder().spacing(GAP).build();
@@ -169,8 +174,17 @@ impl AlbumContent {
         has_stamp
     }
 
+    /// The message whose picture `widget` belongs to.
+    pub fn message_at(&self, widget: &gtk::Widget) -> Option<i64> {
+        self.tiles
+            .borrow()
+            .iter()
+            .find(|tile| widget.is_ancestor(&tile.picture_box) || widget == &tile.picture_box)
+            .map(|tile| tile.message_id.get())
+    }
+
     pub fn unbind(&self) {
-        for tile in &self.tiles {
+        for tile in self.tiles.borrow().iter() {
             tile.unbind();
             if let Some(row) = tile.picture_box.parent().and_downcast::<gtk::Box>() {
                 row.remove(&tile.picture_box);

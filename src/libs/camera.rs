@@ -27,7 +27,7 @@ pub struct Camera {
     pipeline: gst::Pipeline,
     _watch: gst::bus::BusWatchGuard,
     /// PipeWire's connection from the portal, open while the pipeline uses it.
-    _remote: Option<OwnedFd>,
+    remote: Option<OwnedFd>,
 }
 
 impl Camera {
@@ -42,8 +42,9 @@ impl Camera {
             Some(fd) => format!("pipewiresrc fd={}", fd.as_raw_fd()),
             None => "pipewiresrc".to_owned(),
         };
+        // Without the caps PipeWire can't tell that a camera is wanted: "target not found".
         let pipeline = gst::parse::launch(&format!(
-            "{source} ! decodebin ! videoconvert ! video/x-raw,format=RGB \
+            "{source} ! video/x-raw;image/jpeg ! decodebin ! videoconvert ! video/x-raw,format=RGB \
              ! appsink name=sink emit-signals=true max-buffers=1 drop=true"
         ))
         .map_err(|error| error.to_string())?
@@ -76,23 +77,26 @@ impl Camera {
             })
             .map_err(|error| error.to_string())?;
 
-        let camera = Self {
+        // A failure reaches `on_error` through the bus.
+        pipeline.call_async(|pipeline| {
+            let _ = pipeline.set_state(gst::State::Playing);
+        });
+        Ok(Self {
             pipeline,
             _watch: watch,
-            _remote: remote,
-        };
-        // On failure `camera` drops and sets the pipeline to Null.
-        camera
-            .pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|_| gettext("The camera could not start"))?;
-        Ok(camera)
+            remote,
+        })
     }
 }
 
 impl Drop for Camera {
     fn drop(&mut self) {
-        let _ = self.pipeline.set_state(gst::State::Null);
+        // Off the main thread: `pipewiresrc` can block here after a failed start.
+        let remote = self.remote.take();
+        self.pipeline.call_async(move |pipeline| {
+            let _ = pipeline.set_state(gst::State::Null);
+            drop(remote);
+        });
     }
 }
 

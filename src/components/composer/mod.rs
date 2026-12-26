@@ -23,9 +23,9 @@ use std::time::Duration;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::{InputMessageContent, UserType};
+use tdlib_rs::enums::{InputMessageContent, InputMessageReplyTo, UserType};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Chat, Error, FormattedText, InputMessageText, Message};
+use tdlib_rs::types::{Chat, Error, FormattedText, InputMessageText, InputTextQuote, Message};
 
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::widgets::popup_menu;
@@ -36,13 +36,24 @@ use crate::modules::message_body;
 use crate::modules::permissions;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
-use drafts::{DraftChange, DraftState, draft_change, parse_markdown, reply_to};
+use drafts::{DraftChange, DraftState, draft_change, parse_markdown};
 use record::{elapsed_label, send_icon, send_label, voice_content};
 use rich_text::RichText;
 use state::{ComposeTarget, ComposerState, Event};
 use typing::Typing;
 
 const LEVEL_BARS: usize = 40;
+
+/// The message a reply answers, as the history knows it.
+#[derive(Clone, Debug)]
+pub struct ReplyTarget {
+    pub message_id: i64,
+    pub author: String,
+    pub summary: String,
+    pub quote: Option<InputTextQuote>,
+    /// Set when the reply goes to another chat than the message's.
+    pub from_chat_id: Option<i64>,
+}
 
 pub struct Composer {
     store: SharedStore,
@@ -68,11 +79,7 @@ pub enum ComposerMsg {
     Close,
     ChatChanged,
     FlushDraft,
-    Reply {
-        message_id: i64,
-        author: String,
-        summary: String,
-    },
+    Reply(ReplyTarget),
     Edit {
         message_id: i64,
         plain: String,
@@ -114,7 +121,7 @@ pub enum ComposerOutput {
 pub enum ComposerCmd {
     DraftReply {
         chat_id: i64,
-        message_id: i64,
+        reply_to: InputMessageReplyTo,
         replied: Option<Box<Message>>,
     },
     OpenChat(i64),
@@ -479,16 +486,8 @@ impl Component for Composer {
             ComposerMsg::Close => self.close(),
             ComposerMsg::ChatChanged | ComposerMsg::TextChanged => {}
             ComposerMsg::FlushDraft => self.flush_draft(&sender),
-            ComposerMsg::Reply {
-                message_id,
-                author,
-                summary,
-            } => {
-                self.set_state(Event::Reply(ComposeTarget {
-                    message_id,
-                    title: gettext("Reply to {author}").replace("{author}", &author),
-                    text: message_body::snippet(&summary),
-                }));
+            ComposerMsg::Reply(target) => {
+                self.set_state(Event::Reply(compose_target(target)));
                 widgets.composer_view.grab_focus();
             }
             ComposerMsg::Edit {
@@ -565,11 +564,11 @@ impl Component for Composer {
         match cmd {
             ComposerCmd::DraftReply {
                 chat_id,
-                message_id,
+                reply_to,
                 replied,
             } => {
                 if self.chat_id == Some(chat_id) {
-                    self.set_draft_reply(message_id, replied.as_deref());
+                    self.set_draft_reply(&reply_to, replied.as_deref());
                 }
             }
             ComposerCmd::Failed(error) => {
@@ -679,7 +678,7 @@ impl Composer {
             &self.draft,
             self.state.is_editing(),
             self.text.get(),
-            self.state.reply_id(),
+            self.state.reply_to(),
             has_stored_draft,
         )
     }
@@ -713,42 +712,55 @@ impl Composer {
         self.text.set(&text);
         self.draft = DraftState::Restored {
             text: self.text.get(),
-            reply_to,
+            reply_to: reply_to.clone(),
         };
 
-        if let Some(message_id) = reply_to {
+        if let Some(reply_to) = reply_to
+            && let Some(target) = draft_target(&reply_to)
+        {
+            let message_id = target.message_id;
+            let from_chat_id = target.from_chat_id.unwrap_or(chat_id);
             self.set_state(Event::Reply(ComposeTarget {
-                message_id,
                 title: gettext("Reply"),
-                text: String::new(),
+                ..target
             }));
             sender.oneshot_command(async move {
-                let replied =
-                    match functions::get_message(chat_id, message_id, tdlib::client_id()).await {
-                        Ok(tdlib_rs::enums::Message::Message(replied)) => Some(Box::new(replied)),
-                        Err(_) => None,
-                    };
+                let replied = match functions::get_message(
+                    from_chat_id,
+                    message_id,
+                    tdlib::client_id(),
+                )
+                .await
+                {
+                    Ok(tdlib_rs::enums::Message::Message(replied)) => Some(Box::new(replied)),
+                    Err(_) => None,
+                };
                 ComposerCmd::DraftReply {
                     chat_id,
-                    message_id,
+                    reply_to,
                     replied,
                 }
             });
         }
     }
 
-    fn set_draft_reply(&mut self, message_id: i64, replied: Option<&Message>) {
+    fn set_draft_reply(&mut self, reply_to: &InputMessageReplyTo, replied: Option<&Message>) {
+        let Some(target) = draft_target(reply_to) else {
+            return;
+        };
         let Some(replied) = replied else {
-            self.set_state(Event::ReplyGone(message_id));
+            self.set_state(Event::ReplyGone(target.message_id));
             return;
         };
 
         let author = self.store.borrow().message_author(replied);
-        self.set_state(Event::ReplyLoaded(ComposeTarget {
-            message_id,
-            title: gettext("Reply to {author}").replace("{author}", &author),
-            text: message_body::snippet(&message_body::message_text(&replied.content)),
-        }));
+        self.set_state(Event::ReplyLoaded(compose_target(ReplyTarget {
+            message_id: target.message_id,
+            author,
+            summary: message_body::text_of(replied),
+            quote: target.quote,
+            from_chat_id: target.from_chat_id,
+        })));
     }
 
     fn notify_typing(&mut self) {
@@ -768,6 +780,7 @@ impl Composer {
             message_id,
             title: gettext("Edit Message"),
             text: message_body::snippet(plain),
+            ..Default::default()
         }));
     }
 
@@ -796,6 +809,7 @@ impl Composer {
         run(sender, async move {
             let id = tdlib::client_id();
             let content = text_content(parse_markdown(text, id).await);
+            let reply = state.reply_to();
 
             match state {
                 ComposerState::Edit(target) => {
@@ -803,18 +817,8 @@ impl Composer {
                         .await
                         .map(drop)
                 }
-                ComposerState::Reply(target) => functions::send_message(
-                    chat_id,
-                    None,
-                    Some(reply_to(target.message_id)),
-                    None,
-                    content,
-                    id,
-                )
-                .await
-                .map(drop),
-                ComposerState::Idle => {
-                    functions::send_message(chat_id, None, None, None, content, id)
+                ComposerState::Reply(_) | ComposerState::Idle => {
+                    functions::send_message(chat_id, None, reply, None, content, id)
                         .await
                         .map(drop)
                 }
@@ -858,7 +862,7 @@ impl Composer {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        let reply = self.state.reply_id().map(reply_to);
+        let reply = self.state.reply_to();
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
@@ -873,7 +877,7 @@ impl Composer {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        let mut reply = self.state.reply_id().map(reply_to);
+        let mut reply = self.state.reply_to();
 
         if reply.is_some() {
             self.set_state(Event::Sent);
@@ -966,7 +970,7 @@ impl Composer {
             let _ = std::fs::remove_file(&clip.path);
             return;
         };
-        let reply = self.state.reply_id().map(reply_to);
+        let reply = self.state.reply_to();
 
         if reply.is_some() {
             self.set_state(Event::Sent);
@@ -992,6 +996,37 @@ impl Composer {
 
         run(sender, join::join(chat_id));
     }
+}
+
+fn compose_target(target: ReplyTarget) -> ComposeTarget {
+    let text = target
+        .quote
+        .as_ref()
+        .map_or(&target.summary, |quote| &quote.text.text);
+    ComposeTarget {
+        message_id: target.message_id,
+        title: gettext("Reply to {author}").replace("{author}", &target.author),
+        text: message_body::snippet(text),
+        quote: target.quote,
+        from_chat_id: target.from_chat_id,
+    }
+}
+
+/// A stored draft's reply, whose message is still to be loaded.
+fn draft_target(reply_to: &InputMessageReplyTo) -> Option<ComposeTarget> {
+    let (message_id, quote, from_chat_id) = match reply_to {
+        InputMessageReplyTo::Message(reply) => (reply.message_id, &reply.quote, None),
+        InputMessageReplyTo::ExternalMessage(reply) => {
+            (reply.message_id, &reply.quote, Some(reply.chat_id))
+        }
+        InputMessageReplyTo::Story(_) => return None,
+    };
+    Some(ComposeTarget {
+        message_id,
+        quote: quote.clone(),
+        from_chat_id,
+        ..Default::default()
+    })
 }
 
 /// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit.

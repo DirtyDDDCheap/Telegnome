@@ -1,7 +1,7 @@
 use gettextrs::gettext;
 use relm4::gtk::glib;
-use tdlib_rs::enums::{MessageContent, MessageSender, MessageSendingState};
-use tdlib_rs::types::{Chat, FormattedText, Message};
+use tdlib_rs::enums::{CallDiscardReason, MessageContent, MessageSender, MessageSendingState};
+use tdlib_rs::types::{Chat, FormattedText, Message, MessageCall};
 
 pub const RECEIPT_PENDING: &str = "🕓";
 pub const RECEIPT_SENT: &str = "✓";
@@ -71,6 +71,29 @@ impl<'a> MessageBody<'a> {
             MessageBody::Media { caption, .. } => Some(caption),
             _ => None,
         }
+    }
+}
+
+/// [`message_text`] with what only the message knows: who called.
+pub fn text_of(message: &Message) -> String {
+    match &message.content {
+        MessageContent::MessageCall(call) => call_title(call, message.is_outgoing),
+        content => message_text(content),
+    }
+}
+
+pub fn call_title(call: &MessageCall, is_outgoing: bool) -> String {
+    match (&call.discard_reason, is_outgoing, call.is_video) {
+        (CallDiscardReason::Declined, _, false) => gettext("Declined Call"),
+        (CallDiscardReason::Declined, _, true) => gettext("Declined Video Call"),
+        (CallDiscardReason::Missed, true, false) => gettext("Cancelled Call"),
+        (CallDiscardReason::Missed, true, true) => gettext("Cancelled Video Call"),
+        (CallDiscardReason::Missed, false, false) => gettext("Missed Call"),
+        (CallDiscardReason::Missed, false, true) => gettext("Missed Video Call"),
+        (_, true, false) => gettext("Outgoing Call"),
+        (_, true, true) => gettext("Outgoing Video Call"),
+        (_, false, false) => gettext("Incoming Call"),
+        (_, false, true) => gettext("Incoming Video Call"),
     }
 }
 

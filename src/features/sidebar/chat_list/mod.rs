@@ -353,8 +353,7 @@ impl ChatList {
             ),
             None => (
                 last_message.and_then(|m| store.preview_author(chat, m)),
-                last_message
-                    .map(|m| message_body::snippet(&message_body::message_text(&m.content))),
+                last_message.map(|m| message_body::snippet(&message_body::text_of(m))),
                 last_message
                     .map(|m| format!("{} {}", message_body::receipt(chat, m), format_date(m.date)))
                     .unwrap_or_default(),

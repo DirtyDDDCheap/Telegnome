@@ -1,8 +1,38 @@
-#[derive(Clone, Debug, PartialEq)]
+use tdlib_rs::enums::InputMessageReplyTo;
+use tdlib_rs::types::{
+    InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
+};
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComposeTarget {
     pub message_id: i64,
     pub title: String,
     pub text: String,
+    /// The part of the message that a reply quotes.
+    pub quote: Option<InputTextQuote>,
+    /// The message's chat, when the reply goes to another one.
+    pub from_chat_id: Option<i64>,
+}
+
+impl ComposeTarget {
+    fn reply_to(&self) -> InputMessageReplyTo {
+        let (message_id, quote) = (self.message_id, self.quote.clone());
+        match self.from_chat_id {
+            Some(chat_id) => {
+                InputMessageReplyTo::ExternalMessage(InputMessageReplyToExternalMessage {
+                    chat_id,
+                    message_id,
+                    quote,
+                    checklist_task_id: 0,
+                })
+            }
+            None => InputMessageReplyTo::Message(InputMessageReplyToMessage {
+                message_id,
+                quote,
+                checklist_task_id: 0,
+            }),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -34,9 +64,9 @@ impl ComposerState {
         matches!(self, Self::Edit(_))
     }
 
-    pub fn reply_id(&self) -> Option<i64> {
+    pub fn reply_to(&self) -> Option<InputMessageReplyTo> {
         match self {
-            Self::Reply(target) => Some(target.message_id),
+            Self::Reply(target) => Some(target.reply_to()),
             _ => None,
         }
     }

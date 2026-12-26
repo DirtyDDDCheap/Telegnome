@@ -191,6 +191,20 @@ window.dark .bubble.outgoing .waveform {
   padding: 4px 2px;
 }
 
+.message-card.call {
+  min-width: 0;
+}
+
+.message-card .call-icon {
+  padding: 8px;
+  border-radius: 9999px;
+  background: alpha(currentColor, 0.12);
+}
+
+.message-card .call-icon.failed {
+  color: var(--error-color);
+}
+
 .message-card .poll-option {
   padding: 6px 10px;
   font-weight: normal;

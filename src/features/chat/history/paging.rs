@@ -621,6 +621,12 @@ impl MessageHistory {
         self.messages
             .view
             .scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
+        self.glide.follow_bottom();
+    }
+
+    /// At the bottom, or on the way there: a new row counts only after its layout.
+    pub(super) fn stays_at_bottom(&self) -> bool {
+        self.glide.is_following() || self.is_at_bottom()
     }
 }
 
@@ -643,6 +649,7 @@ pub(super) fn group_rows(
 /// Replaces `removed` rows at `position` with `rows` in one `items-changed`.
 /// `TypedListView` has no splice; unsorted and unfiltered, its selection model wraps the
 /// `gio::ListStore` of `BoxedAnyObject`s directly.
+#[track_caller]
 pub(super) fn splice_rows(
     list: &TypedListView<MessageRow, gtk::NoSelection>,
     position: u32,
@@ -656,6 +663,14 @@ pub(super) fn splice_rows(
     else {
         return;
     };
+    if position + removed > store.n_items() {
+        eprintln!(
+            "splice past the end: {position} + {removed} > {} at {}",
+            store.n_items(),
+            std::panic::Location::caller()
+        );
+        return;
+    }
     let objects: Vec<glib::BoxedAnyObject> =
         rows.into_iter().map(glib::BoxedAnyObject::new).collect();
     store.splice(position, removed, &objects);

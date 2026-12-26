@@ -8,7 +8,8 @@ use tdlib_rs::enums::Update;
 use tdlib_rs::functions;
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
-use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
+use crate::components::composer::{Composer, ComposerMsg, ComposerOutput, ReplyTarget};
+use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::profile::{PANEL_WIDTH, Profile, ProfileMsg, ProfileOutput};
 use crate::libs::tdlib;
@@ -49,6 +50,8 @@ pub struct ChatPage {
     selection: Controller<SelectionBar>,
     /// Escape leaves selection mode; disabled elsewhere, so Escape reaches the window.
     leave_selection: gio::SimpleAction,
+    /// A reply that waits for the chat it goes to.
+    pending_reply: Option<(i64, ReplyTarget)>,
 }
 
 #[derive(Debug)]
@@ -245,6 +248,7 @@ impl Component for ChatPage {
             pinned,
             selection,
             leave_selection: leave_selection.clone(),
+            pending_reply: None,
         };
         let widgets = view_output!();
         model.search.widget().set_visible(false);
@@ -262,6 +266,7 @@ impl Component for ChatPage {
         let controller = gtk::ShortcutController::new();
         controller.add_shortcut(escape);
         root.add_controller(controller);
+        text_selection::install_copy_key(&root);
 
         ComponentParts { model, widgets }
     }
@@ -365,6 +370,9 @@ impl ChatPage {
         self.header.emit(HeaderMsg::Open(chat_id));
         self.search.emit(ChatSearchMsg::Open(chat_id));
         self.composer.emit(ComposerMsg::Open(chat_id));
+        if let Some((_, target)) = self.pending_reply.take_if(|(id, _)| *id == chat_id) {
+            self.composer.emit(ComposerMsg::Reply(target));
+        }
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Open(chat_id));
         self.history.emit(HistoryMsg::Open(chat_id));
@@ -385,7 +393,7 @@ impl ChatPage {
         self.header.emit(HeaderMsg::Close);
     }
 
-    fn on_history(&self, output: HistoryOutput, sender: &ComponentSender<Self>) {
+    fn on_history(&mut self, output: HistoryOutput, sender: &ComponentSender<Self>) {
         match output {
             HistoryOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
@@ -396,15 +404,11 @@ impl ChatPage {
             HistoryOutput::DeletePending(message_id) => {
                 let _ = sender.output(ChatPageOutput::DeletePending(message_id));
             }
-            HistoryOutput::Reply {
-                message_id,
-                author,
-                summary,
-            } => self.composer.emit(ComposerMsg::Reply {
-                message_id,
-                author,
-                summary,
-            }),
+            HistoryOutput::Reply(target) => self.composer.emit(ComposerMsg::Reply(target)),
+            HistoryOutput::ReplyIn { chat_id, target } => {
+                self.pending_reply = Some((chat_id, target));
+                let _ = sender.output(ChatPageOutput::OpenChat(chat_id));
+            }
             HistoryOutput::Edit {
                 message_id,
                 plain,

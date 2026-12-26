@@ -60,7 +60,7 @@ pub fn message_row(store: &Store, message: &Message, query: &str) -> Option<gtk:
         format::format_day(message.date),
         format::format_time(message.date)
     );
-    let text = message_body::message_text(&message.content);
+    let text = message_body::text_of(message);
     let excerpt = excerpt(&text, query);
 
     relm4::view! {

@@ -29,7 +29,7 @@ impl App {
         let body = if !preferences::load().show_preview {
             gettext("New message")
         } else {
-            let text = message_body::message_text(&message.content);
+            let text = message_body::text_of(message);
             let body = if store::is_group(chat) {
                 format!("{}: {text}", store.sender_name(&message.sender_id))
             } else {

@@ -47,7 +47,7 @@ impl MessageHistory {
     }
 }
 
-async fn properties(
+pub(super) async fn properties(
     chat_id: i64,
     message_id: i64,
 ) -> Result<MessageProperties, tdlib_rs::types::Error> {

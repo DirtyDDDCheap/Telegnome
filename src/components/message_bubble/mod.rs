@@ -3,9 +3,10 @@
 pub mod album;
 pub mod bubble_media;
 pub mod card;
+pub mod text_selection;
 
 use gettextrs::gettext;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
@@ -15,9 +16,9 @@ use relm4::{adw, gtk};
 use tdlib_rs::enums::{MessageContent, MessageSender};
 use tdlib_rs::types::{File, FormattedText};
 
+use crate::components::avatar;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
-use crate::components::{avatar, links};
-use crate::features::chat::history::menu::fill_message_menu;
+use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::media::{self, Media, MediaKind};
 use crate::features::reactions::{self, Reaction};
 use crate::modules::markup;
@@ -33,6 +34,8 @@ const BUBBLE_FAR_MARGIN: i32 = 64;
 const BUBBLE_MAX_WIDTH: i32 = 520;
 /// The tail's 8 px beside the bubble (CSS margin) bring the tip to 12 px.
 const BUBBLE_NEAR_MARGIN: i32 = 4;
+/// See the text label's `width_chars`.
+const MIN_WIDTH_CHARS: i32 = 10;
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
 /// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
@@ -73,7 +76,7 @@ pub struct MessageRow {
     pub album: Option<Album>,
     /// An album's later message: drawn by the first one's row.
     pub is_hidden: bool,
-    /// Set for text messages, the only ones ggram can edit.
+    /// The text or caption with its formatting.
     pub formatted: Option<FormattedText>,
     pub date_unix: i32,
     /// Day separator text, also the sticky header while this row is at the top.
@@ -112,19 +115,29 @@ pub struct Reply {
     /// Empty until the replied message is loaded.
     pub author: String,
     pub text: String,
+    /// `text` is the part of the message that was quoted.
+    pub is_quote: bool,
 }
 
 impl MessageRow {
+    /// Telegram edits captions too, but ggram only texts.
+    pub fn can_edit(&self) -> bool {
+        self.is_outgoing && self.media.is_none() && self.formatted.is_some()
+    }
+
     pub fn set_content(&mut self, content: &MessageContent) {
         let body = MessageBody::of(content);
         self.summary = body.summary();
         self.media = media::media_of(content);
-        self.card = Card::of(content);
+        self.card = Card::of(content, self.is_outgoing);
+        if let Some(Card::Call { call, .. }) = &self.card {
+            self.summary = message_body::call_title(call, self.is_outgoing);
+        }
         if self.media.is_some() {
             let caption = body.caption();
             self.markup = caption.map(markup::formatted).unwrap_or_default();
             self.plain = caption.map(|c| c.text.clone()).unwrap_or_default();
-            self.formatted = None;
+            self.formatted = caption.cloned();
             return;
         }
 
@@ -302,8 +315,8 @@ pub struct MessageRowWidgets {
     /// (chat, message) of the bound message when it takes reactions, read on each menu opening.
     reaction_target: Rc<Cell<Option<(i64, i64)>>>,
     message_id: Rc<Cell<i64>>,
-    /// Context menu items; refilled for each bound message.
-    menu: gio::Menu,
+    /// The bound message, for the context menu.
+    shown: Rc<RefCell<Option<MessageRow>>>,
     spring: Option<adw::SpringAnimation>,
 }
 
@@ -363,7 +376,6 @@ impl RelmListItem for MessageRow {
                             set_label: "!",
                             set_tooltip_text: Some(&gettext("Retry")),
                             update_property: &[gtk::accessible::Property::Label(&gettext("Retry"))],
-                            set_action_name: Some("msg.retry"),
                             add_css_class: "circular",
                             add_css_class: "destructive-action",
                             set_valign: gtk::Align::End,
@@ -462,15 +474,14 @@ impl RelmListItem for MessageRow {
                                             set_xalign: 0.0,
                                             set_wrap: true,
                                             set_wrap_mode: gtk::pango::WrapMode::WordChar,
-                                            // ~432 px, Unigram's MessageMaxWidth. Not selectable: no caret
-                                            // in bubbles, copying goes through the context menu.
+                                            // ~432 px, Unigram's MessageMaxWidth.
                                             set_max_width_chars: 50,
                                             // The minimum-width pass lays the text out at this width; at
                                             // the default 0 that is one word per line. 10 halved chat
                                             // opening (make bench: 63 → 28 ms p95); 5 keeps most of the cost.
-                                            set_width_chars: 10,
+                                            set_width_chars: MIN_WIDTH_CHARS,
                                             connect_activate_link => |label, uri| {
-                                                links::open(label, uri);
+                                                let _ = label.activate_action("msg.link", Some(&uri.to_variant()));
                                                 glib::Propagation::Stop
                                             },
                                         },
@@ -506,13 +517,33 @@ impl RelmListItem for MessageRow {
         no_hyphens.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
         text.set_attributes(Some(&no_hyphens));
 
+        let message_id: Rc<Cell<i64>> = Rc::default();
+        text_selection::install(&text, message_id.clone());
         let menu = gio::Menu::new();
         let reaction_target: Rc<Cell<Option<(i64, i64)>>> = Rc::default();
-        add_context_menu_with(&bubble, &menu, {
-            let reaction_target = reaction_target.clone();
-            move |popover, slot| reactions::open_quick_row(popover, slot, reaction_target.get())
-        });
-        let message_id: Rc<Cell<i64>> = Rc::default();
+        let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
+        add_context_menu_with(
+            &bubble,
+            &menu,
+            {
+                let (menu, shown) = (menu.clone(), shown.clone());
+                let (album, bubble) = (album.clone(), bubble.downgrade());
+                move |x, y| {
+                    let Some(row) = shown.borrow().clone() else {
+                        return;
+                    };
+                    let picture = bubble
+                        .upgrade()
+                        .and_then(|bubble| bubble.pick(x, y, gtk::PickFlags::DEFAULT))
+                        .and_then(|widget| album.message_at(&widget));
+                    fill_message_menu(&menu, &clicked(row, picture));
+                }
+            },
+            {
+                let reaction_target = reaction_target.clone();
+                move |popover, slot| reactions::open_quick_row(popover, slot, reaction_target.get())
+            },
+        );
         add_select_click(&bubble, message_id.clone());
         for sender in [avatar.upcast_ref::<gtk::Widget>(), author.upcast_ref()] {
             add_profile_click(sender, message_id.clone());
@@ -543,7 +574,7 @@ impl RelmListItem for MessageRow {
                 pills,
                 reaction_target,
                 message_id,
-                menu,
+                shown,
                 spring: None,
             },
         )
@@ -625,11 +656,19 @@ impl RelmListItem for MessageRow {
         }
 
         widgets.retry.set_visible(self.is_failed());
-        widgets
-            .retry
-            .set_action_target_value(Some(&glib::Variant::from(self.id)));
+        // The target goes first: GtkActionable warns on a type mismatch otherwise.
+        if self.is_failed() {
+            let target = glib::Variant::from(self.id);
+            widgets.retry.set_action_target_value(Some(&target));
+            widgets.retry.set_action_name(Some("msg.retry"));
+        }
 
         widgets.text.set_markup(self.shown_markup());
+        // The minimum is for wrapping only: it would leave a gap after a short text.
+        let is_short = self.shown_text().chars().count() < MIN_WIDTH_CHARS as usize;
+        widgets
+            .text
+            .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
         widgets.text.set_visible(!self.shown_text().is_empty());
         widgets
             .date
@@ -642,12 +681,14 @@ impl RelmListItem for MessageRow {
             .bind(self.id, own_media, self.plain.is_empty(), &date)
             | widgets.album.bind(self.album.as_ref(), &date);
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
+        // Without a text beside it the time goes to the end of the card.
+        widgets.date.set_hexpand(self.card.is_some());
         widgets.text_row.set_visible(!has_stamp);
         widgets.pills.bind(self.id, &self.reactions, align);
         widgets
             .reaction_target
             .set(self.can_react.then_some((self.chat_id, self.id)));
-        fill_message_menu(&widgets.menu, self);
+        widgets.shown.replace(Some(self.clone()));
     }
 
     fn unbind(&mut self, widgets: &mut MessageRowWidgets, _root: &mut gtk::Box) {
@@ -656,9 +697,28 @@ impl RelmListItem for MessageRow {
     }
 }
 
+/// What the menu acts on: in an album the clicked picture's message.
+fn clicked(mut row: MessageRow, picture: Option<i64>) -> Clicked {
+    if let Some(id) = picture {
+        text_selection::clear();
+        row.media = row
+            .album
+            .as_ref()
+            .and_then(|album| album.items.iter().find(|(item, _)| *item == id))
+            .map(|(_, media)| media.clone());
+        row.id = id;
+    }
+    let has_selection =
+        text_selection::current().is_some_and(|selection| selection.message_id == row.id);
+    Clicked { row, has_selection }
+}
+
 /// A click on the bubble toggles its selection; the history ignores it outside selection mode.
+/// Capture phase: the text takes the clicks on it.
 fn add_select_click(bubble: &gtk::Box, message_id: Rc<Cell<i64>>) {
-    let click = gtk::GestureClick::new();
+    let click = gtk::GestureClick::builder()
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
     click.connect_pressed(move |gesture, _, _, _| {
         if let Some(widget) = gesture.widget() {
             let target = glib::Variant::from(message_id.get());

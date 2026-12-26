@@ -1,0 +1,230 @@
+//! Replies: to a message, an album's picture or a selected part of a text, here or in
+//! another chat.
+
+use tdlib_rs::enums::TextEntityType;
+use tdlib_rs::types::{InputTextQuote, MessageReplyToMessage, TextEntity};
+
+use super::*;
+use crate::components::composer::ReplyTarget;
+use crate::components::message_bubble::text_selection::{self, Selection};
+
+impl MessageHistory {
+    pub(super) fn start_reply(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        if let Some(target) = self.reply_target(message_id) {
+            let _ = sender.output(HistoryOutput::Reply(target));
+        }
+    }
+
+    /// Asks TDLib first: it would send a reply that it doesn't allow as a plain message.
+    pub(super) fn ask_reply_elsewhere(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), Some(target)) = (self.chat_id, self.reply_target(message_id)) else {
+            return;
+        };
+        sender.oneshot_command(async move {
+            match delete::properties(chat_id, target.message_id).await {
+                Ok(properties) if properties.can_be_replied_in_another_chat => {
+                    HistoryCmd::ReplyElsewhere(target)
+                }
+                Ok(_) => {
+                    HistoryCmd::Notice(gettext("This message can't be replied to in another chat"))
+                }
+                Err(error) => HistoryCmd::Notice(error.message),
+            }
+        });
+    }
+
+    pub(super) fn pick_reply_chat(
+        &self,
+        target: ReplyTarget,
+        root: &gtk::Overlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some(from_chat_id) = self.chat_id else {
+            return;
+        };
+        let sender = sender.clone();
+        let title = gettext("Reply In");
+        forward::present(root, &self.store.borrow(), &title, move |chat_id| {
+            let target = target.clone();
+            let _ = sender.output(if chat_id == from_chat_id {
+                HistoryOutput::Reply(target)
+            } else {
+                HistoryOutput::ReplyIn {
+                    chat_id,
+                    target: ReplyTarget {
+                        from_chat_id: Some(from_chat_id),
+                        ..target
+                    },
+                }
+            });
+        });
+    }
+
+    /// The selected part of the message's text becomes the quote.
+    fn reply_target(&self, message_id: i64) -> Option<ReplyTarget> {
+        let (_, mut row) = self.find_row(message_id)?;
+        let selection = self.selection_in(message_id);
+        if selection.is_some()
+            && let Some(captioned) = self.captioned(message_id)
+        {
+            row = captioned;
+        }
+        let quote = selection
+            .zip(row.formatted.as_ref())
+            .and_then(|(selection, text)| quote(text, &selection));
+        text_selection::clear();
+        Some(ReplyTarget {
+            message_id: row.id,
+            author: row.author,
+            summary: row.summary,
+            quote,
+            from_chat_id: None,
+        })
+    }
+
+    /// The selection in the bubble that shows the message.
+    pub(super) fn selection_in(&self, message_id: i64) -> Option<Selection> {
+        let selection = text_selection::current()?;
+        (selection.message_id == message_id).then_some(selection)
+    }
+
+    /// The message whose text the bubble shows: in an album the one with the caption.
+    pub(super) fn captioned(&self, message_id: i64) -> Option<MessageRow> {
+        self.album_rows(message_id)
+            .into_iter()
+            .find(|row| !row.plain.is_empty())
+    }
+
+    /// The quote above a message, or a placeholder while TDLib fetches the replied message.
+    pub(super) fn reply_shown(
+        &self,
+        message: &Message,
+        reply: &MessageReplyToMessage,
+        sender: &ComponentSender<Self>,
+        pending: &[MessageRow],
+    ) -> Reply {
+        let quoted = reply
+            .quote
+            .as_ref()
+            .filter(|quote| quote.is_manual)
+            .map(|quote| message_body::snippet(&quote.text.text));
+        // Only replies to other chats' messages carry the origin.
+        let Some(origin) = &reply.origin else {
+            let found = self.find_reply(message, reply.message_id, sender, pending);
+            return match quoted {
+                Some(text) => Reply {
+                    text,
+                    is_quote: true,
+                    ..found
+                },
+                None => found,
+            };
+        };
+        let content = reply.content.as_ref().map(message_body::message_text);
+        Reply {
+            author: self.store.borrow().origin_name(origin),
+            is_quote: quoted.is_some(),
+            text: quoted
+                .or_else(|| content.map(|text| message_body::snippet(&text)))
+                .unwrap_or_else(|| gettext("Message")),
+        }
+    }
+}
+
+/// `None` when the selection doesn't match the text. Telegram counts in UTF-16 units.
+fn quote(source: &FormattedText, selection: &Selection) -> Option<InputTextQuote> {
+    let selected = &selection.text;
+    let before: String = source.text.chars().take(selection.start).collect();
+    if !source.text[before.len()..].starts_with(selected.as_str()) {
+        return None;
+    }
+    let trimmed = selected.trim_start();
+    let skipped = &selected[..selected.len() - trimmed.len()];
+    let text = trimmed.trim_end().to_owned();
+    let start = utf16_len(&before) + utf16_len(skipped);
+    let end = start + utf16_len(&text);
+
+    let entities = source
+        .entities
+        .iter()
+        .filter(|entity| can_be_quoted(&entity.r#type))
+        .filter_map(|entity| {
+            let from = entity.offset.max(start);
+            let to = (entity.offset + entity.length).min(end);
+            (from < to).then(|| TextEntity {
+                offset: from - start,
+                length: to - from,
+                r#type: entity.r#type.clone(),
+            })
+        })
+        .collect();
+    Some(InputTextQuote {
+        text: FormattedText { text, entities },
+        position: start,
+    })
+}
+
+fn utf16_len(text: &str) -> i32 {
+    text.encode_utf16().count() as i32
+}
+
+/// The only entities that Telegram keeps in quotes.
+fn can_be_quoted(kind: &TextEntityType) -> bool {
+    matches!(
+        kind,
+        TextEntityType::Bold
+            | TextEntityType::Italic
+            | TextEntityType::Underline
+            | TextEntityType::Strikethrough
+            | TextEntityType::Spoiler
+            | TextEntityType::CustomEmoji(_)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entity(offset: i32, length: i32, kind: TextEntityType) -> TextEntity {
+        TextEntity {
+            offset,
+            length,
+            r#type: kind,
+        }
+    }
+
+    fn select(text: &str, start: usize, end: usize) -> Selection {
+        Selection {
+            message_id: 1,
+            start,
+            end,
+            text: text.chars().skip(start).take(end - start).collect(),
+        }
+    }
+
+    #[test]
+    fn a_quote_counts_utf16_and_keeps_its_formatting() {
+        // The emoji is one character and two UTF-16 units.
+        let text = "🚉 hello bold world";
+        let source = FormattedText {
+            text: text.to_owned(),
+            entities: vec![
+                entity(9, 4, TextEntityType::Bold),
+                entity(3, 5, TextEntityType::Url),
+            ],
+        };
+        let quote = quote(&source, &select(text, 7, 12)).unwrap();
+        assert_eq!(quote.text.text, "bold");
+        assert_eq!(quote.position, 9);
+        assert_eq!(quote.text.entities, [entity(0, 4, TextEntityType::Bold)]);
+    }
+
+    #[test]
+    fn a_selection_of_another_text_is_no_quote() {
+        let source = FormattedText {
+            text: "one".to_owned(),
+            entities: Vec::new(),
+        };
+        assert!(quote(&source, &select("another text", 2, 6)).is_none());
+    }
+}

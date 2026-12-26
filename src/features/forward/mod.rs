@@ -55,7 +55,12 @@ pub fn menu_entry(message_id: i64, can_forward: bool) -> Option<MenuEntry> {
 
 /// Lists the main-list chats the user may write to, newest first. Picking one closes the
 /// dialog and calls `on_pick` with its id. The list is a snapshot of the store.
-pub fn present(parent: &impl IsA<gtk::Widget>, store: &Store, on_pick: impl Fn(i64) + 'static) {
+pub fn present(
+    parent: &impl IsA<gtk::Widget>,
+    store: &Store,
+    title: &str,
+    on_pick: impl Fn(i64) + 'static,
+) {
     let mut chats: Vec<_> = store
         .chats
         .values()
@@ -110,7 +115,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, store: &Store, on_pick: impl Fn(i
     toolbar.set_content(Some(&scrolled));
 
     let dialog = adw::Dialog::builder()
-        .title(gettext("Forward To"))
+        .title(title)
         .content_width(DIALOG_WIDTH)
         .content_height(DIALOG_HEIGHT)
         .child(&toolbar)

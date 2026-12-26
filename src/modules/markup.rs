@@ -2,10 +2,12 @@
 //! piece is wrapped in the tags of the entities covering it, so the markup is always
 //! well-formed, even for overlapping entities.
 
+use gettextrs::gettext;
 use relm4::gtk::glib;
 use tdlib_rs::enums::{MessageContent, TextEntityType};
 use tdlib_rs::types::{FormattedText, TextEntity};
 
+use crate::components::links;
 use crate::modules::message_body::MessageBody;
 
 pub fn content(content: &MessageContent) -> String {
@@ -51,6 +53,7 @@ fn segment(units: &[u16], start: usize, end: usize, entities: &[TextEntity]) -> 
     let text = String::from_utf16_lossy(&units[start..end]);
     let mut markup = String::from(glib::markup_escape_text(&text));
     let mut link = None;
+    let mut code = None;
 
     for entity in entities {
         let (entity_start, entity_end) = span(entity, units.len());
@@ -60,9 +63,12 @@ fn segment(units: &[u16], start: usize, end: usize, entities: &[TextEntity]) -> 
 
         if let Some((open, close)) = style_tag(&entity.r#type) {
             markup = format!("{open}{markup}{close}");
-            continue;
         }
         let entity_text = String::from_utf16_lossy(&units[entity_start..entity_end]);
+        if is_code(&entity.r#type) {
+            code = Some(entity_text);
+            continue;
+        }
         link = link.or_else(|| link_target(&entity.r#type, entity_text));
     }
 
@@ -71,12 +77,27 @@ fn segment(units: &[u16], start: usize, end: usize, entities: &[TextEntity]) -> 
             "<a href=\"{}\">{markup}</a>",
             glib::markup_escape_text(&url)
         ),
-        None => markup,
+        None => match code {
+            Some(text) => format!(
+                "<a href=\"{}\" title=\"{}\">{markup}</a>",
+                links::copy_link(&text),
+                glib::markup_escape_text(&gettext("Click to copy"))
+            ),
+            None => markup,
+        },
     }
 }
 
+fn is_code(kind: &TextEntityType) -> bool {
+    matches!(
+        kind,
+        TextEntityType::Code | TextEntityType::Pre | TextEntityType::PreCode(_)
+    )
+}
+
 /// The design's monospace style: Adwaita Mono at 14 px (10.5 pt, in Pango units of 1/1024 pt).
-const CODE_OPEN: &str = "<span font_family=\"Adwaita Mono, monospace\" size=\"10752\">";
+const CODE_OPEN: &str =
+    "<span font_family=\"Adwaita Mono, monospace\" size=\"10752\" underline=\"none\">";
 
 fn style_tag(kind: &TextEntityType) -> Option<(&'static str, &'static str)> {
     match kind {
@@ -84,9 +105,7 @@ fn style_tag(kind: &TextEntityType) -> Option<(&'static str, &'static str)> {
         TextEntityType::Italic => Some(("<i>", "</i>")),
         TextEntityType::Underline => Some(("<u>", "</u>")),
         TextEntityType::Strikethrough => Some(("<s>", "</s>")),
-        TextEntityType::Code | TextEntityType::Pre | TextEntityType::PreCode(_) => {
-            Some((CODE_OPEN, "</span>"))
-        }
+        kind if is_code(kind) => Some((CODE_OPEN, "</span>")),
         _ => None,
     }
 }
@@ -99,6 +118,7 @@ fn link_target(kind: &TextEntityType, text: String) -> Option<String> {
         TextEntityType::EmailAddress => Some(format!("mailto:{text}")),
         TextEntityType::PhoneNumber => Some(format!("tel:{text}")),
         TextEntityType::Mention => Some(format!("https://t.me/{}", text.trim_start_matches('@'))),
+        TextEntityType::MentionName(mention) => Some(links::user_link(mention.user_id)),
         _ => None,
     }
 }

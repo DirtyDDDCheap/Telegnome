@@ -14,11 +14,15 @@ const TOUCHPAD_FACTOR: f64 = 2.5;
 const WHEEL_EXPONENT: f64 = 2.0 / 3.0;
 /// Pixels per second.
 const MIN_VELOCITY: f64 = 1.0;
+/// Microseconds. New rows get their final height, and the composer shrinks, within this.
+const FOLLOW_TIME: i64 = 400_000;
 
 #[derive(Clone)]
 pub struct Glide {
     scroller: gtk::ScrolledWindow,
+    /// The running glide or, with `is_following`, the wait at the bottom.
     tick: Rc<RefCell<Option<gtk::TickCallbackId>>>,
+    is_following: Rc<Cell<bool>>,
 }
 
 struct Motion {
@@ -34,6 +38,7 @@ impl Glide {
         let glide = Self {
             scroller: scroller.clone(),
             tick: Rc::default(),
+            is_following: Rc::default(),
         };
         let controller = gtk::EventControllerScroll::new(
             gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC,
@@ -48,7 +53,9 @@ impl Glide {
             glib::Propagation::Proceed
         });
         let (weak, tick) = (scroller.downgrade(), glide.tick.clone());
+        let is_following = glide.is_following.clone();
         controller.connect_decelerate(move |controller, _, velocity| {
+            is_following.set(false);
             if let Some(scroller) = weak.upgrade() {
                 start(&scroller, &tick, velocity, controller.unit());
             }
@@ -67,6 +74,32 @@ impl Glide {
 
     pub fn stop(&self) {
         stop(&self.tick);
+    }
+
+    /// Keeps the end in view while the list settles. Any scrolling by the user stops it.
+    pub fn follow_bottom(&self) {
+        self.stop();
+        self.is_following.set(true);
+        let (running, is_following) = (self.tick.clone(), self.is_following.clone());
+        let started: Cell<Option<i64>> = Cell::new(None);
+        let id = self.scroller.add_tick_callback(move |scroller, clock| {
+            let now = clock.frame_time();
+            let adjustment = scroller.vadjustment();
+            adjustment.set_value(adjustment.upper() - adjustment.page_size());
+            let start = started.get().unwrap_or(now);
+            started.set(Some(start));
+            if now - start < FOLLOW_TIME {
+                return glib::ControlFlow::Continue;
+            }
+            is_following.set(false);
+            running.take();
+            glib::ControlFlow::Break
+        });
+        self.tick.replace(Some(id));
+    }
+
+    pub fn is_following(&self) -> bool {
+        self.is_following.get() && self.tick.borrow().is_some()
     }
 
     /// Call before rows are added above: GTK may be bouncing off the edge they move away.

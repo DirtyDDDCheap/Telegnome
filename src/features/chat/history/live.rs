@@ -48,11 +48,15 @@ impl MessageHistory {
         }
         // The loaded page ends before the newest messages: appending would leave a gap.
         if self.has_newer {
-            self.unseen_count += 1;
+            if message.is_outgoing {
+                self.jump_to_latest(sender);
+            } else {
+                self.unseen_count += 1;
+            }
             return;
         }
 
-        let should_scroll = message.is_outgoing || self.is_at_bottom();
+        let should_scroll = message.is_outgoing || self.stays_at_bottom();
         let row = self.build_row(message, sender, true, &[]);
         let position = self.messages.len();
         self.messages.insert(position, row);
@@ -85,6 +89,7 @@ impl MessageHistory {
             }
             was_picked
         });
+        let stays_at_bottom = self.stays_at_bottom();
         let row = self.build_row(message, sender, false, &[]);
         self.set_row(
             position,
@@ -100,6 +105,9 @@ impl MessageHistory {
             self.regroup(position.saturating_sub(1));
             self.regroup(position);
             self.regroup(position + 1);
+        }
+        if stays_at_bottom {
+            self.scroll_to_bottom();
         }
     }
 
@@ -207,11 +215,19 @@ impl MessageHistory {
         if self.chat_id != Some(chat_id) {
             return;
         }
-        let reply = Reply {
-            author: self.store.borrow().message_author(replied),
-            text: message_body::snippet(&message_body::message_text(&replied.content)),
-        };
-        self.update_row(message_id, |row| row.reply = Some(reply));
+        let author = self.store.borrow().message_author(replied);
+        let text = message_body::snippet(&message_body::text_of(replied));
+        self.update_row(message_id, |row| {
+            let quote = row.reply.take().filter(|reply| reply.is_quote);
+            row.reply = Some(match quote {
+                Some(quote) => Reply { author, ..quote },
+                None => Reply {
+                    author,
+                    text,
+                    is_quote: false,
+                },
+            });
+        });
     }
 
     /// `pending` holds rows of a page that are built but not inserted yet.
@@ -225,9 +241,7 @@ impl MessageHistory {
         let store = self.store.borrow();
         let chat = store.chats.get(&message.chat_id);
         let reply = match &message.reply_to {
-            Some(MessageReplyTo::Message(r)) => {
-                Some(self.find_reply(message, r.message_id, sender, pending))
-            }
+            Some(MessageReplyTo::Message(r)) => Some(self.reply_shown(message, r, sender, pending)),
             _ => None,
         };
         let shows_author = chat.is_some_and(store::is_group) && !message.is_outgoing;
@@ -297,6 +311,7 @@ impl MessageHistory {
             return Reply {
                 author: row.author,
                 text: message_body::snippet(&row.summary),
+                is_quote: false,
             };
         }
 
@@ -314,6 +329,7 @@ impl MessageHistory {
         Reply {
             author: String::new(),
             text: gettext("Message"),
+            is_quote: false,
         }
     }
 

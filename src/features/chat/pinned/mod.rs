@@ -357,7 +357,7 @@ impl PinnedBar {
             .map(|m| {
                 (
                     m.id,
-                    message_body::snippet(&message_body::message_text(&m.content)),
+                    message_body::snippet(&message_body::text_of(m)),
                     media::media_of(&m.content).and_then(|media| media.image),
                 )
             })

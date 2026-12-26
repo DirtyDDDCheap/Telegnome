@@ -27,7 +27,7 @@ pub struct MediaContent {
     waveform: gtk::DrawingArea,
     waveform_data: Rc<RefCell<Vec<u8>>>,
     /// The message the recycled widgets show now; late results for other rows are dropped.
-    message_id: Rc<Cell<i64>>,
+    pub message_id: Rc<Cell<i64>>,
     /// The row's interest in its media file; dropped when the row is unbound.
     watch: Rc<RefCell<Vec<Watch>>>,
 }

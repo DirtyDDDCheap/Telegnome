@@ -1,8 +1,6 @@
 use tdlib_rs::enums::{self, InputMessageContent, InputMessageReplyTo};
 use tdlib_rs::functions;
-use tdlib_rs::types::{
-    DraftMessage, Error, FormattedText, InputMessageReplyToMessage, InputMessageText,
-};
+use tdlib_rs::types::{DraftMessage, Error, FormattedText, InputMessageText};
 
 use crate::libs::tdlib;
 
@@ -10,7 +8,7 @@ pub enum DraftChange {
     Clear,
     Set {
         text: FormattedText,
-        reply_to: Option<i64>,
+        reply_to: Option<InputMessageReplyTo>,
     },
 }
 
@@ -21,7 +19,7 @@ pub enum DraftState {
     /// Storing it again would give it a new date and move the chat up the list.
     Restored {
         text: FormattedText,
-        reply_to: Option<i64>,
+        reply_to: Option<InputMessageReplyTo>,
     },
 }
 
@@ -30,7 +28,7 @@ pub fn draft_change(
     draft: &DraftState,
     is_editing: bool,
     text: FormattedText,
-    reply_to: Option<i64>,
+    reply_to: Option<InputMessageReplyTo>,
     has_stored_draft: bool,
 ) -> Option<DraftChange> {
     if is_editing {
@@ -53,7 +51,7 @@ pub fn draft_change(
 /// A stored draft's text and the message it replies to.
 pub struct Restore {
     pub text: FormattedText,
-    pub reply_to: Option<i64>,
+    pub reply_to: Option<InputMessageReplyTo>,
 }
 
 pub fn restore_of(draft: DraftMessage) -> Option<Restore> {
@@ -66,10 +64,7 @@ pub fn restore_of(draft: DraftMessage) -> Option<Restore> {
         return None;
     };
 
-    let reply_to = match reply_to {
-        Some(InputMessageReplyTo::Message(reply)) => Some(reply.message_id),
-        _ => None,
-    };
+    let reply_to = reply_to.filter(|reply| !matches!(reply, InputMessageReplyTo::Story(_)));
     Some(Restore {
         text: content.text,
         reply_to,
@@ -81,11 +76,8 @@ pub async fn store_draft(chat_id: i64, change: DraftChange) -> Result<(), Error>
     let id = tdlib::client_id();
     let draft = match change {
         DraftChange::Clear => None,
-        DraftChange::Set {
-            text,
-            reply_to: reply,
-        } => Some(DraftMessage {
-            reply_to: reply.map(reply_to),
+        DraftChange::Set { text, reply_to } => Some(DraftMessage {
+            reply_to,
             date: i32::try_from(relm4::gtk::glib::real_time() / 1_000_000).unwrap_or_default(),
             input_message_text: InputMessageContent::InputMessageText(InputMessageText {
                 text: parse_markdown(text, id).await,
@@ -98,14 +90,6 @@ pub async fn store_draft(chat_id: i64, change: DraftChange) -> Result<(), Error>
     };
 
     functions::set_chat_draft_message(chat_id, None, draft, id).await
-}
-
-pub fn reply_to(message_id: i64) -> InputMessageReplyTo {
-    InputMessageReplyTo::Message(InputMessageReplyToMessage {
-        message_id,
-        quote: None,
-        checklist_task_id: 0,
-    })
 }
 
 /// Also formats typed `**bold**`, `__italic__`, `` `code` `` and `[text](url)`; on error sends

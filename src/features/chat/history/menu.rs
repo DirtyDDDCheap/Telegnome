@@ -7,15 +7,25 @@ use crate::components::message_bubble::card::Card;
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
+use crate::features::media::MediaKind;
 use crate::features::reactions;
 
-type EntryOf = fn(&MessageRow) -> Option<MenuEntry>;
+/// The message a menu opened on.
+pub struct Clicked {
+    pub row: MessageRow,
+    /// A part of its text is selected.
+    pub has_selection: bool,
+}
+
+type EntryOf = fn(&Clicked) -> Option<MenuEntry>;
 
 /// The message context menu, top to bottom. A feature adds its item with one line here.
 const ENTRIES: &[EntryOf] = &[
     reactions,
     reply,
+    reply_elsewhere,
     copy,
+    copy_image,
     pin,
     forward,
     profile,
@@ -25,8 +35,8 @@ const ENTRIES: &[EntryOf] = &[
     delete,
 ];
 
-pub fn fill_message_menu(menu: &gio::Menu, row: &MessageRow) {
-    let entries: Vec<MenuEntry> = ENTRIES.iter().filter_map(|entry| entry(row)).collect();
+pub fn fill_message_menu(menu: &gio::Menu, clicked: &Clicked) {
+    let entries: Vec<MenuEntry> = ENTRIES.iter().filter_map(|entry| entry(clicked)).collect();
     fill_menu(menu, &entries);
 }
 
@@ -39,45 +49,72 @@ fn item(label: String, action: &'static str, row: &MessageRow) -> Option<MenuEnt
     })
 }
 
-fn reactions(row: &MessageRow) -> Option<MenuEntry> {
+fn reactions(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     reactions::menu_entry(row.can_react)
 }
 
-fn reply(row: &MessageRow) -> Option<MenuEntry> {
-    item(gettext("Reply"), "msg.reply", row).filter(|_| row.can_reply)
+fn reply(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+    let label = if *has_selection {
+        gettext("Quote and Reply")
+    } else {
+        gettext("Reply")
+    };
+    item(label, "msg.reply", row).filter(|_| row.can_reply)
 }
 
-fn forward(row: &MessageRow) -> Option<MenuEntry> {
+fn reply_elsewhere(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+    let label = if *has_selection {
+        gettext("Quote in Another Chat")
+    } else {
+        gettext("Reply in Another Chat")
+    };
+    item(label, "msg.reply-elsewhere", row).filter(|_| row.can_forward)
+}
+
+fn forward(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     forward::menu_entry(row.id, row.can_forward)
 }
 
 /// The keyboard's way to what a click on the sender's name or photo does.
-fn profile(row: &MessageRow) -> Option<MenuEntry> {
+fn profile(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("View Profile"), "msg.profile", row).filter(|_| row.shows_author)
 }
 
-fn retract_vote(row: &MessageRow) -> Option<MenuEntry> {
+fn retract_vote(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     let has_vote = row.card.as_ref().is_some_and(Card::can_retract_vote);
     item(gettext("Retract Vote"), "msg.retract-vote", row).filter(|_| has_vote)
 }
 
-fn copy(row: &MessageRow) -> Option<MenuEntry> {
-    item(gettext("Copy Text"), "msg.copy", row).filter(|_| !row.shown_text().is_empty())
+fn copy(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+    let label = if *has_selection {
+        gettext("Copy Selected Text")
+    } else {
+        gettext("Copy Text")
+    };
+    item(label, "msg.copy", row).filter(|_| !row.shown_text().is_empty())
 }
 
-fn edit(row: &MessageRow) -> Option<MenuEntry> {
-    item(gettext("Edit"), "msg.edit", row).filter(|_| row.is_outgoing && row.formatted.is_some())
+fn copy_image(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let is_photo = row
+        .media
+        .as_ref()
+        .is_some_and(|media| media.kind == MediaKind::Photo);
+    item(gettext("Copy Image"), "msg.copy-image", row).filter(|_| is_photo && row.can_forward)
 }
 
-fn pin(row: &MessageRow) -> Option<MenuEntry> {
+fn edit(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    item(gettext("Edit"), "msg.edit", row).filter(|_| row.can_edit())
+}
+
+fn pin(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     pinned::menu_entry(row.id, row.is_pinned, row.can_pin)
 }
 
-fn select(row: &MessageRow) -> Option<MenuEntry> {
+fn select(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     Some(selection::menu_entry(row.id))
 }
 
-fn delete(row: &MessageRow) -> Option<MenuEntry> {
+fn delete(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Delete"), "msg.delete", row)
 }
 
@@ -85,6 +122,14 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "reply",
         msg: HistoryMsg::Reply,
+    },
+    IdAction {
+        name: "reply-elsewhere",
+        msg: HistoryMsg::ReplyElsewhere,
+    },
+    IdAction {
+        name: "copy-image",
+        msg: HistoryMsg::CopyImage,
     },
     IdAction {
         name: "open-media",

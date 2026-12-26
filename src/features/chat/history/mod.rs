@@ -4,7 +4,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::{gdk, gio, glib};
 use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{self, InputMessageContent, MessageReplyTo, MessageSender, Messages, Update};
@@ -13,7 +13,9 @@ use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
 use crate::bench;
 use crate::components::avatar;
+use crate::components::composer::ReplyTarget;
 use crate::components::glide::Glide;
+use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
 use crate::components::message_bubble::{MessageRow, Reply, album};
 use crate::components::widgets::id_actions;
@@ -36,6 +38,7 @@ mod delete;
 mod live;
 pub mod menu;
 mod paging;
+mod reply;
 mod source;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
@@ -92,6 +95,7 @@ pub enum HistoryMsg {
     SkeletonDue(u64),
     ScrollToBottom,
     Reply(i64),
+    ReplyElsewhere(i64),
     Edit(i64),
     Forward(i64),
     ForwardTo {
@@ -111,7 +115,10 @@ pub enum HistoryMsg {
     OpenMedia(i64),
     /// A click on a card's button, or a video's: download, cancel, play or open.
     MediaAction(i64),
+    /// A click on a link in a message.
+    Link(String),
     Copy(i64),
+    CopyImage(i64),
     Delete(i64),
     ConfirmDelete {
         message_ids: Vec<i64>,
@@ -146,10 +153,11 @@ pub enum HistoryOutput {
     OpenChat(i64),
     /// The message is hidden; the Undo toast decides whether it is deleted.
     DeletePending(i64),
-    Reply {
-        message_id: i64,
-        author: String,
-        summary: String,
+    Reply(ReplyTarget),
+    /// The reply goes to another chat, which has to open first.
+    ReplyIn {
+        chat_id: i64,
+        target: ReplyTarget,
     },
     Edit {
         message_id: i64,
@@ -208,6 +216,9 @@ pub enum HistoryCmd {
         replied: Box<Message>,
     },
     DeleteChoice(DeleteChoice),
+    ReplyElsewhere(ReplyTarget),
+    /// The path of a picture to copy.
+    Image(String),
     Notice(String),
     Failed(String),
     Done,
@@ -378,7 +389,16 @@ impl Component for MessageHistory {
             let sender = sender.clone();
             move |msg| sender.input(msg)
         };
-        root.insert_action_group("msg", Some(&id_actions(MESSAGE_ACTIONS, emit)));
+        let actions = id_actions(MESSAGE_ACTIONS, emit);
+        let link = gio::SimpleAction::new("link", Some(glib::VariantTy::STRING));
+        let link_sender = sender.clone();
+        link.connect_activate(move |_, uri| {
+            if let Some(uri) = uri.and_then(|value| value.get::<String>()) {
+                link_sender.input(HistoryMsg::Link(uri));
+            }
+        });
+        actions.add_action(&link);
+        root.insert_action_group("msg", Some(&actions));
         root.insert_action_group(
             "reaction",
             Some(&reactions::actions(move |pick| {
@@ -421,6 +441,7 @@ impl Component for MessageHistory {
             HistoryMsg::JumpTo(message_id) => self.jump_to(message_id, &sender),
             HistoryMsg::ScrollToBottom => self.jump_to_latest(&sender),
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
+            HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
@@ -448,6 +469,8 @@ impl Component for MessageHistory {
             }
             HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root),
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
+            HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
+            HistoryMsg::CopyImage(message_id) => self.copy_image(message_id, &sender),
             HistoryMsg::Copy(message_id) => self.copy(message_id, root, &sender),
             HistoryMsg::Delete(message_id) => {
                 self.ask_delete(self.album_ids(message_id), false, &sender)
@@ -523,6 +546,10 @@ impl Component for MessageHistory {
                 replied,
             } => self.set_reply(chat_id, message_id, &replied),
             HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
+            HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(target, root, &sender),
+            HistoryCmd::Image(path) => {
+                let _ = sender.output(HistoryOutput::Toast(copy_picture(root, &path)));
+            }
             HistoryCmd::Notice(text) => {
                 let _ = sender.output(HistoryOutput::Toast(text));
             }
@@ -622,18 +649,6 @@ impl MessageHistory {
         }
     }
 
-    fn start_reply(&self, message_id: i64, sender: &ComponentSender<Self>) {
-        let Some((_, row)) = self.find_row(message_id) else {
-            return;
-        };
-
-        let _ = sender.output(HistoryOutput::Reply {
-            message_id,
-            author: row.author,
-            summary: row.summary,
-        });
-    }
-
     fn retract_vote(&self, message_id: i64) {
         if let Some(chat_id) = self.chat_id {
             card::set_votes(chat_id, message_id, Vec::new());
@@ -681,6 +696,27 @@ impl MessageHistory {
         });
     }
 
+    fn open_link(&self, uri: &str, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
+        if let Some(text) = links::text_to_copy(uri) {
+            root.clipboard().set_text(&text);
+            let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
+            return;
+        }
+        match links::person(uri) {
+            Some(Person::User(user_id)) => self.open_user(user_id, sender),
+            Some(Person::Username(name)) => {
+                let sender = sender.clone();
+                relm4::spawn(async move {
+                    let chat = call(functions::search_public_chat(name, tdlib::client_id()))
+                        .await
+                        .map(|enums::Chat::Chat(chat)| chat.id);
+                    sender.input(HistoryMsg::ShowProfile(chat));
+                });
+            }
+            None => links::open(root, uri),
+        }
+    }
+
     fn show_profile(&self, chat_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
         let Some(chat) = store.chats.get(&chat_id) else {
@@ -696,7 +732,7 @@ impl MessageHistory {
     }
 
     fn start_edit(&self, message_id: i64, sender: &ComponentSender<Self>) {
-        let Some((_, row)) = self.find_row(message_id) else {
+        let Some((_, row)) = self.find_row(message_id).filter(|(_, row)| row.can_edit()) else {
             return;
         };
         let Some(formatted) = row.formatted else {
@@ -721,7 +757,8 @@ impl MessageHistory {
         };
 
         let sender = sender.clone();
-        forward::present(root, &self.store.borrow(), move |to_chat_id| {
+        let title = gettext("Forward To");
+        forward::present(root, &self.store.borrow(), &title, move |to_chat_id| {
             sender.input(HistoryMsg::ForwardTo {
                 from_chat_id,
                 message_ids: message_ids.clone(),
@@ -731,12 +768,34 @@ impl MessageHistory {
     }
 
     fn copy(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
-        let Some((_, row)) = self.find_row(message_id) else {
+        if let Some(selection) = self.selection_in(message_id) {
+            root.clipboard().set_text(&selection.text);
+            let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
+            return;
+        }
+        let Some(row) = self.captioned(message_id) else {
             return;
         };
 
-        root.clipboard().set_text(row.shown_text());
+        root.clipboard().set_text(&row.plain);
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
+    }
+
+    fn copy_image(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let Some(media) = self.media_of(message_id) else {
+            return;
+        };
+        let file = media::downloads::latest(&media.file);
+        sender.oneshot_command(async move {
+            if file.local.is_downloading_completed {
+                return HistoryCmd::Image(file.local.path);
+            }
+            let (priority, id) = (tdlib::PRIORITY_USER, tdlib::client_id());
+            match functions::download_file(file.id, priority, 0, 0, true, id).await {
+                Ok(enums::File::File(file)) => HistoryCmd::Image(file.local.path),
+                Err(error) => HistoryCmd::Notice(error.message),
+            }
+        });
     }
 
     fn select(&mut self, message_id: i64) {
@@ -886,6 +945,17 @@ fn row_root(widget: &gtk::Widget, view: &gtk::ListView) -> Option<gtk::Widget> {
             return cell.first_child();
         }
         cell = parent;
+    }
+}
+
+/// Returns what to tell the user.
+fn copy_picture(root: &gtk::Overlay, path: &str) -> String {
+    match gdk::Texture::from_filename(path) {
+        Ok(texture) => {
+            root.clipboard().set_texture(&texture);
+            gettext("Image copied")
+        }
+        Err(error) => error.message().to_owned(),
     }
 }
 

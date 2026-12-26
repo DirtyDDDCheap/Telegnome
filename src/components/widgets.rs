@@ -83,8 +83,8 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
 /// The design's icon for a menu action; actions without one show their label only.
 fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
-        "msg.reply" => "ggram-reply-symbolic",
-        "msg.copy" => "ggram-copy-symbolic",
+        "msg.reply" | "msg.reply-elsewhere" => "ggram-reply-symbolic",
+        "msg.copy" | "msg.copy-image" => "ggram-copy-symbolic",
         "msg.pin" | "msg.unpin" => "ggram-pin-symbolic",
         "msg.forward" => "ggram-forward-symbolic",
         "msg.select" => "ggram-select-symbolic",
@@ -100,14 +100,16 @@ fn menu_icon(action: &str) -> Option<&'static str> {
 
 /// Capture phase, so a link label doesn't take the click first.
 pub fn add_context_menu(widget: &impl IsA<gtk::Widget>, menu: &gio::Menu) {
-    add_context_menu_with(widget, menu, |_, _| {});
+    add_context_menu_with(widget, menu, |_, _| {}, |_, _| {});
 }
 
-/// `on_open` runs at each opening, before the popover shows, with the popover and the slot
+/// `prepare` runs at each opening with the clicked point and may refill the menu.
+/// `on_open` runs after it, before the popover shows, with the popover and the slot
 /// above the items that a menu's custom entry (the reaction row) fills.
 pub fn add_context_menu_with(
     widget: &impl IsA<gtk::Widget>,
     menu: &gio::Menu,
+    prepare: impl Fn(f64, f64) + Clone + 'static,
     on_open: impl Fn(&gtk::Popover, &gtk::Box) + Clone + 'static,
 ) {
     let click = gtk::GestureClick::builder()
@@ -116,8 +118,10 @@ pub fn add_context_menu_with(
         .build();
     let click_menu = menu.clone();
     let click_open = on_open.clone();
+    let click_prepare = prepare.clone();
     click.connect_pressed(move |gesture, _, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
+        click_prepare(x, y);
         popup_menu(gesture.widget().as_ref(), &click_menu, x, y, &click_open);
     });
     widget.add_controller(click);
@@ -126,6 +130,7 @@ pub fn add_context_menu_with(
     let press_menu = menu.clone();
     long_press.connect_pressed(move |gesture, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
+        prepare(x, y);
         popup_menu(gesture.widget().as_ref(), &press_menu, x, y, &on_open);
     });
     widget.add_controller(long_press);
