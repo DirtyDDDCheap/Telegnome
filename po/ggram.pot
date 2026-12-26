@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 01:21+0000\n"
+"POT-Creation-Date: 2026-12-26 01:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -39,8 +39,8 @@ msgstr ""
 msgid "Search Chats"
 msgstr ""
 
-#: src/app/mod.rs:74 src/components/widgets.rs:254
-#: src/components/widgets.rs:260
+#: src/app/mod.rs:74 src/components/widgets.rs:262
+#: src/components/widgets.rs:268
 msgid "Toggle Chat List"
 msgstr ""
 
@@ -183,7 +183,7 @@ msgstr ""
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
-#: src/components/composer/attach.rs:146 src/components/widgets.rs:299
+#: src/components/composer/attach.rs:146 src/components/widgets.rs:307
 #: src/features/chat/history/delete.rs:82 src/features/settings/folders.rs:82
 msgid "_Cancel"
 msgstr ""
@@ -344,7 +344,7 @@ msgid "Attach"
 msgstr ""
 
 #: src/components/composer/mod.rs:360 src/components/composer/mod.rs:391
-#: src/features/chat/history/live.rs:339 src/features/chat/history/reply.rs:161
+#: src/features/chat/history/live.rs:340 src/features/chat/history/reply.rs:161
 #: src/features/chat_info/mod.rs:33 src/features/profile/mod.rs:137
 msgid "Message"
 msgstr ""
@@ -393,7 +393,7 @@ msgstr ""
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:792
+#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:796
 msgid "Forward To"
 msgstr ""
 
@@ -548,11 +548,11 @@ msgstr ""
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:275
+#: src/components/message_bubble/mod.rs:286
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:753
+#: src/components/message_bubble/mod.rs:772
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
@@ -702,7 +702,7 @@ msgstr ""
 msgid "This message can't be edited anymore"
 msgstr ""
 
-#: src/features/chat/history/jump.rs:53
+#: src/features/chat/history/jump.rs:57
 msgid "This message isn't available"
 msgstr ""
 
@@ -743,35 +743,35 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:339
+#: src/features/chat/history/mod.rs:326
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:340
+#: src/features/chat/history/mod.rs:327
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:346 src/features/chat/history/mod.rs:347
+#: src/features/chat/history/mod.rs:333 src/features/chat/history/mod.rs:334
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:362 src/features/chat/history/mod.rs:363
+#: src/features/chat/history/mod.rs:349 src/features/chat/history/mod.rs:350
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:749 src/features/chat/history/mod.rs:834
+#: src/features/chat/history/mod.rs:753 src/features/chat/history/mod.rs:838
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:842
+#: src/features/chat/history/mod.rs:846
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:925
+#: src/features/chat/history/mod.rs:929
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1017
+#: src/features/chat/history/mod.rs:1021
 msgid "Image copied"
 msgstr ""
 

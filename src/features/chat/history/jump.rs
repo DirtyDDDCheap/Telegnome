@@ -6,12 +6,16 @@ use std::ops::Range;
 use tdlib_rs::types::TextQuote;
 
 use super::*;
-use crate::components::message_bubble::{Highlight, LIT_CLASS};
+use crate::components::message_bubble::{Highlight, LIT_CLASS, id_and_day};
+use crate::components::transition::Motion;
 
 /// As long as the fade in history.css.
 const HIGHLIGHT_TIME: Duration = Duration::from_millis(2000);
-/// Frames in which a list that just scrolled gives its rows their final places.
-const SETTLE_FRAMES: u32 = 5;
+/// A list that just scrolled gives its rows their final places within a few frames.
+const SETTLED_FRAMES: u32 = 2;
+const MAX_FRAMES: u32 = 8;
+/// How far a view moves while it fades.
+const FADE_DISTANCE: f64 = 48.0;
 /// The header and the pinned message float over the list's top.
 const TOP_INSET: f64 = 130.0;
 const BOTTOM_INSET: f64 = 24.0;
@@ -80,6 +84,7 @@ impl MessageHistory {
 
     pub(super) fn show_message(&mut self, target: Target, sender: &ComponentSender<Self>) {
         let message_id = target.message_id;
+        self.hold_view();
         if self.find_row(message_id).is_none() {
             self.jump_to(message_id, sender);
         }
@@ -129,28 +134,81 @@ impl MessageHistory {
         }
     }
 
+    /// Keeps what is seen on the screen until the list is at its new place.
+    pub(super) fn hold_view(&mut self) {
+        if !self.transition.is_held() {
+            self.seen_rows = visible_rows(&self.messages.view);
+            self.transition.hold();
+        }
+    }
+
     /// The list scrolls a row just to its edge, where the header may cover it.
     pub(super) fn center_lit_row(&self) {
-        let frames = Cell::new(0);
-        self.messages.view.add_tick_callback(move |view, _| {
-            if let Some(row) = lit_widget(view)
-                && let Some(adjustment) = view.vadjustment()
-                && let Some(bounds) = row.compute_bounds(view)
-            {
-                let page = adjustment.page_size();
-                let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
-                let offset = centering_offset(top, height, page);
-                if offset != 0.0 {
-                    adjustment.set_value(adjustment.value() + offset);
-                }
-            }
-            frames.set(frames.get() + 1);
-            if frames.get() < SETTLE_FRAMES {
-                glib::ControlFlow::Continue
-            } else {
-                glib::ControlFlow::Break
-            }
+        self.reveal_when(|view| {
+            let (Some(row), Some(adjustment)) = (lit_widget(view), view.vadjustment()) else {
+                return false;
+            };
+            let Some(bounds) = row.compute_bounds(view) else {
+                return false;
+            };
+            let page = adjustment.page_size();
+            let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
+            let offset = centering_offset(top, height, page);
+            let value = adjustment.value();
+            adjustment.set_value(value + offset);
+            // At the ends of the chat a row can't be centered.
+            (adjustment.value() - value).abs() < 1.0
         });
+    }
+
+    /// Runs `is_in_place` in each frame, which may scroll. Once the list keeps its place, it
+    /// takes the held view's.
+    pub(super) fn reveal_when(&self, is_in_place: impl Fn(&gtk::ListView) -> bool + 'static) {
+        let (frames, settled) = (Cell::new(0), Cell::new(0));
+        let (transition, seen) = (self.transition.clone(), self.seen_rows.clone());
+        self.messages.view.add_tick_callback(move |view, _| {
+            frames.set(frames.get() + 1);
+            settled.set(if is_in_place(view) {
+                settled.get() + 1
+            } else {
+                0
+            });
+            if settled.get() < SETTLED_FRAMES && frames.get() < MAX_FRAMES {
+                return glib::ControlFlow::Continue;
+            }
+            let page = f64::from(view.height());
+            transition.release(motion(&seen, &visible_rows(view), page));
+            glib::ControlFlow::Break
+        });
+    }
+}
+
+/// Ids of the rows in the view, and how far down each starts.
+fn visible_rows(view: &gtk::ListView) -> Vec<(i64, f64)> {
+    let height = view.height() as f32;
+    std::iter::successors(view.first_child(), |item| item.next_sibling())
+        .filter(|item| item.is_mapped() && item.height() > 0)
+        .filter_map(|item| {
+            let bounds = item.compute_bounds(view)?;
+            let is_seen = bounds.y() < height && bounds.y() + bounds.height() > 0.0;
+            let (id, _) = id_and_day(&item.first_child()?).filter(|_| is_seen)?;
+            Some((id, f64::from(bounds.y())))
+        })
+        .collect()
+}
+
+/// `before` and `after` are the visible rows.
+fn motion(before: &[(i64, f64)], after: &[(i64, f64)], page: f64) -> Motion {
+    let shared = after.iter().find_map(|(id, y)| {
+        let (_, old_y) = before.iter().find(|(old, _)| old == id)?;
+        Some(y - old_y)
+    });
+    match (shared, before.first(), after.first()) {
+        (Some(distance), _, _) if distance.abs() < 1.0 => Motion::None,
+        (Some(distance), _, _) if distance.abs() <= page => Motion::Slide(distance.round()),
+        (_, Some((old, _)), Some((new, _))) if new < old => Motion::Fade(FADE_DISTANCE),
+        (_, Some(_), Some(_)) => Motion::Fade(-FADE_DISTANCE),
+        _ => Motion::Fade(0.0),
     }
 }
 
@@ -194,6 +252,18 @@ mod tests {
         assert_eq!(find_quote(text, "one", 14), Some(15..18));
         assert_eq!(find_quote(text, "three", 0), None);
         assert_eq!(find_quote(text, "", 0), None);
+    }
+
+    #[test]
+    fn a_jump_slides_only_between_views_with_a_common_row() {
+        let before = [(5, 10.0), (6, 300.0)];
+        assert_eq!(motion(&before, &before, 800.0), Motion::None);
+        let after = [(4, 100.0), (5, 410.0)];
+        assert_eq!(motion(&before, &after, 800.0), Motion::Slide(400.0));
+        let older = [(1, 0.0)];
+        assert_eq!(motion(&before, &older, 800.0), Motion::Fade(FADE_DISTANCE));
+        assert_eq!(motion(&older, &before, 800.0), Motion::Fade(-FADE_DISTANCE));
+        assert_eq!(motion(&[], &before, 800.0), Motion::Fade(0.0));
     }
 
     #[test]

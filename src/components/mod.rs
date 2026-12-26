@@ -11,4 +11,5 @@ pub mod glide;
 pub mod links;
 pub mod message_bubble;
 pub mod thumbnail;
+pub mod transition;
 pub mod widgets;

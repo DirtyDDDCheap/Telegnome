@@ -1,5 +1,6 @@
 use super::source::{HistorySource, request_history};
 use super::*;
+use crate::components::message_bubble::id_and_day;
 
 /// Every alive row is re-measured on a width change, so fewer rows open a chat faster:
 /// 50 → 25 took chat switching from 28 to 19 ms p95 (make bench).
@@ -406,6 +407,10 @@ impl MessageHistory {
         sender: &ComponentSender<Self>,
     ) {
         self.is_loading = false;
+        // Loading may have outlasted the first hold.
+        if self.awaits_highlight.is_some() {
+            self.hold_view();
+        }
         self.insert_messages(0, messages, false, sender);
         self.has_newer = self.newest_id() < Some(self.last_message_id());
         self.is_at_bottom = !self.has_newer;
@@ -536,6 +541,7 @@ impl MessageHistory {
 
     /// The scroll-down button: after a jump it reloads the latest page.
     pub(super) fn jump_to_latest(&mut self, sender: &ComponentSender<Self>) {
+        self.hold_view();
         if !self.has_newer {
             self.scroll_to_bottom();
             return;
@@ -603,14 +609,14 @@ impl MessageHistory {
         }
     }
 
-    /// Day of the row under the top edge; rows store it as their widget name.
+    /// Day of the row under the top edge.
     pub(super) fn top_day(&self) -> String {
         let view = &self.messages.view;
         let x = f64::from(view.width()) / 2.0;
 
         view.pick(x, 8.0, gtk::PickFlags::DEFAULT)
             .and_then(|widget| row_root(&widget, view))
-            .map(|row| row.widget_name().to_string())
+            .and_then(|row| Some(id_and_day(&row)?.1))
             .unwrap_or_default()
     }
 
@@ -632,6 +638,10 @@ impl MessageHistory {
             .view
             .scroll_to(count - 1, gtk::ListScrollFlags::NONE, None);
         self.glide.follow_bottom();
+        self.reveal_when(|view| {
+            view.vadjustment()
+                .is_none_or(|a| a.value() + a.page_size() >= a.upper() - 1.0)
+        });
     }
 
     /// At the bottom, or on the way there: a new row counts only after its layout.

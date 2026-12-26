@@ -19,7 +19,8 @@ use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
-use crate::components::message_bubble::{MessageRow, Reply, album, double_click};
+use crate::components::message_bubble::{MessageRow, Reply, album, beside};
+use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
 use crate::features::chat_info;
@@ -84,6 +85,9 @@ pub struct MessageHistory {
     lit_row: Option<i64>,
     /// Counts the highlights, so an older one's timer doesn't end a newer one.
     highlight_count: u64,
+    transition: Transition,
+    /// The rows in the view that the transition holds.
+    seen_rows: Vec<(i64, f64)>,
 }
 
 struct PendingDelete {
@@ -265,25 +269,8 @@ impl Component for MessageHistory {
         gtk::Overlay {
             add_css_class: "messages",
 
-
         #[local_ref]
-        scroller -> gtk::ScrolledWindow {
-            add_css_class: "history-scroller",
-            set_hscrollbar_policy: gtk::PolicyType::Never,
-            set_vexpand: true,
-            set_margin_bottom: 12,
-
-            // Width limit around the whole list (not a Clamp per row): rows
-            // stay simple and wide windows resize without re-wrapping text.
-            adw::ClampScrollable {
-                set_maximum_size: 800,
-
-                #[local_ref]
-                message_list -> gtk::ListView {
-                    add_css_class: "messages",
-                },
-            },
-        },
+        transition -> Transition {},
 
         add_overlay = &gtk::Label {
             add_css_class: "day-separator",
@@ -387,7 +374,12 @@ impl Component for MessageHistory {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let scroller = &gtk::ScrolledWindow::new();
+        let scroller = &gtk::ScrolledWindow::builder()
+            .css_classes(["history-scroller"])
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .margin_bottom(12)
+            .build();
         let model = MessageHistory {
             store,
             chat_id: None,
@@ -410,11 +402,22 @@ impl Component for MessageHistory {
             awaits_highlight: None,
             lit_row: None,
             highlight_count: 0,
+            transition: Transition::new(scroller),
+            seen_rows: Vec::new(),
         };
         let message_list = &model.messages.view;
+        message_list.add_css_class("messages");
+        // Width limit around the whole list (not a Clamp per row): rows
+        // stay simple and wide windows resize without re-wrapping text.
+        let column = adw::ClampScrollable::builder()
+            .maximum_size(800)
+            .child(message_list)
+            .build();
+        scroller.set_child(Some(&column));
+        let transition = &model.transition;
         let widgets = view_output!();
 
-        double_click::install(scroller, message_list);
+        beside::install(scroller, message_list);
         let scroll_sender = sender.clone();
         scroller
             .vadjustment()
@@ -619,6 +622,7 @@ impl MessageHistory {
     fn close(&mut self, sender: &ComponentSender<Self>) {
         self.finish_delete(sender);
         self.end_selection();
+        self.transition.cancel();
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
@@ -629,7 +633,7 @@ impl MessageHistory {
             let rows = (0..self.messages.len())
                 .filter_map(|position| self.row_at(position))
                 .map(|row| MessageRow {
-                    is_new: false,
+                    arrived: None,
                     highlight: None,
                     ..row
                 })

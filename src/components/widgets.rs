@@ -1,4 +1,6 @@
 use gettextrs::gettext;
+use std::rc::Rc;
+
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib, graphene};
 use relm4::{adw, gtk};
@@ -103,40 +105,46 @@ fn menu_icon(action: &str) -> Option<&'static str> {
 
 /// Capture phase, so a link label doesn't take the click first.
 pub fn add_context_menu(widget: &impl IsA<gtk::Widget>, menu: &gio::Menu) {
-    add_context_menu_with(widget, menu, |_, _| {}, |_, _| {});
+    let _ = add_context_menu_with(widget, menu, |_, _| {}, |_, _| {});
 }
 
 /// `prepare` runs at each opening with the clicked point and may refill the menu.
 /// `on_open` runs after it, before the popover shows, with the popover and the slot
 /// above the items that a menu's custom entry (the reaction row) fills.
+///
+/// Returns what opens the menu at a point of the widget.
 pub fn add_context_menu_with(
     widget: &impl IsA<gtk::Widget>,
     menu: &gio::Menu,
     prepare: impl Fn(f64, f64) + Clone + 'static,
-    on_open: impl Fn(&gtk::Popover, &gtk::Box) + Clone + 'static,
-) {
+    on_open: impl Fn(&gtk::Popover, &gtk::Box) + 'static,
+) -> impl Fn(f64, f64) + Clone + 'static {
+    let (weak, menu, on_open) = (widget.downgrade(), menu.clone(), Rc::new(on_open));
+    let open = move |x: f64, y: f64| {
+        prepare(x, y);
+        let widget = weak.upgrade().map(Cast::upcast);
+        popup_menu(widget.as_ref(), &menu, x, y, &*on_open);
+    };
+
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_SECONDARY)
         .propagation_phase(gtk::PropagationPhase::Capture)
         .build();
-    let click_menu = menu.clone();
-    let click_open = on_open.clone();
-    let click_prepare = prepare.clone();
+    let open_menu = open.clone();
     click.connect_pressed(move |gesture, _, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        click_prepare(x, y);
-        popup_menu(gesture.widget().as_ref(), &click_menu, x, y, &click_open);
+        open_menu(x, y);
     });
     widget.add_controller(click);
 
     let long_press = gtk::GestureLongPress::builder().touch_only(true).build();
-    let press_menu = menu.clone();
+    let open_menu = open.clone();
     long_press.connect_pressed(move |gesture, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        prepare(x, y);
-        popup_menu(gesture.widget().as_ref(), &press_menu, x, y, &on_open);
+        open_menu(x, y);
     });
     widget.add_controller(long_press);
+    open
 }
 
 /// A new popover per opening, unparented after it closes. The unparent waits for idle

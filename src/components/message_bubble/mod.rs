@@ -1,15 +1,16 @@
 //! One message in the history list: bubble, grouping, day separator and context menu.
 
 pub mod album;
+pub mod beside;
 pub mod bubble_media;
 pub mod card;
-pub mod double_click;
 pub mod text_selection;
 
 use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
@@ -40,6 +41,10 @@ const BUBBLE_MAX_WIDTH: i32 = 520;
 const BUBBLE_NEAR_MARGIN: i32 = 4;
 /// See the text label's `width_chars`.
 const MIN_WIDTH_CHARS: i32 = 10;
+/// Above the first of a sender's messages.
+const GROUP_MARGIN: i32 = 8;
+/// Covers both the fade and the spring of a new message.
+const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
 /// The row of the message that was jumped to.
@@ -110,7 +115,7 @@ pub struct MessageRow {
     /// Telegram name color index of the sender.
     pub accent: i32,
     /// Arrived live (not from history): fades in, and an outgoing one springs in.
-    pub is_new: bool,
+    pub arrived: Option<Instant>,
     pub reactions: Vec<Reaction>,
     /// The chat allows reactions: the context menu offers a quick row.
     pub can_react: bool,
@@ -145,6 +150,12 @@ pub struct Reply {
 }
 
 impl MessageRow {
+    /// Later the row only comes back into view, which is no reason to animate it again.
+    fn is_new(&self) -> bool {
+        self.arrived
+            .is_some_and(|arrived| arrived.elapsed() < ARRIVAL_TIME)
+    }
+
     /// Has a text or may have a caption. Telegram has the last word.
     pub fn can_edit(&self) -> bool {
         self.is_outgoing && self.forwarded_from.is_none() && self.formatted.is_some()
@@ -208,7 +219,7 @@ impl MessageRow {
         }
 
         widgets.spring = None;
-        if self.is_new && self.is_outgoing && animations_enabled() {
+        if self.is_new() && self.is_outgoing && animations_enabled() {
             let from = end + SEND_SPRING_OFFSET;
             widgets.row.set_margin_end(from);
             widgets.spring = Some(send_spring(&widgets.row, from, end));
@@ -321,7 +332,7 @@ impl MessageRow {
         };
         let optional = [
             (!self.ends_group, "followed"),
-            (self.is_new, "appear"),
+            (self.is_new(), "appear"),
             (self.is_selected, "selected"),
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
@@ -622,7 +633,7 @@ impl RelmListItem for MessageRow {
         let reaction_target: Rc<Cell<Option<(i64, i64)>>> = Rc::default();
         let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
         text_selection::install(&text, shown.clone());
-        add_context_menu_with(
+        let open_menu = add_context_menu_with(
             &bubble,
             &menu,
             {
@@ -649,7 +660,7 @@ impl RelmListItem for MessageRow {
             add_click(sender, message_id.clone(), "msg.profile");
         }
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
-        add_reply_action(&root, message_id.clone());
+        add_row_actions(&root, &bubble, message_id.clone(), open_menu);
         (
             root,
             MessageRowWidgets {
@@ -686,8 +697,7 @@ impl RelmListItem for MessageRow {
     }
 
     fn bind(&mut self, widgets: &mut MessageRowWidgets, root: &mut gtk::Box) {
-        // Read back by the history's sticky day header.
-        root.set_widget_name(&self.day);
+        root.set_widget_name(&format!("{} {}", self.id, self.day));
         widgets.day.set_label(&self.day);
         widgets.day.set_visible(self.starts_day && !self.is_hidden);
         widgets.row.set_visible(!self.is_hidden);
@@ -707,8 +717,17 @@ impl RelmListItem for MessageRow {
         self.place_row(widgets, start, end);
         widgets
             .row
-            .set_margin_top(if self.starts_group { 8 } else { 2 });
+            .set_margin_top(if self.starts_group { GROUP_MARGIN } else { 2 });
         widgets.bubble.set_css_classes(&self.bubble_classes());
+        if self.is_new() {
+            // A class that stayed would animate each time the row is shown again.
+            let bubble = widgets.bubble.downgrade();
+            glib::timeout_add_local_once(ARRIVAL_TIME, move || {
+                if let Some(bubble) = bubble.upgrade() {
+                    bubble.remove_css_class("appear");
+                }
+            });
+        }
         widgets
             .tail
             .set_visible(self.ends_group && !self.is_sticker() && !self.is_media_only());
@@ -856,19 +875,50 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
     widget.add_controller(click);
 }
 
-/// See [`double_click`].
-fn add_reply_action(root: &gtk::Box, message_id: Rc<Cell<i64>>) {
-    let action = gio::SimpleAction::new("reply", None);
+/// The actions for clicks beside the bubble, see [`beside`].
+fn add_row_actions(
+    root: &gtk::Box,
+    bubble: &gtk::Box,
+    message_id: Rc<Cell<i64>>,
+    open_menu: impl Fn(f64, f64) + 'static,
+) {
+    let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();
-    action.connect_activate(move |_, _| {
+    reply.connect_activate(move |_, _| {
         if let Some(root) = weak.upgrade() {
             let target = glib::Variant::from(message_id.get());
             let _ = root.activate_action("msg.reply-beside", Some(&target));
         }
     });
+
+    let menu = gio::SimpleAction::new("menu", Some(&<(f64, f64)>::static_variant_type()));
+    let (row, bubble) = (root.downgrade(), bubble.downgrade());
+    menu.connect_activate(move |_, place| {
+        let place = place.and_then(|place| place.get::<(f64, f64)>());
+        let (Some(row), Some(bubble), Some((x, y))) = (row.upgrade(), bubble.upgrade(), place)
+        else {
+            return;
+        };
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        // Above the bubble is the day.
+        if let Some(point) = row.compute_point(&bubble, &point)
+            && point.y() >= -GROUP_MARGIN as f32
+        {
+            open_menu(f64::from(point.x()), f64::from(point.y()));
+        }
+    });
+
     let actions = gio::SimpleActionGroup::new();
-    actions.add_action(&action);
+    actions.add_action(&reply);
+    actions.add_action(&menu);
     root.insert_action_group("row", Some(&actions));
+}
+
+/// The message's id and day, which `bind` leaves in the name of its row.
+pub fn id_and_day(row: &gtk::Widget) -> Option<(i64, String)> {
+    let name = row.widget_name();
+    let (id, day) = name.split_once(' ')?;
+    Some((id.parse().ok()?, day.to_owned()))
 }
 
 /// Damping 0.75 and stiffness 380 are the design's send spring.

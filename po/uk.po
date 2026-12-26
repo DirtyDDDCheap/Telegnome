@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 01:21+0000\n"
+"POT-Creation-Date: 2026-12-26 01:42+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -34,8 +34,8 @@ msgstr "Вийти з акаунта"
 msgid "Search Chats"
 msgstr "Пошук чатів"
 
-#: src/app/mod.rs:74 src/components/widgets.rs:254
-#: src/components/widgets.rs:260
+#: src/app/mod.rs:74 src/components/widgets.rs:262
+#: src/components/widgets.rs:268
 msgid "Toggle Chat List"
 msgstr "Показати або сховати список чатів"
 
@@ -178,7 +178,7 @@ msgstr "Надіслати контакт?"
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr "Ім'я та номер телефону контакту {name} буде надіслано в цей чат"
 
-#: src/components/composer/attach.rs:146 src/components/widgets.rs:299
+#: src/components/composer/attach.rs:146 src/components/widgets.rs:307
 #: src/features/chat/history/delete.rs:82 src/features/settings/folders.rs:82
 msgid "_Cancel"
 msgstr "_Скасувати"
@@ -342,7 +342,7 @@ msgid "Attach"
 msgstr "Прикріпити"
 
 #: src/components/composer/mod.rs:360 src/components/composer/mod.rs:391
-#: src/features/chat/history/live.rs:339 src/features/chat/history/reply.rs:161
+#: src/features/chat/history/live.rs:340 src/features/chat/history/reply.rs:161
 #: src/features/chat_info/mod.rs:33 src/features/profile/mod.rs:137
 msgid "Message"
 msgstr "Повідомлення"
@@ -391,7 +391,7 @@ msgstr "Приховати підпис"
 msgid "Change Recipient"
 msgstr "Змінити отримувача"
 
-#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:792
+#: src/components/composer/mod.rs:972 src/features/chat/history/mod.rs:796
 msgid "Forward To"
 msgstr "Переслати до"
 
@@ -547,11 +547,11 @@ msgstr "Правильна відповідь"
 msgid "View Profile"
 msgstr "Переглянути профіль"
 
-#: src/components/message_bubble/mod.rs:275
+#: src/components/message_bubble/mod.rs:286
 msgid "edited"
 msgstr "ред."
 
-#: src/components/message_bubble/mod.rs:753
+#: src/components/message_bubble/mod.rs:772
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -705,7 +705,7 @@ msgstr "Видалити для _всіх"
 msgid "This message can't be edited anymore"
 msgstr "Це повідомлення вже не можна редагувати"
 
-#: src/features/chat/history/jump.rs:53
+#: src/features/chat/history/jump.rs:57
 msgid "This message isn't available"
 msgstr "Це повідомлення недоступне"
 
@@ -746,35 +746,35 @@ msgstr "Редагувати"
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/features/chat/history/mod.rs:339
+#: src/features/chat/history/mod.rs:326
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:340
+#: src/features/chat/history/mod.rs:327
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:346 src/features/chat/history/mod.rs:347
+#: src/features/chat/history/mod.rs:333 src/features/chat/history/mod.rs:334
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:362 src/features/chat/history/mod.rs:363
+#: src/features/chat/history/mod.rs:349 src/features/chat/history/mod.rs:350
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:749 src/features/chat/history/mod.rs:834
+#: src/features/chat/history/mod.rs:753 src/features/chat/history/mod.rs:838
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
-#: src/features/chat/history/mod.rs:842
+#: src/features/chat/history/mod.rs:846
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:925
+#: src/features/chat/history/mod.rs:929
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1017
+#: src/features/chat/history/mod.rs:1021
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 
@@ -1226,7 +1226,9 @@ msgstr "Заблокувати користувача"
 
 #: src/features/settings/privacy/lists.rs:51
 msgid "Blocked people can't message you or see your photo and last seen time"
-msgstr "Заблоковані люди не можуть писати вам і не бачать ваше фото та час останнього відвідування"
+msgstr ""
+"Заблоковані люди не можуть писати вам і не бачать ваше фото та час "
+"останнього відвідування"
 
 #: src/features/settings/privacy/lists.rs:61
 #: src/features/settings/privacy/mod.rs:143
@@ -1278,7 +1280,9 @@ msgstr "Видалення мого акаунта"
 msgid ""
 "If you don't use Telegram for this long, your account and all its messages "
 "are deleted"
-msgstr "Якщо ви не користуватиметеся Telegram протягом цього часу, ваш акаунт і всі його повідомлення буде видалено"
+msgstr ""
+"Якщо ви не користуватиметеся Telegram протягом цього часу, ваш акаунт і всі "
+"його повідомлення буде видалено"
 
 #: src/features/settings/privacy/mod.rs:169
 msgid "Auto-Delete Messages"
@@ -1299,7 +1303,9 @@ msgstr "Повідомлення від незнайомців"
 #: src/features/settings/privacy/mod.rs:221
 msgid ""
 "When off, only your contacts and Premium subscribers can write to you first"
-msgstr "Якщо вимкнено, першими вам можуть писати лише контакти та передплатники Premium"
+msgstr ""
+"Якщо вимкнено, першими вам можуть писати лише контакти та передплатники "
+"Premium"
 
 #: src/features/settings/privacy/mod.rs:235
 #: src/features/settings/privacy/rule_page.rs:131
@@ -1467,7 +1473,9 @@ msgstr "Приховати час прочитання"
 msgid ""
 "People who can't see your last seen time won't see when you read their "
 "messages"
-msgstr "Люди, які не бачать час вашого останнього відвідування, не бачитимуть, коли ви прочитали їхні повідомлення"
+msgstr ""
+"Люди, які не бачать час вашого останнього відвідування, не бачитимуть, коли "
+"ви прочитали їхні повідомлення"
 
 #: src/features/settings/privacy/rule_page.rs:263
 msgid "Let Everybody Find Me by My Number"
@@ -1475,7 +1483,8 @@ msgstr "Усі можуть знайти мене за номером"
 
 #: src/features/settings/privacy/rule_page.rs:265
 msgid "When off, only your contacts can find you on Telegram by your number"
-msgstr "Якщо вимкнено, знайти вас у Telegram за номером можуть лише ваші контакти"
+msgstr ""
+"Якщо вимкнено, знайти вас у Telegram за номером можуть лише ваші контакти"
 
 #: src/features/settings/privacy/rule_page.rs:301
 msgid "Peer-to-Peer Calls"
@@ -1488,7 +1497,9 @@ msgstr "З ким дзвінки з'єднуються напряму"
 #: src/features/settings/privacy/rule_page.rs:307
 msgid ""
 "Direct calls sound better, but the other person can learn your IP address"
-msgstr "Прямі дзвінки мають кращий звук, але співрозмовник може дізнатися вашу IP-адресу"
+msgstr ""
+"Прямі дзвінки мають кращий звук, але співрозмовник може дізнатися вашу IP-"
+"адресу"
 
 #: src/features/settings/privacy/rule_page.rs:352
 msgid "Add people"
@@ -1588,7 +1599,8 @@ msgstr "Камеру не знайдено"
 
 #: src/libs/camera.rs:143
 msgid "Camera access is turned off. You can allow it in your system settings."
-msgstr "Доступ до камери вимкнено. Його можна дозволити в системних налаштуваннях."
+msgstr ""
+"Доступ до камери вимкнено. Його можна дозволити в системних налаштуваннях."
 
 #: src/libs/format.rs:7
 #, rust-format

@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::time::Instant;
 
 use super::paging::{group_rows, mark_read, splice_rows};
 use super::*;
@@ -286,7 +287,7 @@ impl MessageHistory {
             ends_group: true,
             photo,
             accent: store.sender_accent(&message.sender_id),
-            is_new,
+            arrived: is_new.then(Instant::now),
             reactions: reactions::from_info(message.interaction_info.as_ref()),
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
