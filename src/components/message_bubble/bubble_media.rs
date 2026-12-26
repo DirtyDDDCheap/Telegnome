@@ -163,7 +163,7 @@ impl MediaContent {
         &self,
         message_id: i64,
         media: Option<&Media>,
-        has_no_text: bool,
+        can_stamp: bool,
         date: &str,
     ) -> bool {
         self.message_id.set(message_id);
@@ -175,7 +175,7 @@ impl MediaContent {
             return false;
         };
 
-        let has_stamp = media.kind.is_visual() && has_no_text;
+        let has_stamp = media.kind.is_visual() && can_stamp;
         if media.kind.is_visual() {
             self.bind_picture(message_id, media);
             self.stamp.set_date(date);

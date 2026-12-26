@@ -64,7 +64,7 @@ window {
   --preview-light-line: #ffffff;
   --preview-dark: #222226;
   --preview-dark-line: #3a3a3f;
-  --swatch-system: #6f8396;
+  --preview-black: #000000;
   --wallpaper-sunset: linear-gradient(180deg, #f6b07a, #e98b6d 45%, #3b6f9a 55%, #1e4f78);
   --wallpaper-mountains: linear-gradient(180deg, #9fc6e6, #c9dde9 40%, #5b8a6e 60%, #2f5f4b);
 }

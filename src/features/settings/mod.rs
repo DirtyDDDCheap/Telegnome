@@ -22,7 +22,7 @@ use notifications::Notifications;
 use privacy::Privacy;
 use profile::Profile;
 
-pub use appearance::apply as apply_appearance;
+pub use appearance::{apply as apply_appearance, follow_system_accent};
 
 pub struct Settings {
     is_collapsed: bool,
@@ -39,12 +39,15 @@ pub enum SettingsMsg {
     FoldersChanged,
     SetCollapsed(bool),
     Toast(String),
+    MessageStyleChanged,
 }
 
 #[derive(Debug)]
 pub enum SettingsOutput {
     Back,
     Toast(String),
+    /// Bubbles were switched on or off.
+    MessageStyleChanged,
 }
 
 #[relm4::component(pub)]
@@ -166,6 +169,9 @@ impl SimpleComponent for Settings {
             SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
             SettingsMsg::Toast(text) => {
                 let _ = sender.output(SettingsOutput::Toast(text));
+            }
+            SettingsMsg::MessageStyleChanged => {
+                let _ = sender.output(SettingsOutput::MessageStyleChanged);
             }
         }
     }

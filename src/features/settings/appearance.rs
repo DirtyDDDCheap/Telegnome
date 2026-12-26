@@ -6,20 +6,27 @@ use relm4::gtk::{self, gdk};
 use relm4::Sender;
 
 use super::SettingsMsg;
+use crate::components::message_bubble;
 use crate::features::chat::wallpaper;
 use crate::modules::preferences::{self, Accent, Preferences, Theme};
 
-fn theme_labels() -> [String; 3] {
-    [gettext("System"), gettext("Light"), gettext("Dark")]
+fn theme_labels() -> [String; 4] {
+    [
+        gettext("System"),
+        gettext("Light"),
+        gettext("Dark"),
+        "AMOLED".to_owned(),
+    ]
 }
 
-fn accent_labels() -> [String; 5] {
+fn accent_labels() -> [String; 6] {
     [
         gettext("Blue"),
         gettext("Teal"),
         gettext("Purple"),
         gettext("Pink"),
         gettext("Orange"),
+        gettext("System"),
     ]
 }
 
@@ -45,8 +52,10 @@ pub fn group(toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
         .title(gettext("Appearance"))
         .build();
     group.add(&theme_row(preferences.theme));
-    group.add(&accent_row(preferences.accent, toast));
-    group.add(&wallpaper_row(preferences.wallpaper, toast));
+    group.add(&accent_row(preferences.accent));
+    let wallpaper = wallpaper_row(preferences.wallpaper, toast);
+    group.add(&bubbles_row(preferences.bubbles, &wallpaper, toast));
+    group.add(&wallpaper);
     group
 }
 
@@ -158,7 +167,7 @@ fn theme_row(current: Theme) -> gtk::ListBoxRow {
     card_row(&gettext("Theme"), None, &tiles)
 }
 
-fn accent_row(current: Accent, toast: &Sender<SettingsMsg>) -> gtk::ListBoxRow {
+fn accent_row(current: Accent) -> gtk::ListBoxRow {
     let name = |accent: Accent| {
         let index = Accent::ALL
             .iter()
@@ -177,14 +186,9 @@ fn accent_row(current: Accent, toast: &Sender<SettingsMsg>) -> gtk::ListBoxRow {
         .zip(accent_labels())
         .map(|(accent, label)| swatch(&format!("swatch-{}", accent.key()), &label))
         .collect();
-    // The design's sixth swatch, the GNOME system accent, isn't followed yet.
-    let system = swatch("swatch-system", &gettext("System"));
-    let toast = toast.clone();
-    system.connect_clicked(move |_| toast.emit(SettingsMsg::Toast(gettext("Not implemented yet"))));
     for button in &buttons {
         swatches.append(button);
     }
-    swatches.append(&system);
     let label = subtitle.clone();
     choice_buttons(
         &buttons,
@@ -208,6 +212,27 @@ fn swatch(class: &str, label: &str) -> gtk::Button {
         .build();
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     button
+}
+
+/// Off is macOS Telegram's list mode, which has no wallpaper either.
+fn bubbles_row(
+    is_on: bool,
+    wallpaper: &gtk::ListBoxRow,
+    settings: &Sender<SettingsMsg>,
+) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder()
+        .title(gettext("Bubble Mode"))
+        .active(is_on)
+        .build();
+    wallpaper.set_sensitive(is_on);
+    let (wallpaper, settings) = (wallpaper.clone(), settings.clone());
+    row.connect_active_notify(move |row| {
+        let is_on = row.is_active();
+        wallpaper.set_sensitive(is_on);
+        change(|preferences| preferences.bubbles = is_on);
+        settings.emit(SettingsMsg::MessageStyleChanged);
+    });
+    row
 }
 
 /// Our wallpaper is on or off: the first tile is the pattern, the last none. The two picture
@@ -246,15 +271,23 @@ pub fn apply(preferences: &Preferences) {
     adw::StyleManager::default().set_color_scheme(match preferences.theme {
         Theme::System => adw::ColorScheme::Default,
         Theme::Light => adw::ColorScheme::ForceLight,
-        Theme::Dark => adw::ColorScheme::ForceDark,
+        Theme::Dark | Theme::Black => adw::ColorScheme::ForceDark,
     });
+    message_bubble::set_list_mode(!preferences.bubbles);
+    let is_black = preferences.theme == Theme::Black;
     let css = format!(
-        "{}\n{}\n{}",
+        "{}\n{}\n{}\n{}",
         accent_css(preferences.accent),
         swatch_css(),
-        wallpaper::css(preferences.wallpaper)
+        if is_black { BLACK_CSS } else { "" },
+        wallpaper::css(preferences.wallpaper, preferences.bubbles, is_black)
     );
     ACCENT_PROVIDER.with(|provider| provider.load_from_string(&css));
+}
+
+/// The desktop's accent color can change while the app runs.
+pub fn follow_system_accent() {
+    adw::StyleManager::default().connect_accent_color_rgba_notify(|_| apply(&preferences::load()));
 }
 
 fn change(change: impl FnOnce(&mut Preferences)) {
@@ -263,17 +296,19 @@ fn change(change: impl FnOnce(&mut Preferences)) {
 
 /// One accent theme of the design (`renderVals` in mockups/Main.dc.html): the accent and its
 /// gradient partner, the accent text for each theme, and the two wallpaper tints.
-struct Palette {
-    accent: &'static str,
-    second: &'static str,
-    text_light: &'static str,
-    text_dark: &'static str,
-    wallpaper: [&'static str; 2],
-    wallpaper_dark: [&'static str; 2],
+struct Palette<'a> {
+    accent: &'a str,
+    second: &'a str,
+    text_light: &'a str,
+    text_dark: &'a str,
+    wallpaper: [&'a str; 2],
+    wallpaper_dark: [&'a str; 2],
 }
 
-fn palette(accent: Accent) -> Palette {
-    match accent {
+/// `None` for the system's accent, see [`system_accent_css`].
+fn palette(accent: Accent) -> Option<Palette<'static>> {
+    Some(match accent {
+        Accent::System => return None,
         Accent::Blue => Palette {
             accent: "#1c71d8",
             second: "#4a3fc4",
@@ -314,12 +349,50 @@ fn palette(accent: Accent) -> Palette {
             wallpaper: ["#fbe4cf", "#f7dbd4"],
             wallpaper_dark: ["#291d18", "#20191b"],
         },
-    }
+    })
 }
+
+fn hex(color: gdk::RGBA) -> String {
+    let channel = |value: f32| (value * 255.0).round() as u8;
+    let (red, green, blue) = (color.red(), color.green(), color.blue());
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        channel(red),
+        channel(green),
+        channel(blue)
+    )
+}
+
+/// The other tones follow from the one color the desktop gives.
+fn system_accent_css() -> String {
+    let manager = adw::StyleManager::default();
+    let accent = hex(manager.accent_color_rgba());
+    let text = |is_dark| hex(manager.accent_color().to_standalone_rgba(is_dark));
+    let mix = |percent: u8, base: &str| format!("color-mix(in srgb, {accent} {percent}%, {base})");
+    tokens(&Palette {
+        accent: &accent,
+        second: &mix(72, "black"),
+        text_light: &text(false),
+        text_dark: &text(true),
+        wallpaper: [&mix(20, "white"), &mix(12, "white")],
+        wallpaper_dark: [&mix(10, "#17171a"), &mix(4, "#17171a")],
+    })
+}
+
+/// Over the dark tokens of `base.css`: what lies on the black is only slightly lighter.
+const BLACK_CSS: &str = "window.dark {
+  --window-bg: #000000; --view-bg: #000000; --chat-bg: #000000;
+  --headerbar-bg: #000000; --sidebar-bg: #000000;
+  --card-bg: #1a1a1c; --popover-bg: #1f1f22; --bubble-in: #1a1a1c; --glass: #1a1a1cd9;
+  --badge-muted-bg: #3a3a3f; --service-bg: #2a2a2dcc;
+}";
 
 /// The accent tokens for both themes. Light values sit on `window`, dark ones on `window.dark`.
 fn accent_css(accent: Accent) -> String {
-    let p = palette(accent);
+    palette(accent).map_or_else(system_accent_css, |palette| tokens(&palette))
+}
+
+fn tokens(p: &Palette) -> String {
     format!(
         "window {{ --accent-bg: {a}; --accent-2: {second}; --accent: {light}; \
          --accent-tint: {a}24; --wp1: {w0}; --wp2: {w1}; }}\n\
@@ -340,10 +413,13 @@ fn swatch_css() -> String {
     Accent::ALL
         .iter()
         .map(|accent| {
+            let color = palette(*accent).map_or_else(
+                || hex(adw::StyleManager::default().accent_color_rgba()),
+                |palette| palette.accent.to_owned(),
+            );
             format!(
-                "button.accent-swatch.swatch-{} {{ background-color: {}; }}",
+                "button.accent-swatch.swatch-{} {{ background-color: {color}; }}",
                 accent.key(),
-                palette(*accent).accent
             )
         })
         .collect::<Vec<_>>()

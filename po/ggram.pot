@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 19:50+0000\n"
+"POT-Creation-Date: 2026-12-26 20:06+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -30,7 +30,7 @@ msgstr ""
 msgid "About Telegnome"
 msgstr ""
 
-#: src/app/mod.rs:62 src/features/settings/mod.rs:284
+#: src/app/mod.rs:62 src/features/settings/mod.rs:290
 #: src/features/sidebar/mod.rs:487
 msgid "Log Out"
 msgstr ""
@@ -44,10 +44,10 @@ msgstr ""
 msgid "Toggle Chat List"
 msgstr ""
 
-#: src/app/mod.rs:80 src/app/mod.rs:722 src/components/chat_header.rs:76
+#: src/app/mod.rs:80 src/app/mod.rs:728 src/components/chat_header.rs:76
 #: src/components/chat_header.rs:77 src/features/profile/mod.rs:89
-#: src/features/profile/mod.rs:90 src/features/settings/mod.rs:70
-#: src/features/settings/mod.rs:71
+#: src/features/profile/mod.rs:90 src/features/settings/mod.rs:73
+#: src/features/settings/mod.rs:74
 msgid "Back"
 msgstr ""
 
@@ -69,27 +69,27 @@ msgstr ""
 msgid "Close Chat"
 msgstr ""
 
-#: src/app/mod.rs:215
+#: src/app/mod.rs:216
 msgid "Choose a Contact"
 msgstr ""
 
-#: src/app/mod.rs:216
+#: src/app/mod.rs:217
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:543
+#: src/app/mod.rs:549
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:544
+#: src/app/mod.rs:550
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:703
+#: src/app/mod.rs:709
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:704 src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:710 src/features/settings/privacy/mod.rs:62
 #: src/features/sidebar/global_search/mod.rs:69
 #: src/features/sidebar/global_search/row.rs:163
 #: src/features/sidebar/mod.rs:128 src/features/sidebar/mod.rs:130
@@ -97,27 +97,27 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:705
+#: src/app/mod.rs:711
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:719
+#: src/app/mod.rs:725
 msgid "Switch Folder"
 msgstr ""
 
-#: src/app/mod.rs:723 src/components/composer/record.rs:40
+#: src/app/mod.rs:729 src/components/composer/record.rs:40
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:725
+#: src/app/mod.rs:731
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:728
+#: src/app/mod.rs:734
 msgid "Edit Last Message"
 msgstr ""
 
-#: src/app/mod.rs:746
+#: src/app/mod.rs:752
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
@@ -347,7 +347,7 @@ msgid "Attach"
 msgstr ""
 
 #: src/components/composer/mod.rs:379 src/components/composer/mod.rs:410
-#: src/features/chat/history/live.rs:376 src/features/chat/history/reply.rs:158
+#: src/features/chat/history/live.rs:374 src/features/chat/history/reply.rs:158
 #: src/features/profile/mod.rs:181
 msgid "Message"
 msgstr ""
@@ -396,7 +396,7 @@ msgstr ""
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:1069 src/features/chat/history/mod.rs:894
+#: src/components/composer/mod.rs:1069 src/features/chat/history/mod.rs:906
 msgid "Forward To"
 msgstr ""
 
@@ -454,7 +454,7 @@ msgstr ""
 msgid "Explanation (Optional)"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:88 src/features/settings/mod.rs:61
+#: src/components/composer/poll_dialog.rs:88 src/features/settings/mod.rs:64
 msgid "Settings"
 msgstr ""
 
@@ -551,11 +551,11 @@ msgstr ""
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:256
+#: src/components/message_bubble/mod.rs:281
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:880
+#: src/components/message_bubble/mod.rs:969
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
@@ -569,7 +569,7 @@ msgid "New comments"
 msgstr ""
 
 #: src/features/auth/mod.rs:160 src/features/auth/mod.rs:162
-#: src/features/settings/mod.rs:139 src/features/settings/mod.rs:260
+#: src/features/settings/mod.rs:142 src/features/settings/mod.rs:266
 msgid "Language"
 msgstr ""
 
@@ -670,7 +670,7 @@ msgstr ""
 msgid "Finish signing up in the official Telegram app, then try again"
 msgstr ""
 
-#: src/features/auth/mod.rs:890 src/features/settings/mod.rs:275
+#: src/features/auth/mod.rs:890 src/features/settings/mod.rs:281
 msgid "Restart to apply"
 msgstr ""
 
@@ -765,39 +765,39 @@ msgid_plural "This message contains emoji from {count} sets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/chat/history/mod.rs:361
+#: src/features/chat/history/mod.rs:365
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:362
+#: src/features/chat/history/mod.rs:366
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:368 src/features/chat/history/mod.rs:369
+#: src/features/chat/history/mod.rs:372 src/features/chat/history/mod.rs:373
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:384 src/features/chat/history/mod.rs:385
+#: src/features/chat/history/mod.rs:388 src/features/chat/history/mod.rs:389
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:574
+#: src/features/chat/history/mod.rs:586
 msgid "GIF saved"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:852 src/features/chat/history/mod.rs:944
+#: src/features/chat/history/mod.rs:864 src/features/chat/history/mod.rs:956
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:952
+#: src/features/chat/history/mod.rs:964
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1035
+#: src/features/chat/history/mod.rs:1047
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1127
+#: src/features/chat/history/mod.rs:1139
 msgid "Image copied"
 msgstr ""
 
@@ -823,11 +823,11 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: src/features/chat/mod.rs:200
+#: src/features/chat/mod.rs:202
 msgid "No Chat Selected"
 msgstr ""
 
-#: src/features/chat/mod.rs:201
+#: src/features/chat/mod.rs:203
 msgid "Select a chat to start messaging"
 msgstr ""
 
@@ -940,8 +940,7 @@ msgstr ""
 msgid "Contacts you add in Telegram appear here"
 msgstr ""
 
-#: src/features/contacts/mod.rs:286 src/features/settings/appearance.rs:183
-#: src/features/settings/appearance.rs:234
+#: src/features/contacts/mod.rs:286 src/features/settings/appearance.rs:259
 msgid "Not implemented yet"
 msgstr ""
 
@@ -1200,72 +1199,76 @@ msgstr ""
 msgid "More Reactions"
 msgstr ""
 
-#: src/features/settings/appearance.rs:13
-msgid "Dark"
-msgstr ""
-
-#: src/features/settings/appearance.rs:13
-msgid "Light"
-msgstr ""
-
-#: src/features/settings/appearance.rs:13
-#: src/features/settings/appearance.rs:181 src/modules/preferences.rs:106
+#: src/features/settings/appearance.rs:15
+#: src/features/settings/appearance.rs:29 src/modules/preferences.rs:112
 msgid "System"
 msgstr ""
 
-#: src/features/settings/appearance.rs:18
+#: src/features/settings/appearance.rs:16
+msgid "Light"
+msgstr ""
+
+#: src/features/settings/appearance.rs:17
+msgid "Dark"
+msgstr ""
+
+#: src/features/settings/appearance.rs:24
 msgid "Blue"
 msgstr ""
 
-#: src/features/settings/appearance.rs:19
+#: src/features/settings/appearance.rs:25
 msgid "Teal"
 msgstr ""
 
-#: src/features/settings/appearance.rs:20
+#: src/features/settings/appearance.rs:26
 msgid "Purple"
 msgstr ""
 
-#: src/features/settings/appearance.rs:21
+#: src/features/settings/appearance.rs:27
 msgid "Pink"
 msgstr ""
 
-#: src/features/settings/appearance.rs:22
+#: src/features/settings/appearance.rs:28
 msgid "Orange"
 msgstr ""
 
-#: src/features/settings/appearance.rs:45
+#: src/features/settings/appearance.rs:52
 msgid "Appearance"
 msgstr ""
 
-#: src/features/settings/appearance.rs:158
+#: src/features/settings/appearance.rs:167
 msgid "Theme"
 msgstr ""
 
-#: src/features/settings/appearance.rs:199
+#: src/features/settings/appearance.rs:203
 msgid "Accent Color"
 msgstr ""
 
-#: src/features/settings/appearance.rs:227
+#: src/features/settings/appearance.rs:224
+msgid "Bubble Mode"
+msgstr ""
+
+#: src/features/settings/appearance.rs:252
 msgid "Pattern"
 msgstr ""
 
-#: src/features/settings/appearance.rs:229
+#: src/features/settings/appearance.rs:254
 msgid "Sunset"
 msgstr ""
 
-#: src/features/settings/appearance.rs:230
+#: src/features/settings/appearance.rs:255
 msgid "Mountains"
 msgstr ""
 
-#: src/features/settings/appearance.rs:237
+#: src/features/settings/appearance.rs:262
 msgid "No Wallpaper"
 msgstr ""
 
-#: src/features/settings/appearance.rs:241
+#: src/features/settings/appearance.rs:266
 msgid "Chat Wallpaper"
 msgstr ""
 
-#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:127
+#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:130
 msgid "Devices"
 msgstr ""
 
@@ -1306,7 +1309,7 @@ msgstr ""
 msgid "All other devices will be signed out of this account"
 msgstr ""
 
-#: src/features/settings/folders.rs:25 src/features/settings/mod.rs:133
+#: src/features/settings/folders.rs:25 src/features/settings/mod.rs:136
 msgid "Chat Folders"
 msgstr ""
 
@@ -1334,15 +1337,15 @@ msgstr ""
 msgid "_Rename"
 msgstr ""
 
-#: src/features/settings/mod.rs:115 src/features/settings/notifications.rs:31
+#: src/features/settings/mod.rs:118 src/features/settings/notifications.rs:31
 msgid "Notifications and Sounds"
 msgstr ""
 
-#: src/features/settings/mod.rs:121 src/features/settings/privacy/mod.rs:60
+#: src/features/settings/mod.rs:124 src/features/settings/privacy/mod.rs:60
 msgid "Privacy"
 msgstr ""
 
-#: src/features/settings/mod.rs:253
+#: src/features/settings/mod.rs:259
 msgid "Follows the system language"
 msgstr ""
 

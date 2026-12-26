@@ -17,16 +17,19 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    /// Dark on pure black, for OLED screens.
+    Black,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+    pub const ALL: [Theme; 4] = [Theme::System, Theme::Light, Theme::Dark, Theme::Black];
 
     pub fn key(self) -> &'static str {
         match self {
             Theme::System => "system",
             Theme::Light => "light",
             Theme::Dark => "dark",
+            Theme::Black => "black",
         }
     }
 
@@ -38,7 +41,7 @@ impl Theme {
     }
 }
 
-/// The accent theme: the design's five palettes, Blue by default.
+/// The accent theme: the design's five palettes, or the desktop's accent color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accent {
     Blue,
@@ -46,15 +49,17 @@ pub enum Accent {
     Purple,
     Pink,
     Orange,
+    System,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 5] = [
+    pub const ALL: [Accent; 6] = [
         Accent::Blue,
         Accent::Teal,
         Accent::Purple,
         Accent::Pink,
         Accent::Orange,
+        Accent::System,
     ];
 
     pub fn key(self) -> &'static str {
@@ -64,6 +69,7 @@ impl Accent {
             Accent::Purple => "purple",
             Accent::Pink => "pink",
             Accent::Orange => "orange",
+            Accent::System => "system",
         }
     }
 
@@ -71,7 +77,7 @@ impl Accent {
         Self::ALL
             .into_iter()
             .find(|accent| accent.key() == key)
-            .unwrap_or(Accent::Blue)
+            .unwrap_or(Accent::System)
     }
 }
 
@@ -134,6 +140,8 @@ pub struct Preferences {
     pub theme: Theme,
     pub accent: Accent,
     pub wallpaper: bool,
+    /// Off: the chat is a plain list with everybody on the left.
+    pub bubbles: bool,
     pub show_notifications: bool,
     pub show_preview: bool,
     pub language: Language,
@@ -148,8 +156,9 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: Theme::System,
-            accent: Accent::Blue,
+            accent: Accent::System,
             wallpaper: true,
+            bubbles: true,
             show_notifications: true,
             show_preview: true,
             language: Language::Ukrainian,
@@ -179,6 +188,9 @@ pub fn load() -> Preferences {
         wallpaper: file
             .boolean(APPEARANCE, "wallpaper")
             .unwrap_or(defaults.wallpaper),
+        bubbles: file
+            .boolean(APPEARANCE, "bubbles")
+            .unwrap_or(defaults.bubbles),
         show_notifications: file
             .boolean(NOTIFICATIONS, "show")
             .unwrap_or(defaults.show_notifications),
@@ -213,6 +225,7 @@ pub fn save(preferences: &Preferences) {
     file.set_string(APPEARANCE, "theme", preferences.theme.key());
     file.set_string(APPEARANCE, "accent", preferences.accent.key());
     file.set_boolean(APPEARANCE, "wallpaper", preferences.wallpaper);
+    file.set_boolean(APPEARANCE, "bubbles", preferences.bubbles);
     file.set_boolean(NOTIFICATIONS, "show", preferences.show_notifications);
     file.set_boolean(NOTIFICATIONS, "preview", preferences.show_preview);
     file.set_string(APPEARANCE, "language", preferences.language.key());

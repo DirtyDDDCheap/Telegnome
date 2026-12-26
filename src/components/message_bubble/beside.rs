@@ -52,7 +52,12 @@ fn is_bubble(widget: &gtk::Widget) -> bool {
 }
 
 fn is_part_of_message(widget: &gtk::Widget) -> bool {
-    is_bubble(widget)
+    // A listed message is as wide as the page: only what it shows counts.
+    let is_listed = widget.has_css_class("listed");
+    (is_bubble(widget) && !is_listed)
+        || widget.has_css_class("reply-quote")
+        || widget.is::<gtk::Picture>()
+        || widget.is::<gtk::DrawingArea>()
         || widget.is::<gtk::Label>()
         || widget.is::<gtk::Button>()
         || widget.is::<relm4::adw::Avatar>()

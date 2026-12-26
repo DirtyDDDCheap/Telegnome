@@ -156,6 +156,7 @@ pub enum AppMsg {
     Search,
     ToggleSidebar,
     Toast(String),
+    MessageStyleChanged,
     DeletePending(i64),
     /// The open chat's draft is stored: TDLib can close.
     DraftSaved,
@@ -293,6 +294,7 @@ impl Component for App {
             |out| match out {
                 SettingsOutput::Back => AppMsg::SettingsBack,
                 SettingsOutput::Toast(text) => AppMsg::Toast(text),
+                SettingsOutput::MessageStyleChanged => AppMsg::MessageStyleChanged,
             },
         );
 
@@ -316,6 +318,7 @@ impl Component for App {
         let widgets = view_output!();
 
         settings::apply_appearance(&preferences::load());
+        settings::follow_system_accent();
         track_dark_style(&root);
         // The last matching breakpoint wins: the narrow one goes after the panel's.
         let panel_breakpoint = dock::add_breakpoint(&root, model.chat_page.widget());
@@ -449,6 +452,9 @@ impl Component for App {
             AppMsg::Search => {
                 self.reveal_sidebar(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::FocusSearch);
+            }
+            AppMsg::MessageStyleChanged => {
+                self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
             }
             AppMsg::Toast(text) => widgets
                 .toasts

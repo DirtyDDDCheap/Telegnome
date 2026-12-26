@@ -261,16 +261,14 @@ impl MessageHistory {
             _ => None,
         };
         let shows_author = chat.is_some_and(store::is_group) && !message.is_outgoing;
-        let photo = shows_author
-            .then(|| store.sender_photo(&message.sender_id).cloned())
-            .flatten();
+        let photo = store.sender_photo(&message.sender_id).cloned();
 
         let mut row = MessageRow {
             id: message.id,
             is_outgoing: message.is_outgoing,
             sender_key: message_body::sender_key(&message.sender_id),
             sender: message.sender_id.clone(),
-            author: store.message_author(message),
+            author: store.full_author(message),
             shows_author,
             reply,
             forwarded_from: message
@@ -486,12 +484,11 @@ impl MessageHistory {
     pub(super) fn refresh_senders(&self, rows: &mut [MessageRow]) {
         let store = self.store.borrow();
         for row in rows {
-            if !row.is_outgoing {
-                row.author = store.sender_name(&row.sender);
+            let name = store.sender_name(&row.sender);
+            if !name.is_empty() {
+                row.author = name;
             }
-            if row.shows_author {
-                row.photo = store.sender_photo(&row.sender).cloned();
-            }
+            row.photo = store.sender_photo(&row.sender).cloned();
             row.accent = store.sender_accent(&row.sender);
         }
     }

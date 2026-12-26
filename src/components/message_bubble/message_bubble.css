@@ -33,6 +33,12 @@
 .bubble-tail.incoming { color: var(--bubble-in); }
 .bubble-tail.outgoing { color: var(--bubble-out); }
 
+/* Without bubbles: the message lies on the page and takes the row's width. */
+.bubble.listed {
+  padding: 0;
+  border-radius: 10px;
+}
+
 .bubble.appear {
   animation: message-appear 180ms ease-out;
 }
@@ -54,7 +60,8 @@
   color: var(--bubble-out-meta);
 }
 
-.bubble.incoming link {
+.bubble.incoming link,
+.bubble.listed link {
   color: var(--accent);
 }
 
@@ -202,6 +209,11 @@ window.dark .bubble.outgoing .waveform {
 .message-card {
   min-width: 240px;
   padding: 4px 2px;
+}
+
+/* Leaves room for the avatar and time in the narrowest window. */
+.bubble.listed .message-card {
+  min-width: 200px;
 }
 
 .message-card.call {

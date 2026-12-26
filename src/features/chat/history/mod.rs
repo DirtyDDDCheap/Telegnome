@@ -23,7 +23,7 @@ use crate::components::glide::Glide;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::card::{self, Card};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
-use crate::components::message_bubble::{MessageRow, Reply, album, beside};
+use crate::components::message_bubble::{self, MessageRow, Reply, album, beside, text_selection};
 use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
 use crate::features::chat::selection::{self, Summary};
@@ -130,6 +130,8 @@ pub enum HistoryMsg {
     /// A click on the quote above a message.
     OpenReply(i64),
     Scrolled,
+    /// Bubbles were switched on or off.
+    MessageStyleChanged,
     SkeletonDue(u64),
     ScrollToBottom,
     Reply(i64),
@@ -340,7 +342,8 @@ impl Component for MessageHistory {
             gtk::Box {
                 add_css_class: "skeleton-bubble",
                 add_css_class: "outgoing",
-                set_halign: gtk::Align::End,
+                #[watch]
+                set_halign: message_bubble::own_align(),
                 set_size_request: (160, 36),
             },
             gtk::Box {
@@ -352,7 +355,8 @@ impl Component for MessageHistory {
             gtk::Box {
                 add_css_class: "skeleton-bubble",
                 add_css_class: "outgoing",
-                set_halign: gtk::Align::End,
+                #[watch]
+                set_halign: message_bubble::own_align(),
                 set_size_request: (200, 36),
             },
         },
@@ -510,6 +514,14 @@ impl Component for MessageHistory {
             HistoryMsg::Td(update) => self.apply(*update, &sender),
             HistoryMsg::ChatChanged => self.refresh_receipts(),
             HistoryMsg::Scrolled => {}
+            HistoryMsg::MessageStyleChanged => {
+                text_selection::clear();
+                // Setting the factory again makes every row anew; the list keeps its place.
+                let list = &self.messages.view;
+                let factory = list.factory();
+                list.set_factory(None::<&gtk::ListItemFactory>);
+                list.set_factory(factory.as_ref());
+            }
             HistoryMsg::SkeletonDue(generation) => {
                 self.shows_skeleton =
                     generation == self.generation && self.is_loading && self.messages.is_empty();

@@ -92,6 +92,8 @@ pub enum ChatPageMsg {
     /// Log out: also drops the cached history.
     Reset,
     SetCollapsed(bool),
+    /// Bubbles were switched on or off.
+    MessageStyleChanged,
     Back,
     Person(ProfileOutput),
     /// The header's profile button.
@@ -385,6 +387,9 @@ impl Component for ChatPage {
                 Some(chat_id) if self.place() != Some(Place::Chat(chat_id)) => self.open(chat_id),
                 _ => self.history.emit(HistoryMsg::ScrollToBottom),
             },
+            ChatPageMsg::MessageStyleChanged => {
+                self.history.emit(HistoryMsg::MessageStyleChanged);
+            }
             ChatPageMsg::Back => self.back(&sender),
             ChatPageMsg::Person(output) => self.on_person(output, &sender),
             ChatPageMsg::Td(update) => self.history.emit(HistoryMsg::Td(update)),

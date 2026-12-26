@@ -51,6 +51,13 @@ const GROUP_MARGIN: i32 = 8;
 const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
+/// Without bubbles: the space beside a row, and between its avatar, text and time.
+const LIST_MARGIN: i32 = 12;
+const LIST_SPACING: i32 = 10;
+const LIST_AVATAR: i32 = 36;
+/// Never reached: the whole list is no wider.
+const LIST_WIDTH: i32 = 800;
+const LIST_REPLY_CHARS: i32 = 60;
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
 /// Of 65535.
@@ -66,6 +73,26 @@ const NAME_COLORS: [&str; 7] = [
     "name-pink",
 ];
 
+thread_local! {
+    static IS_LIST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Without bubbles, as in macOS Telegram's list mode: everybody's messages are on the left
+/// under their name and photo, with the time at the right edge. A row keeps the look it was
+/// made with, so lists in view need new rows after a change.
+pub fn set_list_mode(is_list: bool) {
+    IS_LIST.set(is_list);
+}
+
+/// The side of the user's own messages.
+pub fn own_align() -> gtk::Align {
+    if IS_LIST.get() {
+        gtk::Align::Start
+    } else {
+        gtk::Align::End
+    }
+}
+
 #[derive(Clone)]
 pub struct MessageRow {
     pub id: i64,
@@ -73,7 +100,7 @@ pub struct MessageRow {
     pub is_outgoing: bool,
     pub sender_key: i64,
     pub sender: MessageSender,
-    /// Sender name, or "You".
+    /// Sender name.
     pub author: String,
     /// Group chats show the author's name and avatar next to incoming bubbles.
     pub shows_author: bool,
@@ -228,7 +255,7 @@ impl MessageRow {
         }
 
         widgets.spring = None;
-        if self.is_new() && self.is_outgoing && animations_enabled() {
+        if self.is_new() && self.is_outgoing && !widgets.is_list && animations_enabled() {
             let from = end + SEND_SPRING_OFFSET;
             widgets.row.set_margin_end(from);
             widgets.spring = Some(send_spring(&widgets.row, from, end));
@@ -251,7 +278,7 @@ impl MessageRow {
             && next.date_unix - self.date_unix <= GROUP_GAP_SECONDS
     }
 
-    fn date_label(&self) -> String {
+    fn date_label(&self, is_list: bool) -> String {
         let edited = if self.is_edited {
             format!("{} ", gettext("edited"))
         } else {
@@ -259,7 +286,13 @@ impl MessageRow {
         };
         // A failed message shows its mark as the retry button beside the bubble.
         let receipt = if self.is_failed() { "" } else { self.receipt };
-        format!("{edited}{} {receipt}", self.time).trim().to_owned()
+        // In a list the times are one column, so nothing follows them.
+        let label = if is_list {
+            format!("{edited}{receipt} {}", self.time)
+        } else {
+            format!("{edited}{} {receipt}", self.time)
+        };
+        label.trim().to_owned()
     }
 
     /// The text to show and copy: the message's own, or its album's caption.
@@ -301,7 +334,16 @@ impl MessageRow {
 
     /// `followed` marks a bubble with the same sender's bubble below it: only the last one
     /// of a group has the sender-side tail and a square corner under it.
-    fn bubble_classes(&self) -> Vec<&'static str> {
+    fn bubble_classes(&self, is_list: bool) -> Vec<&'static str> {
+        if is_list {
+            let optional = [(self.is_new(), "appear"), (self.is_selected, "selected")];
+            let shown = optional.into_iter().filter(|(is_on, _)| *is_on);
+            return ["bubble", "listed"]
+                .into_iter()
+                .chain(shown.map(|(_, class)| class))
+                .collect();
+        }
+
         let side = if self.is_outgoing {
             "outgoing"
         } else {
@@ -378,6 +420,8 @@ impl MessageRow {
 
 pub struct MessageRowWidgets {
     day: gtk::Label,
+    /// See [`set_list_mode`].
+    is_list: bool,
     row: gtk::Box,
     check: gtk::Image,
     avatar: adw::Avatar,
@@ -519,7 +563,7 @@ impl RelmListItem for MessageRow {
         let reply_thumbnail = Thumbnail::new();
         let reply_picture = &reply_thumbnail.root;
         let date = Meta::new(&["message-meta", "numeric"]);
-        let date_root = &date.root;
+        let is_list = IS_LIST.get();
         item.set_activatable(false);
         item.set_focusable(false);
 
@@ -571,6 +615,7 @@ impl RelmListItem for MessageRow {
                             set_visible: false,
                         },
 
+                        #[name = "clamp"]
                         // The only max-width tool GTK has: on wide windows a long text bubble
                         // stops at BUBBLE_MAX_WIDTH instead of spanning the column.
                         adw::Clamp {
@@ -674,7 +719,6 @@ impl RelmListItem for MessageRow {
                                         #[local_ref]
                                         attach[0, 0, 1, 1] = text_root -> gtk::Overlay {},
 
-                                        attach[1, 0, 1, 1]: date_root,
                                     },
 
                                     #[name = "comments"]
@@ -699,6 +743,32 @@ impl RelmListItem for MessageRow {
                         },
                     },
             }
+        }
+
+        if is_list {
+            row.set_spacing(LIST_SPACING);
+            avatar.set_size(LIST_AVATAR);
+            avatar.set_valign(gtk::Align::Start);
+            clamp.set_maximum_size(LIST_WIDTH);
+            clamp.set_tightening_threshold(LIST_WIDTH);
+            let starts: [&gtk::Widget; 7] = [
+                author.upcast_ref(),
+                forward.upcast_ref(),
+                reply.upcast_ref(),
+                picture_box.upcast_ref(),
+                album_root.upcast_ref(),
+                file_card.upcast_ref(),
+                card.upcast_ref(),
+            ];
+            for widget in starts {
+                widget.set_halign(gtk::Align::Start);
+            }
+            text.set_max_width_chars(-1);
+            reply_text.set_max_width_chars(LIST_REPLY_CHARS);
+            date.root.set_valign(gtk::Align::Start);
+            row.append(&date.root);
+        } else {
+            text_row.attach(&date.root, 1, 0, 1, 1);
         }
 
         let message_id: Rc<Cell<i64>> = Rc::default();
@@ -773,6 +843,7 @@ impl RelmListItem for MessageRow {
             root,
             MessageRowWidgets {
                 day,
+                is_list,
                 row,
                 check,
                 avatar,
@@ -815,7 +886,13 @@ impl RelmListItem for MessageRow {
             return;
         }
 
-        let (align, start, end) = if self.is_outgoing {
+        let is_list = widgets.is_list;
+        let (align, start, end) = if is_list {
+            // The avatar's space, where a message has none.
+            let indent = LIST_AVATAR + LIST_SPACING;
+            let start = LIST_MARGIN + if self.starts_group { 0 } else { indent };
+            (gtk::Align::Fill, start, LIST_MARGIN)
+        } else if self.is_outgoing {
             (gtk::Align::End, BUBBLE_FAR_MARGIN, BUBBLE_NEAR_MARGIN)
         } else {
             (gtk::Align::Start, BUBBLE_NEAR_MARGIN, BUBBLE_FAR_MARGIN)
@@ -827,8 +904,15 @@ impl RelmListItem for MessageRow {
         self.place_row(widgets, start, end);
         widgets
             .row
-            .set_margin_top(if self.starts_group { GROUP_MARGIN } else { 2 });
-        widgets.bubble.set_css_classes(&self.bubble_classes());
+            .set_margin_top(match (self.starts_group, is_list) {
+                (true, false) => GROUP_MARGIN,
+                (true, true) => 12,
+                (false, true) => 6,
+                (false, false) => 2,
+            });
+        widgets
+            .bubble
+            .set_css_classes(&self.bubble_classes(is_list));
         if self.is_new() {
             // A class that stayed would animate each time the row is shown again.
             let bubble = widgets.bubble.downgrade();
@@ -838,9 +922,9 @@ impl RelmListItem for MessageRow {
                 }
             });
         }
-        widgets
-            .tail
-            .set_visible(self.ends_group && !self.is_sticker() && !self.is_media_only());
+        widgets.tail.set_visible(
+            !is_list && self.ends_group && !self.is_sticker() && !self.is_media_only(),
+        );
         widgets.tail.set_icon_name(Some(if self.is_outgoing {
             "ggram-bubble-tail-out-symbolic"
         } else {
@@ -857,20 +941,30 @@ impl RelmListItem for MessageRow {
         ]);
 
         // Every bubble of a group keeps the avatar's space, so they stay aligned.
-        widgets.avatar.set_visible(self.shows_author);
+        // In a list only the first has one: it is higher than a line of text.
+        let has_avatar = if is_list {
+            self.starts_group
+        } else {
+            self.shows_author && self.ends_group
+        };
         widgets
             .avatar
-            .set_opacity(if self.ends_group { 1.0 } else { 0.0 });
-        widgets.avatar.set_can_target(self.ends_group);
+            .set_visible(has_avatar || (self.shows_author && !is_list));
+        widgets
+            .avatar
+            .set_opacity(if has_avatar { 1.0 } else { 0.0 });
+        widgets.avatar.set_can_target(has_avatar);
         widgets.avatar.set_text(Some(&self.author));
-        let photo = self.photo.as_ref().filter(|_| self.ends_group);
+        let photo = self.photo.as_ref().filter(|_| has_avatar);
         avatar::bind(&widgets.avatar, &widgets.avatar_file, photo);
 
         widgets.author.set_label(&self.author);
         widgets
             .author
             .set_css_classes(&["message-author", name_color(self.accent)]);
-        widgets.author.set_visible(self.has_author_line());
+        widgets
+            .author
+            .set_visible(self.has_author_line() || (is_list && self.starts_group));
 
         widgets.forward.set_visible(self.forwarded_from.is_some());
         if let Some(name) = &self.forwarded_from {
@@ -908,13 +1002,14 @@ impl RelmListItem for MessageRow {
             .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
         widgets.text.set_visible(!self.shown_text().is_empty());
         // A picture without a caption carries the time on a chip over its corner.
-        let date = self.date_label();
+        let date = self.date_label(is_list);
         widgets.date.set_date(&date);
         let own_media = self.media.as_ref().filter(|_| self.album.is_none());
-        let has_stamp = widgets
-            .media
-            .bind(self.id, own_media, self.plain.is_empty(), &date)
-            | widgets.album.bind(self.album.as_ref(), &date);
+        let has_stamp =
+            widgets
+                .media
+                .bind(self.id, own_media, self.plain.is_empty() && !is_list, &date)
+                | widgets.album.bind(self.album.as_ref(), !is_list, &date);
         widgets.light.show(root, self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         // The time goes to the end of what is wider than the text.
@@ -923,10 +1018,13 @@ impl RelmListItem for MessageRow {
             || self.reply.is_some()
             || self.is_captioned_media()
             || has_comments;
-        widgets.date.root.set_hexpand(is_at_end);
-        widgets.text_row.set_visible(!has_stamp);
+        widgets.date.root.set_hexpand(is_at_end && !is_list);
+        widgets
+            .text_row
+            .set_visible(!has_stamp && !(is_list && self.shown_text().is_empty()));
         widgets.stats.show(self);
-        widgets.pills.bind(self.id, &self.reactions, align);
+        let pills_align = if is_list { gtk::Align::Start } else { align };
+        widgets.pills.bind(self.id, &self.reactions, pills_align);
         widgets
             .reaction_target
             .set(self.can_react.then_some((self.chat_id, self.id)));

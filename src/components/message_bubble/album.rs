@@ -156,7 +156,7 @@ impl AlbumContent {
     }
 
     /// Returns whether the time is on the last picture instead of in the text row.
-    pub fn bind(&self, album: Option<&Album>, date: &str) -> bool {
+    pub fn bind(&self, album: Option<&Album>, can_stamp: bool, date: &str) -> bool {
         self.unbind();
         self.root.set_visible(album.is_some());
         let Some(album) = album else {
@@ -169,7 +169,7 @@ impl AlbumContent {
         }
         let sizes: Vec<(i32, i32)> = album.items.iter().map(|(_, media)| media.size).collect();
         let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
-        let has_stamp = album.plain.is_empty();
+        let has_stamp = can_stamp && album.plain.is_empty();
         for row_sizes in layout(&sizes) {
             let row = gtk::Box::builder().spacing(GAP).build();
             for (size, (index, ((id, media), tile))) in row_sizes.into_iter().zip(&mut tiles) {
