@@ -13,7 +13,7 @@ use tdlib_rs::enums;
 use tdlib_rs::functions;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout, skeleton_rows};
-use crate::components::widgets::leave_search;
+use crate::components::widgets::{icon_button, leave_search};
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::SharedStore;
 use load::Fetched;
@@ -76,12 +76,15 @@ pub enum ContactsOutput {
     Open(i64),
     NewGroup,
     NewChannel,
+    /// To the chats.
+    Back,
     Toast(String),
 }
 
 #[relm4::component(pub)]
 impl Component for Contacts {
-    type Init = SharedStore;
+    /// The button of the main menu goes into the header.
+    type Init = (SharedStore, gtk::MenuButton);
     type Input = ContactsMsg;
     type Output = ContactsOutput;
     type CommandOutput = ();
@@ -93,6 +96,12 @@ impl Component for Contacts {
                 #[wrap(Some)]
                 set_title_widget = &adw::WindowTitle::new(&gettext("Contacts"), "") {},
 
+                pack_start = &icon_button("ggram-back-symbolic", &gettext("Back")) -> gtk::Button {
+                    connect_clicked[sender] => move |_| {
+                        sender.output_sender().emit(ContactsOutput::Back);
+                    },
+                },
+                pack_end: &main_menu,
                 pack_end = &gtk::Button {
                     set_icon_name: "ggram-person-add-symbolic",
                     set_valign: gtk::Align::Center,
@@ -188,7 +197,7 @@ impl Component for Contacts {
     }
 
     fn init(
-        store: SharedStore,
+        (store, main_menu): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {

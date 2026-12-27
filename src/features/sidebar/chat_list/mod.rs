@@ -18,7 +18,7 @@ use tdlib_rs::functions;
 
 use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
-use super::{RowKey, SWITCH_MS};
+use super::{RowKey, SWITCH_MS, archive};
 use crate::features::communities as communities_ui;
 use crate::features::folder_editor;
 use crate::libs::frame_log;
@@ -228,6 +228,11 @@ impl SimpleComponent for ChatList {
                 if self.open_chat_id == Some(chat_id) {
                     return;
                 }
+                if chat_id == archive::ROW_ID {
+                    self.select_open();
+                    let _ = self.stack.activate_action(archive::OPEN, None);
+                    return;
+                }
                 if let Some(community_id) = communities::from_row_id(chat_id) {
                     // It is selected for the open chat behind it.
                     if self.open_row_id(&self.shown_list()) == Some(chat_id) {
@@ -272,6 +277,11 @@ impl SimpleComponent for ChatList {
     }
 }
 
+/// Other rows stand for a community or the archive.
+fn is_chat(row_id: i64) -> bool {
+    row_id != archive::ROW_ID && communities::from_row_id(row_id).is_none()
+}
+
 /// The selection doesn't change on a click on the selected row, so the list doesn't tell.
 pub(super) fn open_row_click(on_click: impl Fn() + 'static) -> gtk::GestureClick {
     // Capture phase: the row isn't selected by this very click yet.
@@ -296,8 +306,7 @@ pub(super) fn open_row_click(on_click: impl Fn() + 'static) -> gtk::GestureClick
 impl ChatList {
     /// Brings the chat's row in the shown list up to date; the others do it once they are shown.
     fn refresh_row(&mut self, chat_id: i64) {
-        let is_community = communities::from_row_id(chat_id).is_some();
-        if !is_community && !self.store.borrow().chats.contains_key(&chat_id) {
+        if is_chat(chat_id) && !self.store.borrow().chats.contains_key(&chat_id) {
             return;
         }
 
@@ -366,7 +375,8 @@ impl ChatList {
     /// Queues a row rebuild. The flush runs at idle priority, after the main loop has
     /// drained the pending TDLib updates, so a burst costs one rebuild per chat.
     fn mark_dirty(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
-        self.dirty.insert(chat_id);
+        // It names the archived chats.
+        self.dirty.extend([chat_id, archive::ROW_ID]);
         {
             let store = self.store.borrow();
             let communities = &store.communities;
@@ -436,7 +446,7 @@ impl ChatList {
         let rows = &self.shown_page().rows;
         (0..rows.len())
             .filter_map(|i| rows.get_visible(i).map(|item| item.borrow().id))
-            .filter(|&id| communities::from_row_id(id).is_none())
+            .filter(|&id| is_chat(id))
     }
 
     fn shown_list(&self) -> TdChatList {
@@ -464,6 +474,10 @@ impl ChatList {
 
     fn build_row(&self, chat_id: i64, list: &TdChatList) -> Option<ChatRow> {
         let store = self.store.borrow();
+        if chat_id == archive::ROW_ID {
+            let is_shown = matches!(list, TdChatList::Main) && !archive::is_hidden();
+            return is_shown.then(|| ChatRow::of_archive(&store)).flatten();
+        }
         let is_grouped = communities::is_grouped_in(list);
         if let Some(id) = communities::from_row_id(chat_id) {
             let is_shown = is_grouped && store.communities.collapsed().any(|known| known == id);

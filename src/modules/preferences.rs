@@ -277,6 +277,8 @@ pub struct Preferences {
     /// The chat list's width in a window wide enough for two panes.
     pub sidebar_width: i32,
     pub picker_width: i32,
+    /// Only the main menu leads to the archive then.
+    pub hides_archive: bool,
     /// Emoji, stickers and GIFs stay open beside the chat.
     pub picker_panel: bool,
     /// The button of the empty message box records video messages and no voice messages.
@@ -333,6 +335,7 @@ impl Default for Preferences {
             sidebar_width: SIDEBAR_WIDTH,
             picker_width: PICKER_WIDTH,
             picker_panel: false,
+            hides_archive: false,
             records_video: false,
             music_rate: 100,
             voice_rate: 100,
@@ -512,6 +515,9 @@ pub fn load() -> Preferences {
         picker_panel: file
             .boolean(WINDOW, "picker-panel")
             .unwrap_or(defaults.picker_panel),
+        hides_archive: file
+            .boolean(WINDOW, "hides-archive")
+            .unwrap_or(defaults.hides_archive),
         records_video: file
             .boolean(WINDOW, "records-video")
             .unwrap_or(defaults.records_video),
@@ -601,6 +607,7 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(WINDOW, "sidebar-width", preferences.sidebar_width);
     file.set_integer(WINDOW, "picker-width", preferences.picker_width);
     file.set_boolean(WINDOW, "picker-panel", preferences.picker_panel);
+    file.set_boolean(WINDOW, "hides-archive", preferences.hides_archive);
     file.set_boolean(WINDOW, "records-video", preferences.records_video);
     file.set_integer(PLAYER, "music-rate", preferences.music_rate);
     file.set_integer(PLAYER, "voice-rate", preferences.voice_rate);

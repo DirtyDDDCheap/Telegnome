@@ -68,7 +68,7 @@ impl App {
                 }
                 AuthorizationState::Closed => {
                     tdlib::forget_client(client);
-                    self.on_closed(id, window, sender);
+                    self.on_closed(id, sender);
                     return;
                 }
                 _ => {}
@@ -110,12 +110,7 @@ impl App {
         }
     }
 
-    fn on_closed(
-        &mut self,
-        id: u32,
-        window: &adw::ApplicationWindow,
-        sender: &ComponentSender<Self>,
-    ) {
+    fn on_closed(&mut self, id: u32, sender: &ComponentSender<Self>) {
         let Some(session) = self.accounts.get(id) else {
             return;
         };
@@ -134,7 +129,7 @@ impl App {
                 if is_shown {
                     last_chat::forget();
                     location_access::forget_all();
-                    self.show_account(other, window, sender);
+                    self.show_account(other, sender);
                 }
                 self.forget_account(id);
             }
@@ -142,7 +137,7 @@ impl App {
             _ => {
                 last_chat::forget();
                 location_access::forget_all();
-                self.reset_session(window);
+                self.reset_session();
                 if was_logged_in {
                     self.auth.emit(AuthMsg::Reset);
                 }
@@ -247,28 +242,19 @@ impl App {
             while let Some(dialog) = window.visible_dialog() {
                 dialog.force_close();
             }
-            self.show_account(id, window, sender);
+            self.show_account(id, sender);
         }
     }
 
     /// Back to an account from logging in to another.
-    pub(super) fn cancel_login(
-        &mut self,
-        window: &adw::ApplicationWindow,
-        sender: &ComponentSender<Self>,
-    ) {
+    pub(super) fn cancel_login(&mut self, sender: &ComponentSender<Self>) {
         let id = self.accounts.current();
         if let Some(other) = self.accounts.other_than(id) {
-            self.show_account(other, window, sender);
+            self.show_account(other, sender);
         }
     }
 
-    fn show_account(
-        &mut self,
-        id: u32,
-        window: &adw::ApplicationWindow,
-        sender: &ComponentSender<Self>,
-    ) {
+    fn show_account(&mut self, id: u32, sender: &ComponentSender<Self>) {
         let left = std::mem::take(&mut *self.store.borrow_mut());
         if let Some(session) = self.accounts.shown() {
             session.store = left;
@@ -277,7 +263,7 @@ impl App {
                 fire(functions::close(client));
             }
         }
-        self.reset_session(window);
+        self.reset_session();
         // The list takes the place of the chat in a narrow window.
         sender.input(AppMsg::CloseChat);
         self.chat_page.emit(ChatPageMsg::LookChanged);
@@ -331,7 +317,7 @@ impl App {
     }
 
     /// Everything on screen that belongs to an account.
-    fn reset_session(&mut self, window: &adw::ApplicationWindow) {
+    fn reset_session(&mut self) {
         viewer::dismiss();
         viewer::pip::close();
         self.is_ready = false;
@@ -348,7 +334,6 @@ impl App {
         location::snapshot::clear();
         self.chat_page.emit(ChatPageMsg::Reset);
         self.sidebar.emit(SidebarMsg::Clear);
-        window.change_action_state("archived", &false.to_variant());
     }
 }
 

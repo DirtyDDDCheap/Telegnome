@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk;
-use relm4::gtk::gio;
+use relm4::gtk::{gio, pango};
 use relm4::typed_view::list::RelmListItem;
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::types::Chat;
@@ -19,14 +19,18 @@ use crate::components::widgets::{MenuEntry, add_context_menu_with, fill_menu};
 use crate::features::chat_removal;
 use crate::features::media::{self, ListPicture};
 use crate::features::mute;
+use crate::features::sidebar::archive;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
 use crate::modules::communities;
+use crate::modules::identity::Special;
 use crate::modules::message_body::{self, Receipt};
 use crate::modules::store::{self, Store};
 
 const THUMBNAIL_SIZE: i32 = 36;
 const TOPIC_ICON_SIZE: i32 = 36;
+/// As pale as a dim label.
+const QUIET_ALPHA: u16 = 36_000;
 
 pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) id: i64,
@@ -57,6 +61,8 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) topic: Option<TopicPart>,
     /// The row stands for all chats of a community.
     is_community: bool,
+    /// The bytes of the preview that are paler than the rest, in the archive's row.
+    quiet: Option<Vec<(u32, u32)>>,
     /// Set when the menu isn't that of a chat.
     pub(in crate::features::sidebar) menu: Option<Vec<MenuEntry>>,
 }
@@ -127,6 +133,7 @@ impl ChatRow {
             removal: chat_removal::menu_entries(store, chat),
             topic: None,
             is_community: false,
+            quiet: None,
             menu: None,
         }
     }
@@ -185,6 +192,39 @@ impl ChatRow {
         })
     }
 
+    /// The archive's row, above all chats; `None` while it is empty.
+    pub(super) fn of_archive(store: &Store) -> Option<Self> {
+        let (names, quiet) = archive::names(store)?;
+        Some(Self {
+            id: archive::ROW_ID,
+            order: i64::MAX,
+            tile: ChatTileData {
+                title: Special::Archive.name(),
+                subtitle: names,
+                special: Some(Special::Archive),
+                ..ChatTileData::default()
+            },
+            preview_author: None,
+            picture: None,
+            is_typing: false,
+            is_draft: false,
+            receipt: Receipt::None,
+            date: String::new(),
+            unread_count: store.unread_count(&TdChatList::Archive),
+            is_muted: true,
+            is_pinned: true,
+            is_archived: false,
+            is_marked_unread: false,
+            removal: Vec::new(),
+            has_mention: false,
+            has_reaction: false,
+            topic: None,
+            is_community: false,
+            quiet: Some(quiet),
+            menu: Some(archive::menu()),
+        })
+    }
+
     /// Whether both have the same place in the list and the same look. `==` compares only the
     /// chats, as the list needs it.
     pub(super) fn is_drawn_as(&self, other: &Self) -> bool {
@@ -208,6 +248,7 @@ impl ChatRow {
             has_reaction,
             topic,
             is_community,
+            quiet,
             menu,
         } = self;
         (*id, *order, *unread_count) == (other.id, other.order, other.unread_count)
@@ -223,12 +264,24 @@ impl ChatRow {
             && *picture == other.picture
             && *removal == other.removal
             && *topic == other.topic
+            && *quiet == other.quiet
             && *menu == other.menu
     }
 
     pub(in crate::features::sidebar) fn has_unread(&self) -> bool {
         self.unread_count > 0 || self.is_marked_unread
     }
+}
+
+fn paler(parts: &[(u32, u32)]) -> pango::AttrList {
+    let list = pango::AttrList::new();
+    for &(start, end) in parts {
+        let mut alpha = pango::AttrInt::new_foreground_alpha(QUIET_ALPHA);
+        alpha.set_start_index(start);
+        alpha.set_end_index(end);
+        list.insert(alpha);
+    }
+    list
 }
 
 fn community_menu(id: i64, is_muted: bool) -> Vec<MenuEntry> {
@@ -405,7 +458,14 @@ impl RelmListItem for ChatRow {
         } else {
             &["unread-badge", "reaction"]
         });
-        widgets.mute.set_visible(self.is_muted);
+        if self.quiet.is_some() {
+            widgets.tile.avatar.add_css_class("archive-avatar");
+        } else {
+            widgets.tile.avatar.remove_css_class("archive-avatar");
+        }
+        widgets
+            .mute
+            .set_visible(self.is_muted && self.quiet.is_none());
         receipt::show(&widgets.receipt, self.receipt);
         widgets.date.set_label(&self.date);
         let author = self.preview_author.as_deref().filter(|_| !self.is_typing);
@@ -421,11 +481,16 @@ impl RelmListItem for ChatRow {
             &["accent"]
         });
         widgets.thumbnail.show_list_picture(self.picture.as_ref());
-        widgets.tile.subtitle.set_css_classes(if self.is_typing {
-            &["accent"]
-        } else {
-            &["dim-label"]
-        });
+        widgets
+            .tile
+            .subtitle
+            .set_css_classes(match (&self.quiet, self.is_typing) {
+                (Some(_), _) => &["archive-names"],
+                (None, true) => &["accent"],
+                (None, false) => &["dim-label"],
+            });
+        let paler = self.quiet.as_deref().map(paler);
+        widgets.tile.subtitle.set_attributes(paler.as_ref());
         let is_dot = self.unread_count == 0 && self.is_marked_unread;
         widgets.badge.set_label(&if is_dot {
             String::new()

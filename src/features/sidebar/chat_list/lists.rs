@@ -9,6 +9,7 @@ use tdlib_rs::enums::ChatList as TdChatList;
 use super::keys::Highlight;
 use super::row::ChatRow;
 use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click, reorder};
+use crate::features::sidebar::archive;
 use crate::modules::communities;
 use crate::modules::store::SharedStore;
 
@@ -159,7 +160,8 @@ impl ChatList {
         let ids: Vec<i64> = {
             let store = self.store.borrow();
             let collapsed = store.communities.collapsed().map(communities::row_id);
-            store.chats.keys().copied().chain(collapsed).collect()
+            let rows = collapsed.chain([archive::ROW_ID]);
+            store.chats.keys().copied().chain(rows).collect()
         };
         page.rows
             .extend_from_iter(ids.into_iter().filter_map(|id| self.build_row(id, list)));

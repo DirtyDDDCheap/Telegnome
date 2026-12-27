@@ -1,8 +1,9 @@
+mod archive;
 mod chat_list;
 mod community;
 mod folders;
 pub mod global_search;
-mod nav;
+mod main_menu;
 pub mod quick_switcher;
 pub mod recent_switcher;
 mod row_actions;
@@ -21,7 +22,7 @@ use tdlib_rs::types::ForumTopic;
 
 use crate::components::chat_tile::IdentityBadge;
 use crate::components::swipe;
-use crate::components::widgets::sidebar_button;
+use crate::components::widgets::{icon_button, sidebar_button};
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
 use crate::features::picker::status_chooser;
 use crate::features::player;
@@ -33,10 +34,10 @@ use community::{CommunityList, CommunityListMsg, CommunityListOutput};
 use folders::strip::TabStrip;
 use folders::{Folders, FoldersMsg, FoldersOutput};
 use global_search::{GlobalSearch, GlobalSearchMsg, GlobalSearchOutput};
-use nav::PageButtons;
+use main_menu::MainMenu;
 use topics::{TopicList, TopicListMsg, TopicListOutput};
 
-pub use nav::Page;
+pub use main_menu::Page;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SelectDirection {
@@ -70,7 +71,7 @@ pub struct Sidebar {
     folders: Controller<Folders>,
     search: Controller<GlobalSearch>,
     contacts: Controller<Contacts>,
-    bottom_bar: PageButtons,
+    main_menu: MainMenu,
     /// The user's own status emoji; only Premium users have one.
     status: IdentityBadge,
     has_status: bool,
@@ -120,6 +121,7 @@ pub enum SidebarMsg {
     Escape,
     AccountMenu,
     ShowArchive(bool),
+    FromArchive(archive::Pick),
     ShowPage(Page),
     Collapsed(bool),
     /// The player got something to play, or stopped.
@@ -129,6 +131,11 @@ pub enum SidebarMsg {
     Clear,
     Connection(Option<String>),
     FocusSearch,
+    /// A click on a hashtag, and the chat it was in.
+    SearchTag {
+        tag: String,
+        chat_id: Option<i64>,
+    },
     /// The search field was clicked or got the shortcut: suggestions show under it.
     BeginSearch,
     EndSearch,
@@ -163,9 +170,8 @@ pub enum SidebarOutput {
     },
     NewGroup,
     NewChannel,
-    /// The bottom bar picked a page.
+    /// Another page shows.
     Page(Page),
-    LeaveArchive,
     Toast(String),
 }
 
@@ -176,7 +182,6 @@ impl SimpleComponent for Sidebar {
     type Output = SidebarOutput;
 
     view! {
-        // The page bar floats over the list, as in the design.
         #[name = "overlay"]
         gtk::Overlay {
             #[watch]
@@ -219,16 +224,12 @@ impl SimpleComponent for Sidebar {
                                 },
                             },
 
-                            pack_end = &gtk::MenuButton {
-                                // Our own: themes like Fluent draw open-menu-symbolic as three dots.
-                                set_icon_name: "ggram-menu-symbolic",
-                                set_tooltip_text: Some(&gettext("Main Menu")),
-                                update_property: &[gtk::accessible::Property::Label(&gettext("Main Menu"))],
-                                // Square: this header is taller than its buttons.
-                                set_valign: gtk::Align::Center,
-                                set_primary: true,
-                                set_menu_model: Some(&primary_menu()),
+                            pack_start = &icon_button("ggram-back-symbolic", &gettext("Back")) -> gtk::Button {
+                                #[watch]
+                                set_visible: model.is_archive_shown,
+                                connect_clicked => SidebarMsg::ShowArchive(false),
                             },
+                            pack_end = &model.main_menu.button(),
                             pack_end = &sidebar_button(true),
                         },
 
@@ -293,6 +294,10 @@ impl SimpleComponent for Sidebar {
                             add_css_class: "sidebar-header",
                             #[wrap(Some)]
                             set_title_widget = &adw::WindowTitle::new(&gettext("Calls"), ""),
+                            pack_start = &icon_button("ggram-back-symbolic", &gettext("Back")) -> gtk::Button {
+                                connect_clicked => SidebarMsg::ShowPage(Page::Chats),
+                            },
+                            pack_end = &model.main_menu.button(),
                         },
                         #[wrap(Some)]
                         set_content = &adw::StatusPage {
@@ -306,15 +311,6 @@ impl SimpleComponent for Sidebar {
                     #[watch]
                     set_visible_child_name: model.page.stack_name(),
                 },
-            },
-
-            #[name = "bottom_bar"]
-            add_overlay = &gtk::Box {
-                add_css_class: "bottom-bar",
-                set_valign: gtk::Align::End,
-                set_margin_start: 12,
-                set_margin_end: 12,
-                set_margin_bottom: 12,
             },
         }
     }
@@ -350,15 +346,16 @@ impl SimpleComponent for Sidebar {
                 FoldersOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
-        let contacts =
-            Contacts::builder()
-                .launch(store.clone())
-                .forward(sender.input_sender(), |output| match output {
-                    ContactsOutput::Open(chat_id) => SidebarMsg::OpenFound(chat_id),
-                    ContactsOutput::NewGroup => SidebarMsg::NewGroup,
-                    ContactsOutput::NewChannel => SidebarMsg::NewChannel,
-                    ContactsOutput::Toast(text) => SidebarMsg::Toast(text),
-                });
+        let main_menu = MainMenu::new();
+        let contacts = Contacts::builder()
+            .launch((store.clone(), main_menu.button()))
+            .forward(sender.input_sender(), |output| match output {
+                ContactsOutput::Open(chat_id) => SidebarMsg::OpenFound(chat_id),
+                ContactsOutput::Back => SidebarMsg::ShowPage(Page::Chats),
+                ContactsOutput::NewGroup => SidebarMsg::NewGroup,
+                ContactsOutput::NewChannel => SidebarMsg::NewChannel,
+                ContactsOutput::Toast(text) => SidebarMsg::Toast(text),
+            });
         let search = GlobalSearch::builder().launch(store.clone()).forward(
             sender.input_sender(),
             |output| match output {
@@ -373,10 +370,6 @@ impl SimpleComponent for Sidebar {
                 GlobalSearchOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
-
-        let input = sender.input_sender().clone();
-        let pick_page = move |page| input.emit(SidebarMsg::ShowPage(page));
-        let bottom_bar = PageButtons::new(pick_page);
 
         let search_entry = gtk::SearchEntry::builder()
             .placeholder_text(gettext("Search chats"))
@@ -439,7 +432,7 @@ impl SimpleComponent for Sidebar {
             folders,
             search,
             contacts,
-            bottom_bar,
+            main_menu,
             status,
             has_status: false,
             search_entry,
@@ -471,11 +464,9 @@ impl SimpleComponent for Sidebar {
                 _ => SidebarMsg::FromCommunity(CommunityListOutput::Back),
             });
         });
-        widgets.bottom_bar.append(&model.bottom_bar.root);
-        // The list is never narrower than the bar.
-        widgets
-            .overlay
-            .set_measure_overlay(&widgets.bottom_bar, true);
+        let input = sender.input_sender().clone();
+        let actions = archive::actions(move |pick| input.emit(SidebarMsg::FromArchive(pick)));
+        root.insert_action_group(archive::ACTION_GROUP, Some(&actions));
         widgets.search_box.append(&model.search_entry);
         widgets.search_box.append(&model.cancel_button);
         widgets.chats_page.append(model.folders.widget());
@@ -506,6 +497,7 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::UnreadChanged => self.refresh_unread(),
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
+                self.chat_list.emit(ChatListMsg::Changed(archive::ROW_ID));
             }
             SidebarMsg::FolderLists(lists) => self.chat_list.emit(ChatListMsg::Folders(lists)),
             SidebarMsg::SelectList(list) => {
@@ -558,7 +550,7 @@ impl SimpleComponent for Sidebar {
                 self.search_entry.set_position(-1);
             }
             SidebarMsg::Escape => self.escape(&sender),
-            SidebarMsg::AccountMenu => self.bottom_bar.show_accounts(),
+            SidebarMsg::AccountMenu => self.main_menu.show_accounts(),
             SidebarMsg::OpenTopics(chat_id) => {
                 self.forum_id = Some(chat_id);
                 self.leave_community_without(chat_id);
@@ -595,11 +587,19 @@ impl SimpleComponent for Sidebar {
                 });
             }
             SidebarMsg::ShowArchive(is_shown) => {
-                self.close_topics(&sender);
-                self.close_community();
-                self.is_archive_shown = is_shown;
-                self.folders.emit(FoldersMsg::ArchiveShown(is_shown));
-                self.show_list();
+                self.show_page(Page::Chats, &sender);
+                self.show_archive(is_shown, &sender);
+            }
+            SidebarMsg::FromArchive(archive::Pick::Open) => {
+                sender.input(SidebarMsg::ShowArchive(true));
+            }
+            SidebarMsg::FromArchive(archive::Pick::KeepInList(is_kept)) => {
+                preferences::update(|it| it.hides_archive = !is_kept);
+                self.chat_list.emit(ChatListMsg::Changed(archive::ROW_ID));
+                if !is_kept {
+                    let hint = gettext("The archive is in the main menu now");
+                    let _ = sender.output(SidebarOutput::Toast(hint));
+                }
             }
             SidebarMsg::ShowPage(page) => self.show_page(page, &sender),
             SidebarMsg::Collapsed(is_collapsed) => self.is_collapsed = is_collapsed,
@@ -627,12 +627,24 @@ impl SimpleComponent for Sidebar {
                 self.contacts.emit(ContactsMsg::Clear);
                 self.show_page(Page::Chats, &sender);
             }
-            SidebarMsg::Accounts(names) => self.bottom_bar.set_accounts(names),
+            SidebarMsg::Accounts(names) => self.main_menu.set_accounts(names),
             SidebarMsg::Connection(text) => self.connection = text,
             SidebarMsg::FocusSearch => {
                 self.show_page(Page::Chats, &sender);
                 self.search_entry.grab_focus();
                 sender.input(SidebarMsg::BeginSearch);
+            }
+            SidebarMsg::SearchTag { tag, chat_id } => {
+                self.show_page(Page::Chats, &sender);
+                self.is_searching = true;
+                self.query = tag.clone();
+                // `set_text` empties the field in between, which would end the search of the tag.
+                let mut end = 0;
+                self.search_entry.insert_text(&tag, &mut end);
+                self.search_entry.delete_text(end, -1);
+                self.search_entry.grab_focus();
+                self.search_entry.set_position(-1);
+                self.search.emit(GlobalSearchMsg::Tag { tag, chat_id });
             }
             SidebarMsg::BeginSearch => {
                 self.is_searching = true;
@@ -691,12 +703,21 @@ impl Sidebar {
         } else if self.community_id.is_some() {
             self.close_community();
         } else if self.is_archive_shown {
-            let _ = sender.output(SidebarOutput::LeaveArchive);
+            self.show_archive(false, sender);
         } else if self.list != TdChatList::Main {
             self.folders.emit(FoldersMsg::SelectMain);
         } else {
             self.press(RowKey::Unhighlight);
         }
+    }
+
+    fn show_archive(&mut self, is_shown: bool, sender: &ComponentSender<Self>) {
+        self.close_topics(sender);
+        self.close_community();
+        self.end_search();
+        self.is_archive_shown = is_shown;
+        self.folders.emit(FoldersMsg::ArchiveShown(is_shown));
+        self.show_list();
     }
 
     fn shows_results(&self) -> bool {
@@ -761,7 +782,6 @@ impl Sidebar {
     fn refresh_unread(&self) {
         let totals = self.store.borrow().unread_totals;
         let unread = badge_count(totals, preferences::load().unread_badge);
-        self.bottom_bar.set_unread(unread);
         launcher::set_count(unread);
     }
 
@@ -787,7 +807,6 @@ impl Sidebar {
         }
 
         self.page = page;
-        self.bottom_bar.show(page);
         if page == Page::Contacts {
             self.contacts.emit(ContactsMsg::Load);
         }
@@ -807,19 +826,4 @@ fn badge_count(unread: UnreadTotals, badge: UnreadBadge) -> i32 {
         (true, true, false) => unread.unmuted_messages,
         (true, true, true) => unread.messages,
     }
-}
-
-fn primary_menu() -> gtk::gio::Menu {
-    let menu = gtk::gio::Menu::new();
-    menu.append(Some(&gettext("New Group")), Some("win.new-group"));
-    menu.append(Some(&gettext("New Channel")), Some("win.new-channel"));
-    menu.append(Some(&gettext("Archived Chats")), Some("win.archived"));
-    menu.append(Some(&gettext("Keyboard Shortcuts")), Some("win.shortcuts"));
-    menu.append(Some(&gettext("About Telegnome")), Some("win.about"));
-
-    let account = gtk::gio::Menu::new();
-    account.append(Some(&gettext("Log Out")), Some("win.log-out"));
-    menu.append_section(None, &account);
-
-    menu
 }

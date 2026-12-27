@@ -7,6 +7,7 @@ pub enum Special {
     SavedMessages,
     Replies,
     DeletedAccount,
+    Archive,
 }
 
 impl Special {
@@ -15,6 +16,7 @@ impl Special {
             Special::SavedMessages => gettext("Saved Messages"),
             Special::Replies => gettext("Replies"),
             Special::DeletedAccount => gettext("Deleted Account"),
+            Special::Archive => gettext("Archived Chats"),
         }
     }
 
@@ -23,6 +25,7 @@ impl Special {
             Special::SavedMessages => "ggram-star-symbolic",
             Special::Replies => "ggram-reply-symbolic",
             Special::DeletedAccount => "ggram-person-symbolic",
+            Special::Archive => "ggram-archive-symbolic",
         }
     }
 }

@@ -181,6 +181,7 @@ src/features/settings/stickers/mod.rs
 src/features/settings/stickers/others.rs
 src/features/settings/stickers/quick_reaction.rs
 src/features/settings/stickers/row.rs
+src/features/sidebar/archive.rs
 src/features/sidebar/chat_list/row.rs
 src/features/sidebar/chat_list/swipe_buttons.rs
 src/features/sidebar/community/mod.rs
@@ -188,8 +189,8 @@ src/features/sidebar/folders/mod.rs
 src/features/sidebar/global_search/mod.rs
 src/features/sidebar/global_search/people.rs
 src/features/sidebar/global_search/row.rs
+src/features/sidebar/main_menu.rs
 src/features/sidebar/mod.rs
-src/features/sidebar/nav.rs
 src/features/sidebar/quick_switcher.rs
 src/features/sidebar/recent_switcher.rs
 src/features/sidebar/row_actions/mod.rs

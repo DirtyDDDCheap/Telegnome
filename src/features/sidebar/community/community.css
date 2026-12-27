@@ -1,12 +1,3 @@
-/* Room to scroll the last rows out from under the floating bar; the rows aren't the last part. */
-.chat-sidebar .community-chats listview {
-  padding-bottom: 0;
-}
-
-.community-chats {
-  padding-bottom: 84px;
-}
-
 .community-section {
   padding: 12px 15px 4px;
 }

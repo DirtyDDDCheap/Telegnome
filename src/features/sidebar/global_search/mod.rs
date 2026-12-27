@@ -1,16 +1,18 @@
 pub mod collect;
+pub mod messages;
 mod people;
 pub mod row;
 
 use gettextrs::gettext;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 use tdlib_rs::enums::{
-    self, ChatList, FoundMessages, SearchMessagesChatTypeFilter, SearchMessagesFilter,
-    TopChatCategory,
+    self, ChatList, SearchMessagesChatTypeFilter, SearchMessagesFilter, TopChatCategory,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
@@ -26,10 +28,10 @@ use crate::libs::tdlib;
 use crate::libs::tdlib::call;
 use crate::modules::store::SharedStore;
 use collect::{Answers, Entries, Found, Kind, Section};
+use messages::{Request, is_tag};
 use people::People;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
-const SEARCH_LIMIT: i32 = 50;
 /// How many found chats the empty search offers.
 const RECENT_LIMIT: i32 = 20;
 
@@ -41,6 +43,11 @@ pub struct GlobalSearch {
     search_id: u64,
     pending: usize,
     tab: SearchTab,
+    /// The tab in place of `tab` while a hashtag is searched, and its buttons.
+    tag_tab: SearchTab,
+    tag_pills: Vec<gtk::ToggleButton>,
+    /// Where the hashtag was clicked.
+    tag_chat: Option<i64>,
     /// The kind of chats whose messages are searched.
     chat_type: Option<SearchMessagesChatTypeFilter>,
     /// When the messages were sent.
@@ -51,7 +58,11 @@ pub struct GlobalSearch {
     people: People,
     /// Chats found before, shown below the people while nothing is typed.
     recent: Vec<i64>,
-    /// Messages of a message tab, one per result row.
+    /// Whether all chats found on Telegram show; nothing when they are few anyway.
+    shows_all: Rc<Cell<Option<bool>>>,
+    /// Whether the rows have a heading for each section: only the chats' tab mixes them.
+    has_sections: Rc<Cell<bool>>,
+    /// The messages, one row for each below those of `entries`.
     hits: Vec<Message>,
     /// Offset of the next page of messages; empty once the last page is loaded.
     next_offset: String,
@@ -70,10 +81,18 @@ pub enum SearchTab {
     Music,
     Voice,
     Gifs,
+    ThisChat,
+    MyMessages,
+    PublicPosts,
 }
 
 impl SearchTab {
-    pub const ALL: [SearchTab; 8] = [
+    const TAGS: [SearchTab; 3] = [
+        SearchTab::ThisChat,
+        SearchTab::MyMessages,
+        SearchTab::PublicPosts,
+    ];
+    const ALL: [SearchTab; 8] = [
         SearchTab::Chats,
         SearchTab::Messages,
         SearchTab::Media,
@@ -94,27 +113,39 @@ impl SearchTab {
             SearchTab::Music => gettext("Music"),
             SearchTab::Voice => gettext("Voice"),
             SearchTab::Gifs => gettext("GIFs"),
+            SearchTab::ThisChat => gettext("This Chat"),
+            SearchTab::MyMessages => gettext("My Messages"),
+            SearchTab::PublicPosts => gettext("Public Posts"),
         }
     }
 
-    /// The `searchMessages` filter of a message tab; `None` for the chat search.
-    fn filter(self) -> Option<SearchMessagesFilter> {
+    fn filter(self) -> SearchMessagesFilter {
         match self {
-            SearchTab::Chats => None,
-            SearchTab::Messages => Some(SearchMessagesFilter::Empty),
-            SearchTab::Media => Some(SearchMessagesFilter::PhotoAndVideo),
-            SearchTab::Links => Some(SearchMessagesFilter::Url),
-            SearchTab::Files => Some(SearchMessagesFilter::Document),
-            SearchTab::Music => Some(SearchMessagesFilter::Audio),
-            SearchTab::Voice => Some(SearchMessagesFilter::VoiceNote),
-            SearchTab::Gifs => Some(SearchMessagesFilter::Animation),
+            SearchTab::Media => SearchMessagesFilter::PhotoAndVideo,
+            SearchTab::Links => SearchMessagesFilter::Url,
+            SearchTab::Files => SearchMessagesFilter::Document,
+            SearchTab::Music => SearchMessagesFilter::Audio,
+            SearchTab::Voice => SearchMessagesFilter::VoiceNote,
+            SearchTab::Gifs => SearchMessagesFilter::Animation,
+            _ => SearchMessagesFilter::Empty,
         }
+    }
+
+    /// Whether the messages can be narrowed down by kind of chat and by date.
+    fn has_filters(self) -> bool {
+        self != SearchTab::Chats && !Self::TAGS.contains(&self)
     }
 }
 
 #[derive(Debug)]
 pub enum GlobalSearchMsg {
     Query(String),
+    /// A click on a hashtag, in a chat or elsewhere.
+    Tag {
+        tag: String,
+        chat_id: Option<i64>,
+    },
+    ToggleGlobal,
     /// The chat list switched between the main list and the archive.
     ShowList(ChatList),
     Clear,
@@ -179,12 +210,20 @@ impl SimpleComponent for GlobalSearch {
                 set_vscrollbar_policy: gtk::PolicyType::Never,
                 set_hscrollbar_policy: gtk::PolicyType::External,
                 #[watch]
-                set_visible: !model.query.is_empty(),
+                set_visible: !model.query.is_empty() && !is_tag(&model.query),
 
                 #[local_ref]
-                tabs -> gtk::Box {
-                    add_css_class: "search-filters",
-                },
+                tabs -> gtk::Box {},
+            },
+
+            gtk::ScrolledWindow {
+                set_vscrollbar_policy: gtk::PolicyType::Never,
+                set_hscrollbar_policy: gtk::PolicyType::External,
+                #[watch]
+                set_visible: is_tag(&model.query),
+
+                #[local_ref]
+                tag_tabs -> gtk::Box {},
             },
 
             #[local_ref]
@@ -197,7 +236,11 @@ impl SimpleComponent for GlobalSearch {
                 add_css_class: "search-heading",
                 set_spacing: 6,
                 #[watch]
-                set_visible: model.has_rows() || model.searches_messages(),
+                set_visible: if model.query.is_empty() {
+                    model.has_rows()
+                } else {
+                    model.shown_tab() != SearchTab::Chats
+                },
 
                 gtk::Label {
                     add_css_class: "caption-heading",
@@ -212,7 +255,7 @@ impl SimpleComponent for GlobalSearch {
                     set_valign: gtk::Align::Center,
                     set_tooltip_text: Some(&gettext("Where to Search")),
                     #[watch]
-                    set_visible: model.searches_messages(),
+                    set_visible: model.has_filters(),
                     connect_selected_notify[sender] => move |list| {
                         sender.input(GlobalSearchMsg::SetChatType(list.selected()));
                     },
@@ -221,7 +264,7 @@ impl SimpleComponent for GlobalSearch {
                 #[local_ref]
                 dates_root -> gtk::Box {
                     #[watch]
-                    set_visible: model.searches_messages(),
+                    set_visible: model.has_filters(),
                 },
 
                 gtk::Button {
@@ -280,27 +323,21 @@ impl SimpleComponent for GlobalSearch {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let mut first: Option<gtk::ToggleButton> = None;
-        for tab in SearchTab::ALL {
-            let pill = gtk::ToggleButton::builder().label(tab.label()).build();
-            pill.set_group(first.as_ref());
-            let sender = sender.clone();
-            pill.connect_toggled(move |pill| {
-                if pill.is_active() {
-                    sender.input(GlobalSearchMsg::SetTab(tab));
-                }
-            });
-            tabs.append(&pill);
-            first.get_or_insert(pill);
-        }
-        if let Some(first) = first {
-            first.set_active(true);
-        }
+        let (tabs, _) = pills(&SearchTab::ALL, &sender);
+        let (tag_tabs, tag_pills) = pills(&SearchTab::TAGS, &sender);
 
         let results = gtk::ListBox::new();
         let entries = Entries::default();
-        row::set_headers(&results, &entries, section_title);
+        let shows_all = Rc::<Cell<Option<bool>>>::default();
+        let is_open = shows_all.clone();
+        let has_sections = Rc::<Cell<bool>>::default();
+        let is_divided = has_sections.clone();
+        row::set_headers(&results, &entries, move |section| {
+            let header = is_divided
+                .get()
+                .then(|| section_header(section, is_open.get()));
+            header.flatten()
+        });
 
         let input = sender.input_sender().clone();
         let calendar = RangeCalendar::new(move |days| {
@@ -317,10 +354,12 @@ impl SimpleComponent for GlobalSearch {
         let input = sender.input_sender().clone();
         let people = People::new(move |id| input.emit(GlobalSearchMsg::OpenPerson(id)));
         let input = sender.input_sender().clone();
-        root.insert_action_group(
-            "found",
-            Some(&id_actions(&MENU_ACTIONS, move |msg| input.emit(msg))),
-        );
+        let actions = id_actions(&MENU_ACTIONS, move |msg| input.emit(msg));
+        let toggle_global = gio::SimpleAction::new("toggle-global", None);
+        let input = sender.input_sender().clone();
+        toggle_global.connect_activate(move |_, _| input.emit(GlobalSearchMsg::ToggleGlobal));
+        actions.add_action(&toggle_global);
+        root.insert_action_group("found", Some(&actions));
 
         let model = GlobalSearch {
             store,
@@ -329,6 +368,9 @@ impl SimpleComponent for GlobalSearch {
             search_id: 0,
             pending: 0,
             tab: SearchTab::Chats,
+            tag_tab: SearchTab::MyMessages,
+            tag_pills,
+            tag_chat: None,
             chat_type: None,
             days: None,
             dates,
@@ -336,6 +378,8 @@ impl SimpleComponent for GlobalSearch {
             answers: Answers::default(),
             people,
             recent: Vec::new(),
+            shows_all,
+            has_sections,
             hits: Vec::new(),
             next_offset: String::new(),
             results: results.clone(),
@@ -361,7 +405,23 @@ impl SimpleComponent for GlobalSearch {
                 self.days = days;
                 self.search_again(&sender);
             }
-            GlobalSearchMsg::Query(text) => self.search(text.trim().to_owned(), &sender),
+            GlobalSearchMsg::Query(text) => {
+                let query = text.trim();
+                // The search field repeats a hashtag that is searched already.
+                if query.is_empty() || query != self.query {
+                    self.search(query.to_owned(), &sender);
+                }
+            }
+            GlobalSearchMsg::Tag { tag, chat_id } => {
+                self.pick_tag_tab(chat_id);
+                self.query = tag;
+                self.search_again(&sender);
+            }
+            GlobalSearchMsg::ToggleGlobal => {
+                self.shows_all
+                    .set(self.shows_all.get().map(|is_open| !is_open));
+                self.fill();
+            }
             GlobalSearchMsg::ShowList(list) => self.list = list,
             GlobalSearchMsg::Clear => {
                 self.reset();
@@ -441,7 +501,7 @@ impl SimpleComponent for GlobalSearch {
                     return;
                 }
 
-                self.pending = 0;
+                self.pending = self.pending.saturating_sub(1);
                 self.append_messages(messages, next_offset);
             }
             GlobalSearchMsg::MessagesFailed { id, error } => {
@@ -449,7 +509,7 @@ impl SimpleComponent for GlobalSearch {
                     return;
                 }
 
-                self.pending = 0;
+                self.pending = self.pending.saturating_sub(1);
                 let _ = sender.output(GlobalSearchOutput::Toast(error));
             }
             GlobalSearchMsg::OpenResult(index) => self.open_result(index, &sender),
@@ -486,17 +546,94 @@ const CHAT_TYPES: [ChatType; 4] = [
     ),
 ];
 
-fn section_title(section: Section) -> Option<String> {
-    match section {
-        Section::Chats => Some(gettext("Chats")),
-        Section::Global => Some(gettext("Global Search")),
-        Section::Recent | Section::Popular => None,
+fn pills(
+    tabs: &[SearchTab],
+    sender: &ComponentSender<GlobalSearch>,
+) -> (gtk::Box, Vec<gtk::ToggleButton>) {
+    let row = gtk::Box::builder()
+        .css_classes(["search-filters"])
+        .spacing(6)
+        .build();
+    let mut pills: Vec<gtk::ToggleButton> = Vec::new();
+    for &tab in tabs {
+        let pill = gtk::ToggleButton::builder().label(tab.label()).build();
+        pill.set_group(pills.first());
+        let sender = sender.clone();
+        pill.connect_toggled(move |pill| {
+            if pill.is_active() {
+                sender.input(GlobalSearchMsg::SetTab(tab));
+            }
+        });
+        row.append(&pill);
+        pills.push(pill);
     }
+    if let Some(first) = pills.first() {
+        first.set_active(true);
+    }
+    (row, pills)
+}
+
+/// `shows_all`: whether all chats of the section show, if there are more than a few.
+fn section_header(section: Section, shows_all: Option<bool>) -> Option<gtk::Widget> {
+    let title = match section {
+        Section::Chats => gettext("Chats"),
+        Section::Global => gettext("Global Search"),
+        Section::Messages => gettext("Messages"),
+        Section::Recent | Section::Popular => return None,
+    };
+    let title = row::section_title(&title);
+    let Some(shows_all) = shows_all.filter(|_| section == Section::Global) else {
+        return Some(title.upcast());
+    };
+    let toggle = gtk::Button::builder()
+        .css_classes(["flat", "search-clear"])
+        .valign(gtk::Align::Center)
+        // Level with the title, which has more space above it than below.
+        .margin_top(4)
+        .margin_end(8)
+        .label(if shows_all {
+            gettext("Show Less")
+        } else {
+            gettext("Show More")
+        })
+        .action_name("found.toggle-global")
+        .build();
+    let header = gtk::Box::default();
+    title.set_hexpand(true);
+    header.append(&title);
+    header.append(&toggle);
+    Some(header.upcast())
 }
 
 impl GlobalSearch {
-    fn searches_messages(&self) -> bool {
-        self.tab != SearchTab::Chats && !self.query.is_empty()
+    /// A hashtag has tabs of its own.
+    fn shown_tab(&self) -> SearchTab {
+        if is_tag(&self.query) {
+            self.tag_tab
+        } else {
+            self.tab
+        }
+    }
+
+    fn has_filters(&self) -> bool {
+        self.shown_tab().has_filters() && !self.query.is_empty()
+    }
+
+    /// As in Telegram for macOS: a tag of a public channel is searched everywhere, any other in
+    /// its chat.
+    fn pick_tag_tab(&mut self, chat_id: Option<i64>) {
+        self.tag_chat = chat_id;
+        self.tag_tab = match chat_id {
+            Some(id) if self.store.borrow().is_public_channel(id) => SearchTab::PublicPosts,
+            Some(_) => SearchTab::ThisChat,
+            None => SearchTab::MyMessages,
+        };
+        for (tab, pill) in SearchTab::TAGS.into_iter().zip(&self.tag_pills) {
+            pill.set_visible(tab != SearchTab::ThisChat || chat_id.is_some());
+            if tab == self.tag_tab {
+                pill.set_active(true);
+            }
+        }
     }
 
     fn has_rows(&self) -> bool {
@@ -514,12 +651,7 @@ impl GlobalSearch {
         if self.is_loading() {
             return String::new();
         }
-        let (title, count) = if self.tab == SearchTab::Chats {
-            (gettext("Chats · {count}"), self.entries.borrow().len())
-        } else {
-            (gettext("Messages · {count}"), self.hits.len())
-        };
-        title.replace("{count}", &count.to_string())
+        gettext("Messages · {count}").replace("{count}", &self.hits.len().to_string())
     }
 
     fn is_loading(&self) -> bool {
@@ -532,12 +664,16 @@ impl GlobalSearch {
         self.answers = Answers::default();
         self.hits.clear();
         self.next_offset.clear();
+        self.shows_all.set(None);
         self.entries.borrow_mut().clear();
         self.results.remove_all();
     }
 
     fn search(&mut self, query: String, sender: &ComponentSender<Self>) {
         self.reset();
+        if self.tag_chat.is_some() != is_tag(&query) || self.query.is_empty() {
+            self.pick_tag_tab(self.tag_chat.filter(|_| is_tag(&query)));
+        }
         self.query = query;
         if self.query.is_empty() {
             self.fill();
@@ -552,12 +688,14 @@ impl GlobalSearch {
 
     /// A new tab runs the query again at once; the previous tab's answers are dropped.
     fn set_tab(&mut self, tab: SearchTab, sender: &ComponentSender<Self>) {
-        if self.tab == tab {
-            return;
+        let shown = if SearchTab::TAGS.contains(&tab) {
+            &mut self.tag_tab
+        } else {
+            &mut self.tab
+        };
+        if std::mem::replace(shown, tab) != tab {
+            self.search_again(sender);
         }
-
-        self.tab = tab;
-        self.search_again(sender);
     }
 
     fn search_again(&mut self, sender: &ComponentSender<Self>) {
@@ -575,14 +713,14 @@ impl GlobalSearch {
             return;
         }
 
-        match self.tab.filter() {
-            Some(filter) => self.request_messages(id, filter, sender),
-            None => self.run_chats(id, sender),
+        if self.shown_tab() == SearchTab::Chats {
+            self.run_chats(id, sender);
         }
+        self.request_messages(id, sender);
     }
 
     fn run_chats(&mut self, id: u64, sender: &ComponentSender<Self>) {
-        self.pending = Kind::ALL.len();
+        self.pending += Kind::ALL.len();
         for kind in Kind::ALL {
             let query = self.query.clone();
             let sender = sender.clone();
@@ -593,76 +731,56 @@ impl GlobalSearch {
         }
     }
 
-    /// One page of messages across all chats, from `next_offset`.
-    fn request_messages(
-        &mut self,
-        id: u64,
-        filter: SearchMessagesFilter,
-        sender: &ComponentSender<Self>,
-    ) {
-        self.pending = 1;
-        let query = self.query.clone();
-        let offset = self.next_offset.clone();
-        let chat_type = self.chat_type.clone();
-        let (min_date, max_date) = self
-            .days
-            .as_ref()
-            .map_or((0, 0), |days| (days.start(), days.end()));
+    /// The page of messages from `next_offset`.
+    fn request_messages(&mut self, id: u64, sender: &ComponentSender<Self>) {
+        self.pending += 1;
+        let has_filters = self.has_filters();
+        let request = Request {
+            tab: self.shown_tab(),
+            query: self.query.clone(),
+            offset: self.next_offset.clone(),
+            chat_id: self.tag_chat,
+            chat_type: self.chat_type.clone().filter(|_| has_filters),
+            days: self.days.clone().filter(|_| has_filters),
+        };
         let sender = sender.clone();
         relm4::spawn_local(async move {
-            let found = call(functions::search_messages(
-                None,
-                query,
-                offset,
-                SEARCH_LIMIT,
-                Some(filter),
-                chat_type,
-                min_date,
-                max_date,
-                tdlib::client_id(),
-            ))
-            .await;
-            match found {
-                Ok(FoundMessages::FoundMessages(found)) => {
-                    sender.input(GlobalSearchMsg::Messages {
-                        id,
-                        messages: found.messages,
-                        next_offset: found.next_offset,
-                    })
-                }
-                Err(error) => sender.input(GlobalSearchMsg::MessagesFailed {
+            sender.input(match request.send().await {
+                Ok(page) => GlobalSearchMsg::Messages {
+                    id,
+                    messages: page.messages,
+                    next_offset: page.next_offset,
+                },
+                Err(error) => GlobalSearchMsg::MessagesFailed {
                     id,
                     error: error.to_string(),
-                }),
-            }
+                },
+            });
         });
     }
 
     fn load_more(&mut self, sender: &ComponentSender<Self>) {
-        let Some(filter) = self.tab.filter() else {
-            return;
-        };
-        if self.pending > 0 || self.next_offset.is_empty() || self.query.is_empty() {
-            return;
+        if self.pending == 0 && !self.next_offset.is_empty() && !self.query.is_empty() {
+            self.request_messages(self.search_id, sender);
         }
-
-        let id = self.search_id;
-        self.request_messages(id, filter, sender);
     }
 
     fn append_messages(&mut self, messages: Vec<Message>, next_offset: String) {
         let store = self.store.borrow();
+        let is_one_chat = self.shown_tab() == SearchTab::ThisChat;
         for message in messages {
-            let Some(row) = row::message_row(&store, &message, &self.query) else {
-                continue;
-            };
-            self.results.append(&row);
-            self.hits.push(message);
+            let row = row::message_row(&store, &message, &self.query, is_one_chat);
+            if let Some(row) = row {
+                self.results.append(&row);
+                self.hits.push(message);
+            }
         }
         self.next_offset = next_offset;
     }
 
+    /// The rows above the messages: chats and people.
     fn fill(&mut self) {
+        self.has_sections.set(self.shown_tab() == SearchTab::Chats);
         let store = self.store.borrow();
         let found = if self.query.is_empty() {
             let recent = self.recent.iter().map(|&id| Found {
@@ -671,26 +789,38 @@ impl GlobalSearch {
                 section: Section::Recent,
             });
             recent.collect()
-        } else if self.tab == SearchTab::Chats {
+        } else if self.shown_tab() == SearchTab::Chats {
             let lists = std::slice::from_ref(&self.list);
             self.answers.local = collect::local_matches(&store, lists, &self.query);
-            self.answers.collect(&store)
+            let found = self.answers.collect(&store);
+            let (shown, shows_all) = collect::shorten(found, self.shows_all.get());
+            self.shows_all.set(shows_all);
+            shown
         } else {
             return;
         };
 
-        self.results.remove_all();
+        for _ in 0..self.entries.borrow().len() {
+            if let Some(row) = self.results.row_at_index(0) {
+                self.results.remove(&row);
+            }
+        }
         let mut entries = Vec::with_capacity(found.len());
         for item in found {
             if let Some(row) = row::row(&store, item) {
                 if item.section == Section::Recent {
                     add_recent_menu(&row, item.id);
                 }
-                self.results.append(&row);
+                self.results.insert(&row, entries.len() as i32);
                 entries.push(item);
             }
         }
         *self.entries.borrow_mut() = entries;
+        self.results.invalidate_headers();
+    }
+
+    fn row_count(&self) -> usize {
+        self.entries.borrow().len() + self.hits.len()
     }
 
     /// The first one, unless the arrows picked another.
@@ -723,12 +853,7 @@ impl GlobalSearch {
         wraps: bool,
         sender: &ComponentSender<Self>,
     ) -> Option<usize> {
-        let count = if self.searches_messages() {
-            self.hits.len()
-        } else {
-            self.entries.borrow().len()
-        };
-        let last = count.checked_sub(1)?;
+        let last = self.row_count().checked_sub(1)?;
         let picked = self.results.selected_row();
         let picked = picked.and_then(|row| usize::try_from(row.index()).ok());
         let next = match (direction, picked) {
@@ -757,17 +882,14 @@ impl GlobalSearch {
     }
 
     fn open_result(&self, index: usize, sender: &ComponentSender<Self>) {
-        if self.searches_messages() {
-            if let Some(message) = self.hits.get(index) {
+        let entries = self.entries.borrow();
+        let Some(&Found { id, is_user, .. }) = entries.get(index) else {
+            if let Some(message) = self.hits.get(index - entries.len()) {
                 let _ = sender.output(GlobalSearchOutput::OpenMessage {
                     chat_id: message.chat_id,
                     message_id: message.id,
                 });
             }
-            return;
-        }
-
-        let Some(&Found { id, is_user, .. }) = self.entries.borrow().get(index) else {
             return;
         };
 

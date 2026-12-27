@@ -38,7 +38,6 @@ pub use notifications::present_for_chat;
 
 pub struct Settings {
     navigation: adw::NavigationView,
-    is_collapsed: bool,
     profile: Profile,
     accounts: Accounts,
     notifications: Notifications,
@@ -56,7 +55,6 @@ pub enum SettingsMsg {
     /// The sticker sets, or the quick reaction.
     StickersChanged,
     Accounts(Vec<AccountRow>),
-    SetCollapsed(bool),
     /// Out of the open section, or of the settings.
     Back,
     Toast(String),
@@ -101,8 +99,6 @@ impl SimpleComponent for Settings {
                             add_css_class: "flat",
                             set_tooltip_text: Some(&gettext("Back")),
                             update_property: &[gtk::accessible::Property::Label(&gettext("Back"))],
-                            #[watch]
-                            set_visible: model.is_collapsed,
                             connect_clicked[sender] => move |_| {
                                 let _ = sender.output(SettingsOutput::Back);
                             },
@@ -129,7 +125,6 @@ impl SimpleComponent for Settings {
         let toast = sender.input_sender().clone();
         let model = Settings {
             navigation: root.clone(),
-            is_collapsed: false,
             profile: Profile::new(store.clone(), toast.clone()),
             accounts: Accounts::new(),
             notifications: Notifications::new(&store, &root, toast.clone()),
@@ -231,7 +226,6 @@ impl SimpleComponent for Settings {
             SettingsMsg::StickersChanged => self.stickers.load(),
             SettingsMsg::FoldersChanged => self.folders.rebuild(),
             SettingsMsg::Accounts(rows) => self.accounts.show(rows),
-            SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
             SettingsMsg::Toast(text) => {
                 let _ = sender.output(SettingsOutput::Toast(text));
             }

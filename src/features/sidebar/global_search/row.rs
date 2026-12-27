@@ -6,7 +6,7 @@ use tdlib_rs::types::{FormattedText, Message};
 
 use super::collect::{Entries, Found, Section};
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE, Places, places_in};
+use crate::components::custom_emoji::{Places, places_in};
 use crate::libs::format;
 use crate::modules::message_body;
 use crate::modules::rich_text;
@@ -44,6 +44,54 @@ pub fn tile_data(store: &Store, found: Found) -> Option<ChatTileData> {
 
 pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
     let data = tile_data(store, found)?;
+    let tile = found_tile();
+    tile.bind(&data);
+
+    Some(gtk::ListBoxRow::builder().child(&tile.root).build())
+}
+
+/// A found message: its chat, or its sender while the search is in one chat, the date, and
+/// the text with the query in bold.
+pub fn message_row(
+    store: &Store,
+    message: &Message,
+    query: &str,
+    is_one_chat: bool,
+) -> Option<gtk::ListBoxRow> {
+    let chat = store.chats.get(&message.chat_id)?;
+    let (text, places) = excerpt(&message_body::formatted_of(message), query);
+    let author = store
+        .preview_author(chat, message)
+        .filter(|_| !is_one_chat)
+        .map(|name| format!("{name}: "))
+        .unwrap_or_default();
+    let who = if is_one_chat {
+        ChatTileData {
+            title: store.sender_name(&message.sender_id),
+            photo: store.sender_photo(&message.sender_id).cloned(),
+            ..Default::default()
+        }
+    } else {
+        ChatTileData::from_chat(store, chat, true)
+    };
+    let data = ChatTileData {
+        places: places.shifted(author.len() as u32),
+        ..who
+    };
+
+    let tile = found_tile();
+    let date = gtk::Label::builder()
+        .css_classes(["caption", "dim-label", "numeric"])
+        .label(format::format_date(message.date))
+        .build();
+    tile.add_title_end(&date);
+    tile.bind(&data);
+    let author = glib::markup_escape_text(&author);
+    tile.subtitle.set_markup(&format!("{author}{text}"));
+    Some(gtk::ListBoxRow::builder().child(&tile.root).build())
+}
+
+fn found_tile() -> ChatTile {
     let tile = ChatTile::new(TileLayout {
         avatar_size: 40,
         row_spacing: 0,
@@ -52,71 +100,14 @@ pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
         has_online_dot: false,
     });
     tile.root.set_margin_all(8);
-    tile.bind(&data);
-
-    Some(gtk::ListBoxRow::builder().child(&tile.root).build())
-}
-
-/// A message of a message tab: chat title, date, and the text with the query in bold.
-pub fn message_row(store: &Store, message: &Message, query: &str) -> Option<gtk::ListBoxRow> {
-    let chat = store.chats.get(&message.chat_id)?;
-    let title = store.display_title(chat);
-    let date = format!(
-        "{}, {}",
-        format::format_day(message.date),
-        format::format_time(message.date)
-    );
-    let (excerpt, places) = excerpt(&message_body::formatted_of(message), query);
-    let text = gtk::Label::builder()
-        .css_classes(["dim-label"])
-        .use_markup(true)
-        .label(&excerpt)
-        .xalign(0.0)
-        .single_line_mode(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .build();
-    let text = EmojiLabel::new(&text, PREVIEW_SIDE);
-    text.bind(places);
-    let text_root = &text.root;
-
-    relm4::view! {
-        root = gtk::Box {
-            set_orientation: gtk::Orientation::Vertical,
-            set_spacing: 4,
-            set_margin_all: 8,
-
-            gtk::Box {
-                set_spacing: 8,
-
-                gtk::Label {
-                    add_css_class: "heading",
-                    set_label: &title,
-                    set_xalign: 0.0,
-                    set_hexpand: true,
-                    set_ellipsize: gtk::pango::EllipsizeMode::End,
-                },
-
-                gtk::Label {
-                    add_css_class: "caption",
-                    add_css_class: "dim-label",
-                    add_css_class: "numeric",
-                    set_label: &date,
-                },
-            },
-
-            #[local_ref]
-            text_root -> gtk::Overlay {},
-        }
-    }
-
-    Some(gtk::ListBoxRow::builder().child(&root).build())
+    tile
 }
 
 /// Pango markup of one line of `text` around the first hit of `query`, the hit in bold.
 fn excerpt(text: &FormattedText, query: &str) -> (String, Places) {
     let text = rich_text::without_spoilers(text);
     let chars: Vec<char> = text.text.chars().collect();
-    let from = find(&chars, query).map_or(0, |at| at.saturating_sub(LEAD_CHARS));
+    let from = find(&chars, query).map_or(0, |at| lead_start(&chars, at));
     let rest: String = chars[from..].iter().collect();
     let rest = rich_text::part(&text, from, &rest).map(|(rest, _)| rest);
     let shown = message_body::formatted_snippet(&rest.unwrap_or_default());
@@ -136,6 +127,16 @@ fn excerpt(text: &FormattedText, query: &str) -> (String, Places) {
         None => format!("{lead}{}", escape(&line)),
     };
     (markup, places_in(&shown).shifted(lead.len() as u32))
+}
+
+/// Where the text before a hit begins to show: at a word, if one begins there.
+fn lead_start(chars: &[char], hit: usize) -> usize {
+    let from = hit.saturating_sub(LEAD_CHARS);
+    if from == 0 {
+        return 0;
+    }
+    let space = chars[from - 1..hit].iter().position(|c| c.is_whitespace());
+    space.map_or(from, |space| from + space)
 }
 
 fn escape(chars: &[char]) -> String {
@@ -158,32 +159,66 @@ fn find(chars: &[char], query: &str) -> Option<usize> {
     })
 }
 
-/// `title` names a section; one without a title gets no header.
+pub fn section_title(title: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes(["heading"])
+        .label(title)
+        .xalign(0.0)
+        .margin_start(12)
+        .margin_top(8)
+        .margin_bottom(4)
+        .build()
+}
+
+/// What stands above the first row of a section, if anything.
 pub fn set_headers(
     results: &gtk::ListBox,
     entries: &Entries,
-    title: fn(Section) -> Option<String>,
+    header: impl Fn(Section) -> Option<gtk::Widget> + 'static,
 ) {
     let entries = entries.clone();
     results.set_header_func(move |row, before| {
         let entries = entries.borrow();
         let section = |row: &gtk::ListBoxRow| {
-            usize::try_from(row.index())
-                .ok()
-                .and_then(|i| entries.get(i))
-                .map(|found| found.section)
+            let index = usize::try_from(row.index()).ok();
+            let entry = index.and_then(|index| entries.get(index));
+            entry.map_or(Section::Messages, |found| found.section)
         };
-        let shown = section(row).filter(|_| section(row) != before.and_then(section));
-        if let Some(title) = shown.and_then(title) {
-            let label = gtk::Label::new(Some(&title));
-            label.add_css_class("heading");
-            label.set_xalign(0.0);
-            label.set_margin_start(12);
-            label.set_margin_top(8);
-            label.set_margin_bottom(4);
-            row.set_header(Some(&label));
-        } else {
-            row.set_header(None::<&gtk::Widget>);
-        }
+        let is_first = before.is_none_or(|before| section(before) != section(row));
+        let shown = is_first.then(|| header(section(row))).flatten();
+        row.set_header(shown.as_ref());
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lead(text: &str, hit: &str) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let at = find(&chars, hit).expect("the text has the hit");
+        chars[lead_start(&chars, at)..].iter().collect()
+    }
+
+    #[test]
+    fn a_near_hit_keeps_the_whole_start() {
+        assert_eq!(
+            lead("Гірський похід у суботу", "похід"),
+            "Гірський похід у суботу"
+        );
+    }
+
+    #[test]
+    fn a_far_hit_starts_at_a_word() {
+        assert_eq!(
+            lead("We could meet at the old railway station", "station"),
+            "at the old railway station"
+        );
+    }
+
+    #[test]
+    fn a_hit_in_a_long_word_is_cut_anywhere() {
+        let lead = lead("https://example.com/a/very/long/address/hit", "hit");
+        assert_eq!(lead.chars().count(), LEAD_CHARS + "hit".len());
+    }
 }

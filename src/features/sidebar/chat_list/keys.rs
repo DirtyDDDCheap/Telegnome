@@ -8,7 +8,7 @@ use relm4::gtk::prelude::*;
 use relm4::typed_view::list::TypedListView;
 
 use super::row::ChatRow;
-use crate::features::sidebar::{RowKey, SelectDirection};
+use crate::features::sidebar::{RowKey, SelectDirection, archive};
 
 /// The highlight shows on the focused row while the list has this class.
 const HIGHLIGHT_CLASS: &str = "highlighting";
@@ -36,7 +36,8 @@ impl Highlight {
                 self.clear(rows);
                 open_neighbour(rows, direction);
             }
-            RowKey::OpenAt(position) => {
+            RowKey::OpenAt(number) => {
+                let position = first_chat(rows) + number;
                 if position < rows.selection_model.n_items() {
                     self.clear(rows);
                     rows.selection_model.set_selected(position);
@@ -94,20 +95,29 @@ fn show(rows: &Rows, position: u32) {
     rows.view.grab_focus();
 }
 
+/// The archive's row is above the chats.
+fn first_chat(rows: &Rows) -> u32 {
+    let first = rows.get_visible(0);
+    u32::from(first.is_some_and(|row| row.borrow().id == archive::ROW_ID))
+}
+
 /// Around the ends too. The focus stays where it is, in the message box as a rule.
 fn open_neighbour(rows: &Rows, direction: SelectDirection) {
-    let count = rows.selection_model.n_items();
+    let first = first_chat(rows);
+    let count = rows.selection_model.n_items() - first;
     if count == 0 {
         return;
     }
     let selected = rows.selection_model.selected();
-    let position = match (direction, selected == gtk::INVALID_LIST_POSITION) {
+    let is_none = selected == gtk::INVALID_LIST_POSITION;
+    let selected = selected.saturating_sub(first);
+    let position = match (direction, is_none) {
         (SelectDirection::Next, true) => 0,
         (SelectDirection::Previous, true) => count - 1,
         (SelectDirection::Next, false) => (selected + 1) % count,
         (SelectDirection::Previous, false) => (selected + count - 1) % count,
     };
-    rows.selection_model.set_selected(position);
+    rows.selection_model.set_selected(first + position);
     rows.view
-        .scroll_to(position, gtk::ListScrollFlags::NONE, None);
+        .scroll_to(first + position, gtk::ListScrollFlags::NONE, None);
 }

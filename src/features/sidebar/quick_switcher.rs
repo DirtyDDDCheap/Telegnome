@@ -126,10 +126,13 @@ pub fn present(
 
 impl Switcher {
     fn connect(self: &Rc<Self>, entry: &gtk::SearchEntry) {
-        row::set_headers(&self.list, &self.entries, |section| match section {
-            Section::Recent => Some(gettext("Recent")),
-            Section::Popular => Some(gettext("Popular")),
-            Section::Chats | Section::Global => None,
+        row::set_headers(&self.list, &self.entries, |section| {
+            let title = match section {
+                Section::Recent => gettext("Recent"),
+                Section::Popular => gettext("Popular"),
+                Section::Chats | Section::Global | Section::Messages => return None,
+            };
+            Some(row::section_title(&title).upcast())
         });
 
         let this = Rc::downgrade(self);

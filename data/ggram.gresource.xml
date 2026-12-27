@@ -10,7 +10,6 @@
     <file alias="ggram-archive-symbolic.svg">icons/ggram-archive-symbolic.svg</file>
     <file alias="ggram-attach-symbolic.svg">icons/ggram-attach-symbolic.svg</file>
     <file alias="ggram-back-symbolic.svg">icons/ggram-back-symbolic.svg</file>
-    <file alias="ggram-chats-filled-symbolic.svg">icons/ggram-chats-filled-symbolic.svg</file>
     <file alias="ggram-channel-symbolic.svg">icons/ggram-channel-symbolic.svg</file>
     <file alias="ggram-chats-symbolic.svg">icons/ggram-chats-symbolic.svg</file>
     <file alias="ggram-check-symbolic.svg">icons/ggram-check-symbolic.svg</file>
@@ -23,9 +22,7 @@
     <file alias="ggram-calendar-symbolic.svg">icons/ggram-calendar-symbolic.svg</file>
     <file alias="ggram-bell-symbolic.svg">icons/ggram-bell-symbolic.svg</file>
     <file alias="ggram-device-symbolic.svg">icons/ggram-device-symbolic.svg</file>
-    <file alias="ggram-calls-filled-symbolic.svg">icons/ggram-calls-filled-symbolic.svg</file>
     <file alias="ggram-calls-symbolic.svg">icons/ggram-calls-symbolic.svg</file>
-    <file alias="ggram-contacts-filled-symbolic.svg">icons/ggram-contacts-filled-symbolic.svg</file>
     <file alias="ggram-contacts-symbolic.svg">icons/ggram-contacts-symbolic.svg</file>
     <file alias="ggram-copy-symbolic.svg">icons/ggram-copy-symbolic.svg</file>
     <file alias="ggram-delete-symbolic.svg">icons/ggram-delete-symbolic.svg</file>
@@ -82,7 +79,6 @@
     <file alias="ggram-search-symbolic.svg">icons/ggram-search-symbolic.svg</file>
     <file alias="ggram-select-symbolic.svg">icons/ggram-select-symbolic.svg</file>
     <file alias="ggram-send-symbolic.svg">icons/ggram-send-symbolic.svg</file>
-    <file alias="ggram-settings-filled-symbolic.svg">icons/ggram-settings-filled-symbolic.svg</file>
     <file alias="ggram-settings-symbolic.svg">icons/ggram-settings-symbolic.svg</file>
     <file alias="ggram-star-symbolic.svg">icons/ggram-star-symbolic.svg</file>
     <file alias="ggram-stop-symbolic.svg">icons/ggram-stop-symbolic.svg</file>

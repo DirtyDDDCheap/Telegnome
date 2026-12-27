@@ -11,6 +11,9 @@ const COPY_SCHEME: &str = "ggram-copy:";
 /// The scheme of a time in a text, in seconds.
 const TIME_SCHEME: &str = "ggram-time:";
 
+/// The scheme of a #hashtag or $CASHTAG in a text.
+const TAG_SCHEME: &str = "ggram-tag:";
+
 /// Someone a link leads to inside Telegram.
 #[derive(Debug, PartialEq)]
 pub enum Person {
@@ -29,6 +32,24 @@ pub fn copy_link(text: &str) -> String {
 pub fn text_to_copy(uri: &str) -> Option<String> {
     let text = uri.strip_prefix(COPY_SCHEME)?;
     glib::Uri::unescape_string(text, None).map(Into::into)
+}
+
+pub fn tag_link(tag: &str) -> String {
+    format!("{TAG_SCHEME}{}", glib::Uri::escape_string(tag, None, true))
+}
+
+/// The tag of a [`tag_link`].
+pub fn tag(uri: &str) -> Option<String> {
+    let tag = uri.strip_prefix(TAG_SCHEME)?;
+    glib::Uri::unescape_string(tag, None).map(Into::into)
+}
+
+/// The window searches a tag; the chat is where it was clicked, 0 without one.
+pub const TAG_ACTION: &str = "win.search-tag";
+
+pub fn search_tag(parent: &impl IsA<gtk::Widget>, tag: &str, chat_id: Option<i64>) {
+    let target = (tag, chat_id.unwrap_or_default()).to_variant();
+    let _ = parent.activate_action(TAG_ACTION, Some(&target));
 }
 
 pub fn time_link(seconds: i32) -> String {
@@ -99,7 +120,9 @@ pub fn is_telegram(uri: &str) -> bool {
 }
 
 pub fn open(parent: &impl IsA<gtk::Widget>, uri: &str) {
-    if is_telegram(uri) {
+    if let Some(tag) = tag(uri) {
+        search_tag(parent, &tag, None);
+    } else if is_telegram(uri) {
         let _ = parent.activate_action(TELEGRAM_ACTION, Some(&uri.to_variant()));
     } else {
         ask_to_open(parent, uri);

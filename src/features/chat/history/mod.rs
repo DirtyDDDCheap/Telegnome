@@ -1416,6 +1416,9 @@ impl MessageHistory {
             let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
             return;
         }
+        if let Some(tag) = links::tag(uri) {
+            return links::search_tag(root, &tag, self.chat_id);
+        }
         match links::person(uri) {
             Some(Person::User(user_id)) => self.open_user(user_id, HistoryMsg::ShowChat, sender),
             Some(Person::Username(name)) => {

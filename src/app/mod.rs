@@ -54,6 +54,7 @@ use session::{Replay, Target};
 
 const COLLAPSED_SIDEBAR_MIN_WIDTH: f64 = 0.0;
 const COLLAPSED_SIDEBAR_MAX_WIDTH: f64 = 10_000.0;
+const ARCHIVED_CHATS: i32 = 20;
 const QUIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 /// How long a deleted message can be brought back with Undo.
 const DELETE_UNDO_SECONDS: u32 = 5;
@@ -125,6 +126,24 @@ const ACTIONS: &[WindowAction] = &[
         title: || gettext("Settings"),
         accels: &["<Control>comma"],
         msg: || AppMsg::ShowSettings,
+    },
+    WindowAction {
+        name: "chats",
+        title: || gettext("Chats"),
+        accels: &[],
+        msg: || AppMsg::ShowPage(Page::Chats),
+    },
+    WindowAction {
+        name: "contacts",
+        title: || gettext("Contacts"),
+        accels: &[],
+        msg: || AppMsg::ShowPage(Page::Contacts),
+    },
+    WindowAction {
+        name: "calls",
+        title: || gettext("Calls"),
+        accels: &[],
+        msg: || AppMsg::ShowPage(Page::Calls),
     },
     WindowAction {
         name: "toggle-sidebar",
@@ -328,7 +347,6 @@ pub enum AppMsg {
     AccountMenu,
     /// Counts from 0.
     OpenChatAt(u32),
-    LeaveArchive,
     /// To the chat or profile that was open before.
     Back,
     Collapsed(bool),
@@ -339,6 +357,8 @@ pub enum AppMsg {
     SelectFolder(i32),
     Search,
     SearchMessages,
+    /// A hashtag, and the chat to search it in first.
+    SearchTag(String, Option<i64>),
     QuickSearch,
     Record,
     ShowSettings,
@@ -358,7 +378,8 @@ pub enum AppMsg {
     },
     /// The open chat's draft is stored: TDLib can close.
     DraftSaved,
-    ShowArchive(bool),
+    /// Asks the sidebar for it, which answers with `Page`.
+    ShowPage(Page),
     NewGroup,
     NewChannel,
     ShowShortcuts,
@@ -502,7 +523,6 @@ impl Component for App {
                 SidebarOutput::NewGroup => AppMsg::NewGroup,
                 SidebarOutput::NewChannel => AppMsg::NewChannel,
                 SidebarOutput::Page(page) => AppMsg::Page(page),
-                SidebarOutput::LeaveArchive => AppMsg::LeaveArchive,
                 SidebarOutput::Toast(text) => AppMsg::Toast(text),
             },
         );
@@ -687,7 +707,7 @@ impl Component for App {
                 self.after_unlock = Some((id, chat_id));
             }
             AppMsg::AddAccount => self.add_account(&sender),
-            AppMsg::CancelLogin => self.cancel_login(root, &sender),
+            AppMsg::CancelLogin => self.cancel_login(&sender),
             AppMsg::SwitchAccount(position) => {
                 if let Some(id) = self.accounts.at(position as usize) {
                     self.switch_account(id, &sender);
@@ -799,7 +819,7 @@ impl Component for App {
             AppMsg::Escape | AppMsg::StepBack if self.page == Page::Settings => {
                 self.settings.emit(SettingsMsg::Back);
             }
-            AppMsg::Escape if self.page != Page::Chats => {
+            AppMsg::Escape | AppMsg::StepBack if self.page != Page::Chats => {
                 self.sidebar.emit(SidebarMsg::ShowPage(Page::Chats));
             }
             AppMsg::Escape if self.shows_list(&widgets.split_view) => {
@@ -843,9 +863,6 @@ impl Component for App {
             AppMsg::OpenChatAt(position) => {
                 self.sidebar.emit(SidebarMsg::Key(RowKey::OpenAt(position)));
             }
-            AppMsg::LeaveArchive => {
-                let _ = gtk::prelude::WidgetExt::activate_action(root, "win.archived", None);
-            }
             AppMsg::Back => self.chat_page.emit(ChatPageMsg::Back),
             AppMsg::Page(page) => {
                 let was_away = self.page != Page::Chats;
@@ -873,8 +890,9 @@ impl Component for App {
             }
             AppMsg::SettingsBack => {
                 self.shows_settings = false;
-                self.is_sidebar_hidden = false;
-                widgets.split_view.set_show_sidebar(true);
+                if widgets.split_view.is_collapsed() {
+                    widgets.split_view.set_show_sidebar(true);
+                }
                 self.sidebar.emit(SidebarMsg::ShowPage(Page::Chats));
             }
             AppMsg::ToggleSidebar => {
@@ -894,7 +912,6 @@ impl Component for App {
                     !self.is_sidebar_hidden
                 });
                 self.chat_page.emit(ChatPageMsg::SetCollapsed(is_collapsed));
-                self.settings.emit(SettingsMsg::SetCollapsed(is_collapsed));
                 self.sidebar.emit(SidebarMsg::Collapsed(is_collapsed));
             }
             AppMsg::SelectChat(direction) => {
@@ -910,6 +927,13 @@ impl Component for App {
                 self.chat_page.emit(ChatPageMsg::Search);
             }
             AppMsg::SearchMessages => self.search(&widgets.split_view),
+            AppMsg::SearchTag(tag, chat_id) => {
+                if let Some(dialog) = root.visible_dialog() {
+                    dialog.close();
+                }
+                self.reveal_list(&widgets.split_view);
+                self.sidebar.emit(SidebarMsg::SearchTag { tag, chat_id });
+            }
             AppMsg::QuickSearch => {
                 let input = sender.input_sender().clone();
                 let open_chat = self.open_chat;
@@ -930,9 +954,10 @@ impl Component for App {
                 self.chat_page.emit(ChatPageMsg::Record);
             }
             AppMsg::Record => {}
-            AppMsg::ShowSettings => {
-                self.reveal_sidebar(&widgets.split_view);
-                self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings));
+            AppMsg::ShowSettings => self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings)),
+            AppMsg::ShowPage(page) => {
+                self.reveal_list(&widgets.split_view);
+                self.sidebar.emit(SidebarMsg::ShowPage(page));
             }
             AppMsg::BadgeChanged => self.sidebar.emit(SidebarMsg::UnreadChanged),
             AppMsg::LookChanged => self.chat_page.emit(ChatPageMsg::LookChanged),
@@ -964,7 +989,6 @@ impl Component for App {
                 }
             }
             AppMsg::DraftSaved => self.on_draft_saved(root, &sender),
-            AppMsg::ShowArchive(is_shown) => self.sidebar.emit(SidebarMsg::ShowArchive(is_shown)),
             AppMsg::NewGroup => {
                 self.new_group.emit(NewGroupMsg::Open);
                 self.new_group.widget().present(Some(root));
@@ -1057,10 +1081,7 @@ impl App {
     }
 
     fn search(&mut self, split_view: &adw::OverlaySplitView) {
-        self.reveal_sidebar(split_view);
-        if split_view.is_collapsed() {
-            split_view.set_show_sidebar(true);
-        }
+        self.reveal_list(split_view);
         self.sidebar.emit(SidebarMsg::FocusSearch);
     }
 
@@ -1246,13 +1267,12 @@ fn load_main_chat_list(sender: &ComponentSender<App>) {
     let sender = sender.clone();
     relm4::spawn(async move {
         let chat_list = Some(tdlib_rs::enums::ChatList::Main);
-        run(tdlib_rs::functions::load_chats(
-            chat_list,
-            100,
-            tdlib::client_id(),
-        ))
-        .await;
+        let client = tdlib::client_id();
+        run(tdlib_rs::functions::load_chats(chat_list, 100, client)).await;
         sender.input(AppMsg::ChatsLoaded);
+        // The first row of the chat list names some of them. Fails when there are none.
+        let archive = Some(tdlib_rs::enums::ChatList::Archive);
+        let _ = tdlib_rs::functions::load_chats(archive, ARCHIVED_CHATS, client).await;
     });
 }
 
@@ -1321,6 +1341,23 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     });
     window.add_action(&link);
 
+    let tag = gio::SimpleAction::new(
+        links::TAG_ACTION.trim_start_matches("win."),
+        Some(&<(String, i64)>::static_variant_type()),
+    );
+    let input = sender.input_sender().clone();
+    tag.connect_activate(move |_, target| {
+        if let Some((tag, chat_id)) = target.and_then(|it| it.get::<(String, i64)>()) {
+            let chat_id = Some(chat_id).filter(|&id| id != 0);
+            let input = input.clone();
+            relm4::spawn_local(async move {
+                let (tag, chat_id) = global_search::messages::place_of(&tag, chat_id).await;
+                input.emit(AppMsg::SearchTag(tag, chat_id));
+            });
+        }
+    });
+    window.add_action(&tag);
+
     let ids = Some(<(i64, i64)>::static_variant_type());
     let name = viewer::SHOW_MESSAGE_ACTION.trim_start_matches("win.");
     let message = gio::SimpleAction::new(name, ids.as_deref());
@@ -1334,19 +1371,6 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
         }
     });
     window.add_action(&message);
-
-    // "Archived Chats" is a check item in the primary menu, so it keeps a boolean state.
-    let archived = gio::SimpleAction::new_stateful("archived", None, &false.to_variant());
-    let input = sender.input_sender().clone();
-    archived.connect_activate(move |action, _| {
-        let is_shown = !action
-            .state()
-            .and_then(|v| v.get::<bool>())
-            .unwrap_or_default();
-        action.set_state(&is_shown.to_variant());
-        input.emit(AppMsg::ShowArchive(is_shown));
-    });
-    window.add_action(&archived);
 
     let account = gio::SimpleAction::new("account", Some(glib::VariantTy::UINT32));
     let input = sender.input_sender().clone();

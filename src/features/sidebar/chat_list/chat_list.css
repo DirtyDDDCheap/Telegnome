@@ -75,6 +75,7 @@ listview.navigation-sidebar.chat-list > row:selected {
 }
 
 .chat-list .dim-label,
+.chat-list .archive-names,
 .chat-list .accent {
   font-size: 14px;
 }

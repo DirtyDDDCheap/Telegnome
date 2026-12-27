@@ -99,7 +99,7 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
             "ggram-close-symbolic"
         }
         "topic.close" => "ggram-lock-symbolic",
-        "topic.hide" | "topics.general" => "ggram-eye-symbolic",
+        "topic.hide" | "topics.general" | "archive.hide" => "ggram-eye-symbolic",
         "topic.link" | "msg.copy-link" => "ggram-link-symbolic",
         "topic.delete" => "ggram-delete-symbolic",
         "topics.messages" | "header.topics" => "ggram-chats-symbolic",

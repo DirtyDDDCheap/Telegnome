@@ -11,6 +11,8 @@ use crate::modules::store::Store;
 
 const SECTION_LIMIT: usize = 50;
 const SEARCH_LIMIT: i32 = 50;
+/// Chats found on Telegram that show before a click on "Show More".
+const GLOBAL_SHORT: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -19,6 +21,8 @@ pub enum Section {
     /// Found before, or opened lately in the quick switcher.
     Recent,
     Popular,
+    /// The rows below all others.
+    Messages,
 }
 
 /// One result row. A contact without a chat has only a user id.
@@ -82,6 +86,21 @@ pub fn local_matches(store: &Store, lists: &[TdChatList], query: &str) -> Vec<i6
     local.iter().map(|chat| chat.id).collect()
 }
 
+/// What shows of `found`, and whether that is all of the global section: nothing when it is
+/// short anyway.
+pub fn shorten(mut found: Vec<Found>, shows_all: Option<bool>) -> (Vec<Found>, Option<bool>) {
+    let is_global = |item: &Found| item.section == Section::Global;
+    let start = found.iter().position(is_global).unwrap_or(found.len());
+    if found.len() - start <= GLOBAL_SHORT {
+        return (found, None);
+    }
+    let shows_all = shows_all.unwrap_or_default();
+    if !shows_all {
+        found.truncate(start + GLOBAL_SHORT);
+    }
+    (found, Some(shows_all))
+}
+
 #[derive(Default)]
 pub struct Answers {
     pub local: Vec<i64>,
@@ -138,5 +157,32 @@ impl Answers {
             });
 
         chats.into_iter().chain(global).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(chats: usize, global: usize) -> Vec<Found> {
+        let item = |section| Found {
+            id: 1,
+            is_user: false,
+            section,
+        };
+        let chats = std::iter::repeat_n(item(Section::Chats), chats);
+        chats
+            .chain(std::iter::repeat_n(item(Section::Global), global))
+            .collect()
+    }
+
+    #[test]
+    fn only_a_long_global_section_is_shortened() {
+        let (shown, shows_all) = shorten(found(9, 5), None);
+        assert_eq!((shown.len(), shows_all), (14, None));
+        let (shown, shows_all) = shorten(found(9, 6), None);
+        assert_eq!((shown.len(), shows_all), (14, Some(false)));
+        let (shown, shows_all) = shorten(found(9, 6), Some(true));
+        assert_eq!((shown.len(), shows_all), (15, Some(true)));
     }
 }

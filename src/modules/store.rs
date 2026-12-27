@@ -543,6 +543,14 @@ impl Store {
         }
     }
 
+    /// A channel that anyone can find.
+    pub fn is_public_channel(&self, chat_id: i64) -> bool {
+        self.chats.get(&chat_id).is_some_and(|chat| {
+            let usernames = self.usernames(chat);
+            is_channel(chat) && usernames.is_some_and(|names| !names.active_usernames.is_empty())
+        })
+    }
+
     pub fn username_of(&self, user_id: i64) -> Option<&str> {
         let usernames = self.users.get(&user_id)?.usernames.as_ref()?;
         usernames.active_usernames.first().map(String::as_str)
