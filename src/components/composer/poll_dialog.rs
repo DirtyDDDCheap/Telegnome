@@ -8,8 +8,10 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{InputMessageContent, PollType};
-use tdlib_rs::types::{FormattedText, InputMessagePoll, PollTypeQuiz, PollTypeRegular};
+use tdlib_rs::enums::{InputMessageContent, InputPollType};
+use tdlib_rs::types::{
+    FormattedText, InputMessagePoll, InputPollOption, InputPollTypeQuiz, InputPollTypeRegular,
+};
 
 const MIN_OPTIONS: usize = 2;
 const MAX_OPTIONS: usize = 10;
@@ -281,19 +283,36 @@ impl PollDialog {
             let correct = filled
                 .iter()
                 .position(|(answer, _)| answer.correct.is_active())?;
-            PollType::Quiz(PollTypeQuiz {
-                correct_option_id: correct as i32,
+            InputPollType::Quiz(InputPollTypeQuiz {
+                correct_option_ids: vec![correct as i32],
                 explanation: plain(explanation),
+                explanation_media: None,
             })
         } else {
-            PollType::Regular(PollTypeRegular {
-                allow_multiple_answers: self.multiple.is_active(),
+            InputPollType::Regular(InputPollTypeRegular {
+                allow_adding_options: false,
             })
         };
         Some(InputMessageContent::InputMessagePoll(InputMessagePoll {
             question: plain(question),
-            options: filled.into_iter().map(|(_, text)| plain(text)).collect(),
+            options: filled
+                .into_iter()
+                .map(|(_, text)| InputPollOption {
+                    text: plain(text),
+                    media: None,
+                })
+                .collect(),
+            description: None,
+            media: None,
             is_anonymous: self.is_channel || self.anonymous.is_active(),
+            allows_multiple_answers: !self.quiz.is_active() && self.multiple.is_active(),
+            allows_revoting: !self.quiz.is_active(),
+            members_only: false,
+            country_codes: Vec::new(),
+            shuffle_options: false,
+            hide_results_until_closes: false,
+            open_period: 0,
+            close_date: 0,
             r#type,
         }))
     }

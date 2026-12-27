@@ -403,7 +403,7 @@ impl GlobalSearch {
         spawn_request(
             Kind::Local,
             Box::pin(async move {
-                let chats = functions::search_chats(q, SEARCH_LIMIT, client_id).await;
+                let chats = functions::search_chats(q, None, SEARCH_LIMIT, client_id).await;
                 chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
             }),
         );
@@ -411,7 +411,8 @@ impl GlobalSearch {
         spawn_request(
             Kind::Server,
             Box::pin(async move {
-                let chats = functions::search_chats_on_server(q, SEARCH_LIMIT, client_id).await;
+                let chats =
+                    functions::search_chats_on_server(q, None, SEARCH_LIMIT, client_id).await;
                 chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
             }),
         );
@@ -419,7 +420,7 @@ impl GlobalSearch {
         spawn_request(
             Kind::Public,
             Box::pin(async move {
-                let chats = functions::search_public_chats(q, client_id).await;
+                let chats = functions::search_public_chats(q, None, client_id).await;
                 chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
             }),
         );

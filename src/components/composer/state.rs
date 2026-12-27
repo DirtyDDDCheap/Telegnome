@@ -42,12 +42,14 @@ impl ComposeTarget {
                     message_id,
                     quote,
                     checklist_task_id: 0,
+                    poll_option_id: String::new(),
                 })
             }
             None => InputMessageReplyTo::Message(InputMessageReplyToMessage {
                 message_id,
                 quote,
                 checklist_task_id: 0,
+                poll_option_id: String::new(),
             }),
         }
     }

@@ -1,0 +1,162 @@
+/* The blocks of an Instant View page and of a rich message. Sizes after the macOS client's. */
+.page-title {
+  font-size: 28px;
+  line-height: 35px;
+  font-weight: 800;
+}
+
+.page-subtitle {
+  font-size: 19px;
+  line-height: 26px;
+  color: var(--fg-dim);
+}
+
+.page-kicker {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.page-header {
+  font-size: 23px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+.page-subheader {
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 700;
+}
+
+.page-text {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.page-caption {
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--fg-dim);
+}
+
+.page-credit {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-dim);
+}
+
+.page-code {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+  font-family: var(--monospace-font-family);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.page-quote {
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--accent-bg);
+}
+
+.page-pull-quote {
+  font-size: 19px;
+  line-height: 27px;
+  font-style: italic;
+}
+
+.page-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.page-row label.page-credit {
+  font-weight: 400;
+}
+
+.page-details > box > title > expander {
+  margin-right: 8px;
+}
+
+.page-table.bordered {
+  border: 1px solid var(--border);
+}
+
+.page-cell {
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.page-cell.header {
+  font-weight: 700;
+}
+
+.page-cell.header,
+.page-cell.striped {
+  background-color: var(--hover);
+}
+
+.bordered > .page-cell {
+  box-shadow: inset 0 0 0 0.5px var(--border);
+}
+
+.page-h1 { font-size: 26px; line-height: 33px; font-weight: 700; }
+.page-h2 { font-size: 23px; line-height: 30px; font-weight: 700; }
+.page-h3 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.page-h4 { font-size: 18px; line-height: 24px; font-weight: 700; }
+.page-h5 { font-size: 17px; line-height: 23px; font-weight: 600; }
+.page-h6 { font-size: 15px; line-height: 21px; font-weight: 600; }
+
+.page-thinking {
+  font-style: italic;
+  color: var(--fg-dim);
+}
+
+.page-quote-button {
+  padding: 0 4px;
+  min-height: 24px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.page-button {
+  padding: 6px 14px;
+}
+
+.page-button.blue { background-color: var(--accent-bg); color: var(--accent-on); }
+.page-button.red { background-color: var(--destructive-bg-color); color: var(--destructive-fg-color); }
+.page-button.green { background-color: var(--success-bg-color); color: var(--success-fg-color); }
+.page-button.link { background: none; color: var(--accent); }
+
+.page-table.compact > .page-cell {
+  padding: 4px 6px;
+}
+
+/* A message's text is smaller than a page's, and so is all that goes with it. */
+.rich-message .page-text { font-size: 15px; line-height: 21px; }
+.rich-message .page-caption { font-size: 13px; line-height: 18px; color: inherit; opacity: 0.7; }
+.rich-message .page-credit { font-size: 12px; line-height: 16px; color: inherit; opacity: 0.7; }
+.rich-message .page-code { padding: 8px 10px; border-radius: 8px; line-height: 19px; }
+.rich-message .page-quote { padding: 0 0 0 10px; }
+.rich-message .page-pull-quote { font-size: 16px; line-height: 23px; }
+.rich-message .page-cell { padding: 6px 8px; font-size: 14px; line-height: 20px; }
+.rich-message .page-subheader { font-size: 15px; line-height: 21px; }
+.rich-message .page-h1 { font-size: 22px; line-height: 28px; }
+.rich-message .page-h2 { font-size: 20px; line-height: 26px; }
+.rich-message .page-h3 { font-size: 18px; line-height: 24px; }
+.rich-message .page-h4 { font-size: 16px; line-height: 22px; }
+.rich-message .page-h5 { font-size: 15px; line-height: 21px; }
+.rich-message .page-h6 { font-size: 14px; line-height: 20px; }
+
+/* Formulas are built from boxes, see components/page/formula.rs. */
+.formula {
+  font-family: "STIX Two Math", "Latin Modern Math", "DejaVu Math TeX Gyre", serif;
+  font-size: 1.2em;
+}
+
+.formula .script { font-size: 0.72em; }
+.formula .big { font-size: 1.7em; line-height: 1; }
+.formula .fraction-line { min-height: 1px; background-color: currentColor; }
+.formula .root { border-top: 1px solid currentColor; padding: 1px 2px 0; }

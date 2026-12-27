@@ -176,7 +176,11 @@ impl MessageHistory {
 fn quote(source: &FormattedText, selection: &Selection) -> Option<InputTextQuote> {
     let (mut text, position) = rich_text::part(source, selection.start, &selection.text)?;
     text.entities.retain(|entity| can_be_quoted(&entity.r#type));
-    Some(InputTextQuote { text, position })
+    Some(InputTextQuote {
+        text,
+        rich_texts: Vec::new(),
+        position,
+    })
 }
 
 /// The only entities that Telegram keeps in quotes.

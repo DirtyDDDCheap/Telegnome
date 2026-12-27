@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::components::composer::{EditTarget, MediaTarget};
+use crate::features::article;
 
 impl MessageHistory {
     /// Arrow up in the empty composer.
@@ -45,6 +46,7 @@ impl MessageHistory {
                 caption: clicked.formatted.unwrap_or_default(),
                 is_document,
             }),
+            rich: row.rich.map(|rich| Box::new((*rich.shown()).clone())),
         };
 
         // Telegram allows it only for a while after sending.
@@ -77,8 +79,22 @@ async fn can_edit(
         }
         _ => text.can_edit_media,
     };
+    let rich = match target.rich {
+        Some(rich) if !rich.is_full => {
+            let request =
+                functions::get_full_rich_message(chat_id, target.message_id, tdlib::client_id());
+            let enums::RichMessage::RichMessage(full) = request.await?;
+            Some(Box::new(full))
+        }
+        rich => rich,
+    };
+    if rich.as_ref().is_some_and(|rich| !article::can_edit(rich)) {
+        let message = gettext("This message has parts that can't be edited here");
+        return Err(tdlib_rs::types::Error { code: 0, message });
+    }
     Ok(Some(EditTarget {
         media: target.media.filter(|_| can_edit_media),
+        rich,
         ..target
     }))
 }

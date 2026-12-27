@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Fedora 45 = GNOME 50 SDK: GTK 4.24, libadwaita 1.10, Rust 1.100, and the
-# LLVM C++ runtime (libc++, libc++abi, libunwind) the prebuilt static TDLib links against.
+# LLVM C++ runtime (libc++, libc++abi, libunwind) that the static TDLib links against.
 FROM registry.fedoraproject.org/fedora:45 AS dev
 RUN dnf install -y --setopt=install_weak_deps=False \
       cargo rust rustfmt clippy gcc pkgconf-pkg-config \
@@ -34,6 +34,12 @@ RUN dnf install -y --setopt=install_weak_deps=False thorvg-devel && dnf clean al
 
 # Faster linking: mold through clang, set up in .cargo/config.toml.
 RUN dnf install -y --setopt=install_weak_deps=False mold clang && dnf clean all
+
+# Builds TDLib (scripts/tdlib.sh).
+RUN dnf install -y --setopt=install_weak_deps=False \
+      cmake ninja-build gperf git perl make lld libcxx-static \
+      zlib-ng-compat-devel zlib-ng-compat-static \
+ && dnf clean all
 
 ENV CARGO_HOME=/cargo \
     CARGO_TARGET_DIR=/cargo-target \

@@ -617,6 +617,7 @@ fn scene_photo(scene: Scene, file_id: i64, caption: FormattedText) -> MessageCon
 
     let file = &media_files().scenes[scene as usize];
     MessageContent::MessagePhoto(MessagePhoto {
+        video: None,
         photo: Photo {
             has_stickers: false,
             minithumbnail: Some(Minithumbnail {

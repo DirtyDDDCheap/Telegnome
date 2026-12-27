@@ -36,3 +36,7 @@ debug = false
 [profile.release]
 lto = "thin"
 strip = true
+
+# tdlib-rs with the schema of a newer TDLib than its last release has.
+[patch.crates-io]
+tdlib-rs = { path = "vendor/tdlib-rs" }

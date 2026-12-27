@@ -45,7 +45,8 @@ impl Card {
         match self {
             Card::Poll(poll) => {
                 !poll.is_closed
-                    && matches!(poll.r#type, PollType::Regular(_))
+                    && poll.allows_revoting
+                    && matches!(poll.r#type, PollType::Regular)
                     && poll.options.iter().any(|option| option.is_chosen)
             }
             Card::Contact(_) | Card::Call { .. } => false,
@@ -163,7 +164,7 @@ fn poll_kind(poll: &Poll) -> String {
 }
 
 fn fill_choices(root: &gtk::Box, chat_id: i64, message_id: i64, poll: &Poll) {
-    let takes_many = matches!(&poll.r#type, PollType::Regular(kind) if kind.allow_multiple_answers);
+    let takes_many = poll.allows_multiple_answers;
     let mut checks = Vec::new();
     for (index, option) in poll.options.iter().enumerate() {
         let text = label(&option.text.text, &[]);
@@ -225,11 +226,11 @@ fn picked(checks: &[glib::WeakRef<gtk::CheckButton>]) -> Vec<i32> {
 
 fn fill_results(root: &gtk::Box, poll: &Poll) {
     let correct = match &poll.r#type {
-        PollType::Quiz(quiz) => Some(quiz.correct_option_id),
-        PollType::Regular(_) => None,
+        PollType::Quiz(quiz) => Some(&quiz.correct_option_ids),
+        PollType::Regular => None,
     };
     for (index, option) in poll.options.iter().enumerate() {
-        let is_correct = correct == Some(index as i32);
+        let is_correct = correct.is_some_and(|ids| ids.contains(&(index as i32)));
         let is_wrong = correct.is_some() && option.is_chosen && !is_correct;
 
         let line = gtk::Box::builder().spacing(8).build();

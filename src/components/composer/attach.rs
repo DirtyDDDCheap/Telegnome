@@ -7,8 +7,8 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{self, gio};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::types::{
-    Contact, FormattedText, InputFileLocal, InputMessageContact, InputMessageDocument,
-    InputMessagePhoto,
+    Contact, FormattedText, InputDocument, InputFileLocal, InputMessageContact,
+    InputMessageDocument, InputMessagePhoto, InputPhoto,
 };
 
 use crate::features::contacts::picker;
@@ -84,19 +84,24 @@ pub fn file_content(
 
     if !as_photo {
         return InputMessageContent::InputMessageDocument(InputMessageDocument {
-            document: file,
-            thumbnail: None,
-            // An album holds one type only.
-            disable_content_type_detection: is_album,
+            document: InputDocument {
+                document: file,
+                thumbnail: None,
+                // An album holds one type only.
+                disable_content_type_detection: is_album,
+            },
             caption,
         });
     }
     InputMessageContent::InputMessagePhoto(InputMessagePhoto {
-        photo: file,
-        thumbnail: None,
-        added_sticker_file_ids: Vec::new(),
-        width: 0,
-        height: 0,
+        photo: InputPhoto {
+            photo: file,
+            thumbnail: None,
+            video: None,
+            added_sticker_file_ids: Vec::new(),
+            width: 0,
+            height: 0,
+        },
         caption,
         show_caption_above_media: false,
         self_destruct_type: None,

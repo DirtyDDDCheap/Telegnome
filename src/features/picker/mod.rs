@@ -20,7 +20,8 @@ use relm4::{adw, gtk};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Animation, File, InputFileId, InputMessageAnimation, InputMessageSticker, Sticker,
+    Animation, File, InputAnimation, InputFileId, InputMessageAnimation, InputMessageSticker,
+    InputSticker, Sticker,
 };
 
 use crate::components::custom_emoji;
@@ -533,22 +534,26 @@ fn content_of(item: &Item) -> Option<InputMessageContent> {
 
 fn sticker_content(sticker: &Sticker) -> InputMessageContent {
     InputMessageContent::InputMessageSticker(InputMessageSticker {
-        sticker: input(&sticker.sticker),
-        thumbnail: None,
-        width: sticker.width,
-        height: sticker.height,
+        sticker: InputSticker {
+            sticker: input(&sticker.sticker),
+            thumbnail: None,
+            width: sticker.width,
+            height: sticker.height,
+        },
         emoji: sticker.emoji.clone(),
     })
 }
 
 fn gif_content(gif: &Animation) -> InputMessageContent {
     InputMessageContent::InputMessageAnimation(InputMessageAnimation {
-        animation: input(&gif.animation),
-        thumbnail: None,
-        added_sticker_file_ids: Vec::new(),
-        duration: gif.duration,
-        width: gif.width,
-        height: gif.height,
+        animation: InputAnimation {
+            animation: input(&gif.animation),
+            thumbnail: None,
+            added_sticker_file_ids: Vec::new(),
+            duration: gif.duration,
+            width: gif.width,
+            height: gif.height,
+        },
         caption: None,
         show_caption_above_media: false,
         has_spoiler: false,

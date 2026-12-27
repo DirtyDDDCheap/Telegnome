@@ -14,7 +14,7 @@ use crate::modules::message_body::{self, MessageBody};
 
 pub fn content(content: &MessageContent) -> String {
     match MessageBody::of(content) {
-        MessageBody::Text(text) => formatted(text),
+        MessageBody::Text(text) => formatted(&text),
         body => glib::markup_escape_text(&body.summary()).into(),
     }
 }

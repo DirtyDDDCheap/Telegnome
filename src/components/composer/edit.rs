@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Error, File, FormattedText};
+use tdlib_rs::types::{Error, File, FormattedText, RichMessage};
 
 use super::attach::{file_content, is_photo};
 use super::drafts::parse_markdown;
@@ -21,6 +21,8 @@ pub struct EditTarget {
     pub is_caption: bool,
     /// `None` when Telegram doesn't let the file change.
     pub media: Option<MediaTarget>,
+    /// Set for an article, which has its own editor.
+    pub rich: Option<Box<RichMessage>>,
 }
 
 /// Where a new file goes. In an album it is the clicked picture, which may be another message

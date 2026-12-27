@@ -118,7 +118,7 @@ pub fn shortcuts() -> impl Iterator<Item = (String, &'static str)> {
     commands.map(|command| ((command.label)().replace('…', ""), command.accel))
 }
 
-fn edit_link(view: &gtk::TextView, text: &RichText) {
+pub fn edit_link(view: &gtk::TextView, text: &RichText) {
     let target = text.link_target();
     let label = adw::EntryRow::builder()
         .title(gettext("Text"))

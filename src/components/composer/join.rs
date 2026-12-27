@@ -1,3 +1,5 @@
+use gettextrs::gettext;
+use tdlib_rs::enums::ChatJoinResult;
 use tdlib_rs::functions;
 use tdlib_rs::types::Error;
 
@@ -10,5 +12,11 @@ pub fn can_join(store: &Store, chat_id: Option<i64>) -> Option<bool> {
 }
 
 pub async fn join(chat_id: i64) -> Result<(), Error> {
-    functions::join_chat(chat_id, tdlib::client_id()).await
+    match functions::join_chat(chat_id, tdlib::client_id()).await? {
+        ChatJoinResult::Success(_) | ChatJoinResult::RequestSent => Ok(()),
+        ChatJoinResult::GuardBotApprovalRequired(_) | ChatJoinResult::Declined => Err(Error {
+            code: 403,
+            message: gettext("A bot of this chat decides who may join"),
+        }),
+    }
 }

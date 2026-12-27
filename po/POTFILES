@@ -11,6 +11,7 @@ src/components/composer/camera_dialog.rs
 src/components/composer/caption.rs
 src/components/composer/channel.rs
 src/components/composer/format.rs
+src/components/composer/join.rs
 src/components/composer/mod.rs
 src/components/composer/paste.rs
 src/components/composer/poll_dialog.rs
@@ -22,8 +23,16 @@ src/components/links.rs
 src/components/media_drag.rs
 src/components/message_bubble/card.rs
 src/components/message_bubble/mod.rs
+src/components/message_bubble/rich.rs
 src/components/message_bubble/stats.rs
+src/components/page/mod.rs
 src/components/widgets.rs
+src/features/article/cell.rs
+src/features/article/editor.rs
+src/features/article/format.rs
+src/features/article/formula.rs
+src/features/article/mod.rs
+src/features/article/table.rs
 src/features/auth/mod.rs
 src/features/chat/history/delete.rs
 src/features/chat/history/edit.rs
@@ -47,7 +56,6 @@ src/features/folder_editor/mod.rs
 src/features/forward/mod.rs
 src/features/forward/pending.rs
 src/features/forward/request.rs
-src/features/instant_view/blocks.rs
 src/features/instant_view/mod.rs
 src/features/media/mod.rs
 src/features/media/playback.rs
@@ -92,4 +100,5 @@ src/modules/identity.rs
 src/modules/markup.rs
 src/modules/message_body.rs
 src/modules/preferences.rs
+src/modules/rich_message.rs
 src/modules/store.rs

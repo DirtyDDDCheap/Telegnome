@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use relm4::gtk::glib;
 use tdlib_rs::enums::{InputFile, InputMessageContent};
-use tdlib_rs::types::{InputFileLocal, InputMessageVoiceNote};
+use tdlib_rs::types::{InputFileLocal, InputMessageVoiceNote, InputVoiceNote};
 
 use crate::features::media::encode_waveform;
 use crate::libs::format::format_duration;
@@ -13,12 +13,14 @@ use crate::libs::recorder::Clip;
 
 pub fn voice_content(clip: &Clip) -> InputMessageContent {
     InputMessageContent::InputMessageVoiceNote(InputMessageVoiceNote {
-        voice_note: InputFile::Local(InputFileLocal {
-            path: clip.path.to_string_lossy().into_owned(),
-        }),
-        duration: clip.seconds,
-        // TDLib's bytes travel as base64 text.
-        waveform: glib::base64_encode(&encode_waveform(&clip.waveform)).into(),
+        voice_note: InputVoiceNote {
+            voice_note: InputFile::Local(InputFileLocal {
+                path: clip.path.to_string_lossy().into_owned(),
+            }),
+            duration: clip.seconds,
+            // TDLib's bytes travel as base64 text.
+            waveform: glib::base64_encode(&encode_waveform(&clip.waveform)).into(),
+        },
         self_destruct_type: None,
         caption: None,
     })

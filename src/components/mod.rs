@@ -15,6 +15,7 @@ pub mod link_card;
 pub mod links;
 pub mod media_drag;
 pub mod message_bubble;
+pub mod page;
 pub mod pane_resize;
 pub mod sticker_view;
 pub mod thumbnail;

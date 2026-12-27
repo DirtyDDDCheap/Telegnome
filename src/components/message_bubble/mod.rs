@@ -5,6 +5,7 @@ pub mod beside;
 pub mod bubble_media;
 pub mod card;
 pub mod picking;
+pub mod rich;
 pub mod stats;
 pub mod text_selection;
 
@@ -38,6 +39,7 @@ use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
 use picking::{PICK_ACTION, PickMark};
+use rich::{Rich, RichView};
 use stats::{Meta, STATS_ACTION, SharedStats, Stats};
 
 /// Messages from one sender closer together than this form one visual group.
@@ -136,6 +138,8 @@ pub struct MessageRow {
     pub summary: String,
     pub media: Option<Media>,
     pub card: Option<Card>,
+    /// Drawn instead of the text.
+    pub rich: Option<Rich>,
     /// The preview of a link in the text.
     pub link: Option<LinkCard>,
     /// Shared by the messages of one album; 0 for the others.
@@ -225,6 +229,7 @@ impl MessageRow {
         self.media = media::media_of(content);
         self.card = Card::of(content, self.is_outgoing);
         self.link = LinkCard::of(content);
+        self.rich = Rich::of(content);
         if let Some(Card::Call { call, .. }) = &self.card {
             self.summary = message_body::call_title(call, self.is_outgoing);
         }
@@ -246,7 +251,7 @@ impl MessageRow {
         self.markup = markup::content(content);
         self.plain = self.summary.clone();
         self.formatted = match body {
-            MessageBody::Text(text) => Some(text.clone()),
+            MessageBody::Text(text) => Some(text.into_owned()),
             _ => None,
         };
     }
@@ -489,6 +494,7 @@ pub struct MessageRowWidgets {
     media: MediaContent,
     album: AlbumContent,
     card: gtk::Box,
+    rich: RichView,
     link: LinkCardView,
     pills: reactions::Pills,
     /// (chat, message) of the bound message when it takes reactions, read on each menu opening.
@@ -575,6 +581,9 @@ impl RelmListItem for MessageRow {
         let (picture_box, file_card) = (&media.picture_box, &media.card);
         let album = AlbumContent::new();
         let album_root = &album.root;
+        let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
+        let rich = RichView::new(shown.clone());
+        let rich_root = &rich.root;
         let link = LinkCardView::new();
         let link_root = &link.root;
         let pills = reactions::Pills::new();
@@ -753,6 +762,9 @@ impl RelmListItem for MessageRow {
                                         set_visible: false,
                                     },
 
+                                    #[local_ref]
+                                    rich_root -> gtk::Box {},
+
                                     // A Grid sizes its columns from plain widths; a Box would measure
                                     // the wrapping text width-for-height (make bench: switch chat p95
                                     // 36 → 15 ms with the two valigns and hexpand above).
@@ -801,7 +813,7 @@ impl RelmListItem for MessageRow {
             // An `adw::Clamp` centers its child in what it doesn't use.
             clamp.set_halign(gtk::Align::Start);
             clamp.set_valign(gtk::Align::Start);
-            let starts: [&gtk::Widget; 7] = [
+            let starts: [&gtk::Widget; 8] = [
                 author.upcast_ref(),
                 forward.upcast_ref(),
                 reply.upcast_ref(),
@@ -809,6 +821,7 @@ impl RelmListItem for MessageRow {
                 album_root.upcast_ref(),
                 file_card.upcast_ref(),
                 card.upcast_ref(),
+                rich_root.upcast_ref(),
             ];
             for widget in starts {
                 widget.set_halign(gtk::Align::Start);
@@ -827,7 +840,6 @@ impl RelmListItem for MessageRow {
         let message_id: Rc<Cell<i64>> = Rc::default();
         let menu = gio::Menu::new();
         let reaction_target: Rc<Cell<Option<(i64, i64)>>> = Rc::default();
-        let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
         text_selection::install(&text, shown.clone());
         let open_menu = add_context_menu_with(
             &bubble,
@@ -930,6 +942,7 @@ impl RelmListItem for MessageRow {
                 media,
                 album,
                 card,
+                rich,
                 link,
                 pills,
                 reaction_target,
@@ -1062,15 +1075,20 @@ impl RelmListItem for MessageRow {
             widgets.retry.set_action_name(Some("msg.retry"));
         }
 
-        widgets.text.set_markup(self.shown_markup());
-        let emoji = self.shown_formatted_ref().map(custom_emoji::emoji_in);
+        let is_rich = self.rich.is_some();
+        widgets
+            .text
+            .set_markup(if is_rich { "" } else { self.shown_markup() });
+        let emoji = self.shown_formatted_ref().filter(|_| !is_rich);
+        let emoji = emoji.map(custom_emoji::emoji_in);
         widgets.light.text.bind(emoji.unwrap_or_default());
         // The minimum is for wrapping only: it would leave a gap after a short text.
         let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
         widgets
             .text
             .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
-        widgets.text.set_visible(!self.shown_text().is_empty());
+        let has_text = !is_rich && !self.shown_text().is_empty();
+        widgets.text.set_visible(has_text);
         // A picture without a caption carries the time on a chip over its corner.
         let date = self.date_label(is_list);
         widgets.date.set_date(&date);
@@ -1082,11 +1100,13 @@ impl RelmListItem for MessageRow {
                 | widgets.album.bind(self.album.as_ref(), !is_list, &date);
         widgets.light.show(self.highlight.borrow().as_ref());
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
+        widgets.rich.bind(self.chat_id, self.id, self.rich.as_ref());
         widgets.link.bind(self.id, self.link.as_ref());
         self.place_link(widgets);
         // The time goes to the end of what is wider than the text.
         let has_comments = self.shown_stats().1.comments.is_some();
         let is_at_end = self.card.is_some()
+            || is_rich
             || self.reply.is_some()
             || self.link.is_some()
             || self.is_captioned_media()
@@ -1094,7 +1114,7 @@ impl RelmListItem for MessageRow {
         widgets.date.root.set_hexpand(is_at_end && !is_list);
         widgets
             .text_row
-            .set_visible(!has_stamp && !(is_list && self.shown_text().is_empty()));
+            .set_visible(!has_stamp && !(is_list && !has_text));
         widgets.stats.show(self);
         widgets.pills.bind(self.id, &self.reactions, own_align);
         // Under the bubble, not under its tail.
@@ -1111,6 +1131,7 @@ impl RelmListItem for MessageRow {
         widgets.media.unbind();
         widgets.album.unbind();
         widgets.link.unbind();
+        widgets.rich.unbind();
     }
 }
 

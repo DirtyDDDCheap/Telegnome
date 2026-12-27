@@ -156,7 +156,7 @@ fn picture(kind: &LinkPreviewType) -> Option<Picture<'_>> {
     use LinkPreviewType as Kind;
     match kind {
         Kind::Article(link) => link.photo.as_ref().map(Picture::Photo),
-        Kind::App(link) => Some(Picture::Photo(&link.photo)),
+        Kind::App(link) => link.photo.as_ref().map(Picture::Photo),
         Kind::WebApp(link) => link.photo.as_ref().map(Picture::Photo),
         Kind::EmbeddedVideoPlayer(link) => {
             let photo = link.thumbnail.as_ref();

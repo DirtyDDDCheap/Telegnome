@@ -9,7 +9,7 @@ Scope: login (QR code from another device, with a countdown to the next QR link,
 |---|---|---|
 | Rust | edition 2024, rustc 1.100 | Fedora's toolchain in the container |
 | relm4 | 0.11, features `libadwaita`, `gnome_50` | Elm-style components; chosen for the least code |
-| tdlib-rs | 1.4, features `local-tdlib`, `static` | TDLib 1.8.61; prebuilt archive pinned by SHA-256 in `scripts/tdlib.sh`, unpacked into `build/tdlib` |
+| tdlib-rs | 1.4, features `local-tdlib`, `static` | TDLib 1.8.73; a copy of the crate with the newer API is in `vendor/tdlib-rs`, and `scripts/tdlib.sh` builds the library from a pinned commit into `build/tdlib` |
 | GTK / libadwaita | 4.24 / 1.10 | from Fedora 45 (GNOME 50 SDK) |
 
 Check the latest library versions in Context7 before changing dependencies.
@@ -21,7 +21,7 @@ Everything runs in a Podman container through `make`. Don't run `cargo` on the h
 | Command | What it does |
 |---|---|
 | `make build` | Build the dev image (Fedora 45) |
-| `build/tdlib/include` | Not a command: the build targets depend on it, and `scripts/tdlib.sh` downloads the TDLib archive, checks its hash and unpacks it into `build/tdlib` (`LOCAL_TDLIB_PATH` in `.cargo/config.toml`). Delete `build/tdlib` to fetch again |
+| `build/tdlib/include` | Not a command: the build targets depend on it, and `scripts/tdlib.sh` builds TDLib into `build/tdlib` (`LOCAL_TDLIB_PATH` in `.cargo/config.toml`), which takes a few minutes on 24 cores, once. Delete `build/tdlib` to build again; `build/tdlib-build` keeps the parts |
 | `make run` | Build and start the app; the window opens on the host Wayland session |
 | `make fast-check` | rustfmt check and clippy `-D warnings`, no tests. What a working session runs |
 | `make lint` | clippy `-D warnings` alone |
@@ -98,6 +98,9 @@ Rules:
 | `src/app/last_chat.rs` | Last opened chat, kept next to the TDLib database | — |
 | `src/modules/preferences.rs` | Local settings in `preferences.ini` next to the TDLib database: theme, accent override, chat wallpaper, Show Notifications, Message Preview (`show_preview`: off gives the body "New message", no sender), language (`load`, `update`, `save`); `app/notifications.rs` checks the switch; `main.rs` sets `LANGUAGE` from the language before gettext starts | — |
 | `src/features/settings/` | `Settings` component (owned by `App`, shown in the content stack; a Back button in its header while collapsed, `SettingsOutput::Back`): a `PreferencesPage` of profile header, appearance (theme, accent and Chat Wallpaper switch through `apply`, which sets the libadwaita accent variables and the wallpaper switch from a CSS provider), notifications (scope switches, Show Notifications and Message Preview), privacy (`UserPrivacySetting` rules as combo rows, other rule sets shown as Custom), devices (`getActiveSessions`, terminate one or all other sessions after a confirm), language (System, English or Українська, applied at the next start with a "Restart to apply" toast), chat folders (rename and delete from the store), language and Log Out (`win.log-out`). `RowGroup` replaces a section's rows on each load; errors go to `App` as toasts | — |
+| `src/components/page/` | The blocks of a rich message or an Instant View page as widgets (text, lists, tables, formulas, media, details), used by the message bubble and `features/instant_view` | — |
+| `src/modules/rich_message.rs` | Rich messages without widgets: plain text for previews, and `flatten` to formatted text for accounts that can't send rich ones | — |
+| `src/features/article/` | The window that writes or edits a rich message (attach menu, "Article"). `document.rs` turns blocks into lines and back, `editor.rs` holds them in one text view with its own undo; `can_edit` refuses messages with blocks it would lose | — |
 | `src/libs/keyring.rs` | The TDLib database key in the Secret Service (`oo7`): `database_key`, `store_database_key`, `delete_database_key`, attributes `application` and `database` | — |
 | `src/libs/paths.rs` | `data_file`: a file in ggram's data directory (`last-chat`, `preferences.ini`) | — |
 | `src/modules/markup.rs` | Telegram text entities → Pango markup (UTF-16 offsets, links); `first_link` gives the first link's target (the Links tab) | — |
@@ -217,7 +220,7 @@ Rules:
 
 ## Container gotchas
 
-- **TDLib is linked statically.** The prebuilt TDLib needs the LLVM C++ runtime (`libcxx`, `libcxxabi`, `llvm-libunwind`, Fedora only; Arch lacks `libunwind.so.1`). Its static archives bundle OpenSSL 3, and Fedora 45 ships OpenSSL 4. The archive is not fetched by `tdlib-rs` (no `ureq`, no `zip`): `scripts/tdlib.sh` pins it by hash.
+- **TDLib is linked statically.** It needs the LLVM C++ runtime (`libcxx`, `libcxxabi`, `llvm-libunwind`, Fedora only; Arch lacks `libunwind.so.1`). Its OpenSSL 3 is built along with it, as Fedora 45 ships OpenSSL 4. `scripts/tdlib.sh` pins the sources of both.
 - **`glycin-loaders` is installed explicitly.** gdk-pixbuf 2.44 loads SVG icons through glycin. The `Dockerfile` uses `install_weak_deps=False`, which skips it, and every icon then renders as a broken image.
 - **Host icon themes are mounted.** GTK takes the icon theme name from the host through the portal (`Fluent-dark` here). `~/.local/share/icons` is mounted read-only at `/usr/local/share/icons`; without it every icon renders as a broken image.
 - **Adwaita fills icon gaps.** GTK4 falls back from the user theme only to hicolor. `main.rs` adds Adwaita's symbolic folders as search paths, so icons a third-party theme lacks (`avatar-default-symbolic` for avatars without initials) still render.

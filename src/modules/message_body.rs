@@ -1,9 +1,11 @@
+use std::borrow::Cow;
+
 use gettextrs::gettext;
 use relm4::gtk::glib;
 use tdlib_rs::enums::{CallDiscardReason, MessageContent, MessageSender, MessageSendingState};
 use tdlib_rs::types::{Chat, FormattedText, Message, MessageCall};
 
-use crate::modules::rich_text;
+use crate::modules::{rich_message, rich_text};
 
 pub const RECEIPT_PENDING: &str = "🕓";
 pub const RECEIPT_SENT: &str = "✓";
@@ -35,7 +37,8 @@ pub fn receipt(chat: &Chat, message: &Message) -> &'static str {
 /// What a message says, mapped once from its content: previews, captions, notifications
 /// and rows all derive from it.
 pub enum MessageBody<'a> {
-    Text(&'a FormattedText),
+    /// Owned for a rich message, whose text is made from its blocks.
+    Text(Cow<'a, FormattedText>),
     Media {
         label: String,
         caption: &'a FormattedText,
@@ -47,7 +50,10 @@ impl<'a> MessageBody<'a> {
     pub fn of(content: &'a MessageContent) -> Self {
         let media = |label: String, caption| MessageBody::Media { label, caption };
         match content {
-            MessageContent::MessageText(m) => MessageBody::Text(&m.text),
+            MessageContent::MessageText(m) => MessageBody::Text(Cow::Borrowed(&m.text)),
+            MessageContent::MessageRichMessage(m) => {
+                MessageBody::Text(Cow::Owned(rich_message::flatten(&m.message.blocks)))
+            }
             MessageContent::MessagePhoto(m) => media(gettext("Photo"), &m.caption),
             MessageContent::MessageVideo(m) => media(gettext("Video"), &m.caption),
             MessageContent::MessageDocument(m) => media(gettext("File"), &m.caption),
@@ -77,7 +83,7 @@ impl<'a> MessageBody<'a> {
     /// [`MessageBody::summary`] with its formatting.
     pub fn formatted_summary(&self) -> FormattedText {
         match self {
-            MessageBody::Text(text) => (*text).clone(),
+            MessageBody::Text(text) => text.clone().into_owned(),
             MessageBody::Media { label, caption } => {
                 rich_text::join([plain(label.clone()), (*caption).clone()], ", ")
             }
@@ -86,9 +92,9 @@ impl<'a> MessageBody<'a> {
     }
 
     /// The text or caption with its formatting; `None` when there is none.
-    pub fn formatted(&self) -> Option<&'a FormattedText> {
+    pub fn formatted(&self) -> Option<&FormattedText> {
         let text = match self {
-            MessageBody::Text(text) => Some(*text),
+            MessageBody::Text(text) => Some(text.as_ref()),
             body => body.caption(),
         };
         text.filter(|text| !text.text.is_empty())

@@ -1,8 +1,12 @@
 //! The formatted text of a page as Pango markup.
 
+use relm4::gtk;
 use relm4::gtk::glib;
-use tdlib_rs::enums::RichText;
+use tdlib_rs::enums::{InlineKeyboardButtonType as ButtonType, RichText};
+use tdlib_rs::types::InlineButton;
 
+use super::formula;
+use crate::components::custom_emoji::Places;
 use crate::components::links;
 
 /// Starts the link to a page that Telegram has an Instant View of.
@@ -15,12 +19,23 @@ pub struct Text {
     pub markup: String,
     /// The names of the places in it that links lead to.
     pub anchors: Vec<String>,
+    /// The custom emoji in it.
+    pub emoji: Places,
+    /// The bytes of the text without its tags.
+    length: u32,
 }
 
 impl Text {
     pub fn of(text: &RichText) -> Self {
         let mut shown = Self::default();
         shown.add(text, false);
+        // Labels show no spaces around a text.
+        let trimmed = shown.markup.trim_start();
+        let cut = (shown.markup.len() - trimmed.len()) as u32;
+        shown.markup = trimmed.trim_end().to_owned();
+        for (place, _) in &mut shown.emoji {
+            *place = place.start.saturating_sub(cut)..place.end.saturating_sub(cut);
+        }
         shown
     }
 
@@ -28,9 +43,14 @@ impl Text {
         self.markup.trim().is_empty()
     }
 
+    fn push(&mut self, text: &str) {
+        self.markup.push_str(&glib::markup_escape_text(text));
+        self.length += text.len() as u32;
+    }
+
     fn add(&mut self, text: &RichText, is_link: bool) {
         match text {
-            RichText::Plain(plain) => self.markup.push_str(&glib::markup_escape_text(&plain.text)),
+            RichText::Plain(plain) => self.push(&plain.text),
             RichText::Bold(inner) => self.wrap("b", &inner.text, is_link),
             RichText::Italic(inner) => self.wrap("i", &inner.text, is_link),
             RichText::Underline(inner) => self.wrap("u", &inner.text, is_link),
@@ -60,10 +80,51 @@ impl Text {
                 let uri = format!("{ANCHOR}{}", link.anchor_name);
                 self.link(&uri, &link.text, is_link);
             }
-            RichText::Reference(link) => {
-                let uri = format!("{ANCHOR}{}", link.anchor_name);
+            RichText::ReferenceLink(link) => {
+                let uri = format!("{ANCHOR}{}", link.reference_name);
                 self.link(&uri, &link.text, is_link);
             }
+            RichText::Reference(reference) => {
+                self.anchors.push(reference.name.clone());
+                self.add(&reference.text, is_link);
+            }
+            RichText::Mention(mention) => {
+                let uri = format!("https://t.me/{}", mention.username);
+                self.link(&uri, &mention.text, is_link);
+            }
+            RichText::MentionName(mention) => {
+                self.link(&links::user_link(mention.user_id), &mention.text, is_link);
+            }
+            RichText::Button(button) => {
+                let tdlib_rs::enums::InlineButton::InlineButton(button) = &button.button;
+                match button_link(button) {
+                    Some(uri) => self.link(&uri, &button.text, is_link),
+                    None => self.add(&button.text, is_link),
+                }
+            }
+            RichText::CustomEmoji(emoji) => {
+                let start = self.length;
+                self.push(&emoji.alternative_text);
+                self.emoji.push((start..self.length, emoji.custom_emoji_id));
+            }
+            RichText::MathematicalExpression(math) => {
+                let markup = formula::markup(&math.expression);
+                let plain = gtk::pango::parse_markup(&markup, '\0').map(|(_, text, _)| text.len());
+                self.length += plain.unwrap_or(markup.len()) as u32;
+                self.markup.push_str(&markup);
+            }
+            RichText::Diff(change) => {
+                self.wrap("s", &change.old_text, is_link);
+                self.add(&change.text, is_link);
+            }
+            // Telegram's other clients search for these; here they are plain, as in messages.
+            RichText::Spoiler(inner) => self.add(&inner.text, is_link),
+            RichText::DateTime(inner) => self.add(&inner.text, is_link),
+            RichText::Hashtag(inner) => self.add(&inner.text, is_link),
+            RichText::Cashtag(inner) => self.add(&inner.text, is_link),
+            RichText::BankCardNumber(inner) => self.add(&inner.text, is_link),
+            RichText::TonAddress(inner) => self.add(&inner.text, is_link),
+            RichText::BotCommand(inner) => self.add(&inner.text, is_link),
             RichText::Anchor(anchor) => self.anchors.push(anchor.name.clone()),
             // Small pictures inside a line.
             RichText::Icon(_) => {}
@@ -94,24 +155,13 @@ impl Text {
     }
 }
 
-pub fn plain(text: &RichText) -> String {
-    match text {
-        RichText::Plain(plain) => plain.text.clone(),
-        RichText::Bold(inner) => plain(&inner.text),
-        RichText::Italic(inner) => plain(&inner.text),
-        RichText::Underline(inner) => plain(&inner.text),
-        RichText::Strikethrough(inner) => plain(&inner.text),
-        RichText::Fixed(inner) => plain(&inner.text),
-        RichText::Subscript(inner) => plain(&inner.text),
-        RichText::Superscript(inner) => plain(&inner.text),
-        RichText::Marked(inner) => plain(&inner.text),
-        RichText::Url(link) => plain(&link.text),
-        RichText::EmailAddress(mail) => plain(&mail.text),
-        RichText::PhoneNumber(phone) => plain(&phone.text),
-        RichText::AnchorLink(link) => plain(&link.text),
-        RichText::Reference(link) => plain(&link.text),
-        RichText::Anchor(_) | RichText::Icon(_) => String::new(),
-        RichText::RichTexts(several) => several.texts.iter().map(plain).collect(),
+/// The link that stands for a button; `None` for one that only works in a bot's chat.
+pub fn button_link(button: &InlineButton) -> Option<String> {
+    match &button.r#type {
+        ButtonType::Url(link) => Some(link.url.clone()),
+        ButtonType::User(user) => Some(links::user_link(user.user_id)),
+        ButtonType::CopyText(copied) => Some(links::copy_link(&copied.text)),
+        _ => None,
     }
 }
 
@@ -141,7 +191,9 @@ pub fn target(uri: &str) -> Target<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tdlib_rs::types::{RichTextAnchor, RichTextBold, RichTextPlain, RichTextUrl, RichTexts};
+    use tdlib_rs::types::{
+        RichTextAnchor, RichTextBold, RichTextCustomEmoji, RichTextPlain, RichTextUrl, RichTexts,
+    };
 
     fn text(text: &str) -> RichText {
         RichText::Plain(RichTextPlain { text: text.into() })
@@ -163,7 +215,6 @@ mod tests {
             Text::of(&nested).markup,
             "<a href=\"instant:https://a.org/?x=1&amp;y=2\">b &amp; c</a>"
         );
-        assert_eq!(plain(&nested), "b & c");
     }
 
     #[test]
@@ -177,6 +228,20 @@ mod tests {
         let shown = Text::of(&several);
         assert_eq!(shown.markup, "<b>Hi</b>");
         assert_eq!(shown.anchors, ["top"]);
+    }
+
+    #[test]
+    fn custom_emoji_know_their_place_in_the_shown_text() {
+        let emoji = RichText::CustomEmoji(RichTextCustomEmoji {
+            custom_emoji_id: 7,
+            alternative_text: "😀".into(),
+        });
+        let several = RichText::RichTexts(RichTexts {
+            texts: vec![text(" a & "), emoji],
+        });
+        let shown = Text::of(&several);
+        assert_eq!(shown.markup, "a &amp; 😀");
+        assert_eq!(shown.emoji, [(4..8, 7)]);
     }
 
     #[test]

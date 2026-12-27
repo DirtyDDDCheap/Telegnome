@@ -20,7 +20,7 @@
   <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white">
   <img alt="GTK 4.24" src="https://img.shields.io/badge/GTK-4.24-4a86cf?logo=gtk&logoColor=white">
   <img alt="libadwaita 1.10" src="https://img.shields.io/badge/libadwaita-1.10-3584e4?logo=gnome&logoColor=white">
-  <img alt="TDLib 1.8.61" src="https://img.shields.io/badge/TDLib-1.8.61-26a5e4?logo=telegram&logoColor=white">
+  <img alt="TDLib 1.8.73" src="https://img.shields.io/badge/TDLib-1.8.73-26a5e4?logo=telegram&logoColor=white">
   <img alt="Status: proof of concept" src="https://img.shields.io/badge/status-proof%20of%20concept-orange">
 </p>
 
@@ -173,7 +173,7 @@ make appimage   # release build: dist/ggram-x86_64.AppImage
 |---|---|
 | Rust | edition 2024 |
 | [relm4](https://relm4.org) | 0.11 (`libadwaita`, `gnome_50`) |
-| [tdlib-rs](https://github.com/FedericoBruzzone/tdlib-rs) | 1.4, TDLib 1.8.61 linked statically |
+| [tdlib-rs](https://github.com/FedericoBruzzone/tdlib-rs) | 1.4, TDLib 1.8.73 linked statically |
 | GTK / libadwaita | 4.24 / 1.10 |
 | GStreamer | 1.28, for voice notes and video |
 | ThorVG | for animated stickers (`thorvg-devel` on Fedora) |

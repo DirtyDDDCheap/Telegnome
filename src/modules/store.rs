@@ -9,7 +9,7 @@ use crate::modules::permissions::{
     is_channel, status_can_edit_info, status_can_join, status_can_pin, status_can_send,
 };
 use tdlib_rs::enums::{
-    ChatAction, ChatList, ChatMemberStatus, ChatType, InputMessageContent, MessageOrigin,
+    ChatAction, ChatList, ChatMemberStatus, ChatType, DraftMessageContent, MessageOrigin,
     MessageSender, NotificationSettingsScope, Update, UserStatus,
 };
 use tdlib_rs::types::{
@@ -577,7 +577,7 @@ pub fn is_pinned(chat: &Chat, list: &ChatList) -> bool {
 /// The draft's text and date, when the chat has a non-empty text draft.
 pub fn draft_text(chat: &Chat) -> Option<(&FormattedText, i32)> {
     let DraftMessage {
-        input_message_text: InputMessageContent::InputMessageText(content),
+        content: DraftMessageContent::Text(content),
         date,
         ..
     } = chat.draft_message.as_ref()?

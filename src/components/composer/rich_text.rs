@@ -12,7 +12,16 @@ use tdlib_rs::types::{
 
 use crate::libs::fonts;
 
-type Tags = Vec<(gtk::TextTag, TextEntityType)>;
+type Tags = Vec<(gtk::TextTag, Style)>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Style {
+    Entity(TextEntityType),
+    /// These are only in articles.
+    Marked,
+    Subscript,
+    Superscript,
+}
 
 #[derive(Clone)]
 pub struct RichText {
@@ -35,6 +44,15 @@ pub struct LinkTarget {
 
 impl RichText {
     pub fn new() -> Self {
+        Self::with_styles(&[Style::Entity(TextEntityType::BlockQuote)])
+    }
+
+    /// Quotes are blocks there.
+    pub fn for_article() -> Self {
+        Self::with_styles(&[Style::Marked, Style::Subscript, Style::Superscript])
+    }
+
+    fn with_styles(more: &[Style]) -> Self {
         let buffer = gtk::TextBuffer::new(None);
         let styles = [
             TextEntityType::Bold,
@@ -43,13 +61,13 @@ impl RichText {
             TextEntityType::Strikethrough,
             TextEntityType::Code,
             TextEntityType::Spoiler,
-            TextEntityType::BlockQuote,
         ];
+        let styles = styles.map(Style::Entity).into_iter();
         let text = Self {
             styles: Rc::new(
                 styles
-                    .into_iter()
-                    .map(|kind| (add_tag(&buffer, &kind), kind))
+                    .chain(more.iter().cloned())
+                    .map(|style| (add_tag(&buffer, &style), style))
                     .collect(),
             ),
             buffer,
@@ -70,9 +88,9 @@ impl RichText {
     }
 
     pub fn set(&self, text: &FormattedText) {
-        self.is_programmatic.set(true);
+        let was_programmatic = self.is_programmatic.replace(true);
         self.buffer.set_text(&text.text);
-        self.is_programmatic.set(false);
+        self.is_programmatic.set(was_programmatic);
         self.typing.take();
         for (tag, _) in self.others.take() {
             self.buffer.tag_table().remove(&tag);
@@ -89,7 +107,7 @@ impl RichText {
         self.buffer.insert_at_cursor(&text.text);
         self.buffer.end_user_action();
         let end = self.buffer.cursor_position();
-        self.buffer.remove_all_tags(&self.at(start), &self.at(end));
+        self.remove_styles(start, end);
         self.apply_entities(text, start);
     }
 
@@ -115,7 +133,7 @@ impl RichText {
         for entity in text.entities.iter().filter(|e| !is_automatic(&e.r#type)) {
             let start = to_chars(entity.offset);
             let end = to_chars(entity.offset + entity.length);
-            self.apply(&entity.r#type, start, end);
+            self.apply(&Style::Entity(entity.r#type.clone()), start, end);
         }
     }
 
@@ -134,7 +152,8 @@ impl RichText {
         let last = offsets.len() as i32 - 1;
 
         let mut entities = Vec::new();
-        for (tag, kind) in self.tags() {
+        for (tag, style) in self.tags() {
+            let Style::Entity(kind) = style else { continue };
             for (start, end) in self.ranges(&tag) {
                 let start = offsets[(start - first).clamp(0, last) as usize];
                 let end = offsets[(end - first).clamp(0, last) as usize];
@@ -156,7 +175,12 @@ impl RichText {
 
     /// Switches a style of the selection, or of what is typed next. Quotes take whole lines.
     pub fn toggle(&self, kind: &TextEntityType) {
-        let (start, end) = if is_quote(kind) {
+        self.toggle_style(&Style::Entity(kind.clone()));
+    }
+
+    pub fn toggle_style(&self, kind: &Style) {
+        let is_line = matches!(kind, Style::Entity(kind) if is_quote(kind));
+        let (start, end) = if is_line {
             self.lines()
         } else {
             self.selection()
@@ -193,15 +217,28 @@ impl RichText {
         if start == end {
             self.typing.replace(Some(Vec::new()));
         } else {
-            self.buffer.remove_all_tags(&self.at(start), &self.at(end));
+            self.remove_styles(start, end);
         }
+    }
+
+    fn remove_styles(&self, start: i32, end: i32) {
+        for (tag, _) in self.tags() {
+            self.buffer.remove_tag(&tag, &self.at(start), &self.at(end));
+        }
+    }
+
+    pub fn styles_at(&self, place: &gtk::TextIter) -> Vec<Style> {
+        let tags = self.tags().into_iter();
+        tags.filter(|(tag, _)| place.has_tag(tag))
+            .map(|(_, style)| style)
+            .collect()
     }
 
     /// The link under the cursor or the selection, or else the selected text.
     pub fn link_target(&self) -> LinkTarget {
         let (start, end) = self.selection();
         let link = self.others.borrow().iter().find_map(|(tag, kind)| {
-            let TextEntityType::TextUrl(link) = kind else {
+            let Style::Entity(TextEntityType::TextUrl(link)) = kind else {
                 return None;
             };
             let mut ranges = self.ranges(tag).into_iter();
@@ -230,9 +267,9 @@ impl RichText {
             end = start + text.chars().count() as i32;
         }
 
-        let kind = TextEntityType::TextUrl(TextEntityTypeTextUrl {
+        let kind = Style::Entity(TextEntityType::TextUrl(TextEntityTypeTextUrl {
             url: url.clone().unwrap_or_default(),
-        });
+        }));
         if url.is_some() {
             self.apply(&kind, start, end);
         } else {
@@ -241,7 +278,7 @@ impl RichText {
         self.buffer.place_cursor(&self.at(end));
     }
 
-    fn apply(&self, kind: &TextEntityType, start: i32, end: i32) {
+    pub fn apply(&self, kind: &Style, start: i32, end: i32) {
         self.remove_clashing(kind, start, end);
         let style = self.styles.iter().find(|(_, style)| style == kind);
         let tag = style.map_or_else(
@@ -255,7 +292,7 @@ impl RichText {
         self.buffer.apply_tag(&tag, &self.at(start), &self.at(end));
     }
 
-    fn remove_clashing(&self, kind: &TextEntityType, start: i32, end: i32) {
+    fn remove_clashing(&self, kind: &Style, start: i32, end: i32) {
         for (tag, other) in self.tags() {
             if clashes(kind, &other) {
                 self.buffer.remove_tag(&tag, &self.at(start), &self.at(end));
@@ -377,9 +414,9 @@ impl RichText {
     }
 }
 
-fn custom_emoji_id(kind: &TextEntityType) -> Option<i64> {
-    match kind {
-        TextEntityType::CustomEmoji(emoji) => Some(emoji.custom_emoji_id),
+fn custom_emoji_id(style: &Style) -> Option<i64> {
+    match style {
+        Style::Entity(TextEntityType::CustomEmoji(emoji)) => Some(emoji.custom_emoji_id),
         _ => None,
     }
 }
@@ -399,9 +436,30 @@ fn styles_before(buffer: &gtk::TextBuffer, styles: &Tags, offset: i32) -> Vec<us
         .collect()
 }
 
-fn add_tag(buffer: &gtk::TextBuffer, kind: &TextEntityType) -> gtk::TextTag {
-    let shade = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.25);
+fn add_tag(buffer: &gtk::TextBuffer, style: &Style) -> gtk::TextTag {
     let tag = gtk::TextTag::new(None);
+    match style {
+        Style::Entity(kind) => style_tag(&tag, kind),
+        // As messages show it.
+        Style::Marked => {
+            tag.set_background(Some("#ffd54f"));
+            tag.set_foreground(Some("#1f1f21"));
+        }
+        Style::Subscript => {
+            tag.set_rise(-3 * gtk::pango::SCALE);
+            tag.set_scale(0.8);
+        }
+        Style::Superscript => {
+            tag.set_rise(5 * gtk::pango::SCALE);
+            tag.set_scale(0.8);
+        }
+    }
+    buffer.tag_table().add(&tag);
+    tag
+}
+
+fn style_tag(tag: &gtk::TextTag, kind: &TextEntityType) {
+    let shade = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.25);
     match kind {
         TextEntityType::Bold => tag.set_weight(700),
         TextEntityType::Italic => tag.set_style(gtk::pango::Style::Italic),
@@ -420,8 +478,6 @@ fn add_tag(buffer: &gtk::TextBuffer, kind: &TextEntityType) -> gtk::TextTag {
         }
         _ => {}
     }
-    buffer.tag_table().add(&tag);
-    tag
 }
 
 /// Telegram finds these in the text by itself.
@@ -462,7 +518,11 @@ fn is_link(kind: &TextEntityType) -> bool {
 }
 
 /// Telegram's rules: code takes no other style, and quotes and links don't nest.
-fn clashes(a: &TextEntityType, b: &TextEntityType) -> bool {
+fn clashes(a: &Style, b: &Style) -> bool {
+    let (Style::Entity(a), Style::Entity(b)) = (a, b) else {
+        let is_script = |style: &Style| matches!(style, Style::Subscript | Style::Superscript);
+        return is_script(a) && is_script(b) && a != b;
+    };
     if is_quote(a) || is_quote(b) {
         return is_quote(a) && is_quote(b) && a != b;
     }

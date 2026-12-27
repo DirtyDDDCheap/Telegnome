@@ -103,6 +103,7 @@ fn code_state() -> AuthorizationState {
 
 fn ukraine() -> CountryInfo {
     CountryInfo {
+        flag_emoji: String::new(),
         country_code: "UA".into(),
         name: "Ukraine".into(),
         english_name: "Ukraine".into(),

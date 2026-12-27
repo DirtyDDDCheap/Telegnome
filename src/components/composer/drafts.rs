@@ -1,6 +1,6 @@
-use tdlib_rs::enums::{self, InputMessageContent, InputMessageReplyTo, MessageTopic};
+use tdlib_rs::enums::{self, DraftMessageContent, InputMessageReplyTo, MessageTopic};
 use tdlib_rs::functions;
-use tdlib_rs::types::{DraftMessage, Error, FormattedText, InputMessageText};
+use tdlib_rs::types::{DraftMessage, DraftMessageContentText, Error, FormattedText};
 
 use crate::libs::tdlib;
 
@@ -57,7 +57,7 @@ pub struct Restore {
 pub fn restore_of(draft: DraftMessage) -> Option<Restore> {
     let DraftMessage {
         reply_to,
-        input_message_text: InputMessageContent::InputMessageText(content),
+        content: DraftMessageContent::Text(content),
         ..
     } = draft
     else {
@@ -83,10 +83,9 @@ pub async fn store_draft(
         DraftChange::Set { text, reply_to } => Some(DraftMessage {
             reply_to,
             date: i32::try_from(relm4::gtk::glib::real_time() / 1_000_000).unwrap_or_default(),
-            input_message_text: InputMessageContent::InputMessageText(InputMessageText {
+            content: DraftMessageContent::Text(DraftMessageContentText {
                 text: parse_markdown(text, id).await,
                 link_preview_options: None,
-                clear_draft: false,
             }),
             effect_id: 0,
             suggested_post_info: None,

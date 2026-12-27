@@ -1,0 +1,65 @@
+.article-text,
+.article-cell {
+  font-size: 15px;
+}
+
+.article-text,
+.article-text text {
+  background: none;
+}
+
+.article-marker {
+  font-size: 15px;
+}
+
+.article-block {
+  padding: 6px;
+  border-radius: 10px;
+  font-weight: normal;
+}
+
+.article-inline {
+  padding: 0 3px;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 5px;
+  font-weight: normal;
+}
+
+.article-words {
+  padding: 4px;
+}
+
+.article-words button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 2px;
+}
+
+.article-formula {
+  font-size: 18px;
+}
+
+/* One line between two cells, not two. */
+.article-table > textview {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.article-table {
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+.article-cell.header {
+  font-weight: 700;
+}
+
+.article-cell.header text {
+  background-color: var(--hover);
+}
+
+.article-cell:focus-within {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}

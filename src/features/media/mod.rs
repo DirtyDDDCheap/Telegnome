@@ -26,8 +26,9 @@ use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
 use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
+pub use sizes::fit_box;
 pub use sizes::photo_size_for;
-use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, fit_box, media_size};
+use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, media_size};
 
 const VOICE_AUTO_DOWNLOAD: i64 = 512 * 1024;
 

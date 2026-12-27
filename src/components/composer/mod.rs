@@ -1,19 +1,19 @@
-mod attach;
+pub mod attach;
 mod attach_preview;
 mod camera_dialog;
 mod caption;
 mod channel;
 mod drafts;
 mod edit;
-mod emoji_pictures;
+pub mod emoji_pictures;
 pub mod format;
 mod join;
-mod keep_cursor;
+pub mod keep_cursor;
 mod link;
 pub mod paste;
 mod poll_dialog;
 mod record;
-mod rich_text;
+pub mod rich_text;
 mod state;
 mod typing;
 
@@ -29,7 +29,9 @@ use std::time::Duration;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::{ChatType, InputMessageContent, InputMessageReplyTo, MessageTopic, UserType};
+use tdlib_rs::enums::{
+    ChatType, DraftMessageContent, InputMessageContent, InputMessageReplyTo, MessageTopic, UserType,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote,
@@ -41,6 +43,7 @@ use crate::components::link_card::LinkCard;
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
+use crate::features::article;
 use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
@@ -148,6 +151,9 @@ pub enum ComposerMsg {
     Camera,
     Poll,
     Contact,
+    Article,
+    /// One was sent as the reply that the chat was waiting for.
+    ArticleSent(i64),
     SendContent(Box<InputMessageContent>),
     TogglePicker,
     SetDocking(bool),
@@ -691,6 +697,7 @@ impl Component for Composer {
                 self.set_state(Event::Reply(compose_target(*target)));
                 widgets.composer_view.grab_focus();
             }
+            ComposerMsg::Edit(target) if target.rich.is_some() => self.edit_article(root, &target),
             ComposerMsg::Edit(target) => {
                 self.start_edit(*target);
                 widgets.composer_view.grab_focus();
@@ -730,6 +737,12 @@ impl Component for Composer {
                     sender.input(ComposerMsg::SendContent(Box::new(contact)));
                 });
             }
+            ComposerMsg::ArticleSent(chat_id) => {
+                if self.chat_id == Some(chat_id) && self.state.reply_to().is_some() {
+                    self.set_state(Event::Sent);
+                }
+            }
+            ComposerMsg::Article => self.write_article(root, &sender),
             ComposerMsg::SendContent(content) => self.send_content(*content, &sender),
             ComposerMsg::PickFiles => {
                 let sender = sender.clone();
@@ -947,7 +960,10 @@ impl Composer {
     }
 
     fn draft_change(&self, chat_id: i64) -> Option<DraftChange> {
-        let has_stored_draft = self.stored_draft(chat_id).is_some();
+        // One that another app wrote as an article stays: this box doesn't show it.
+        let has_stored_draft = self
+            .stored_draft(chat_id)
+            .is_some_and(|draft| matches!(draft.content, DraftMessageContent::Text(_)));
 
         draft_change(
             &self.draft,
@@ -1304,6 +1320,7 @@ impl Composer {
             menu.append(Some(&gettext("Poll")), Some("attach.poll"));
         }
         menu.append(Some(&gettext("Contact")), Some("attach.contact"));
+        menu.append(Some(&gettext("Article")), Some("attach.article"));
         popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
     }
 
@@ -1320,6 +1337,39 @@ impl Composer {
             functions::send_message(chat_id, topic, reply, None, content, tdlib::client_id())
                 .await
                 .map(drop)
+        });
+    }
+
+    fn write_article(&self, root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let (reply, topic) = (self.state.reply_to(), self.topic());
+        let input = sender.input_sender().clone();
+        article::present(root, None, chat_id, move |content| {
+            let (reply, topic, input) = (reply.clone(), topic.clone(), input.clone());
+            Box::pin(async move {
+                let id = tdlib::client_id();
+                functions::send_message(chat_id, topic, reply.clone(), None, content, id).await?;
+                if reply.is_some() {
+                    input.emit(ComposerMsg::ArticleSent(chat_id));
+                }
+                Ok(())
+            })
+        });
+    }
+
+    fn edit_article(&self, root: &impl IsA<gtk::Widget>, target: &EditTarget) {
+        let (Some(chat_id), message_id) = (self.chat_id, target.message_id) else {
+            return;
+        };
+        article::present(root, target.rich.as_deref(), chat_id, move |content| {
+            Box::pin(async move {
+                let id = tdlib::client_id();
+                functions::edit_message_text(chat_id, message_id, content, id)
+                    .await
+                    .map(drop)
+            })
         });
     }
 
@@ -1552,6 +1602,7 @@ fn add_menu_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Compo
         ("camera", || ComposerMsg::Camera),
         ("poll", || ComposerMsg::Poll),
         ("contact", || ComposerMsg::Contact),
+        ("article", || ComposerMsg::Article),
     ];
     const FORWARD: &[MenuAction] = &[
         ("sender", || ComposerMsg::ToggleForwardSender),

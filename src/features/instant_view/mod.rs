@@ -1,26 +1,23 @@
 //! Instant View: Telegram's copy of a web page, in a window of its own.
 
-mod blocks;
-mod text;
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, gio, glib};
+use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{PageBlock, WebPageInstantView as Answer};
 use tdlib_rs::functions;
 use tdlib_rs::types::WebPageInstantView;
 
 use crate::components::links;
+use crate::components::page::text::{self, Target};
+use crate::components::page::{self, Builder, Shown};
 use crate::components::widgets::{icon_button, track_dark_style};
-use crate::features::media::{self, viewer};
 use crate::libs::format::views;
 use crate::libs::tdlib::{self, TdError, call};
-use blocks::{Builder, Shown};
-use text::Target;
+use crate::modules::rich_message;
 
 const WINDOW_SIZE: (i32, i32) = (760, 900);
 const MIN_SIZE: (i32, i32) = (360, 300);
@@ -133,7 +130,7 @@ impl Reader {
             }
             match view {
                 Ok(view) => {
-                    if let Some(name) = headline(&view.page_blocks) {
+                    if let Some(name) = headline(&view.blocks) {
                         title.set_title(&name);
                         navigation_page.set_title(&name);
                     }
@@ -182,7 +179,7 @@ impl Page {
     }
 
     fn fill(self: &Rc<Self>, view: &WebPageInstantView, reader: &Rc<Reader>) {
-        if view.page_blocks.is_empty() {
+        if view.blocks.is_empty() {
             return self.show_error(&TdError::NotFound);
         }
         let (weak_reader, weak_page) = (Rc::downgrade(reader), Rc::downgrade(self));
@@ -193,6 +190,7 @@ impl Page {
                     reader.follow(&page, uri);
                 }
             }),
+            on_label: None,
         };
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -201,7 +199,7 @@ impl Page {
         if view.is_rtl {
             content.set_direction(gtk::TextDirection::Rtl);
         }
-        builder.fill(&content, &view.page_blocks);
+        builder.fill(&content, &view.blocks);
         if view.view_count > 0 {
             let count = gtk::Label::builder()
                 .label(views(view.view_count))
@@ -231,52 +229,18 @@ impl Page {
         viewport.grab_focus();
     }
 
-    /// The clicks on pictures and files come as the same actions as in a chat.
     fn add_media_actions(self: &Rc<Self>, reader: &Rc<Reader>) {
-        let actions = gio::SimpleActionGroup::new();
-        for (name, opens_viewer) in [("open-media", true), ("media-action", false)] {
-            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::INT64));
-            let (page, reader) = (Rc::downgrade(self), Rc::downgrade(reader));
-            action.connect_activate(move |_, number| {
-                let index = number
-                    .and_then(glib::Variant::get::<i64>)
-                    .and_then(|number| usize::try_from(number - 1).ok());
-                if let (Some(page), Some(reader), Some(index)) =
-                    (page.upgrade(), reader.upgrade(), index)
-                {
-                    page.open_media(index, opens_viewer, &reader);
-                }
-            });
-            actions.add_action(&action);
-        }
-        self.scroller.insert_action_group("msg", Some(&actions));
-    }
-
-    fn open_media(&self, index: usize, opens_viewer: bool, reader: &Rc<Reader>) {
-        let shown = self.shown.borrow();
-        let Some(clicked) = shown.media.get(index) else {
-            return;
-        };
-        if let Some(link) = clicked.link.clone() {
-            drop(shown);
-            return reader.follow(self, &link);
-        }
-        let media = clicked.media.clone();
-        let is_visual = media.kind.is_visual();
-        // The pictures of the whole page, to leaf through.
-        let is_leaf =
-            |media: &&blocks::PageMedia| media.link.is_none() && media.media.kind.is_visual();
-        let position = shown.media[..index].iter().filter(is_leaf).count();
-        let gallery = shown
-            .media
-            .iter()
-            .filter(is_leaf)
-            .map(|media| media.media.clone())
-            .collect();
-        drop(shown);
-        if (opens_viewer && is_visual) || media::press_button(&media, None, &self.scroller) {
-            viewer::present_page(&self.scroller, gallery, position);
-        }
+        let (weak_page, reader) = (Rc::downgrade(self), Rc::downgrade(reader));
+        page::add_media_actions(&self.scroller, move |index, opens_viewer| {
+            let (Some(page), Some(reader)) = (weak_page.upgrade(), reader.upgrade()) else {
+                return;
+            };
+            let root = page.scroller.upcast_ref();
+            let link = page.shown.borrow().open(index, opens_viewer, root);
+            if let Some(link) = link {
+                reader.follow(&page, &link);
+            }
+        });
     }
 
     fn scroll_to(&self, name: &str) {
@@ -314,8 +278,7 @@ impl Page {
 
     /// The widgets hold their downloads until then.
     fn clear(&self) {
-        let shown = self.shown.take();
-        shown.media.iter().for_each(|media| media.view.unbind());
+        self.shown.take().clear();
         self.scroller.set_child(None::<&gtk::Widget>);
     }
 }
@@ -332,7 +295,7 @@ fn headline(blocks: &[PageBlock]) -> Option<String> {
     blocks
         .iter()
         .find_map(|block| match block {
-            PageBlock::Title(title) => Some(text::plain(&title.title)),
+            PageBlock::Title(title) => Some(rich_message::plain(&title.title)),
             _ => None,
         })
         .map(|title| title.trim().to_owned())

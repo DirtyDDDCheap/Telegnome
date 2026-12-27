@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/dev/ggram/Ggram/icons/scalable/actions">
+    <file alias="ggram-code-symbolic.svg">icons/ggram-code-symbolic.svg</file>
+    <file alias="ggram-table-symbolic.svg">icons/ggram-table-symbolic.svg</file>
+    <file alias="ggram-formula-symbolic.svg">icons/ggram-formula-symbolic.svg</file>
+    <file alias="ggram-highlight-symbolic.svg">icons/ggram-highlight-symbolic.svg</file>
     <file alias="ggram-attach-symbolic.svg">icons/ggram-attach-symbolic.svg</file>
     <file alias="ggram-back-symbolic.svg">icons/ggram-back-symbolic.svg</file>
     <file alias="ggram-chats-filled-symbolic.svg">icons/ggram-chats-filled-symbolic.svg</file>

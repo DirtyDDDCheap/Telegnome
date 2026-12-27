@@ -486,7 +486,7 @@ impl SharedRow {
                 let MessageBody::Text(text) = MessageBody::of(&message.content) else {
                     return None;
                 };
-                let url = markup::first_link(text)?;
+                let url = markup::first_link(&text)?;
                 Some(Self {
                     message_id: message.id,
                     icon: "insert-link-symbolic",
