@@ -455,7 +455,7 @@ impl Viewer {
             .shown
             .borrow()
             .as_ref()
-            .map_or((1, 1), |item| item.media.size);
+            .map_or((1, 1), |item| item.media.natural);
         Place::fitted(size, self.room().area(self.window_size()))
     }
 
@@ -756,7 +756,7 @@ impl Viewer {
             }
             path => {
                 let (room, window) = (self.room(), self.window_size());
-                let photo = Photo::new(path, media.size, room, window, first.as_ref());
+                let photo = Photo::new(path, media.natural, room, window, first.as_ref());
                 let page = photo.widget().clone().upcast();
                 self.photo.replace(Some(photo));
                 page

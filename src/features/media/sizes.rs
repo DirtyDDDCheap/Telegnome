@@ -1,4 +1,4 @@
-use tdlib_rs::types::PhotoSize;
+use tdlib_rs::types::{Minithumbnail, PhotoSize};
 
 use crate::libs::textures;
 
@@ -27,6 +27,24 @@ pub fn media_size(width: i32, height: i32) -> (i32, i32) {
     (w.max(min).round() as i32, h.max(min).round() as i32)
 }
 
+/// The real size of a photo. A copy that an app sent without saying its size has none, but
+/// the ones that Telegram made of it do.
+pub(super) fn natural_size(sizes: &[PhotoSize], mini: Option<&Minithumbnail>) -> (i32, i32) {
+    let known = sizes
+        .iter()
+        .rev()
+        .map(|size| (size.width, size.height))
+        .find(|(width, height)| *width > 0 && *height > 0);
+    known
+        .or_else(|| {
+            // Tiny, but of the same shape.
+            let mini = mini.filter(|mini| mini.width > 0 && mini.height > 0)?;
+            let scale = MEDIA_MAX / mini.width.max(mini.height) + 1;
+            Some((mini.width * scale, mini.height * scale))
+        })
+        .unwrap_or(FALLBACK_SIZE)
+}
+
 pub fn fit_box(width: i32, height: i32, max: i32) -> (i32, i32) {
     if width <= 0 || height <= 0 {
         return (max, max);
@@ -51,4 +69,33 @@ pub fn photo_size_for(sizes: &[PhotoSize], width: i32) -> Option<&PhotoSize> {
         .iter()
         .find(|size| f64::from(size.width) >= wanted)
         .or_else(|| sizes.last())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(width: i32, height: i32) -> PhotoSize {
+        PhotoSize {
+            width,
+            height,
+            ..PhotoSize::default()
+        }
+    }
+
+    #[test]
+    fn a_photo_sent_without_its_size_keeps_its_shape() {
+        let sizes = [size(180, 320), size(450, 800), size(0, 0)];
+        assert_eq!(natural_size(&sizes, None), (450, 800));
+
+        let mini = Minithumbnail {
+            width: 22,
+            height: 40,
+            ..Minithumbnail::default()
+        };
+        let (width, height) = natural_size(&[size(0, 0)], Some(&mini));
+        assert_eq!(width * 40, height * 22);
+        assert!(height >= MEDIA_MAX);
+        assert_eq!(natural_size(&[size(0, 0)], None), FALLBACK_SIZE);
+    }
 }

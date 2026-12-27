@@ -12,7 +12,7 @@ use tdlib_rs::enums::{
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, ChatPhoto};
 
-use super::sizes::{media_size, photo_size_for};
+use super::sizes::{media_size, natural_size, photo_size_for};
 use super::viewer::{self, Gallery, Item};
 use super::{Media, MediaKind, base, mini};
 use crate::libs::tdlib::{self, TdError, call};
@@ -178,7 +178,8 @@ fn item(photo: &ChatPhoto) -> Option<Item> {
 
 fn media(photo: &ChatPhoto) -> Option<Media> {
     let biggest = photo.sizes.last()?;
-    let size = media_size(biggest.width, biggest.height);
+    let natural = natural_size(&photo.sizes, photo.minithumbnail.as_ref());
+    let size = media_size(natural.0, natural.1);
     let (kind, file) = match &photo.animation {
         Some(animation) => (MediaKind::Animation, &animation.file),
         None => (MediaKind::Photo, &biggest.photo),
@@ -186,6 +187,7 @@ fn media(photo: &ChatPhoto) -> Option<Media> {
     Some(Media {
         image: photo_size_for(&photo.sizes, size.0).map(|size| size.photo.clone()),
         mini: mini(photo.minithumbnail.as_ref()),
+        natural,
         ..base(kind, size, file)
     })
 }

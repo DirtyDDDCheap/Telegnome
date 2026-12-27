@@ -32,7 +32,7 @@ use downloads::{download_now, latest};
 pub use sizes::VIDEO_NOTE_SIZE;
 pub use sizes::fit_box;
 pub use sizes::photo_size_for;
-use sizes::{STICKER_MAX, media_size};
+use sizes::{STICKER_MAX, media_size, natural_size};
 
 thread_local! {
     static AUTOPLAYS_GIFS: Cell<bool> = const { Cell::new(true) };
@@ -70,6 +70,8 @@ pub struct Media {
     pub kind: MediaKind,
     /// Size of the picture, final before anything is downloaded.
     pub size: (i32, i32),
+    /// The size of the original, or one of its shape.
+    pub natural: (i32, i32),
     /// The file the user opens: the biggest photo, the video, the document.
     pub file: File,
     /// The file the picture shows: a photo size, a video thumbnail, a sticker, an album cover.
@@ -172,9 +174,11 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
 
 pub fn photo_media(photo: &Photo) -> Option<Media> {
     let biggest = photo.sizes.last()?;
-    let size = media_size(biggest.width, biggest.height);
+    let natural = natural_size(&photo.sizes, photo.minithumbnail.as_ref());
+    let size = media_size(natural.0, natural.1);
     let shown = photo_size_for(&photo.sizes, size.0)?;
     Some(Media {
+        natural,
         image: Some(shown.photo.clone()),
         mini: mini(photo.minithumbnail.as_ref()),
         ..base(MediaKind::Photo, size, &biggest.photo)
@@ -336,6 +340,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
     Media {
         kind,
         size,
+        natural: size,
         file: file.clone(),
         image: None,
         mini: None,

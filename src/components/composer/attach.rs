@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use relm4::adw;
 use relm4::adw::prelude::*;
+use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{self, gio};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::types::{
@@ -102,14 +103,17 @@ pub fn file_content(
             caption,
         });
     }
+    // Without its size every app would have to guess the shape of the photo.
+    let (width, height) =
+        Pixbuf::file_info(path).map_or((0, 0), |(_, width, height)| (width, height));
     InputMessageContent::InputMessagePhoto(InputMessagePhoto {
         photo: InputPhoto {
             photo: file,
             thumbnail: None,
             video: None,
             added_sticker_file_ids: Vec::new(),
-            width: 0,
-            height: 0,
+            width,
+            height,
         },
         caption,
         show_caption_above_media: false,

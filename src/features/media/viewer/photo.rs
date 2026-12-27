@@ -9,6 +9,7 @@ use relm4::{adw, gtk};
 
 use super::flight::Place;
 use crate::features::media;
+use crate::libs::textures;
 
 const MAX_ZOOM: f64 = 8.0;
 const DOUBLE_CLICK_ZOOM: f64 = 2.5;
@@ -41,9 +42,12 @@ pub struct Photo(Rc<Parts>);
 
 struct Parts {
     scrolled: gtk::ScrolledWindow,
+    /// As big as the photo is shown. A picture alone would grow to the size of its texture,
+    /// which has more pixels than that on a scaled screen.
+    place: gtk::Box,
     picture: gtk::Picture,
     path: Option<String>,
-    size: (i32, i32),
+    size: Cell<(i32, i32)>,
     room: Room,
     zoom: Cell<f64>,
     has_full: Cell<bool>,
@@ -61,30 +65,36 @@ impl Photo {
         first: Option<&gdk::Paintable>,
     ) -> Self {
         let picture = gtk::Picture::builder()
-            .content_fit(gtk::ContentFit::Fill)
+            .content_fit(gtk::ContentFit::Cover)
             .can_shrink(true)
+            .build();
+        picture.set_paintable(first);
+        let place = gtk::Box::default();
+        let frame = gtk::Overlay::builder()
+            .child(&place)
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
-        picture.set_paintable(first);
+        frame.add_overlay(&picture);
         let scrolled = gtk::ScrolledWindow::builder()
-            .child(&picture)
+            .child(&frame)
             .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::External)
             .build();
         let photo = Self(Rc::new(Parts {
             scrolled,
+            place,
             picture,
             path,
-            size,
+            size: Cell::new(size),
             room,
             zoom: Cell::new(1.0),
             has_full: Cell::default(),
             animation: RefCell::default(),
         }));
         photo.resize(window);
-        let ratio = photo.0.picture.scale_factor();
-        photo.decode(Some((window.0 * ratio, window.1 * ratio)));
+        let pixels = |length: i32| (f64::from(length) * textures::pixel_ratio()).ceil() as i32;
+        photo.decode(Some((pixels(window.0), pixels(window.1))));
         photo.follow_window();
         photo.add_controllers();
         photo
@@ -112,13 +122,13 @@ impl Photo {
     }
 
     fn fitted(&self, window: (i32, i32)) -> (f64, f64) {
-        let place = Place::fitted(self.0.size, self.0.room.area(window));
+        let place = Place::fitted(self.0.size.get(), self.0.room.area(window));
         (f64::from(place.width), f64::from(place.height))
     }
 
     fn resize(&self, window: (i32, i32)) {
         let ((width, height), zoom) = (self.fitted(window), self.0.zoom.get());
-        self.0.picture.set_size_request(
+        self.0.place.set_size_request(
             (width * zoom).round() as i32,
             (height * zoom).round() as i32,
         );
@@ -158,8 +168,19 @@ impl Photo {
             };
             if max.is_none() || !photo.has_full.get() {
                 photo.picture.set_paintable(Some(&texture));
+                Self(photo).follow_shape((texture.width(), texture.height()));
             }
         });
+    }
+
+    /// Telegram may have another shape for a photo than the file really has, or none.
+    fn follow_shape(&self, real: (i32, i32)) {
+        let ratio = |size: (i32, i32)| f64::from(size.0) / f64::from(size.1.max(1));
+        let shown = &self.0.scrolled;
+        if (ratio(real) / ratio(self.0.size.get()) - 1.0).abs() > 0.02 {
+            self.0.size.set(real);
+            self.resize((shown.width(), shown.height()));
+        }
     }
 
     fn middle(&self) -> (f64, f64) {
