@@ -6,6 +6,7 @@ pub mod bar;
 mod mpris;
 mod playlist;
 pub mod queue;
+pub mod screen;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -20,7 +21,8 @@ use tdlib_rs::types::{File, Message};
 
 use crate::features::media::downloads::{self, Watch, latest, touch};
 use crate::features::media::{self, Media, MediaKind, playback};
-use crate::libs::sound::{Event, Sound};
+use crate::libs::camera::Frame;
+use crate::libs::sound::{Event, OnFrame, Sound};
 use crate::libs::tdlib::{self, fire};
 use crate::modules::preferences;
 use crate::modules::store::{SharedStore, Store};
@@ -40,6 +42,8 @@ pub struct Track {
     pub artist: String,
     pub seconds: i32,
     pub is_music: bool,
+    /// A round video message: its picture plays in the chat.
+    pub is_video: bool,
     pub cover: Option<File>,
 }
 
@@ -57,6 +61,7 @@ impl Track {
             artist: media.artist.clone(),
             seconds: media.duration,
             is_music: media.kind == MediaKind::Audio,
+            is_video: media.kind == MediaKind::VideoNote,
             cover: media.image.clone(),
         }
     }
@@ -83,6 +88,11 @@ impl Track {
                 title: store.message_author(message),
                 artist: gettext("Voice message"),
                 ..Self::of_media(&media::voice_media(&content.voice_note))
+            },
+            MessageContent::MessageVideoNote(content) => Self {
+                title: store.message_author(message),
+                artist: gettext("Video message"),
+                ..Self::of_media(&media::video_note_media(&content.video_note))
             },
             _ => return None,
         };
@@ -179,6 +189,15 @@ pub fn is_playing(file: &File) -> bool {
     PLAYER.with(|player| {
         let track = player.track.borrow();
         player.status.get() == Status::Playing
+            && track.as_ref().is_some_and(|track| track.file.id == file.id)
+    })
+}
+
+/// Whether it is the one that plays or is paused.
+pub fn is_open(file: &File) -> bool {
+    PLAYER.with(|player| {
+        let track = player.track.borrow();
+        matches!(player.status.get(), Status::Playing | Status::Paused)
             && track.as_ref().is_some_and(|track| track.file.id == file.id)
     })
 }
@@ -445,14 +464,16 @@ impl Player {
 
     fn open(&self, file: &File) {
         let run = self.run.get();
-        let is_music = self
+        let (is_music, is_video) = self
             .track
             .borrow()
             .as_ref()
-            .is_some_and(|track| track.is_music);
+            .map_or((false, false), |track| (track.is_music, track.is_video));
+        screen::clear();
         let sound = Sound::open(
             Path::new(&file.local.path),
             rate_of(is_music),
+            is_video.then(|| frames_to_screen(run, file.id)),
             move |event| {
                 PLAYER.with(|player| {
                     if player.run.get() == run {
@@ -732,4 +753,19 @@ impl Player {
             ));
         }
     }
+}
+
+/// Brings the pictures of a video to the main loop.
+fn frames_to_screen(run: u32, file_id: i32) -> OnFrame {
+    let (sender, receiver) = relm4::channel::<Frame>();
+    relm4::spawn_local(async move {
+        while let Some(frame) = receiver.recv().await {
+            if PLAYER.with(|player| player.run.get()) != run {
+                return;
+            }
+            let played = position().div_duration_f64(duration().max(TICK));
+            screen::show(file_id, &frame.texture(), played);
+        }
+    });
+    Box::new(move |frame| sender.emit(frame))
 }

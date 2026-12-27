@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::gdk_pixbuf::{Colorspace, Pixbuf};
-use relm4::gtk::{gdk, glib};
+use relm4::gtk::glib;
 use relm4::{adw, gtk};
 
 use super::paste;
@@ -108,7 +108,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_photo: impl Fn(PathBuf) + 'sta
             if is_closed.get() {
                 return;
             }
-            picture.set_paintable(Some(&texture(&frame)));
+            picture.set_paintable(Some(&frame.texture()));
             if last.borrow_mut().replace(frame).is_none() {
                 stack.set_visible_child_name("picture");
                 shutter.set_sensitive(true);
@@ -118,17 +118,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, on_photo: impl Fn(PathBuf) + 'sta
     dialog.present(Some(parent));
 }
 
-fn texture(frame: &Frame) -> gdk::MemoryTexture {
-    gdk::MemoryTexture::new(
-        frame.width,
-        frame.height,
-        gdk::MemoryFormat::R8g8b8,
-        &frame.bytes,
-        frame.stride,
-    )
-}
-
-fn save(frame: &Frame) -> Result<PathBuf, String> {
+pub(super) fn save(frame: &Frame) -> Result<PathBuf, String> {
     let path = paths::new_cache_file(paste::DIRECTORY, "jpg").map_err(|error| error.to_string())?;
     Pixbuf::from_bytes(
         &frame.bytes,

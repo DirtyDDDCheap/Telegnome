@@ -6,7 +6,7 @@ use crate::libs::textures;
 const MEDIA_MAX: i32 = 432;
 const MEDIA_MIN: i32 = 96;
 pub(super) const STICKER_MAX: i32 = 224;
-pub(super) const VIDEO_NOTE_SIZE: i32 = 224;
+pub const VIDEO_NOTE_SIZE: i32 = 224;
 const FALLBACK_SIZE: (i32, i32) = (320, 200);
 
 /// The picture size of a photo, video or animation: the source size, scaled down to fit

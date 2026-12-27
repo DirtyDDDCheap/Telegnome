@@ -8,6 +8,7 @@ mod drafts;
 mod edit;
 pub mod emoji_pictures;
 pub mod format;
+mod hold;
 mod join;
 pub mod keep_cursor;
 mod link;
@@ -19,6 +20,7 @@ mod send_menu;
 mod state;
 mod suggestions;
 mod typing;
+mod video_circle;
 
 use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
@@ -37,7 +39,7 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote,
+    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, InputMessageText, InputTextQuote,
     KeyboardButton, LinkPreviewOptions, Message, MessageSendOptions,
 };
 
@@ -54,28 +56,31 @@ use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::media::animation::set_resting;
-use crate::features::media::{self, Media};
+use crate::features::media::{self, Media, Preview};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
 use crate::features::schedule::{self, Question};
-use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
+use crate::libs::video_note::MAX_DURATION;
 use crate::modules::chats;
 use crate::modules::delivery::Delivery;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
 use crate::modules::permissions;
+use crate::modules::preferences;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
 use drafts::{DraftChange, DraftState, draft_change, parse_markdown};
 use edit::Edit;
 pub use edit::{EditTarget, MediaTarget};
-use record::{elapsed_label, send_icon, send_label, voice_content};
+use hold::Hold;
+use record::{ButtonMode, Recording, Take, elapsed_label};
 use rich_text::RichText;
 use send_menu::Ways;
 use state::{ComposeTarget, ComposerState, Event};
 use suggestions::{Accept, Suggestion, Suggestions, Word};
 use typing::Typing;
+use video_circle::VideoCircle;
 
 const LEVEL_BARS: usize = 40;
 
@@ -88,7 +93,7 @@ pub struct ReplyTarget {
     pub text: Option<FormattedText>,
     pub summary: String,
     /// The message's picture.
-    pub image: Option<File>,
+    pub image: Option<Preview>,
     pub quote: Option<InputTextQuote>,
     /// Set when the reply goes to another chat than the message's.
     pub from_chat_id: Option<i64>,
@@ -124,9 +129,16 @@ pub struct Composer {
     link: link::Draft,
     link_thumbnail: Thumbnail,
     typing: Typing,
-    /// The send button is a microphone: the composer is empty and not recording.
-    mic: bool,
-    recorder: Option<Recorder>,
+    button: ButtonMode,
+    /// The mode of `button` while there is nothing to send.
+    records_video: bool,
+    recorder: Option<Recording>,
+    /// The recording goes on only as long as the button is held down.
+    is_held: bool,
+    /// Mirrors `is_mic()` for the button's gesture.
+    can_hold: Rc<Cell<bool>>,
+    circle: VideoCircle,
+    lock_hint: gtk::Box,
     /// Mirrors `recorder.is_some()` for the Escape handler on the composer box.
     is_recording: Rc<Cell<bool>>,
     levels: Rc<RefCell<VecDeque<u8>>>,
@@ -157,7 +169,8 @@ pub enum ComposerMsg {
     ShowSchedule,
     /// Sends what the inner message says in another way than usual.
     Deliver(Delivery, Box<ComposerMsg>),
-    SendVoice(Clip),
+    SendTake(Take),
+    Hold(Hold),
     Close,
     ChatChanged,
     FlushDraft,
@@ -202,13 +215,14 @@ pub enum ComposerMsg {
     /// Shows picked or pasted files before they are sent.
     Preview(Vec<PathBuf>),
     SendFiles(Attachments),
-    /// The send button: records while the composer is empty, sends otherwise.
+    /// The send button: switches between voice and video while the composer is empty, ends a
+    /// recording, sends otherwise.
     SendButton,
     CancelRecording,
     ToggleMute,
     /// Opens the chat with the channel's admins.
     DirectMessages,
-    Voice(recorder::Event),
+    Recorded(record::Event),
     Join,
     /// Starts or unblocks what the chat is with.
     PassGate,
@@ -688,9 +702,20 @@ impl Component for Composer {
                             set_content_height: 24,
                         },
 
+                        gtk::Label {
+                            set_label: &gettext("Release outside of circle to cancel"),
+                            set_ellipsize: gtk::pango::EllipsizeMode::End,
+                            add_css_class: "dim-label",
+                            set_margin_end: 12,
+                            #[watch]
+                            set_visible: model.is_held,
+                        },
+
                         gtk::Button {
                             set_label: &gettext("Cancel"),
                             add_css_class: "flat",
+                            #[watch]
+                            set_visible: !model.is_held,
                             connect_clicked => ComposerMsg::CancelRecording,
                         },
                     },
@@ -699,7 +724,7 @@ impl Component for Composer {
                     #[name = "send_button"]
                     gtk::Button {
                         #[watch]
-                        set_tooltip_text: Some(&send_label(model.mic)),
+                        set_tooltip_text: Some(&model.button.tooltip()),
                         set_valign: gtk::Align::End,
                         add_css_class: "flat",
                         add_css_class: "composer-button",
@@ -710,7 +735,7 @@ impl Component for Composer {
 
                         gtk::Image {
                             #[watch]
-                            set_icon_name: Some(send_icon(model.mic)),
+                            set_icon_name: Some(model.button.icon()),
                             set_pixel_size: 20,
                         },
                     },
@@ -764,8 +789,13 @@ impl Component for Composer {
             link: link::Draft::default(),
             link_thumbnail: Thumbnail::new(),
             typing: Typing::default(),
-            mic: true,
+            button: ButtonMode::Voice,
+            records_video: preferences::load().records_video,
             recorder: None,
+            is_held: false,
+            can_hold: Rc::default(),
+            circle: VideoCircle::new(),
+            lock_hint: hold::lock_hint(),
             is_recording: Rc::new(Cell::new(false)),
             levels: Rc::default(),
             elapsed: Duration::ZERO,
@@ -791,6 +821,12 @@ impl Component for Composer {
             &widgets.send_button,
             move || ways.get(),
             move |delivery| input.emit(ComposerMsg::Deliver(delivery, Box::new(ComposerMsg::Send))),
+        );
+        let (can_hold, input) = (model.can_hold.clone(), sender.input_sender().clone());
+        hold::install(
+            &widgets.send_button,
+            move || can_hold.get(),
+            move |hold| input.emit(ComposerMsg::Hold(hold)),
         );
         let input = sender.input_sender().clone();
         model.suggestions = Some(Suggestions::new(
@@ -838,7 +874,7 @@ impl Component for Composer {
             let had_link = self.link.card.is_some();
             self.check_link(&sender);
             self.check_word(&sender);
-            if !had_link && self.mic == self.is_mic() {
+            if !had_link && self.button == self.button_mode() {
                 return;
             }
         }
@@ -868,7 +904,8 @@ impl Component for Composer {
                 self.open(chat_id, &sender);
                 widgets.composer_view.grab_focus();
             }
-            ComposerMsg::SendVoice(clip) => self.send_voice(clip, &sender),
+            ComposerMsg::SendTake(take) => self.send_take(&take, &sender),
+            ComposerMsg::Hold(hold) => self.hold(hold, &sender),
             ComposerMsg::TogglePicker if self.can_dock => {
                 let _ = sender.output(ComposerOutput::TogglePicker);
             }
@@ -943,7 +980,6 @@ impl Component for Composer {
                 let is_free = self.recorder.is_none() && !self.state.sends_alone();
                 if is_free && self.can_write && self.takes_messages() {
                     self.start_recording(&sender);
-                    widgets.send_button.grab_focus();
                 }
             }
             ComposerMsg::Focus => {
@@ -1005,8 +1041,9 @@ impl Component for Composer {
                 if self.recorder.is_some() {
                     self.stop_recording(&sender);
                 } else if self.is_mic() {
-                    self.start_recording(&sender);
-                    widgets.send_button.grab_focus();
+                    self.records_video = !self.records_video;
+                    let records_video = self.records_video;
+                    preferences::update(|stored| stored.records_video = records_video);
                 } else {
                     self.send(&sender);
                 }
@@ -1014,7 +1051,7 @@ impl Component for Composer {
             ComposerMsg::CancelRecording => self.discard_recording(),
             ComposerMsg::ToggleMute => self.toggle_mute(),
             ComposerMsg::DirectMessages => self.open_direct_messages(&sender),
-            ComposerMsg::Voice(event) => self.voice(event, &sender),
+            ComposerMsg::Recorded(event) => self.recorded(event, &sender),
             ComposerMsg::Join => self.join(&sender),
             ComposerMsg::PassGate => self.pass_gate(&sender),
             ComposerMsg::OfferStart {
@@ -1051,9 +1088,18 @@ impl Component for Composer {
             let _ = sender.output(ComposerOutput::OpenSchedule);
         }
         self.check_link(&sender);
-        self.mic = self.is_mic();
+        self.button = self.button_mode();
+        self.can_hold.set(self.is_mic());
+        self.lock_hint.set_visible(self.is_held);
+        // Escape cancels a recording only from inside the message box.
+        let is_recording = self.recorder.is_some();
+        if is_recording && !self.is_recording.get() {
+            widgets.send_button.grab_focus();
+        } else if self.is_recording.get() && !is_recording {
+            widgets.composer_view.grab_focus();
+        }
         self.ways.set(self.ways());
-        self.is_recording.set(self.recorder.is_some());
+        self.is_recording.set(is_recording);
         self.check_markup(&sender);
         let can_write = self.takes_messages();
         if self.chat_id.is_some() && self.can_write != can_write {
@@ -1064,7 +1110,7 @@ impl Component for Composer {
         widgets.levels_area.queue_draw();
         widgets
             .send_button
-            .update_property(&[gtk::accessible::Property::Label(&send_label(self.mic))]);
+            .update_property(&[gtk::accessible::Property::Label(&self.button.label())]);
     }
 
     fn update_cmd(&mut self, cmd: ComposerCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
@@ -1161,7 +1207,7 @@ impl Composer {
                 ComposerMsg::Pick(Pick::Message(_))
                 | ComposerMsg::SendContent(_)
                 | ComposerMsg::SendFiles(_)
-                | ComposerMsg::SendVoice(_) => true,
+                | ComposerMsg::SendTake(_) => true,
                 _ => false,
             }
     }
@@ -1284,7 +1330,7 @@ impl Composer {
             Some(_) => self.thumbnail.show(None),
             None => self
                 .thumbnail
-                .show(target.and_then(|target| target.image.as_ref())),
+                .show_preview(target.and_then(|target| target.image.as_ref())),
         }
     }
 
@@ -1797,14 +1843,60 @@ impl Composer {
         self.recorder.is_none() && self.text.is_empty() && !self.state.sends_alone()
     }
 
+    fn button_mode(&self) -> ButtonMode {
+        let is_recorder = self.is_mic() || self.is_held;
+        match (is_recorder, self.records_video) {
+            (false, _) => ButtonMode::Send,
+            (true, false) => ButtonMode::Voice,
+            (true, true) => ButtonMode::Video,
+        }
+    }
+
+    /// Shown over the chat while something is recorded.
+    pub fn overlays(&self) -> [gtk::Widget; 2] {
+        [
+            self.circle.root.clone().upcast(),
+            self.lock_hint.clone().upcast(),
+        ]
+    }
+
+    fn hold(&mut self, hold: Hold, sender: &ComponentSender<Self>) {
+        match hold {
+            Hold::Start => {
+                self.start_recording(sender);
+                self.is_held = self.recorder.is_some();
+            }
+            Hold::Lock => self.is_held = false,
+            Hold::Release if self.is_held && self.elapsed >= record::SHORTEST => {
+                self.is_held = false;
+                self.stop_recording(sender);
+            }
+            Hold::Release | Hold::Cancel if self.is_held => self.discard_recording(),
+            Hold::Release | Hold::Cancel => {}
+        }
+    }
+
     fn start_recording(&mut self, sender: &ComponentSender<Self>) {
+        let is_video = self.records_video;
+        if !self.chat_is(|store, chat| store.can_record(chat, is_video)) {
+            let refusal = if is_video {
+                gettext("Sending video messages isn't allowed in this group.")
+            } else {
+                gettext("Sending voice messages isn't allowed in this group.")
+            };
+            let _ = sender.output(ComposerOutput::Toast(refusal));
+            return;
+        }
+
         player::pause();
+        self.elapsed = Duration::ZERO;
+        *self.levels.borrow_mut() = VecDeque::from([0; LEVEL_BARS]);
         let input = sender.input_sender().clone();
-        match Recorder::start(move |event| input.emit(ComposerMsg::Voice(event))) {
+        let on_event = move |event| input.emit(ComposerMsg::Recorded(event));
+        match Recording::start(is_video, &self.circle, on_event) {
             Ok(recorder) => {
                 self.recorder = Some(recorder);
-                *self.levels.borrow_mut() = VecDeque::from([0; LEVEL_BARS]);
-                self.elapsed = Duration::ZERO;
+                self.ask_whether_welcome(sender);
             }
             Err(error) => {
                 let _ = sender.output(ComposerOutput::Toast(error));
@@ -1812,49 +1904,94 @@ impl Composer {
         }
     }
 
+    /// Premium users may refuse voice and video messages.
+    fn ask_whether_welcome(&self, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return;
+        };
+        let ChatType::Private(ChatTypePrivate { user_id }) = chat.r#type else {
+            return;
+        };
+        let refusal = gettext("{name} doesn't accept voice and video messages")
+            .replace("{name}", &chat.title);
+        let sender = sender.clone();
+        relm4::spawn_local(async move {
+            let info = tdlib::call(functions::get_user_full_info(user_id, tdlib::client_id()));
+            if let Ok(tdlib_rs::enums::UserFullInfo::UserFullInfo(info)) = info.await
+                && info.has_restricted_voice_and_video_note_messages
+            {
+                sender.input(ComposerMsg::CancelRecording);
+                let _ = sender.output(ComposerOutput::Toast(refusal));
+            }
+        });
+    }
+
     /// The file is finished (Done) only after the end of stream reaches the bus.
     fn stop_recording(&mut self, sender: &ComponentSender<Self>) {
-        let stopped = self.recorder.as_ref().is_some_and(Recorder::stop);
-        if !stopped {
+        let is_video = self.recorder.as_ref().is_some_and(Recording::is_video);
+        if is_video && self.elapsed.is_zero() {
+            return self.discard_recording();
+        }
+        if !self.recorder.as_ref().is_some_and(Recording::stop) {
             self.discard_recording();
             let _ = sender.output(ComposerOutput::Toast(gettext("Could not stop recording")));
         }
     }
 
     fn discard_recording(&mut self) {
+        self.is_held = false;
         if let Some(recorder) = self.recorder.take() {
             recorder.cancel();
+            self.stop_typing();
         }
     }
 
-    fn voice(&mut self, event: recorder::Event, sender: &ComponentSender<Self>) {
-        if self.recorder.is_none() {
-            return;
+    fn stop_typing(&mut self) {
+        if let Some(chat_id) = self.chat_id {
+            self.typing.cancel(chat_id);
         }
+    }
+
+    fn recorded(&mut self, event: record::Event, sender: &ComponentSender<Self>) {
+        let Some(is_video) = self.recorder.as_ref().map(Recording::is_video) else {
+            return;
+        };
 
         match event {
-            recorder::Event::Level { level, elapsed } => {
+            record::Event::Level { level, elapsed } => {
                 let mut levels = self.levels.borrow_mut();
                 if levels.len() == LEVEL_BARS {
                     levels.pop_front();
                 }
                 levels.push_back(level);
+                drop(levels);
                 self.elapsed = elapsed;
+                if let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) {
+                    let topic = self.topic();
+                    self.typing.on_recording(chat_id, topic, is_video);
+                }
+                if is_video && elapsed >= MAX_DURATION {
+                    self.is_held = false;
+                    self.stop_recording(sender);
+                }
             }
-            recorder::Event::Done(clip) => {
+            record::Event::Done(take) => {
                 self.recorder = None;
-                sender.input(ComposerMsg::SendVoice(clip));
+                self.is_held = false;
+                self.stop_typing();
+                sender.input(ComposerMsg::SendTake(take));
             }
-            recorder::Event::Failed(error) => {
+            record::Event::Failed(error) => {
                 self.discard_recording();
                 let _ = sender.output(ComposerOutput::Toast(error));
             }
         }
     }
 
-    fn send_voice(&mut self, clip: Clip, sender: &ComponentSender<Self>) {
+    fn send_take(&mut self, take: &Take, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
-            let _ = std::fs::remove_file(&clip.path);
+            take.discard();
             return;
         };
         let reply = self.state.reply_to();
@@ -1862,18 +1999,11 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
-        let (topic, options) = (self.topic(), self.take_options());
+        let (topic, options, content) = (self.topic(), self.take_options(), take.content());
         run(sender, async move {
-            functions::send_message(
-                chat_id,
-                topic,
-                reply,
-                options,
-                voice_content(&clip),
-                tdlib::client_id(),
-            )
-            .await
-            .map(drop)
+            functions::send_message(chat_id, topic, reply, options, content, tdlib::client_id())
+                .await
+                .map(drop)
         });
     }
 

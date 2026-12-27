@@ -389,6 +389,9 @@ impl Component for ChatPage {
         });
         model.search.widget().set_visible(false);
         let content = widgets.content.clone();
+        for overlay in model.composer.model().overlays() {
+            content.add_overlay(&overlay);
+        }
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);

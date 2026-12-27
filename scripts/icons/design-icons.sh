@@ -47,6 +47,7 @@ w star 16 '<path d="M8 1.5l1.9 4 4.4.5-3.3 3 .9 4.4L8 11.2l-3.9 2.2.9-4.4-3.3-3 
 w back 16 '<path d="M10 3 5 8l5 5"/>'
 w forward-arrow 16 '<path d="M6 3l5 5-5 5"/>'
 w down 16 '<path d="M4 6l4 4 4-4"/>'
+w up 16 '<path d="M4 10l4-4 4 4"/>'
 w play 16 '<path d="M5 3.5v9l7.5-4.5z" fill="#bebebe"/>'
 w pause 16 '<path d="M5 3.5h2.5v9H5zM9 3.5h2.5v9H9z" fill="#bebebe" stroke="none"/>'
 w download 16 '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>'

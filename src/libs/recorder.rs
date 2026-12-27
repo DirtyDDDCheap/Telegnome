@@ -155,7 +155,7 @@ fn watch_bus(
 }
 
 /// The loudest channel of a `level` message and its end time.
-fn reading(structure: &gst::StructureRef) -> Option<(u8, Duration)> {
+pub(super) fn reading(structure: &gst::StructureRef) -> Option<(u8, Duration)> {
     let end = structure.get::<gst::ClockTime>("endtime").ok()?;
     let rms = structure.get::<glib::ValueArray>("rms").ok()?;
     let loudest = rms
@@ -165,13 +165,13 @@ fn reading(structure: &gst::StructureRef) -> Option<(u8, Duration)> {
     Some((level_of(loudest), Duration::from_nanos(end.nseconds())))
 }
 
-fn make(name: &str) -> Result<gst::Element, String> {
+pub(super) fn make(name: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(name)
         .build()
         .map_err(|error| format!("{name}: {error}"))
 }
 
-fn source() -> Result<gst::Element, String> {
+pub(super) fn source() -> Result<gst::Element, String> {
     SOURCES
         .iter()
         .find_map(|name| make(name).ok())

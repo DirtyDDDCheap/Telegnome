@@ -1,7 +1,7 @@
 use gettextrs::{gettext, ngettext};
-use tdlib_rs::types::File;
 
 use crate::components::custom_emoji::Places;
+use crate::features::media::Preview;
 
 /// Messages on their way to another chat, shown over its composer until they are sent.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -12,7 +12,7 @@ pub struct Forward {
     pub markup: String,
     /// The custom emoji in it.
     pub places: Places,
-    pub image: Option<File>,
+    pub image: Option<Preview>,
     pub has_caption: bool,
     pub hides_sender: bool,
     pub hides_caption: bool,

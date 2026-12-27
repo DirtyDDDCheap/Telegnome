@@ -188,7 +188,7 @@ pub async fn fetch(
     let filter = if is_music {
         SearchMessagesFilter::Audio
     } else {
-        SearchMessagesFilter::VoiceNote
+        SearchMessagesFilter::VoiceAndVideoNote
     };
     let offset = match side {
         Side::Older => 0,

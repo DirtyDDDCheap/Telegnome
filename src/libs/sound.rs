@@ -1,4 +1,5 @@
-//! Plays one local sound file (GStreamer), at any speed with its pitch kept.
+//! Plays one local file (GStreamer), at any speed with its pitch kept: a sound, or a video whose
+//! pictures go to the caller.
 
 use std::cell::Cell;
 use std::path::Path;
@@ -8,6 +9,11 @@ use std::time::Duration;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use relm4::gtk::glib;
+
+use crate::libs::camera::{Frame, read_frame};
+
+/// Runs on a streaming thread.
+pub type OnFrame = Box<dyn Fn(Frame) + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -27,13 +33,24 @@ pub struct Sound {
 }
 
 impl Sound {
-    /// Opens a file, paused; `on_event` runs on the main loop.
-    pub fn open(path: &Path, rate: f64, on_event: impl Fn(Event) + 'static) -> Option<Self> {
+    /// Opens a file, paused; `on_event` runs on the main loop. Without `on_frame` only its sound
+    /// plays.
+    pub fn open(
+        path: &Path,
+        rate: f64,
+        on_frame: Option<OnFrame>,
+        on_event: impl Fn(Event) + 'static,
+    ) -> Option<Self> {
         gst::init().ok()?;
         let uri = glib::filename_to_uri(path, None).ok()?;
         let playbin = gst::ElementFactory::make("playbin").build().ok()?;
-        // Without the video flag: a song's cover would open a window of its own.
-        playbin.set_property_from_str("flags", "audio+soft-volume");
+        if let Some(on_frame) = on_frame {
+            playbin.set_property_from_str("flags", "video+audio+soft-volume");
+            playbin.set_property("video-sink", frame_sink(on_frame)?);
+        } else {
+            // Without the video flag: a song's cover would open a window of its own.
+            playbin.set_property_from_str("flags", "audio+soft-volume");
+        }
         playbin.set_property("uri", uri.as_str());
         if let Ok(filter) = gst::ElementFactory::make("scaletempo").build() {
             playbin.set_property("audio-filter", &filter);
@@ -115,6 +132,32 @@ impl Drop for Sound {
     fn drop(&mut self) {
         let _ = self.playbin.set_state(gst::State::Null);
     }
+}
+
+/// playbin converts the pictures for it.
+fn frame_sink(on_frame: OnFrame) -> Option<gst::Element> {
+    let caps = gst::Caps::builder("video/x-raw")
+        .field("format", "RGB")
+        .build();
+    let sink = gst::ElementFactory::make("appsink")
+        .property("caps", caps)
+        .property("emit-signals", true)
+        .property("max-buffers", 1u32)
+        .property("drop", true)
+        .build()
+        .ok()?;
+    sink.connect("new-sample", false, move |values| {
+        let frame = values[0]
+            .get::<gst::Element>()
+            .ok()
+            .and_then(|sink| sink.emit_by_name::<Option<gst::Sample>>("pull-sample", &[]))
+            .and_then(|sample| read_frame(&sample));
+        if let Some(frame) = frame {
+            on_frame(frame);
+        }
+        Some(gst::FlowReturn::Ok.to_value())
+    });
+    Some(sink)
 }
 
 fn seek(playbin: &gst::Element, rate: f64, position: Duration) {

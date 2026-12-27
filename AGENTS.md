@@ -76,6 +76,10 @@ Rules:
 | `src/features/telegram_link/` | Where a `t.me` or `tg:` link leads inside the app (`resolve`), and the question before joining by an invite link | — |
 | `src/components/composer/suggestions.rs`, `bots.rs` | The list above the message box while a /command or @name is typed; the message box's side of `features/bot` | — |
 | `src/features/schedule/`, `src/modules/delivery.rs` | When a message goes out: the dialog for the time, how a time reads in the chat, and `Delivery` (now, silent, later), which every send of the composer takes (`take_options`) | — |
+| `src/components/composer/record.rs`, `hold.rs`, `video_circle.rs` | Recording with the send button while the text is empty: a click switches between voice and video, holding records (`Hold`: slide up to lock, let go beside to cancel), Ctrl+R records hands-free. `Take` is what comes out and gets sent; `VideoCircle` shows the camera over the chat | — |
+| `src/libs/video_note.rs` | A round video message from the camera and microphone: 400 px H.264 and AAC in `ggram/video-notes` of the XDG cache, at most 60 s, white outside the circle | — |
+| `src/features/player/screen.rs` | Shows the frames of the video message that plays in its row, and the ring of its progress | — |
+| `src/components/message_bubble/aside.rs` | What a sticker or a round video message replies to or was forwarded from, beside the picture (bubbles only; a list keeps it above) | — |
 | `src/components/composer/send_menu.rs` | The menu of a send button (right click, long press, Menu key): without sound, later, when online | — |
 | `src/features/chat/history/schedule.rs` | The scheduled messages of a chat as a page of their own (`Place::Schedule`); `is_schedule` in the page, header, history and composer | — |
 | `src/app/scheduled.rs` | A notification when a scheduled message went out: Telegram only deletes it and sends the real one | — |

@@ -4,13 +4,14 @@ use std::path::PathBuf;
 use relm4::gtk::glib;
 use tdlib_rs::enums::InputMessageReplyTo;
 use tdlib_rs::types::{
-    File, InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
+    InputMessageReplyToExternalMessage, InputMessageReplyToMessage, InputTextQuote,
 };
 
 use super::attach::is_photo;
 use super::edit::Edit;
 use crate::components::custom_emoji::Places;
 use crate::features::forward::Forward;
+use crate::features::media::Preview;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComposeTarget {
@@ -23,7 +24,7 @@ pub struct ComposeTarget {
     /// The part of the message that a reply quotes.
     pub quote: Option<InputTextQuote>,
     /// The replied message's picture.
-    pub image: Option<File>,
+    pub image: Option<Preview>,
     /// The message's chat, when the reply goes to another one.
     pub from_chat_id: Option<i64>,
     /// Set when the message is edited, not replied to.

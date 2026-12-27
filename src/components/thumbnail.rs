@@ -9,7 +9,7 @@ use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 use tdlib_rs::types::File;
 
-use crate::features::media;
+use crate::features::media::{self, Preview};
 use crate::libs::textures;
 
 const SIZE: i32 = 36;
@@ -69,6 +69,19 @@ impl Thumbnail {
                 this.root.set_visible(texture.is_some());
             }
         });
+    }
+
+    pub fn show_preview(&self, preview: Option<&Preview>) {
+        self.set_round(preview.is_some_and(|preview| preview.is_round));
+        self.show(preview.map(|preview| &preview.file));
+    }
+
+    pub fn set_round(&self, is_round: bool) {
+        if is_round {
+            self.root.add_css_class("round");
+        } else {
+            self.root.remove_css_class("round");
+        }
     }
 
     pub fn show(&self, image: Option<&File>) {

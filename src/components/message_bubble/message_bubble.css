@@ -96,6 +96,10 @@ window.dark .bubble.outgoing link {
   border-radius: 6px;
 }
 
+.reply-thumbnail.round {
+  border-radius: 999px;
+}
+
 .waveform {
   color: var(--accent);
 }
@@ -136,7 +140,10 @@ window.dark .bubble.outgoing .waveform {
   border-radius: 10px;
 }
 
-.media.circle {
+.media.circle,
+.bubble .media.circle,
+.bubble.media-only .media.circle,
+.bubble.captioned.headed .media.circle {
   border-radius: 999px;
 }
 
@@ -158,7 +165,11 @@ window.dark .bubble.outgoing .waveform {
   border-radius: 18px;
 }
 
-/* Stickers have no bubble. */
+/* Stickers and round videos have no bubble. */
+.bubble.round-video,
+.bubble.incoming.round-video,
+.bubble.outgoing.round-video,
+.bubble.round-video:hover,
 .bubble.sticker,
 .bubble.incoming.sticker,
 .bubble.outgoing.sticker,
@@ -166,6 +177,27 @@ window.dark .bubble.outgoing .waveform {
   padding: 0;
   background: none;
   box-shadow: none;
+}
+
+/* What belongs to them stands on the wallpaper by itself. */
+/* Room for the shadow. */
+.aside {
+  padding: 3px;
+}
+
+.aside > .reply-quote,
+.aside > .forwarded {
+  padding: 4px 8px;
+  border-radius: 10px;
+  background-color: var(--bubble-in);
+  box-shadow: var(--shadow-card);
+}
+
+.bubble.round-video .text-row > .message-meta {
+  padding: 1px 6px;
+  border-radius: 10px;
+  background-color: var(--service-bg);
+  color: var(--service-fg);
 }
 
 .media-button {

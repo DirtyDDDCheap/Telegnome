@@ -111,7 +111,7 @@ impl LinkCard {
 
     pub fn thumbnail(&self) -> Option<File> {
         let media = self.media.clone().and_then(Media::into_preview);
-        self.image.clone().or(media)
+        self.image.clone().or(media.map(|preview| preview.file))
     }
 }
 

@@ -120,3 +120,8 @@ scale.player-line > trough > slider {
 .player-list > row.accent .player-title {
   color: inherit;
 }
+
+/* How much of a round video message is recorded or played. */
+.video-ring {
+  color: var(--accent-bg);
+}

@@ -26,9 +26,10 @@ use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
 use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
+pub use sizes::VIDEO_NOTE_SIZE;
 pub use sizes::fit_box;
 pub use sizes::photo_size_for;
-use sizes::{STICKER_MAX, VIDEO_NOTE_SIZE, media_size};
+use sizes::{STICKER_MAX, media_size};
 
 const VOICE_AUTO_DOWNLOAD: i64 = 512 * 1024;
 
@@ -86,15 +87,24 @@ impl Media {
     }
 
     /// The picture for a small preview of the message.
-    pub fn into_preview(self) -> Option<File> {
+    pub fn into_preview(self) -> Option<Preview> {
         let has_preview = match self.kind {
             MediaKind::Sticker => false,
             // The album cover.
             MediaKind::Audio => true,
             kind => kind.is_visual() && !self.is_hidden,
         };
-        self.image.filter(|_| has_preview)
+        let is_round = self.kind == MediaKind::VideoNote;
+        let file = self.image.filter(|_| has_preview)?;
+        Some(Preview { file, is_round })
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preview {
+    pub file: File,
+    /// Of a round video message.
+    pub is_round: bool,
 }
 
 /// Sharp on a song's button on a screen with twice the pixels.
@@ -182,6 +192,7 @@ pub fn video_note_media(note: &VideoNote) -> Media {
         image: note.thumbnail.as_ref().map(|t| t.file.clone()),
         mini: mini(note.minithumbnail.as_ref()),
         duration: note.duration,
+        motion: Some(Format::Mp4),
         ..base(
             MediaKind::VideoNote,
             (VIDEO_NOTE_SIZE, VIDEO_NOTE_SIZE),
@@ -239,7 +250,7 @@ pub fn voice_media(note: &VoiceNote) -> Media {
     }
 }
 
-/// The button of a file, a song or a voice message, and of a video that isn't local yet.
+/// The button of a file, a song, a voice or video message, and of a video that isn't local yet.
 /// `origin` is the message it is in, whose neighbours play next. Returns whether the picture is
 /// ready for the viewer instead.
 pub fn press_button(
@@ -248,7 +259,10 @@ pub fn press_button(
     parent: &impl IsA<gtk::Widget>,
 ) -> bool {
     let file = latest(&media.file);
-    let is_sound = matches!(media.kind, MediaKind::Audio | MediaKind::VoiceNote);
+    let is_sound = matches!(
+        media.kind,
+        MediaKind::Audio | MediaKind::VoiceNote | MediaKind::VideoNote
+    );
     // A sound that isn't local yet downloads first, then plays.
     if is_sound && (media_state(&file) != MediaState::Active || player::is_loading(&file)) {
         player::press(media, origin);

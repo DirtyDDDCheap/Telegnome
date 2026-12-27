@@ -12,3 +12,4 @@ pub mod recorder;
 pub mod sound;
 pub mod tdlib;
 pub mod textures;
+pub mod video_note;

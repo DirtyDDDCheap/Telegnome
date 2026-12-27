@@ -109,6 +109,7 @@ src/libs/camera.rs
 src/libs/format.rs
 src/libs/recorder.rs
 src/libs/tdlib.rs
+src/libs/video_note.rs
 src/modules/identity.rs
 src/modules/markup.rs
 src/modules/message_body.rs

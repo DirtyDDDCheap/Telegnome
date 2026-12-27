@@ -6,7 +6,8 @@ use std::rc::Rc;
 use crate::libs::format::{self, format_last_seen};
 use crate::modules::identity::{Identity, Special, identity_of};
 use crate::modules::permissions::{
-    is_channel, status_can_edit_info, status_can_join, status_can_pin, status_can_send,
+    is_channel, status_can_edit_info, status_can_join, status_can_pin, status_can_record,
+    status_can_send,
 };
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, DraftMessageContent, MessageOrigin,
@@ -454,6 +455,12 @@ impl Store {
                 .member_status(chat)
                 .is_some_and(|status| status_can_send(status, &chat.permissions, is_channel(chat))),
         }
+    }
+
+    /// Whether the chat takes voice messages, or round video messages, from its members.
+    pub fn can_record(&self, chat: &Chat, is_video: bool) -> bool {
+        self.member_status(chat)
+            .is_none_or(|status| status_can_record(status, &chat.permissions, is_video))
     }
 
     /// A channel the user only reads.

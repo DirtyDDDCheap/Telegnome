@@ -8,7 +8,7 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use relm4::gtk::gio::prelude::{DBusProxyExt, UnixFDListExtManual};
 use relm4::gtk::glib::variant::{Handle, ToVariant};
-use relm4::gtk::{gio, glib};
+use relm4::gtk::{gdk, gio, glib};
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -21,6 +21,19 @@ pub struct Frame {
     pub height: i32,
     pub stride: usize,
     pub bytes: glib::Bytes,
+}
+
+impl Frame {
+    pub fn texture(&self) -> gdk::Texture {
+        gdk::MemoryTexture::new(
+            self.width,
+            self.height,
+            gdk::MemoryFormat::R8g8b8,
+            &self.bytes,
+            self.stride,
+        )
+        .upcast()
+    }
 }
 
 pub struct Camera {
@@ -100,7 +113,7 @@ impl Drop for Camera {
     }
 }
 
-fn read_frame(sample: &gst::Sample) -> Option<Frame> {
+pub(super) fn read_frame(sample: &gst::Sample) -> Option<Frame> {
     let format = sample.caps()?.structure(0)?;
     let width = format.get::<i32>("width").ok()?;
     let height = format.get::<i32>("height").ok()?;

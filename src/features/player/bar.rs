@@ -102,6 +102,7 @@ pub fn bar() -> gtk::Widget {
                 root.set_visible(false);
                 return;
             };
+            cover.set_round(playing.is_video);
             cover.show(playing.cover.as_ref());
             title.set_label(&playing.title);
             title.set_visible(!playing.title.is_empty());

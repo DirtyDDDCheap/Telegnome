@@ -32,6 +32,24 @@ pub fn status_can_send(
     }
 }
 
+/// Whether a group lets its member send voice or round video messages.
+pub fn status_can_record(
+    status: &ChatMemberStatus,
+    permissions: &ChatPermissions,
+    is_video: bool,
+) -> bool {
+    let permissions = match status {
+        ChatMemberStatus::Member(_) => permissions,
+        ChatMemberStatus::Restricted(r) => &r.permissions,
+        _ => return true,
+    };
+    if is_video {
+        permissions.can_send_video_notes
+    } else {
+        permissions.can_send_voice_notes
+    }
+}
+
 pub fn status_can_edit_info(
     status: &ChatMemberStatus,
     permissions: &ChatPermissions,

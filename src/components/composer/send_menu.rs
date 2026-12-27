@@ -30,16 +30,20 @@ pub fn install(
     let on_pick: Rc<dyn Fn(Delivery)> = Rc::new(on_pick);
     let target = button.downgrade();
     let open = Rc::new(move || {
-        if let (Some(button), Some(ways)) = (target.upgrade(), ways()) {
-            show(&button, ways, &on_pick);
-        }
+        let (Some(button), Some(ways)) = (target.upgrade(), ways()) else {
+            return false;
+        };
+        show(&button, ways, &on_pick);
+        true
     });
 
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_SECONDARY)
         .build();
     let press = open.clone();
-    click.connect_pressed(move |_, _, _, _| press());
+    click.connect_pressed(move |_, _, _, _| {
+        press();
+    });
     button.add_controller(click);
 
     let hold = gtk::GestureLongPress::new();
@@ -47,8 +51,9 @@ pub fn install(
     hold.set_propagation_phase(gtk::PropagationPhase::Capture);
     let press = open.clone();
     hold.connect_pressed(move |hold, _, _| {
-        hold.set_state(gtk::EventSequenceState::Claimed);
-        press();
+        if press() {
+            hold.set_state(gtk::EventSequenceState::Claimed);
+        }
     });
     button.add_controller(hold);
 

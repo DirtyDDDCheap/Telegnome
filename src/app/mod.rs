@@ -32,7 +32,7 @@ use crate::features::sidebar::{
     Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput, quick_switcher,
 };
 use crate::libs::tdlib::{fire, run};
-use crate::libs::{paths, recorder, tdlib};
+use crate::libs::{paths, recorder, tdlib, video_note};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use scheduled::Scheduled;
@@ -101,7 +101,7 @@ const ACTIONS: &[WindowAction] = &[
     },
     WindowAction {
         name: "record",
-        title: || gettext("Record Voice Message"),
+        title: || gettext("Record Voice/Video Message"),
         accels: &["<Control>r"],
         msg: || AppMsg::Record,
     },
@@ -335,6 +335,7 @@ impl Component for App {
         settings::apply_appearance(&preferences::load());
         for directory in [
             recorder::DIRECTORY,
+            video_note::DIRECTORY,
             composer::paste::DIRECTORY,
             crop::DIRECTORY,
         ] {

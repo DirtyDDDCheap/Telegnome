@@ -926,6 +926,7 @@ impl MessageHistory {
                 set_dialog::present(root, media.sticker_set, Some(on_pick), on_error);
             }
             MediaKind::Sticker => {}
+            MediaKind::VideoNote => self.media_action(message_id, root),
             kind if kind.is_visual() => self.present_viewer(message_id, &media, root),
             _ => self.media_action(message_id, root),
         }

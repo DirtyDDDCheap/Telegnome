@@ -1,6 +1,7 @@
 //! One message in the history list: bubble, grouping, day separator and context menu.
 
 pub mod album;
+mod aside;
 pub mod beside;
 pub mod bubble_media;
 pub mod card;
@@ -9,6 +10,7 @@ pub mod rich;
 pub mod stats;
 pub mod text_selection;
 
+use self::aside::Aside;
 use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -31,7 +33,7 @@ use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::media::animation::set_resting;
-use crate::features::media::{self, Media, MediaKind};
+use crate::features::media::{self, Media, MediaKind, Preview};
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::modules::markup;
@@ -216,7 +218,7 @@ pub struct Reply {
     /// The part of the message that was quoted, and `markup` shows it.
     pub quote: Option<TextQuote>,
     /// The replied message's picture.
-    pub image: Option<File>,
+    pub image: Option<Preview>,
 }
 
 impl MessageRow {
@@ -386,6 +388,7 @@ impl MessageRow {
             (self.is_new(), "appear"),
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
+            (self.is_circle(), "round-video"),
             (self.is_captioned_media(), "captioned"),
             (self.has_heading(), "headed"),
         ];
@@ -406,8 +409,24 @@ impl MessageRow {
             .is_some_and(|media| media.kind == MediaKind::Sticker)
     }
 
+    /// Has something to show beside the picture; only bubbles do, a list keeps it above.
+    fn has_aside(&self) -> bool {
+        (self.is_sticker() || self.is_circle())
+            && (self.reply.is_some() || self.forwarded_from.is_some())
+    }
+
+    /// A round video message, which stands on the wallpaper like a sticker.
+    fn is_circle(&self) -> bool {
+        let is_video_note = self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.kind == MediaKind::VideoNote);
+        is_video_note && self.shown_stats().1.comments.is_none()
+    }
+
     fn has_author_line(&self) -> bool {
-        self.shows_author && self.starts_group
+        let has_bubble = !self.is_sticker() && !self.is_circle();
+        self.shows_author && self.starts_group && has_bubble
     }
 
     /// Something stands above the picture or text.
@@ -500,6 +519,7 @@ pub struct MessageRowWidgets {
     reply_thumbnail: Thumbnail,
     reply_quote_icon: gtk::Image,
     text_row: gtk::Grid,
+    aside: Aside,
     text: gtk::Label,
     date: Meta,
     media: MediaContent,
@@ -789,6 +809,7 @@ impl RelmListItem for MessageRow {
                                     // 36 → 15 ms with the two valigns and hexpand above).
                                     #[name = "text_row"]
                                     gtk::Grid {
+                                        add_css_class: "text-row",
                                         set_column_spacing: 8,
 
                                         #[local_ref]
@@ -979,6 +1000,7 @@ impl RelmListItem for MessageRow {
                 reply_thumbnail,
                 reply_quote_icon,
                 text_row,
+                aside: Aside::new(),
                 text,
                 date,
                 media,
@@ -1012,10 +1034,17 @@ impl RelmListItem for MessageRow {
             let indent = LIST_AVATAR + LIST_SPACING;
             let start = EDGE_MARGIN + if self.starts_group { 0 } else { indent };
             (gtk::Align::Fill, start, EDGE_MARGIN)
-        } else if self.is_outgoing {
-            (gtk::Align::End, BUBBLE_FAR_MARGIN, EDGE_MARGIN)
         } else {
-            (gtk::Align::Start, EDGE_MARGIN, BUBBLE_FAR_MARGIN)
+            let far = if self.has_aside() {
+                EDGE_MARGIN
+            } else {
+                BUBBLE_FAR_MARGIN
+            };
+            if self.is_outgoing {
+                (gtk::Align::End, far, EDGE_MARGIN)
+            } else {
+                (gtk::Align::Start, EDGE_MARGIN, far)
+            }
         };
         widgets.row.set_halign(align);
         // In a list the message is as wide as its widest part, not as the row.
@@ -1061,7 +1090,11 @@ impl RelmListItem for MessageRow {
             });
         }
         widgets.tail.set_visible(
-            !is_list && self.ends_group && !self.is_sticker() && !self.is_media_only(),
+            !is_list
+                && self.ends_group
+                && !self.is_sticker()
+                && !self.is_media_only()
+                && !self.is_circle(),
         );
         widgets.tail.set_icon_name(Some(if self.is_outgoing {
             "ggram-bubble-tail-out-symbolic"
@@ -1104,6 +1137,17 @@ impl RelmListItem for MessageRow {
             .author
             .set_visible(self.has_author_line() || (is_list && self.starts_group));
 
+        let parts = aside::Parts {
+            bubble: &widgets.bubble,
+            author: &widgets.author,
+            forward: &widgets.forward,
+            reply: &widgets.reply,
+            picture: &widgets.media.picture_box,
+            above_time: &widgets.rich.root,
+            time: &widgets.text_row,
+        };
+        let is_aside = !is_list && self.has_aside();
+        widgets.aside.place(&parts, is_aside, self.is_outgoing);
         widgets.forward.set_visible(self.forwarded_from.is_some());
         if let Some(name) = &self.forwarded_from {
             let name = glib::markup_escape_text(name);
@@ -1118,7 +1162,7 @@ impl RelmListItem for MessageRow {
             widgets.reply_author.set_visible(!reply.author.is_empty());
             widgets.reply_text.set_markup(&reply.markup);
             widgets.reply_emoji.bind(reply.places.clone());
-            widgets.reply_thumbnail.show(reply.image.as_ref());
+            widgets.reply_thumbnail.show_preview(reply.image.as_ref());
             widgets.reply_quote_icon.set_visible(reply.quote.is_some());
         }
 
@@ -1175,6 +1219,7 @@ impl RelmListItem for MessageRow {
             .text_row
             .set_visible(!has_stamp && !(is_list && !has_text));
         widgets.stats.show(self);
+        widgets.aside.keep_picture_size();
         widgets.pills.bind(self.id, &self.reactions, own_align);
         // Under the bubble, not under its tail.
         let tail = if is_list { 0 } else { TAIL_WIDTH };

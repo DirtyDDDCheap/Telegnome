@@ -43,6 +43,23 @@ impl Typing {
         }
     }
 
+    /// "Recording a voice message", as long as it is called.
+    pub fn on_recording(&mut self, chat_id: i64, topic: Option<MessageTopic>, is_video: bool) {
+        let now = Instant::now();
+        let is_told = |last: Instant| now.duration_since(last) < TYPING_REPEAT;
+        if self.last_sent.is_some_and(is_told) {
+            return;
+        }
+        self.last_sent = Some(now);
+        self.topic = topic.clone();
+        let action = if is_video {
+            ChatAction::RecordingVideoNote
+        } else {
+            ChatAction::RecordingVoiceNote
+        };
+        send(chat_id, topic, Some(action));
+    }
+
     pub fn cancel(&mut self, chat_id: i64) {
         if self.last_sent.take().is_some() {
             send(chat_id, self.topic.take(), None);

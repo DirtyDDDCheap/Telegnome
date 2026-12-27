@@ -4,11 +4,12 @@ use std::path::PathBuf;
 
 use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Error, File, FormattedText, RichMessage};
+use tdlib_rs::types::{Error, FormattedText, RichMessage};
 
 use super::attach::{file_content, is_photo};
 use super::drafts::parse_markdown;
 use super::text_content;
+use crate::features::media::Preview;
 
 /// The message to edit, as the history knows it.
 #[derive(Clone, Debug)]
@@ -17,7 +18,7 @@ pub struct EditTarget {
     /// The text or the caption.
     pub text: FormattedText,
     pub summary: String,
-    pub image: Option<File>,
+    pub image: Option<Preview>,
     pub is_caption: bool,
     /// `None` when Telegram doesn't let the file change.
     pub media: Option<MediaTarget>,

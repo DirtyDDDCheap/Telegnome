@@ -14,7 +14,7 @@ use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{Media, MediaKind, MediaState};
-use crate::features::player;
+use crate::features::player::{self, screen};
 use crate::libs::format;
 
 type Uncover = Box<dyn FnOnce()>;
@@ -31,6 +31,8 @@ pub struct MediaContent {
     uncover: Rc<RefCell<Option<Uncover>>>,
     button: gtk::Image,
     chip: gtk::Label,
+    /// Around a round video message that plays.
+    ring: gtk::DrawingArea,
     /// The time over a picture without a text.
     pub stamp: Meta,
     progress: gtk::ProgressBar,
@@ -59,6 +61,8 @@ impl MediaContent {
         let song_cover = Cover::new(CARD_BUTTON);
         let cover = spoiler::picture_cover();
         let grain = &cover;
+        let ring = screen::ring();
+        let ring_area = &ring;
         relm4::view! {
             #[name = "picture_box"]
             gtk::Overlay {
@@ -93,6 +97,8 @@ impl MediaContent {
                 },
 
                 add_overlay: stamp_root,
+
+                add_overlay: ring_area,
 
                 add_overlay: progress = &gtk::ProgressBar {
                     add_css_class: "osd",
@@ -158,6 +164,7 @@ impl MediaContent {
             uncover: Rc::default(),
             button,
             chip,
+            ring,
             stamp,
             progress,
             card,
@@ -180,6 +187,7 @@ impl MediaContent {
         self.message_id.set(0);
         self.watch.borrow_mut().clear();
         self.playback.take();
+        screen::leave(&self.picture);
         self.media.take();
         self.uncover.take();
     }
@@ -196,6 +204,8 @@ impl MediaContent {
         self.message_id.set(message_id);
         self.watch.borrow_mut().clear();
         self.playback.take();
+        screen::leave(&self.picture);
+        self.ring.set_visible(false);
         self.picture_box.set_visible(false);
         self.card.set_visible(false);
         self.media.replace(media.cloned());
@@ -212,7 +222,19 @@ impl MediaContent {
             Box::new(uncover) as Uncover
         }));
 
-        let has_stamp = media.kind.is_visual() && can_stamp;
+        let is_circle = media.kind == MediaKind::VideoNote;
+        // A circle has no corners for them.
+        let has_stamp = media.kind.is_visual() && can_stamp && !is_circle;
+        self.chip.set_halign(if is_circle {
+            gtk::Align::Center
+        } else {
+            gtk::Align::Start
+        });
+        self.chip.set_valign(if is_circle {
+            gtk::Align::End
+        } else {
+            gtk::Align::Start
+        });
         if media.kind.is_visual() {
             self.bind_picture(message_id, media);
             self.stamp.set_date(date);
@@ -252,6 +274,27 @@ impl MediaContent {
             self.watch.borrow_mut().push(watch);
         } else {
             self.card_button.add_css_class("suggested-action");
+        }
+    }
+
+    /// A round video message loops without its sound until it is clicked: then the player's
+    /// pictures show instead.
+    fn show_circle(&self, media: &Media, file: &File) {
+        let is_open = player::is_open(file);
+        self.ring.set_visible(is_open);
+        if is_open == screen::is_on(&self.picture) {
+            return;
+        }
+        if is_open {
+            self.playback.take();
+            screen::show_on(file, &self.picture, &self.ring);
+        } else {
+            screen::leave(&self.picture);
+            let motion = media.motion.filter(|_| self.playback.borrow().is_none());
+            if let Some(motion) = motion {
+                let playback = animation::play(&self.picture, &media.file, motion, media.size);
+                self.playback.replace(Some(playback));
+            }
         }
     }
 
@@ -371,8 +414,14 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         widgets.progress.set_visible(false);
         return;
     }
+    if media.kind == MediaKind::VideoNote {
+        widgets.show_circle(media, file);
+    }
     if media.kind.is_visual() {
         let icon = match (media.kind, state) {
+            (MediaKind::VideoNote, MediaState::Open) => {
+                (player::is_open(file) && !is_playing).then_some("ggram-play-symbolic")
+            }
             (MediaKind::Photo | MediaKind::Sticker, _) => None,
             (MediaKind::Embed, _) => Some("ggram-play-symbolic"),
             (_, MediaState::Active) => Some("ggram-stop-symbolic"),
