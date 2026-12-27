@@ -46,10 +46,26 @@ impl Film {
         start: Option<Duration>,
         on_failed: impl Fn() + 'static,
     ) -> Option<Rc<Self>> {
+        let rate = if is_looped { 1.0 } else { rate() };
+        Self::open_at(rate, file_id, path, is_looped, start, on_failed)
+    }
+
+    /// At normal speed, and of no file that Telegram knows.
+    pub fn open_to_cut(path: &str, start: Option<Duration>) -> Option<Rc<Self>> {
+        Self::open_at(1.0, 0, path, false, start, || {})
+    }
+
+    fn open_at(
+        rate: f64,
+        file_id: i32,
+        path: &str,
+        is_looped: bool,
+        start: Option<Duration>,
+        on_failed: impl Fn() + 'static,
+    ) -> Option<Rc<Self>> {
         let (sink, paintable) = screen_sink()?;
         let this: Rc<OnceCell<Weak<Self>>> = Rc::default();
         let film = this.clone();
-        let rate = if is_looped { 1.0 } else { rate() };
         let sound = Sound::open(
             Path::new(path),
             rate,

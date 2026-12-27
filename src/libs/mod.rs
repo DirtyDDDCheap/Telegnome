@@ -17,4 +17,5 @@ pub mod sound;
 pub mod tdlib;
 pub mod textures;
 pub mod video_clip;
+pub mod video_edit;
 pub mod video_note;

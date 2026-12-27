@@ -25,7 +25,9 @@ mod imp {
 
     #[derive(Default)]
     pub struct CropView {
-        pub texture: RefCell<Option<gdk::Texture>>,
+        pub paintable: RefCell<Option<gdk::Paintable>>,
+        /// The paintable's, before turning.
+        pub size: Cell<Size>,
         pub turns: Cell<u8>,
         pub is_mirrored: Cell<bool>,
         pub frame: Cell<Frame>,
@@ -72,9 +74,17 @@ impl CropView {
     }
 
     /// Shows the picture as it was cropped before, or whole.
-    pub fn show(&self, texture: gdk::Texture, crop: Option<Crop>) {
+    pub fn show(&self, paintable: &impl IsA<gdk::Paintable>, size: (i32, i32), crop: Option<Crop>) {
         let imp = self.imp();
-        imp.texture.replace(Some(texture));
+        // A video changes while it plays.
+        let weak = self.downgrade();
+        paintable.connect_invalidate_contents(move |_| {
+            if let Some(view) = weak.upgrade() {
+                view.queue_draw();
+            }
+        });
+        imp.paintable.replace(Some(paintable.clone().upcast()));
+        imp.size.set((f64::from(size.0), f64::from(size.1)));
         match crop {
             Some(crop) => {
                 imp.turns.set(crop.turns);
@@ -146,9 +156,11 @@ impl CropView {
     /// The size of the picture as it is shown.
     pub fn picture(&self) -> Size {
         let imp = self.imp();
-        let size = imp.texture.borrow().as_ref().map_or((1.0, 1.0), |texture| {
-            (f64::from(texture.width()), f64::from(texture.height()))
-        });
+        let size = if imp.paintable.borrow().is_some() {
+            imp.size.get()
+        } else {
+            (1.0, 1.0)
+        };
         if imp.turns.get() % 2 == 1 {
             (size.1, size.0)
         } else {
@@ -303,7 +315,7 @@ impl CropView {
 
     fn draw(&self, snapshot: &gtk::Snapshot) {
         let imp = self.imp();
-        if imp.texture.borrow().is_none() {
+        if imp.paintable.borrow().is_none() {
             return;
         }
         let (scale, start) = self.place();
@@ -335,14 +347,12 @@ impl CropView {
 
     fn draw_picture(&self, snapshot: &gtk::Snapshot, scale: f64) {
         let imp = self.imp();
-        let Some(texture) = imp.texture.borrow().clone() else {
+        let Some(paintable) = imp.paintable.borrow().clone() else {
             return;
         };
+        let size = imp.size.get();
         let shown = self.picture();
-        let (width, height) = (
-            (f64::from(texture.width()) * scale) as f32,
-            (f64::from(texture.height()) * scale) as f32,
-        );
+        let (width, height) = ((size.0 * scale) as f32, (size.1 * scale) as f32);
         snapshot.save();
         snapshot.translate(&graphene::Point::new(
             (shown.0 * scale / 2.0) as f32,
@@ -352,11 +362,15 @@ impl CropView {
             snapshot.scale(-1.0, 1.0);
         }
         snapshot.rotate(90.0 * f32::from(imp.turns.get()));
-        snapshot.append_scaled_texture(
-            &texture,
-            gsk::ScalingFilter::Trilinear,
-            &graphene::Rect::new(-width / 2.0, -height / 2.0, width, height),
-        );
+        snapshot.translate(&graphene::Point::new(-width / 2.0, -height / 2.0));
+        match paintable.downcast_ref::<gdk::Texture>() {
+            Some(texture) => snapshot.append_scaled_texture(
+                texture,
+                gsk::ScalingFilter::Trilinear,
+                &graphene::Rect::new(0.0, 0.0, width, height),
+            ),
+            None => paintable.snapshot(snapshot, width.into(), height.into()),
+        }
         snapshot.restore();
     }
 }

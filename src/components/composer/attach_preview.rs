@@ -14,6 +14,7 @@ use super::send_menu::{self, Ways};
 use crate::components::crop::{self, Crop, Purpose};
 use crate::components::widgets::{ask_before_closing, refit};
 use crate::features::media;
+use crate::features::media::cut::{self, Cut};
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::video_clip::VideoClip;
 use crate::modules::delivery::Delivery;
@@ -49,6 +50,7 @@ struct Item {
     path: PathBuf,
     source: PathBuf,
     crop: Option<Crop>,
+    cut: Option<Cut>,
     /// Set for images and videos.
     picture: Option<gtk::Picture>,
     is_video: bool,
@@ -228,8 +230,12 @@ impl Preview {
             let remove = icon_button("ggram-close-symbolic", &gettext("Remove"));
             let is_video = is_video(&path);
             let picture = (is_video || is_photo(&path)).then(gtk::Picture::new);
-            let edit = icon_button("ggram-crop-symbolic", &gettext("Crop"));
-            edit.set_visible(!is_video);
+            let edit_label = if is_video {
+                gettext("Edit Video")
+            } else {
+                gettext("Crop")
+            };
+            let edit = icon_button("ggram-crop-symbolic", &edit_label);
             let widget = match &picture {
                 Some(picture) => image_tile(picture, &edit, &remove),
                 None => file_row(&path, &remove),
@@ -267,6 +273,7 @@ impl Preview {
             self.items.borrow_mut().push(Item {
                 source: path.clone(),
                 crop: None,
+                cut: None,
                 path,
                 picture,
                 is_video,
@@ -291,6 +298,10 @@ impl Preview {
             };
             picture.set_paintable(Some(&clip.first.texture()));
             if let Some(tile) = tile.downcast_ref::<gtk::Overlay>() {
+                let last = tile.last_child().and_downcast::<gtk::Label>();
+                if let Some(label) = last {
+                    tile.remove_overlay(&label);
+                }
                 tile.add_overlay(&length_label(clip.seconds));
             }
         });
@@ -329,6 +340,9 @@ impl Preview {
         let Some(item) = items.iter().find(|item| item.widget == *widget) else {
             return;
         };
+        if item.is_video {
+            return self.cut(item, widget);
+        }
         let (weak, target) = (Rc::downgrade(self), widget.downgrade());
         crop::present(
             widget,
@@ -356,6 +370,29 @@ impl Preview {
                 preview.caption.view.grab_focus();
             },
         );
+    }
+
+    fn cut(self: &Rc<Self>, item: &Item, widget: &gtk::Widget) {
+        let (weak, target) = (Rc::downgrade(self), widget.downgrade());
+        cut::present(widget, item.source.clone(), item.cut, move |outcome| {
+            let (Some(preview), Some(target)) = (weak.upgrade(), target.upgrade()) else {
+                return;
+            };
+            let Some(outcome) = outcome else {
+                target.error_bell();
+                return;
+            };
+            let mut items = preview.items.borrow_mut();
+            let item = items.iter_mut().find(|item| item.widget == target);
+            if let Some(item) = item {
+                (item.path, item.cut) = (outcome.path, outcome.cut);
+                if let Some(picture) = &item.picture {
+                    preview.load_video(picture, &target, &item.path);
+                }
+            }
+            drop(items);
+            preview.caption.view.grab_focus();
+        });
     }
 
     fn remove(&self, widget: &gtk::Widget) {

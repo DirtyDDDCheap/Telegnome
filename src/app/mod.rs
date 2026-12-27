@@ -40,7 +40,7 @@ use crate::features::sidebar::{
     quick_switcher, recent_switcher,
 };
 use crate::libs::tdlib::{fire, run};
-use crate::libs::{paths, recorder, tdlib, video_clip, video_note};
+use crate::libs::{paths, recorder, tdlib, video_clip, video_edit, video_note};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use accounts::Accounts;
@@ -458,6 +458,7 @@ impl Component for App {
             video_clip::DIRECTORY,
             composer::paste::DIRECTORY,
             crop::DIRECTORY,
+            video_edit::DIRECTORY,
         ] {
             paths::remove_stale_cache_files(directory);
         }
@@ -1347,7 +1348,16 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     }
     let escape = gio::SimpleAction::new("escape", None);
     let input = sender.input_sender().clone();
-    escape.connect_activate(move |_, _| input.emit(AppMsg::Escape));
+    let weak = window.downgrade();
+    escape.connect_activate(move |_, _| {
+        // A dialog without a focus lets the key through; the chat behind it has to stay.
+        match weak.upgrade().and_then(|window| window.visible_dialog()) {
+            Some(dialog) => {
+                dialog.close();
+            }
+            None => input.emit(AppMsg::Escape),
+        }
+    });
     window.add_action(&escape);
 
     // Escape goes through a bubble-phase controller so focused entries and popovers handle it first.

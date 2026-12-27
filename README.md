@@ -61,8 +61,8 @@ dark style.
   mentions and new reactions
 - **Selecting and dragging:** a click on a message's time selects it, single pictures of an album
   can be picked, and media can be dragged into another chat
-- **Sending:** photos with a crop tool, videos, files, the camera, voice and round video messages,
-  locations, contacts, scheduled and silent messages, reminders
+- **Sending:** photos with a crop tool, videos that can be trimmed and cropped, files, the camera,
+  voice and round video messages, locations, contacts, scheduled and silent messages, reminders
 - **Media:** a photo viewer, videos with playback speed and picture-in-picture, times in texts that
   start a video there, a player for songs and voice messages that listens to the media keys,
   animated stickers, custom emoji, saved GIFs, voice messages as text

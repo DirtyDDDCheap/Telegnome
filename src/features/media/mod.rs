@@ -3,6 +3,7 @@
 //! thumbnail swapped for the real image never changes a row's size.
 
 pub mod animation;
+pub mod cut;
 pub mod downloads;
 pub mod photos;
 pub mod playback;

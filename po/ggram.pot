@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 12:01+0000\n"
+"POT-Creation-Date: 2026-12-27 13:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -65,7 +65,7 @@ msgstr ""
 msgid "Toggle Chat List"
 msgstr ""
 
-#: src/app/mod.rs:133 src/app/mod.rs:1395 src/components/chat_header.rs:108
+#: src/app/mod.rs:133 src/app/mod.rs:1405 src/components/chat_header.rs:108
 #: src/components/chat_header.rs:109 src/features/auth/mod.rs:175
 #: src/features/auth/mod.rs:176 src/features/media/viewer/mod.rs:261
 #: src/features/profile/mod.rs:114 src/features/profile/mod.rs:115
@@ -136,37 +136,37 @@ msgstr ""
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:648
+#: src/app/mod.rs:649
 msgid "Set a passcode in Settings → Privacy to lock the app"
 msgstr ""
 
-#: src/app/mod.rs:956 src/features/lock/mod.rs:187
+#: src/app/mod.rs:957 src/features/lock/mod.rs:187
 msgid "Log Out?"
 msgstr ""
 
-#: src/app/mod.rs:958
+#: src/app/mod.rs:959
 msgid ""
 "Telegnome forgets this account on this computer. Your chats stay in the "
 "Telegram cloud."
 msgstr ""
 
-#: src/app/mod.rs:960 src/features/lock/mod.rs:194
+#: src/app/mod.rs:961 src/features/lock/mod.rs:194
 msgid "_Log Out"
 msgstr ""
 
-#: src/app/mod.rs:1098
+#: src/app/mod.rs:1099
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:1099 src/app/mod.rs:1125
+#: src/app/mod.rs:1100 src/app/mod.rs:1126
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:1364
+#: src/app/mod.rs:1374
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:1365 src/features/communities/edit.rs:270
+#: src/app/mod.rs:1375 src/features/communities/edit.rs:270
 #: src/features/settings/privacy/mod.rs:64
 #: src/features/sidebar/global_search/mod.rs:83
 #: src/features/sidebar/global_search/mod.rs:433
@@ -175,52 +175,52 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:1366
+#: src/app/mod.rs:1376
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:1380
+#: src/app/mod.rs:1390
 msgid "Switch Folder"
 msgstr ""
 
-#: src/app/mod.rs:1384
+#: src/app/mod.rs:1394
 msgid "Switch Account"
 msgstr ""
 
-#: src/app/mod.rs:1388
+#: src/app/mod.rs:1398
 msgid "Open Chat by Its Number"
 msgstr ""
 
-#: src/app/mod.rs:1392
+#: src/app/mod.rs:1402
 msgid "Go Through Chats While None Is Open"
 msgstr ""
 
-#: src/app/mod.rs:1397
+#: src/app/mod.rs:1407
 msgid "Scroll Messages"
 msgstr ""
 
-#: src/app/mod.rs:1400
+#: src/app/mod.rs:1410
 msgid "Open Info"
 msgstr ""
 
-#: src/app/mod.rs:1401 src/components/composer/record.rs:155
+#: src/app/mod.rs:1411 src/components/composer/record.rs:155
 #: src/features/members/person_menu.rs:45
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:1403
+#: src/app/mod.rs:1413
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:1406
+#: src/app/mod.rs:1416
 msgid "Edit Last Message"
 msgstr ""
 
-#: src/app/mod.rs:1408
+#: src/app/mod.rs:1418
 msgid "Select Message to Reply"
 msgstr ""
 
-#: src/app/mod.rs:1428
+#: src/app/mod.rs:1438
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
@@ -292,8 +292,8 @@ msgid "Unmute"
 msgstr ""
 
 #: src/components/chat_header.rs:414 src/components/composer/channel.rs:14
-#: src/features/profile/mod.rs:527 src/features/schedule/mod.rs:295
-#: src/features/sidebar/chat_list/row.rs:201
+#: src/features/profile/mod.rs:527 src/features/schedule/mod.rs:112
+#: src/features/schedule/mod.rs:295 src/features/sidebar/chat_list/row.rs:201
 #: src/features/sidebar/community/mod.rs:508
 #: src/features/sidebar/row_actions/mod.rs:83
 #: src/features/sidebar/topics/menu.rs:105
@@ -330,7 +330,7 @@ msgid "FAKE"
 msgstr ""
 
 #: src/components/composer/attach.rs:84
-#: src/components/composer/attach_preview.rs:94
+#: src/components/composer/attach_preview.rs:96
 msgid "Add Files"
 msgstr ""
 
@@ -365,90 +365,95 @@ msgstr ""
 msgid "_Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:78
+#: src/components/composer/attach_preview.rs:80
 msgid "Hide with Spoiler"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:85
+#: src/components/composer/attach_preview.rs:87
 #: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:86
 msgid "Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:228
-#: src/components/composer/attach_preview.rs:306
+#: src/components/composer/attach_preview.rs:230
+#: src/components/composer/attach_preview.rs:317
 #: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:392
 #: src/features/members/list.rs:522
 msgid "Remove"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:231
+#: src/components/composer/attach_preview.rs:234
+#: src/features/media/cut/mod.rs:238
+msgid "Edit Video"
+msgstr ""
+
+#: src/components/composer/attach_preview.rs:236
 msgid "Crop"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:384
+#: src/components/composer/attach_preview.rs:421
 #, rust-format
 msgid "Discard Image?"
 msgid_plural "Discard {count} Images?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:386
+#: src/components/composer/attach_preview.rs:423
 #, rust-format
 msgid "Discard File?"
 msgid_plural "Discard {count} Files?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:388
+#: src/components/composer/attach_preview.rs:425
 msgid "It won't be sent."
 msgid_plural "They won't be sent."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:478
+#: src/components/composer/attach_preview.rs:515
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:480
+#: src/components/composer/attach_preview.rs:517
 msgid "Send as Video"
 msgid_plural "Send as Videos"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:482
+#: src/components/composer/attach_preview.rs:519
 msgid "Send as Photos and Videos"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:485
+#: src/components/composer/attach_preview.rs:522
 msgid "Group Images"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:487
+#: src/components/composer/attach_preview.rs:524
 msgid "Group Media"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:494
+#: src/components/composer/attach_preview.rs:531
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:496
+#: src/components/composer/attach_preview.rs:533
 #, rust-format
 msgid "{count} Video"
 msgid_plural "{count} Videos"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:498
+#: src/components/composer/attach_preview.rs:535
 #, rust-format
 msgid "{count} Photos and Videos"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:500
+#: src/components/composer/attach_preview.rs:537
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
@@ -798,7 +803,7 @@ msgstr ""
 msgid "Answer {number}"
 msgstr ""
 
-#: src/components/composer/record.rs:156 src/features/media/mod.rs:259
+#: src/components/composer/record.rs:156 src/features/media/mod.rs:260
 #: src/features/player/mod.rs:89 src/modules/message_body.rs:64
 #: src/modules/rich_message.rs:163
 msgid "Voice message"
@@ -873,28 +878,28 @@ msgstr ""
 
 #: src/components/crop/mod.rs:117 src/features/contacts/picker.rs:59
 #: src/features/folder_editor/chat_picker.rs:133
-#: src/features/sidebar/topics/editor.rs:42
+#: src/features/media/cut/mod.rs:184 src/features/sidebar/topics/editor.rs:42
 msgid "Done"
 msgstr ""
 
-#: src/components/crop/mod.rs:131 src/features/media/viewer/mod.rs:272
+#: src/components/crop/mod.rs:132
+msgid "Crop Photo"
+msgstr ""
+
+#: src/components/crop/mod.rs:204 src/features/media/viewer/mod.rs:272
 msgid "Rotate"
 msgstr ""
 
-#: src/components/crop/mod.rs:132
+#: src/components/crop/mod.rs:205
 msgid "Mirror"
 msgstr ""
 
-#: src/components/crop/mod.rs:133
+#: src/components/crop/mod.rs:206
 msgid "Reset"
 msgstr ""
 
-#: src/components/crop/mod.rs:137 src/components/crop/mod.rs:138
+#: src/components/crop/mod.rs:210 src/components/crop/mod.rs:211
 msgid "Proportions"
-msgstr ""
-
-#: src/components/crop/mod.rs:154
-msgid "Crop Photo"
 msgstr ""
 
 #: src/components/filter_button.rs:43 src/features/chat_removal/mod.rs:198
@@ -3038,6 +3043,42 @@ msgid_plural "If away for {count} hours"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/features/media/cut/mod.rs:143 src/features/media/viewer/pip.rs:54
+#: src/features/media/viewer/video.rs:223 src/features/player/bar.rs:118
+msgid "Pause"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:145 src/features/media/viewer/video.rs:52
+#: src/features/media/viewer/video.rs:65 src/features/media/viewer/video.rs:225
+#: src/features/player/bar.rs:22 src/features/player/bar.rs:120
+msgid "Play"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:191
+msgid "Length"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:193
+msgid "The arrow keys move the start, with Shift the end"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:216
+msgid "Preparing the video…"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:307
+msgid "Can't Edit This Video"
+msgstr ""
+
+#: src/features/media/cut/mod.rs:308
+msgid "It can still be sent as it is."
+msgstr ""
+
+#: src/features/media/cut/mod.rs:310 src/features/media/viewer/pip.rs:57
+#: src/features/player/bar.rs:57
+msgid "Close"
+msgstr ""
+
 #: src/features/media/playback.rs:65
 #, rust-format
 msgid ""
@@ -3067,7 +3108,7 @@ msgstr ""
 msgid "Could not save “{name}”"
 msgstr ""
 
-#: src/features/media/viewer/film.rs:167
+#: src/features/media/viewer/film.rs:183
 msgid "Playing a video"
 msgstr ""
 
@@ -3103,23 +3144,8 @@ msgstr ""
 msgid "Delete this photo?"
 msgstr ""
 
-#: src/features/media/viewer/pip.rs:54 src/features/media/viewer/video.rs:223
-#: src/features/player/bar.rs:118
-msgid "Pause"
-msgstr ""
-
 #: src/features/media/viewer/pip.rs:55
 msgid "Back to Telegnome"
-msgstr ""
-
-#: src/features/media/viewer/pip.rs:57 src/features/player/bar.rs:57
-msgid "Close"
-msgstr ""
-
-#: src/features/media/viewer/video.rs:52 src/features/media/viewer/video.rs:65
-#: src/features/media/viewer/video.rs:225 src/features/player/bar.rs:22
-#: src/features/player/bar.rs:120
-msgid "Play"
 msgstr ""
 
 #: src/features/media/viewer/video.rs:54
@@ -3412,7 +3438,7 @@ msgstr ""
 msgid "For 3 Days"
 msgstr ""
 
-#: src/features/mute/mod.rs:58 src/features/schedule/mod.rs:112
+#: src/features/mute/mod.rs:58
 msgid "Mute Until…"
 msgstr ""
 

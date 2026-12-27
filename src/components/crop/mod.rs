@@ -15,7 +15,7 @@ use relm4::gtk::gio;
 use relm4::{adw, gtk};
 
 pub use render::{Crop, DIRECTORY};
-use view::CropView;
+pub use view::CropView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
@@ -121,30 +121,8 @@ pub fn present(
     let header = adw::HeaderBar::new();
     header.pack_end(&done);
 
-    let tools = gtk::Box::builder()
-        .spacing(6)
-        .halign(gtk::Align::Center)
-        .margin_top(8)
-        .margin_bottom(12)
-        .sensitive(false)
-        .build();
-    let turn = tool("object-rotate-right-symbolic", &gettext("Rotate"));
-    let mirror = tool("object-flip-horizontal-symbolic", &gettext("Mirror"));
-    let reset = tool("edit-undo-symbolic", &gettext("Reset"));
-    let labels = Ratio::ALL.map(Ratio::label);
-    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let ratios = gtk::DropDown::from_strings(&labels);
-    ratios.set_tooltip_text(Some(&gettext("Proportions")));
-    ratios.update_property(&[gtk::accessible::Property::Label(&gettext("Proportions"))]);
-    ratios.set_visible(!is_profile);
-    for widget in [
-        turn.upcast_ref::<gtk::Widget>(),
-        mirror.upcast_ref(),
-        ratios.upcast_ref(),
-        reset.upcast_ref(),
-    ] {
-        tools.append(widget);
-    }
+    let tools = tools(&view, !is_profile, || {});
+    tools.set_sensitive(false);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
@@ -164,44 +142,6 @@ pub fn present(
     ask_before_discarding(&dialog, move || {
         let now = cropped.upgrade().map(|view| view.crop());
         first.get().is_some() && first.get() != now
-    });
-
-    let shown = view.clone();
-    let picked = ratios.connect_selected_notify(move |ratios| {
-        match Ratio::ALL.get(ratios.selected() as usize) {
-            Some(Ratio::Original) => {
-                let (width, height) = shown.picture();
-                shown.set_ratio(Some(width / height));
-            }
-            Some(Ratio::Sides(width, height)) => {
-                shown.set_ratio(Some(f64::from(*width) / f64::from(*height)));
-            }
-            Some(Ratio::Free) | None => shown.free_ratio(),
-        }
-    });
-    let picked = Rc::new(picked);
-
-    let (shown, list, handler) = (view.clone(), ratios.clone(), picked.clone());
-    turn.connect_clicked(move |_| {
-        shown.turn();
-        // The frame turned already, only its name is another now.
-        let ratio = Ratio::ALL.get(list.selected() as usize).copied();
-        let turned = ratio.map(Ratio::turned);
-        if let Some(index) = Ratio::ALL.iter().position(|ratio| Some(*ratio) == turned) {
-            list.block_signal(&handler);
-            list.set_selected(index as u32);
-            list.unblock_signal(&handler);
-        }
-    });
-    let shown = view.clone();
-    mirror.connect_clicked(move |_| shown.mirror());
-    let (shown, list) = (view.clone(), ratios.clone());
-    reset.connect_clicked(move |_| {
-        if !is_profile {
-            list.set_selected(0);
-            shown.set_ratio(None);
-        }
-        shown.reset();
     });
 
     let on_done = Rc::new(on_done);
@@ -239,7 +179,7 @@ pub fn present(
         };
         match texture.ok().flatten() {
             Some(texture) => {
-                view.show(texture, last);
+                view.show(&texture, (texture.width(), texture.height()), last);
                 shown_first.set(Some(view.crop()));
                 tools.set_sensitive(true);
                 done.set_sensitive(true);
@@ -251,6 +191,73 @@ pub fn present(
         }
     });
     dialog.present(Some(parent));
+}
+
+/// The buttons that turn and mirror the picture, the frame's proportions, and Reset.
+pub fn tools(view: &CropView, has_ratios: bool, on_reset: impl Fn() + 'static) -> gtk::Box {
+    let tools = gtk::Box::builder()
+        .spacing(6)
+        .halign(gtk::Align::Center)
+        .margin_top(8)
+        .margin_bottom(12)
+        .build();
+    let turn = tool("object-rotate-right-symbolic", &gettext("Rotate"));
+    let mirror = tool("object-flip-horizontal-symbolic", &gettext("Mirror"));
+    let reset = tool("edit-undo-symbolic", &gettext("Reset"));
+    let labels = Ratio::ALL.map(Ratio::label);
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let ratios = gtk::DropDown::from_strings(&labels);
+    ratios.set_tooltip_text(Some(&gettext("Proportions")));
+    ratios.update_property(&[gtk::accessible::Property::Label(&gettext("Proportions"))]);
+    ratios.set_visible(has_ratios);
+    for widget in [
+        turn.upcast_ref::<gtk::Widget>(),
+        mirror.upcast_ref(),
+        ratios.upcast_ref(),
+        reset.upcast_ref(),
+    ] {
+        tools.append(widget);
+    }
+
+    let shown = view.clone();
+    let picked = ratios.connect_selected_notify(move |ratios| {
+        match Ratio::ALL.get(ratios.selected() as usize) {
+            Some(Ratio::Original) => {
+                let (width, height) = shown.picture();
+                shown.set_ratio(Some(width / height));
+            }
+            Some(Ratio::Sides(width, height)) => {
+                shown.set_ratio(Some(f64::from(*width) / f64::from(*height)));
+            }
+            Some(Ratio::Free) | None => shown.free_ratio(),
+        }
+    });
+    let picked = Rc::new(picked);
+
+    let (shown, list, handler) = (view.clone(), ratios.clone(), picked.clone());
+    turn.connect_clicked(move |_| {
+        shown.turn();
+        // The frame turned already, only its name is another now.
+        let ratio = Ratio::ALL.get(list.selected() as usize).copied();
+        let turned = ratio.map(Ratio::turned);
+        if let Some(index) = Ratio::ALL.iter().position(|ratio| Some(*ratio) == turned) {
+            list.block_signal(&handler);
+            list.set_selected(index as u32);
+            list.unblock_signal(&handler);
+        }
+    });
+    let shown = view.clone();
+    mirror.connect_clicked(move |_| shown.mirror());
+    let (shown, list) = (view.clone(), ratios.clone());
+    reset.connect_clicked(move |_| {
+        if has_ratios {
+            list.set_selected(0);
+            shown.set_ratio(None);
+        }
+        shown.reset();
+        on_reset();
+    });
+    tools
 }
 
 fn tool(icon: &str, label: &str) -> gtk::Button {

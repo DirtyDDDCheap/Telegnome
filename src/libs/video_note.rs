@@ -186,7 +186,7 @@ fn description(sources: &Sources) -> Result<String, String> {
 }
 
 /// Of elements with their settings, the first one that is installed.
-fn first_available<'a>(encoders: &[&'a str]) -> Result<&'a str, String> {
+pub(super) fn first_available<'a>(encoders: &[&'a str]) -> Result<&'a str, String> {
     encoders
         .iter()
         .find(|encoder| {

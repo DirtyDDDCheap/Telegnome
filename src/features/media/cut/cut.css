@@ -1,0 +1,10 @@
+/* Its text color is that of the frame around what is kept. */
+.trim-strip {
+  color: var(--accent-bg);
+  border-radius: 8px;
+}
+
+.trim-strip:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: 2px;
+}

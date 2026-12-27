@@ -1,6 +1,6 @@
 //! Photos and videos over the whole window. The picture flies out of the chat and back into it.
 
-mod film;
+pub(super) mod film;
 mod flight;
 mod gallery;
 mod photo;
