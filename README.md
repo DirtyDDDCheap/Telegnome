@@ -61,6 +61,12 @@ dark style.
   media keys, animated stickers, custom emoji, voice messages as text
 - **Profiles:** profile photos and their history, shared media, editing your own profile and the
   groups you manage, privacy settings, active sessions
+- **Groups and channels:** member lists, admin rights and permissions, invite links, join requests,
+  new channels, topics, communities
+- **Look and motion:** chat themes and wallpapers, reactions that burst, swipe gestures, GIFs that
+  play in the chat
+- **Account:** up to four accounts, a passcode lock, a two-step verification password, storage use,
+  proxies, message translation
 - **Desktop:** light, dark and AMOLED themes, the system's accent color, notifications, layouts
   from a phone's width up, English and Ukrainian
 
@@ -103,11 +109,7 @@ Some of this has only been tried with made-up chats so far, not on Telegram's se
 
 ## What's planned
 
-- Groups and channels: member lists, admin rights, invite links, new channels, topics
-- Look and motion: chat themes and wallpapers, smoother animations, swipe gestures, GIFs that
-  play in the chat
-- Account: several accounts, a passcode lock, a two-step verification password, storage use, a
-  proxy, message translation
+- Fuller profiles, configurable shortcuts, a Flatpak package
 - Maybe later: calls, secret chats, mini apps
 
 **Not planned:** stories, gifts and NFTs.
@@ -124,6 +126,8 @@ Cmd on macOS is Ctrl here. The most useful ones:
 | Ctrl+1 … 9 | Switch folders |
 | Ctrl+R | Record a voice or round video message |
 | Ctrl+, | Settings |
+| Alt+1 … 4 | Switch accounts |
+| Ctrl+L | Lock the app with your passcode |
 | F9 | Hide or show the chat list |
 | Ctrl+? | All shortcuts |
 
