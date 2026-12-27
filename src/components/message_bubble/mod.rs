@@ -170,6 +170,8 @@ pub struct MessageRow {
     pub album: Option<Album>,
     /// An album's later message: drawn by the first one's row.
     pub is_hidden: bool,
+    /// The caption stands above the media, for messages where it can.
+    pub is_text_above: Option<bool>,
     /// The text or caption with its formatting.
     pub formatted: Option<FormattedText>,
     pub date_unix: i32,
@@ -264,6 +266,7 @@ impl MessageRow {
         self.translation = Rc::default();
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
         self.media = media::media_of(content);
+        self.is_text_above = message_body::is_text_above(content);
         self.transcript = Transcript::of(content);
         self.card = Card::of(content, self.is_outgoing);
         self.link = LinkCard::of(content);
@@ -455,12 +458,14 @@ impl MessageRow {
             "incoming"
         };
         let optional = [
-            (!self.ends_group, "followed"),
+            (!self.ends_group || self.ends_with_media(), "followed"),
             (self.is_new(), "appear"),
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
             (self.is_circle(), "round-video"),
             (self.is_captioned_media(), "captioned"),
+            (self.has_text_above(), "text-above"),
+            (self.shown_stats().1.comments.is_some(), "commented"),
             (self.has_heading(), "headed"),
         ];
 
@@ -537,6 +542,33 @@ impl MessageRow {
             .as_ref()
             .is_some_and(|media| media.kind.is_visual() && media.kind != MediaKind::Sticker);
         is_visual && (!self.shown_text().is_empty() || self.shown_stats().1.comments.is_some())
+    }
+
+    fn has_text_above(&self) -> bool {
+        let is_above = match &self.album {
+            Some(album) => album.is_text_above,
+            None => self.is_text_above == Some(true),
+        };
+        is_above && !self.shown_text().is_empty()
+    }
+
+    /// A tail would lie on the picture.
+    fn ends_with_media(&self) -> bool {
+        self.has_text_above() && self.shown_stats().1.comments.is_none()
+    }
+
+    fn place_text(&self, widgets: &MessageRowWidgets) {
+        let text = &widgets.text_row;
+        let before: &gtk::Widget = if self.has_text_above() {
+            widgets.reply.upcast_ref()
+        } else {
+            widgets.rich.root.upcast_ref()
+        };
+        // Beside a round video the time isn't in the bubble.
+        let is_inside = text.parent().as_ref() == Some(widgets.bubble.upcast_ref());
+        if is_inside && text.prev_sibling().as_ref() != Some(before) {
+            widgets.bubble.reorder_child_after(text, Some(before));
+        }
     }
 
     /// The message whose comments the row opens, with its stats: in an album the one that
@@ -1204,6 +1236,7 @@ impl RelmListItem for MessageRow {
                 && self.ends_group
                 && !self.is_sticker()
                 && !self.is_media_only()
+                && !self.ends_with_media()
                 && !self.is_circle(),
         );
         widgets.tail.set_icon_name(Some(if self.is_outgoing {
@@ -1258,6 +1291,7 @@ impl RelmListItem for MessageRow {
         };
         let is_aside = !is_list && self.has_aside();
         widgets.aside.place(&parts, is_aside, self.is_outgoing);
+        self.place_text(widgets);
         widgets.forward.set_visible(self.forwarded_from.is_some());
         if let Some(name) = &self.forwarded_from {
             let name = glib::markup_escape_text(name);
@@ -1288,15 +1322,17 @@ impl RelmListItem for MessageRow {
         self.draw_text(&widgets.light.text, &widgets.text);
         let has_text = !is_rich && !self.shown_text().is_empty();
         widgets.text.set_visible(has_text);
-        // A picture without a caption carries the time on a chip over its corner.
+        // A picture without a caption below carries the time on a chip over its corner.
+        let has_text_above = self.has_text_above();
         let date = self.stamp();
         widgets.date.set_date(&date);
         let own_media = self.media.as_ref().filter(|_| self.album.is_none());
-        let has_stamp =
-            widgets
-                .media
-                .bind(self.id, own_media, self.plain.is_empty() && !is_list, &date)
-                | widgets.album.bind(self.album.as_ref(), !is_list, &date);
+        let has_stamp = widgets.media.bind(
+            self.id,
+            own_media,
+            (self.plain.is_empty() || has_text_above) && !is_list,
+            &date,
+        ) | widgets.album.bind(self.album.as_ref(), !is_list, &date);
         widgets.light.show(self.highlight.borrow().as_ref());
         let transcript = transcript::shown_text(self);
         widgets.transcript.set_visible(transcript.is_some());
@@ -1321,7 +1357,8 @@ impl RelmListItem for MessageRow {
         widgets.date.root.set_hexpand(is_at_end && !is_list);
         widgets
             .text_row
-            .set_visible(!has_stamp && !(is_list && !has_text));
+            .set_visible((!has_stamp || has_text_above) && !(is_list && !has_text));
+        widgets.date.root.set_visible(!has_stamp);
         widgets.stats.show(self);
         widgets.aside.keep_picture_size();
         widgets

@@ -1,7 +1,7 @@
 use gettextrs::{gettext, ngettext};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
@@ -12,6 +12,7 @@ use super::attach::{self, ALBUM_MAX, Attachments, Medium, is_photo, is_video};
 use super::caption::Caption;
 use super::paste;
 use super::send_menu::{self, Ways};
+use super::tray::{Entry, Tray};
 use crate::components::crop::{self, Crop, Purpose};
 use crate::components::widgets::{ask_before_closing, refit};
 use crate::features::media;
@@ -20,18 +21,21 @@ use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::video_clip::VideoClip;
 use crate::modules::delivery::Delivery;
 
-/// Twice the largest tile, so it stays sharp on HiDPI screens.
-const DECODE_MAX: (i32, i32) = (720, 560);
-/// Tile heights in rows of one, two and three images.
-const TILE_HEIGHTS: [i32; 3] = [280, 170, 120];
-/// A single image is lower in windows below this height, so that the options fit under it.
-const ROOMY_WINDOW: i32 = 720;
-const SINGLE_MIN_HEIGHT: i32 = 140;
-const WIDTH: i32 = 400;
+/// Twice the largest picture, so that it stays sharp on HiDPI screens.
+const DECODE_LARGE: (i32, i32) = (1920, 1600);
+/// The same for pictures that share a row: many large ones would take a lot of memory.
+const DECODE_SMALL: (i32, i32) = (960, 960);
+const MAX_LARGE: usize = 3;
+/// The dialog is as wide as lets all pictures be seen at once, within these.
+const MIN_WIDTH: i32 = 660;
+const MAX_WIDTH: i32 = 960;
+const WIDTH_STEP: usize = 16;
+const MIN_PICTURE_HEIGHT: i32 = 140;
+/// What stays free of the window around the dialog.
+const AROUND: i32 = 48;
+/// The options take two columns above it, where each title has room for one line.
+const TWO_COLUMNS: f64 = 640.0;
 const MARGIN: i32 = 16;
-/// Room for a tile's buttons and a video's length.
-const TILE_MIN_WIDTH: i32 = 112;
-const TILE_MIN_HEIGHT: i32 = 80;
 const CHIP_CLASS: &str = "media-chip";
 
 /// The files about to be sent. The widgets' handlers hold it weakly, the dialog strongly.
@@ -39,12 +43,16 @@ struct Preview {
     dialog: glib::WeakRef<adw::Dialog>,
     parent: glib::WeakRef<gtk::Widget>,
     items: RefCell<Vec<Item>>,
-    images: gtk::Box,
-    files: gtk::Box,
+    tray: Tray,
+    /// Everything but the pictures and files.
+    others: [gtk::Widget; 3],
+    options: gtk::Box,
     compress: adw::SwitchRow,
     group: adw::SwitchRow,
     hide: adw::SwitchRow,
+    text_above: adw::SwitchRow,
     caption: Caption,
+    caption_group: adw::PreferencesGroup,
 }
 
 struct Item {
@@ -55,15 +63,16 @@ struct Item {
     cut: Option<Cut>,
     /// Set for images and videos.
     picture: Option<gtk::Picture>,
+    /// The size that an image was asked for at, once it was.
+    decoded: Option<(i32, i32)>,
     is_video: bool,
     /// The image's tile or the file's row.
     widget: gtk::Widget,
 }
 
-/// Shows the picked files before they are sent; Enter sends them. Previewed are the images (decoded on a worker thread) in
-/// the albums they go out in, the name and size of other files, the caption and, for images,
-/// whether to compress and group them. More files can be added or pasted. The caption starts as
-/// `text`.
+/// Shows the picked files before they are sent; Enter sends them. Pictures lie as the chat will
+/// show them, in an order that the user can change. More files can be added or pasted. The
+/// caption starts as `text`.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     paths: Vec<PathBuf>,
@@ -74,7 +83,7 @@ pub fn present(
     let vertical = |spacing| gtk::Box::new(gtk::Orientation::Vertical, spacing);
     let page = vertical(12);
     page.set_margin_top(12);
-    page.set_margin_bottom(8);
+    page.set_margin_bottom(12);
     page.set_margin_start(MARGIN);
     page.set_margin_end(MARGIN);
 
@@ -83,11 +92,16 @@ pub fn present(
     let hide = adw::SwitchRow::builder()
         .title(gettext("Hide with Spoiler"))
         .build();
-    // A file can't be hidden.
-    compress
-        .bind_property("active", &hide, "sensitive")
-        .sync_create()
+    let text_above = adw::SwitchRow::builder()
+        .title(gettext("Text Above Media"))
         .build();
+    // Files have neither.
+    for row in [&hide, &text_above] {
+        compress
+            .bind_property("active", row, "sensitive")
+            .sync_create()
+            .build();
+    }
     let send = icon_button("ggram-send-symbolic", &gettext("Send"));
     send.add_css_class("send-button");
     let enter = send.downgrade();
@@ -96,27 +110,28 @@ pub fn present(
             send.emit_clicked();
         }
     });
-    let add = adw::ButtonRow::builder()
-        .title(gettext("Add Files"))
-        .start_icon_name("list-add-symbolic")
-        .build();
-    let options = adw::PreferencesGroup::new();
-    options.add(&compress);
-    options.add(&group);
-    options.add(&hide);
-    options.add(&add);
+    let options = gtk::Box::builder().spacing(12).homogeneous(true).build();
+    for rows in [[&compress, &group], [&hide, &text_above]] {
+        let column = adw::PreferencesGroup::builder()
+            .valign(gtk::Align::Start)
+            .build();
+        for row in rows {
+            column.add(row);
+        }
+        options.append(&column);
+    }
 
+    let add = icon_button("list-add-symbolic", &gettext("Add Files"));
     let header = adw::HeaderBar::new();
     header.pack_end(&send);
+    header.pack_end(&add);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     // Below the scrolling part, so that it stays in view while it grows.
     let caption_group = adw::PreferencesGroup::builder()
-        .margin_top(4)
-        .margin_bottom(16)
-        .margin_start(16)
-        .margin_end(16)
+        .margin_start(MARGIN)
+        .margin_end(MARGIN)
         .build();
     caption_group.add(&caption.row);
     let content = vertical(0);
@@ -132,29 +147,62 @@ pub fn present(
     content.append(&caption_group);
     toolbar.set_content(Some(&content));
     let dialog = adw::Dialog::builder()
-        .content_width(WIDTH)
+        .content_width(MIN_WIDTH)
         .child(&toolbar)
         .default_widget(&send)
         .focus_widget(&caption.view)
         .build();
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        TWO_COLUMNS,
+        adw::LengthUnit::Sp,
+    ));
+    narrow.add_setter(
+        &options,
+        "orientation",
+        Some(&gtk::Orientation::Vertical.to_value()),
+    );
+    dialog.add_breakpoint(narrow);
     caption.text.set(text);
     caption.take_typing_of(&dialog);
 
-    let preview = Rc::new(Preview {
-        dialog: dialog.downgrade(),
-        parent: parent.upcast_ref::<gtk::Widget>().downgrade(),
-        items: RefCell::default(),
-        images: vertical(12),
-        files: vertical(8),
-        compress,
-        group,
-        hide,
-        caption,
+    let preview = Rc::new_cyclic(|weak: &Weak<Preview>| {
+        let weak = weak.clone();
+        let tray = Tray::new(move |moved, target, is_after| {
+            if let Some(preview) = weak.upgrade() {
+                preview.reorder(moved, target, is_after);
+            }
+        });
+        Preview {
+            dialog: dialog.downgrade(),
+            parent: parent.upcast_ref::<gtk::Widget>().downgrade(),
+            items: RefCell::default(),
+            tray,
+            others: [
+                header.upcast(),
+                options.clone().upcast(),
+                caption_group.clone().upcast(),
+            ],
+            options,
+            compress,
+            group,
+            hide,
+            text_above,
+            caption,
+            caption_group,
+        }
     });
-    page.append(&preview.images);
-    page.append(&preview.files);
-    page.append(&options);
+    page.append(&preview.tray);
+    page.append(&preview.options);
 
+    for row in [&preview.compress, &preview.text_above] {
+        let weak = Rc::downgrade(&preview);
+        row.connect_active_notify(move |_| {
+            if let Some(preview) = weak.upgrade() {
+                preview.place_caption();
+            }
+        });
+    }
     let weak = Rc::downgrade(&preview);
     preview.group.connect_active_notify(move |_| {
         if let Some(preview) = weak.upgrade() {
@@ -162,7 +210,7 @@ pub fn present(
         }
     });
     let weak = Rc::downgrade(&preview);
-    add.connect_activated(move |button| {
+    add.connect_clicked(move |button| {
         let weak = weak.clone();
         attach::pick_files(button, move |paths| {
             if let Some(preview) = weak.upgrade() {
@@ -252,15 +300,13 @@ impl Preview {
                     let weak = weak.clone();
                     glib::idle_add_local_once(move || {
                         if let Some(preview) = weak.upgrade() {
-                            preview.fit();
+                            preview.arrange();
                         }
                     });
                 });
             }
-            match &picture {
-                Some(picture) if !is_video => load_picture(picture, &path),
-                Some(picture) => self.load_video(picture, &widget, &path),
-                None => {}
+            if let Some(picture) = picture.as_ref().filter(|_| is_video) {
+                self.load_video(picture, &widget, &path);
             }
 
             let (weak, target) = (Rc::downgrade(self), widget.downgrade());
@@ -281,6 +327,7 @@ impl Preview {
                 cut: None,
                 path,
                 picture,
+                decoded: None,
                 is_video,
                 widget,
             });
@@ -329,9 +376,6 @@ impl Preview {
                 preview.remove(&target);
             }
         });
-        if let Some(parent) = tile.parent().and_downcast::<gtk::Box>() {
-            parent.remove(tile);
-        }
         for item in self.items.borrow_mut().iter_mut() {
             if item.widget == *tile {
                 (item.picture, item.is_video) = (None, false);
@@ -369,7 +413,7 @@ impl Preview {
                 if let Some(item) = item {
                     (item.path, item.crop) = (cropped.path, cropped.crop);
                     if let Some(picture) = &item.picture {
-                        load_picture(picture, &item.path);
+                        load_picture(picture, &item.path, item.decoded.unwrap_or(DECODE_SMALL));
                     }
                 }
                 drop(items);
@@ -414,6 +458,22 @@ impl Preview {
         }
     }
 
+    fn reorder(&self, moved: &gtk::Widget, target: &gtk::Widget, is_after: bool) {
+        let mut items = self.items.borrow_mut();
+        let find = |items: &[Item], widget: &gtk::Widget| {
+            items.iter().position(|item| item.widget == *widget)
+        };
+        let Some(from) = find(&items, moved) else {
+            return;
+        };
+        let item = items.remove(from);
+        let to = find(&items, target).map_or(from, |target| target + usize::from(is_after));
+        items.insert(to, item);
+        drop(items);
+        self.tray.glide();
+        self.arrange();
+    }
+
     fn close(&self) {
         if let Some(dialog) = self.dialog.upgrade() {
             dialog.force_close();
@@ -433,89 +493,91 @@ impl Preview {
         (heading.replace("{count}", &count.to_string()), body)
     }
 
-    fn single_height(&self) -> i32 {
-        let window = self.parent.upgrade().and_then(|parent| parent.root());
-        let missing = window.map_or(0, |window| (ROOMY_WINDOW - window.height()).max(0));
-        (TILE_HEIGHTS[0] - missing).max(SINGLE_MIN_HEIGHT)
-    }
-
-    fn fit(&self) {
-        self.fit_single();
-        if let Some(dialog) = self.dialog.upgrade() {
-            refit(&dialog);
-        }
-    }
-
-    /// Gives a lone picture's tile the picture's shape, so that its buttons lie on the picture.
-    fn fit_single(&self) {
-        let items = self.items.borrow();
-        let mut pictures = items
-            .iter()
-            .filter_map(|item| Some((item, item.picture.as_ref()?)));
-        let (Some((item, picture)), None) = (pictures.next(), pictures.next()) else {
+    /// Shows the text where it will stand.
+    fn place_caption(&self) {
+        let is_above = self.is_text_above();
+        let content = self.caption_group.parent().and_downcast::<gtk::Box>();
+        let Some((content, scroller)) = content.and_then(|content| {
+            let caption: &gtk::Widget = self.caption_group.upcast_ref();
+            let other = content.first_child().filter(|child| child != caption);
+            Some((content.clone(), other.or_else(|| content.last_child())?))
+        }) else {
             return;
         };
-        // Nothing has a width before the window shows.
-        let room = Some(self.images.width()).filter(|width| *width > 0);
-        let most = (room.unwrap_or(WIDTH - 2 * MARGIN), self.single_height());
-        let ratio = picture
-            .paintable()
-            .map_or(0.0, |it| it.intrinsic_aspect_ratio());
-        if ratio <= 0.0 {
-            item.widget.set_height_request(most.1);
-            return;
-        }
-        let (width, height) = shaped(ratio, most);
-        if width == most.0 {
-            // No fixed width, so that the window can still get narrower.
-            item.widget.set_halign(gtk::Align::Fill);
-            item.widget.set_size_request(-1, height);
-        } else {
-            item.widget.set_halign(gtk::Align::Center);
-            item.widget.set_size_request(width, height);
-        }
+        let (top, bottom) = if is_above { (8, 0) } else { (0, 16) };
+        self.caption_group.set_margin_top(top);
+        self.caption_group.set_margin_bottom(bottom);
+        content.reorder_child_after(&self.caption_group, (!is_above).then_some(&scroller));
+        self.fit();
     }
 
-    /// Puts the tiles in rows again, one block per album, and updates the title and options.
-    fn arrange(&self) {
-        let items = self.items.borrow();
-        for item in items.iter() {
-            if let Some(parent) = item.widget.parent().and_downcast::<gtk::Box>() {
-                parent.remove(&item.widget);
-            }
-        }
-        for container in [&self.images, &self.files] {
-            while let Some(child) = container.first_child() {
-                container.remove(&child);
-            }
-        }
+    fn is_text_above(&self) -> bool {
+        self.options.is_visible() && self.compress.is_active() && self.text_above.is_active()
+    }
 
+    /// Makes the dialog as large as the pictures need and the window allows.
+    fn fit(&self) {
+        let window = self.parent.upgrade().and_then(|parent| parent.root());
+        let (Some(dialog), Some(window)) = (self.dialog.upgrade(), window) else {
+            return;
+        };
+        let widest = (window.width() - 2 * AROUND).clamp(MIN_WIDTH, MAX_WIDTH);
+        let inner = |width: i32| width - 2 * MARGIN;
+        let others: i32 = self
+            .others
+            .iter()
+            .filter(|widget| widget.is_visible())
+            .map(|widget| widget.measure(gtk::Orientation::Vertical, inner(widest)).1)
+            .sum();
+        let margins = 4 * MARGIN;
+        let most = (window.height() - 2 * AROUND - others - margins).max(MIN_PICTURE_HEIGHT);
+        self.tray.set_most_height(most);
+        let has_pictures = self
+            .items
+            .borrow()
+            .iter()
+            .any(|item| item.picture.is_some());
+        let width = (MIN_WIDTH..=widest)
+            .rev()
+            .step_by(WIDTH_STEP)
+            .find(|width| has_pictures && self.tray.height_at(inner(*width)) <= most)
+            .unwrap_or(MIN_WIDTH);
+        // An upright picture leaves room beside it.
+        let used = self.tray.used_width(inner(width)) + 2 * MARGIN;
+        dialog.set_content_width(used.max(MIN_WIDTH));
+        refit(&dialog);
+    }
+
+    /// Puts the files in their order again and updates the title and options.
+    fn arrange(&self) {
+        let mut items = self.items.borrow_mut();
+        let count = items.iter().filter(|item| item.picture.is_some()).count();
+        let wanted = if count <= MAX_LARGE {
+            DECODE_LARGE
+        } else {
+            DECODE_SMALL
+        };
+        for item in items.iter_mut().filter(|item| !item.is_video) {
+            // What was decoded large stays so.
+            if let Some(picture) = &item.picture
+                && item.decoded.is_none_or(|size| size.0 < wanted.0)
+            {
+                item.decoded = Some(wanted);
+                load_picture(picture, &item.path, wanted);
+            }
+        }
+        drop(items);
+
+        let items = self.items.borrow();
         let (images, files): (Vec<_>, Vec<_>) =
             items.iter().partition(|item| item.picture.is_some());
-        let block = if self.group.is_active() {
-            ALBUM_MAX
-        } else {
-            images.len().max(1)
-        };
-        for album in images.chunks(block) {
-            self.images.append(&album_rows(album));
-        }
-        // A single image shows whole; tiles are filled.
-        let fit = if images.len() == 1 {
-            gtk::ContentFit::Contain
-        } else {
-            gtk::ContentFit::Cover
-        };
-        for picture in images.iter().filter_map(|item| item.picture.as_ref()) {
-            picture.set_content_fit(fit);
-        }
-        for file in &files {
-            self.files.append(&file.widget);
-        }
+        let album = if self.group.is_active() { ALBUM_MAX } else { 1 };
+        let entries = images.iter().chain(&files).map(|item| Entry {
+            widget: item.widget.clone(),
+            shape: item.picture.as_ref().map(shape_of),
+        });
+        self.tray.show(entries.collect(), album);
 
-        self.images.set_visible(!images.is_empty());
-        self.files.set_visible(!files.is_empty());
-        self.compress.set_visible(!images.is_empty());
         let count = images.len() as u32;
         let videos = images.iter().filter(|item| item.is_video).count();
         self.compress.set_title(&if videos == 0 {
@@ -530,8 +592,8 @@ impl Preview {
         } else {
             gettext("Group Media")
         });
-        self.group.set_visible(images.len() > 1);
-        self.hide.set_visible(!images.is_empty());
+        self.group.set_sensitive(images.len() > 1);
+        self.options.set_visible(!images.is_empty());
         if let Some(dialog) = self.dialog.upgrade() {
             let count = items.len();
             let title = if files.is_empty() && videos == 0 {
@@ -547,7 +609,7 @@ impl Preview {
         }
         drop((images, files));
         drop(items);
-        self.fit();
+        self.place_caption();
     }
 
     fn attachments(&self) -> Attachments {
@@ -565,42 +627,19 @@ impl Preview {
             as_media: self.compress.is_active(),
             is_grouped: self.group.is_active(),
             is_hidden: self.hide.is_active(),
+            is_text_above: self.is_text_above(),
         }
     }
 }
 
-/// The largest size of this shape within `most`, wide enough for the buttons.
-fn shaped(ratio: f64, most: (i32, i32)) -> (i32, i32) {
-    let height = most.1.min((f64::from(most.0) / ratio).round() as i32);
-    let width = (f64::from(height) * ratio).round() as i32;
-    (
-        width.clamp(TILE_MIN_WIDTH.min(most.0), most.0),
-        height.max(TILE_MIN_HEIGHT),
-    )
-}
-
-/// Rows of three, with rows of two first for what is left over.
-fn album_rows(items: &[&Item]) -> gtk::Box {
-    let rows = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    let mut rest = items;
-    while !rest.is_empty() {
-        let columns = match rest.len() {
-            1 => 1,
-            count if count % 3 == 0 => 3,
-            _ => 2,
-        };
-        let (row_items, others) = rest.split_at(columns);
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        row.set_homogeneous(true);
-        for item in row_items {
-            item.widget.set_halign(gtk::Align::Fill);
-            item.widget.set_size_request(-1, TILE_HEIGHTS[columns - 1]);
-            row.append(&item.widget);
-        }
-        rows.append(&row);
-        rest = others;
-    }
-    rows
+/// A square until the picture is there.
+fn shape_of(picture: &gtk::Picture) -> (i32, i32) {
+    let shape = picture
+        .paintable()
+        .map(|it| (it.intrinsic_width(), it.intrinsic_height()));
+    shape
+        .filter(|(width, height)| *width > 0 && *height > 0)
+        .unwrap_or((1, 1))
 }
 
 fn image_tile(picture: &gtk::Picture, edit: &gtk::Button, remove: &gtk::Button) -> gtk::Widget {
@@ -616,10 +655,10 @@ fn image_tile(picture: &gtk::Picture, edit: &gtk::Button, remove: &gtk::Button) 
         buttons.append(button);
     }
 
-    // Overlay children aren't measured: the row sets the tile's size, not the picture.
+    // Overlay children aren't measured: the tray sets the tile's size, not the picture.
+    picture.set_content_fit(gtk::ContentFit::Cover);
     let tile = gtk::Overlay::builder()
         .child(&gtk::Box::default())
-        .hexpand(true)
         .overflow(gtk::Overflow::Hidden)
         .css_classes(["card"])
         .build();
@@ -657,10 +696,10 @@ fn chip(seconds: i32, cut: Option<Cut>) -> gtk::Box {
     chip
 }
 
-fn load_picture(picture: &gtk::Picture, path: &Path) {
+fn load_picture(picture: &gtk::Picture, path: &Path, most: (i32, i32)) {
     let (widget, file) = (picture.clone(), path.to_string_lossy().into_owned());
     glib::spawn_future_local(async move {
-        if let Some(texture) = media::decode_fit(file, DECODE_MAX).await {
+        if let Some(texture) = media::decode_fit(file, most).await {
             widget.set_paintable(Some(&texture));
         }
     });

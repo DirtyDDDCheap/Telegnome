@@ -133,3 +133,22 @@ button.send-button.recording {
   min-height: 50px;
   padding: 0;
 }
+
+/* The mark shows the place. */
+.file-tray:drop(active) {
+  box-shadow: none;
+}
+
+.drop-mark {
+  border-radius: 999px;
+  background-color: var(--accent-bg);
+}
+
+.dragged {
+  opacity: 0.4;
+}
+
+.dragged-file {
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+}

@@ -8,6 +8,11 @@
   background: none;
 }
 
+/* Each picture has 3 px around it; the outer ones end where the tabs do. */
+.profile-page gridview {
+  padding: 0 9px 6px;
+}
+
 /* The highlight of a row ends where the tabs do. */
 .profile-page listview.navigation-sidebar {
   padding: 0 12px 6px;

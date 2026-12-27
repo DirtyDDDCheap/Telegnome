@@ -20,6 +20,7 @@ mod send_menu;
 mod slow_mode;
 mod state;
 mod suggestions;
+mod tray;
 mod typing;
 mod video_circle;
 
@@ -186,6 +187,8 @@ pub enum ComposerMsg {
     Edit(Box<EditTarget>),
     /// Messages from another chat, sent after the text.
     Forward(Box<Forward>),
+    /// The edited message's text goes above its media, or below.
+    ToggleTextPlace,
     ForwardMenu,
     ToggleForwardSender,
     ToggleForwardCaption,
@@ -386,6 +389,20 @@ impl Component for Composer {
                         #[watch]
                         set_visible: model.state.forward().is_some(),
                         connect_clicked => ComposerMsg::ForwardMenu,
+                    },
+
+                    gtk::ToggleButton {
+                        set_icon_name: "ggram-text-above-symbolic",
+                        set_tooltip_text: Some(&gettext("Text Above Media")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Text Above Media"))],
+                        set_valign: gtk::Align::Center,
+                        add_css_class: "flat",
+                        #[watch]
+                        set_visible: model.state.is_text_above().is_some(),
+                        #[watch]
+                        #[block_signal(text_place_toggled)]
+                        set_active: model.state.is_text_above().unwrap_or_default(),
+                        connect_toggled => ComposerMsg::ToggleTextPlace @text_place_toggled,
                     },
 
                     gtk::Button {
@@ -1021,6 +1038,10 @@ impl Component for Composer {
             }
             ComposerMsg::Forward(forward) => {
                 self.set_forward(*forward);
+                widgets.composer_view.grab_focus();
+            }
+            ComposerMsg::ToggleTextPlace => {
+                self.state.toggle_text_place();
                 widgets.composer_view.grab_focus();
             }
             ComposerMsg::ForwardMenu => self.show_forward_menu(&widgets.forward_button),
@@ -1664,6 +1685,8 @@ impl Composer {
             edit: Some(Edit {
                 original: self.text.get(),
                 is_caption: target.is_caption,
+                is_text_above: target.is_text_above,
+                was_text_above: target.is_text_above,
                 media: target.media,
                 new_file: None,
             }),

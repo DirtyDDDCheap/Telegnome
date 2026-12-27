@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 
 use relm4::gtk::gio;
-use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Error, FormattedText, RichMessage};
 
@@ -21,6 +20,8 @@ pub struct EditTarget {
     pub summary: String,
     pub image: Option<Preview>,
     pub is_caption: bool,
+    /// Whether the text stands above the media, where it can.
+    pub is_text_above: Option<bool>,
     /// `None` when Telegram doesn't let the file change.
     pub media: Option<MediaTarget>,
     /// Set for an article, which has its own editor.
@@ -42,6 +43,9 @@ pub struct Edit {
     /// The text before the edit.
     pub original: FormattedText,
     pub is_caption: bool,
+    pub is_text_above: Option<bool>,
+    /// Before the edit.
+    pub was_text_above: Option<bool>,
     pub media: Option<MediaTarget>,
     pub new_file: Option<PathBuf>,
 }
@@ -59,7 +63,8 @@ impl Edit {
         text: FormattedText,
         client_id: i32,
     ) -> Result<(), Error> {
-        let is_changed = text != self.original;
+        let is_changed = text != self.original || self.is_text_above != self.was_text_above;
+        let is_above = self.is_text_above.unwrap_or_default();
         let text = parse_markdown(text, client_id).await;
 
         if let (Some(path), Some(media)) = (self.new_file, self.media) {
@@ -71,7 +76,8 @@ impl Edit {
             };
             let as_media = (is_photo(&path) || is_video(&path)) && !media.is_document;
             let content =
-                gio::spawn_blocking(move || file_content(&path, Some(caption), as_media)).await;
+                gio::spawn_blocking(move || file_content(&path, Some(caption), is_above, as_media))
+                    .await;
             let content = content.map_err(|_| unreadable())?;
             functions::edit_message_media(chat_id, media.message_id, content, client_id).await?;
             if has_text {
@@ -87,20 +93,8 @@ impl Edit {
                 .await
                 .map(drop);
         }
-        let enums::Message::Message(message) =
-            functions::get_message(chat_id, message_id, client_id).await?;
-        let is_above = is_caption_above(&message.content);
         functions::edit_message_caption(chat_id, message_id, Some(text), is_above, client_id)
             .await
             .map(drop)
-    }
-}
-
-fn is_caption_above(content: &MessageContent) -> bool {
-    match content {
-        MessageContent::MessagePhoto(photo) => photo.show_caption_above_media,
-        MessageContent::MessageVideo(video) => video.show_caption_above_media,
-        MessageContent::MessageAnimation(animation) => animation.show_caption_above_media,
-        _ => false,
     }
 }

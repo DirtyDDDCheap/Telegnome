@@ -15,7 +15,7 @@ use super::{MessageRow, SharedTranslation};
 use crate::features::media::{Media, MediaKind};
 
 const WIDTH: i32 = 400;
-const GAP: i32 = 3;
+pub const GAP: i32 = 3;
 const MIN_ROW_HEIGHT: f64 = 90.0;
 const MAX_ROW_HEIGHT: f64 = 300.0;
 /// A tile is never thinner or flatter than this, whatever the picture is.
@@ -29,6 +29,7 @@ pub struct Album {
     pub markup: String,
     pub plain: String,
     pub formatted: Option<FormattedText>,
+    pub is_text_above: bool,
     pub translation: SharedTranslation,
     /// Of the message that carries the album's comments, or else the first.
     pub stats_id: i64,
@@ -88,6 +89,7 @@ fn combine_run(run: &mut [MessageRow]) {
             markup: caption.map(|row| row.markup.clone()).unwrap_or_default(),
             plain: caption.map(|row| row.plain.clone()).unwrap_or_default(),
             formatted: caption.and_then(|row| row.formatted.clone()),
+            is_text_above: caption.is_some_and(|row| row.is_text_above == Some(true)),
             translation: caption.unwrap_or(&run[0]).translation.clone(),
             stats_id: commented.id,
             stats: commented.stats.clone(),
@@ -106,7 +108,8 @@ fn combine_run(run: &mut [MessageRow]) {
 }
 
 /// Rows of tile sizes: each row fills the width, its height follows from its pictures.
-fn layout(sizes: &[(i32, i32)]) -> Vec<Vec<(i32, i32)>> {
+pub fn layout(sizes: &[(i32, i32)], full_width: i32) -> Vec<Vec<(i32, i32)>> {
+    let scale = f64::from(full_width) / f64::from(WIDTH);
     let aspects: Vec<f64> = sizes
         .iter()
         .map(|&(width, height)| {
@@ -135,8 +138,8 @@ fn layout(sizes: &[(i32, i32)]) -> Vec<Vec<(i32, i32)>> {
             let (row, after) = rest.split_at(count.min(rest.len()));
             rest = after;
             let total: f64 = row.iter().sum();
-            let width = f64::from(WIDTH - GAP * (row.len() as i32 - 1));
-            let height = (width / total).clamp(MIN_ROW_HEIGHT, MAX_ROW_HEIGHT);
+            let width = f64::from(full_width - GAP * (row.len() as i32 - 1));
+            let height = (width / total).clamp(MIN_ROW_HEIGHT * scale, MAX_ROW_HEIGHT * scale);
             row.iter()
                 .map(|aspect| ((width * aspect / total) as i32, height as i32))
                 .collect()
@@ -215,8 +218,8 @@ impl AlbumContent {
         }
         let sizes: Vec<(i32, i32)> = album.items.iter().map(|(_, media)| media.size).collect();
         let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
-        let has_stamp = can_stamp && album.plain.is_empty();
-        for row_sizes in layout(&sizes) {
+        let has_stamp = can_stamp && (album.plain.is_empty() || album.is_text_above);
+        for row_sizes in layout(&sizes, WIDTH) {
             let row = gtk::Box::builder().spacing(GAP).build();
             for (size, (index, ((id, media), tile))) in row_sizes.into_iter().zip(&mut tiles) {
                 let media = Media {
@@ -287,7 +290,7 @@ mod tests {
     fn every_picture_gets_a_tile() {
         for count in 1..=10 {
             for size in [(400, 300), (300, 400), (1000, 100), (100, 1000)] {
-                let rows = layout(&vec![size; count]);
+                let rows = layout(&vec![size; count], WIDTH);
                 assert_eq!(rows.iter().map(Vec::len).sum::<usize>(), count);
                 for row in rows {
                     let width: i32 = row.iter().map(|(width, _)| width).sum();

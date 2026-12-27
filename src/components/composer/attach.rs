@@ -44,6 +44,7 @@ pub struct Attachments {
     pub is_grouped: bool,
     /// They stay blurred until a click.
     pub is_hidden: bool,
+    pub is_text_above: bool,
 }
 
 impl Attachments {
@@ -73,11 +74,12 @@ impl Attachments {
                 files.push(path);
                 continue;
             };
-            let content = if self.is_hidden {
-                hidden(content)
-            } else {
-                content
-            };
+            let mut content = content;
+            if self.is_hidden {
+                hide(&mut content);
+            }
+            // Telegram wants the same for all of an album.
+            put_text_above(&mut content, self.is_text_above);
             if is_gif {
                 gifs.push(vec![content]);
             } else {
@@ -121,11 +123,13 @@ pub fn pick_files(parent: &impl IsA<gtk::Widget>, on_pick: impl FnOnce(Vec<PathB
 pub fn file_content(
     path: &Path,
     caption: Option<FormattedText>,
+    is_text_above: bool,
     as_media: bool,
 ) -> InputMessageContent {
     let media = as_media.then(|| media_content(path)).flatten();
     let mut content = media.unwrap_or_else(|| document(path, false));
     set_caption(&mut content, caption);
+    put_text_above(&mut content, is_text_above);
     content
 }
 
@@ -240,27 +244,21 @@ fn gif_content(path: &Path) -> Option<InputMessageContent> {
     ))
 }
 
-fn hidden(content: InputMessageContent) -> InputMessageContent {
+fn hide(content: &mut InputMessageContent) {
     match content {
-        InputMessageContent::InputMessagePhoto(photo) => {
-            InputMessageContent::InputMessagePhoto(InputMessagePhoto {
-                has_spoiler: true,
-                ..photo
-            })
-        }
-        InputMessageContent::InputMessageVideo(video) => {
-            InputMessageContent::InputMessageVideo(InputMessageVideo {
-                has_spoiler: true,
-                ..video
-            })
-        }
-        InputMessageContent::InputMessageAnimation(gif) => {
-            InputMessageContent::InputMessageAnimation(InputMessageAnimation {
-                has_spoiler: true,
-                ..gif
-            })
-        }
-        other => other,
+        InputMessageContent::InputMessagePhoto(it) => it.has_spoiler = true,
+        InputMessageContent::InputMessageVideo(it) => it.has_spoiler = true,
+        InputMessageContent::InputMessageAnimation(it) => it.has_spoiler = true,
+        _ => {}
+    }
+}
+
+fn put_text_above(content: &mut InputMessageContent, is_above: bool) {
+    match content {
+        InputMessageContent::InputMessagePhoto(it) => it.show_caption_above_media = is_above,
+        InputMessageContent::InputMessageVideo(it) => it.show_caption_above_media = is_above,
+        InputMessageContent::InputMessageAnimation(it) => it.show_caption_above_media = is_above,
+        _ => {}
     }
 }
 

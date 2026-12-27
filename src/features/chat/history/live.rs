@@ -325,6 +325,7 @@ impl MessageHistory {
             album_id: message.media_album_id,
             album: None,
             is_hidden: false,
+            is_text_above: None,
             formatted: None,
             date_unix,
             day,

@@ -45,6 +45,16 @@ pub enum MessageBody<'a> {
     Service(String),
 }
 
+/// `None` for messages whose text can't stand above the media.
+pub fn is_text_above(content: &MessageContent) -> Option<bool> {
+    match content {
+        MessageContent::MessagePhoto(photo) => Some(photo.show_caption_above_media),
+        MessageContent::MessageVideo(video) => Some(video.show_caption_above_media),
+        MessageContent::MessageAnimation(animation) => Some(animation.show_caption_above_media),
+        _ => None,
+    }
+}
+
 impl<'a> MessageBody<'a> {
     pub fn of(content: &'a MessageContent) -> Self {
         let media = |label: String, caption| MessageBody::Media { label, caption };

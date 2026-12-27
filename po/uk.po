@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 13:44+0000\n"
+"POT-Creation-Date: 2026-12-27 14:00+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -273,7 +273,7 @@ msgid "Reminders"
 msgstr "Нагадування"
 
 #: src/components/chat_header.rs:381 src/components/chat_header.rs:423
-#: src/components/composer/mod.rs:681 src/components/composer/mod.rs:682
+#: src/components/composer/mod.rs:698 src/components/composer/mod.rs:699
 #: src/features/chat/history/schedule.rs:109
 msgid "Scheduled Messages"
 msgstr "Заплановані повідомлення"
@@ -328,29 +328,29 @@ msgstr "ШАХРАЙ"
 msgid "FAKE"
 msgstr "ФЕЙК"
 
-#: src/components/composer/attach.rs:106
-#: src/components/composer/attach_preview.rs:100
+#: src/components/composer/attach.rs:108
+#: src/components/composer/attach_preview.rs:124
 msgid "Add Files"
 msgstr "Додати файли"
 
-#: src/components/composer/attach.rs:146
+#: src/components/composer/attach.rs:150
 msgid "Can't read the files"
 msgstr "Не вдалося прочитати файли"
 
-#: src/components/composer/attach.rs:292
+#: src/components/composer/attach.rs:290
 msgid "Send Contact"
 msgstr "Надіслати контакт"
 
-#: src/components/composer/attach.rs:306
+#: src/components/composer/attach.rs:304
 msgid "Send Contact?"
 msgstr "Надіслати контакт?"
 
-#: src/components/composer/attach.rs:308
+#: src/components/composer/attach.rs:306
 #, rust-format
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr "Ім'я та номер телефону контакту {name} буде надіслано в цей чат"
 
-#: src/components/composer/attach.rs:312 src/components/composer/bots.rs:161
+#: src/components/composer/attach.rs:310 src/components/composer/bots.rs:161
 #: src/components/widgets.rs:445 src/features/article/mod.rs:683
 #: src/features/bot/press.rs:121 src/features/bot/press.rs:203
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
@@ -360,36 +360,41 @@ msgstr "Ім'я та номер телефону контакту {name} буд�
 msgid "_Cancel"
 msgstr "_Скасувати"
 
-#: src/components/composer/attach.rs:312
+#: src/components/composer/attach.rs:310
 msgid "_Send"
 msgstr "_Надіслати"
 
-#: src/components/composer/attach_preview.rs:84
+#: src/components/composer/attach_preview.rs:93
 msgid "Hide with Spoiler"
 msgstr "Приховати під спойлер"
 
-#: src/components/composer/attach_preview.rs:91
+#: src/components/composer/attach_preview.rs:96
+#: src/components/composer/mod.rs:396 src/components/composer/mod.rs:397
+msgid "Text Above Media"
+msgstr "Підпис зверху"
+
+#: src/components/composer/attach_preview.rs:105
 #: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:86
 msgid "Send"
 msgstr "Надіслати"
 
-#: src/components/composer/attach_preview.rs:235
-#: src/components/composer/attach_preview.rs:324
+#: src/components/composer/attach_preview.rs:283
+#: src/components/composer/attach_preview.rs:371
 #: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:392
 #: src/features/members/list.rs:522
 msgid "Remove"
 msgstr "Вилучити"
 
-#: src/components/composer/attach_preview.rs:239
+#: src/components/composer/attach_preview.rs:287
 #: src/features/media/cut/mod.rs:314
 msgid "Edit Video"
 msgstr "Редагувати відео"
 
-#: src/components/composer/attach_preview.rs:241
+#: src/components/composer/attach_preview.rs:289
 msgid "Crop"
 msgstr "Обрізати"
 
-#: src/components/composer/attach_preview.rs:428
+#: src/components/composer/attach_preview.rs:488
 #, rust-format
 msgid "Discard Image?"
 msgid_plural "Discard {count} Images?"
@@ -397,7 +402,7 @@ msgstr[0] "Відкинути {count} зображення?"
 msgstr[1] "Відкинути {count} зображення?"
 msgstr[2] "Відкинути {count} зображень?"
 
-#: src/components/composer/attach_preview.rs:430
+#: src/components/composer/attach_preview.rs:490
 #, rust-format
 msgid "Discard File?"
 msgid_plural "Discard {count} Files?"
@@ -405,40 +410,40 @@ msgstr[0] "Відкинути {count} файл?"
 msgstr[1] "Відкинути {count} файли?"
 msgstr[2] "Відкинути {count} файлів?"
 
-#: src/components/composer/attach_preview.rs:432
+#: src/components/composer/attach_preview.rs:492
 msgid "It won't be sent."
 msgid_plural "They won't be sent."
 msgstr[0] "Воно не буде надіслано."
 msgstr[1] "Вони не будуть надіслані."
 msgstr[2] "Вони не будуть надіслані."
 
-#: src/components/composer/attach_preview.rs:522
+#: src/components/composer/attach_preview.rs:582
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] "Стиснути зображення"
 msgstr[1] "Стиснути зображення"
 msgstr[2] "Стиснути зображення"
 
-#: src/components/composer/attach_preview.rs:524
+#: src/components/composer/attach_preview.rs:584
 msgid "Send as Video"
 msgid_plural "Send as Videos"
 msgstr[0] "Надіслати як відео"
 msgstr[1] "Надіслати як відео"
 msgstr[2] "Надіслати як відео"
 
-#: src/components/composer/attach_preview.rs:526
+#: src/components/composer/attach_preview.rs:586
 msgid "Send as Photos and Videos"
 msgstr "Надіслати як фото й відео"
 
-#: src/components/composer/attach_preview.rs:529
+#: src/components/composer/attach_preview.rs:589
 msgid "Group Images"
 msgstr "Групувати зображення"
 
-#: src/components/composer/attach_preview.rs:531
+#: src/components/composer/attach_preview.rs:591
 msgid "Group Media"
 msgstr "Групувати медіа"
 
-#: src/components/composer/attach_preview.rs:538
+#: src/components/composer/attach_preview.rs:598
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
@@ -446,7 +451,7 @@ msgstr[0] "{count} зображення"
 msgstr[1] "{count} зображення"
 msgstr[2] "{count} зображень"
 
-#: src/components/composer/attach_preview.rs:540
+#: src/components/composer/attach_preview.rs:600
 #, rust-format
 msgid "{count} Video"
 msgid_plural "{count} Videos"
@@ -454,12 +459,12 @@ msgstr[0] "{count} відео"
 msgstr[1] "{count} відео"
 msgstr[2] "{count} відео"
 
-#: src/components/composer/attach_preview.rs:542
+#: src/components/composer/attach_preview.rs:602
 #, rust-format
 msgid "{count} Photos and Videos"
 msgstr "{count} фото й відео"
 
-#: src/components/composer/attach_preview.rs:544
+#: src/components/composer/attach_preview.rs:604
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
@@ -467,9 +472,9 @@ msgstr[0] "{count} файл"
 msgstr[1] "{count} файли"
 msgstr[2] "{count} файлів"
 
-#: src/components/composer/attach_preview.rs:644
+#: src/components/composer/attach_preview.rs:681
 #: src/components/message_bubble/bubble_media.rs:489
-#: src/features/media/cut/mod.rs:125 src/modules/message_body.rs:62
+#: src/features/media/cut/mod.rs:125 src/modules/message_body.rs:72
 #: src/modules/rich_message.rs:157
 msgid "GIF"
 msgstr "GIF"
@@ -478,8 +483,8 @@ msgstr "GIF"
 msgid "Schedule a message"
 msgstr "Запланувати повідомлення"
 
-#: src/components/composer/bots.rs:133 src/components/composer/mod.rs:627
-#: src/features/chat/history/live.rs:427 src/features/chat/history/reply.rs:190
+#: src/components/composer/bots.rs:133 src/components/composer/mod.rs:644
+#: src/features/chat/history/live.rs:428 src/features/chat/history/reply.rs:190
 #: src/features/profile/mod.rs:221
 msgid "Message"
 msgstr "Повідомлення"
@@ -511,7 +516,7 @@ msgid "Take Photo"
 msgstr "Зробити фото"
 
 #: src/components/composer/camera_dialog.rs:51
-#: src/components/composer/mod.rs:1872
+#: src/components/composer/mod.rs:1895
 msgid "Camera"
 msgstr "Камера"
 
@@ -578,8 +583,8 @@ msgstr "Змінити посилання"
 msgid "Create Link"
 msgstr "Створити посилання"
 
-#: src/components/composer/format.rs:152 src/components/composer/mod.rs:393
-#: src/components/composer/mod.rs:394 src/components/composer/mod.rs:754
+#: src/components/composer/format.rs:152 src/components/composer/mod.rs:410
+#: src/components/composer/mod.rs:411 src/components/composer/mod.rs:771
 #: src/features/chat/selection/mod.rs:76 src/features/chat/selection/mod.rs:77
 #: src/features/sidebar/mod.rs:386
 msgid "Cancel"
@@ -597,166 +602,166 @@ msgstr "Зберегти"
 msgid "A bot of this chat decides who may join"
 msgstr "Хто може приєднатися, вирішує бот цього чату"
 
-#: src/components/composer/mod.rs:382 src/components/composer/mod.rs:383
+#: src/components/composer/mod.rs:385 src/components/composer/mod.rs:386
 msgid "Forwarding Options"
 msgstr "Параметри пересилання"
 
-#: src/components/composer/mod.rs:446 src/components/composer/mod.rs:447
+#: src/components/composer/mod.rs:463 src/components/composer/mod.rs:464
 msgid "Link Preview Options"
 msgstr "Параметри передогляду посилання"
 
-#: src/components/composer/mod.rs:455 src/components/composer/mod.rs:456
+#: src/components/composer/mod.rs:472 src/components/composer/mod.rs:473
 msgid "Remove Link Preview"
 msgstr "Прибрати передогляд"
 
-#: src/components/composer/mod.rs:465
+#: src/components/composer/mod.rs:482
 msgid "Join Channel"
 msgstr "Приєднатися до каналу"
 
-#: src/components/composer/mod.rs:465
+#: src/components/composer/mod.rs:482
 msgid "Join Group"
 msgstr "Приєднатися до групи"
 
-#: src/components/composer/mod.rs:501 src/components/composer/mod.rs:502
+#: src/components/composer/mod.rs:518 src/components/composer/mod.rs:519
 msgid "Message Channel"
 msgstr "Написати каналу"
 
-#: src/components/composer/mod.rs:518
+#: src/components/composer/mod.rs:535
 msgid "This topic is closed"
 msgstr "Гілку закрито"
 
-#: src/components/composer/mod.rs:563 src/components/composer/mod.rs:564
+#: src/components/composer/mod.rs:580 src/components/composer/mod.rs:581
 msgid "Attach"
 msgstr "Прикріпити"
 
-#: src/components/composer/mod.rs:579 src/components/composer/mod.rs:580
+#: src/components/composer/mod.rs:596 src/components/composer/mod.rs:597
 msgid "Bot Commands"
 msgstr "Команди бота"
 
-#: src/components/composer/mod.rs:638 src/components/composer/mod.rs:639
+#: src/components/composer/mod.rs:655 src/components/composer/mod.rs:656
 msgid "Emoji, Stickers and GIFs"
 msgstr "Емоджі, наліпки та GIF"
 
-#: src/components/composer/mod.rs:658 src/components/composer/mod.rs:659
+#: src/components/composer/mod.rs:675 src/components/composer/mod.rs:676
 msgid "Bot Keyboard"
 msgstr "Клавіатура бота"
 
-#: src/components/composer/mod.rs:745
+#: src/components/composer/mod.rs:762
 msgid "Release outside of circle to cancel"
 msgstr "Відпустіть поза колом, щоб скасувати"
 
-#: src/components/composer/mod.rs:1112 src/features/picker/dock.rs:114
+#: src/components/composer/mod.rs:1133 src/features/picker/dock.rs:114
 msgid "Nothing can be sent here"
 msgstr "Тут нічого не можна надіслати"
 
-#: src/components/composer/mod.rs:1426
+#: src/components/composer/mod.rs:1447
 msgid "This channel has no direct messages"
 msgstr "У цього каналу немає особистих повідомлень"
 
-#: src/components/composer/mod.rs:1561 src/features/chat/history/menu.rs:81
+#: src/components/composer/mod.rs:1582 src/features/chat/history/menu.rs:81
 msgid "Reply"
 msgstr "Відповісти"
 
-#: src/components/composer/mod.rs:1657 src/features/article/mod.rs:369
+#: src/components/composer/mod.rs:1678 src/features/article/mod.rs:369
 msgid "Edit Caption"
 msgstr "Змінити опис"
 
-#: src/components/composer/mod.rs:1659
+#: src/components/composer/mod.rs:1680
 msgid "Edit Message"
 msgstr "Редагування"
 
-#: src/components/composer/mod.rs:1682
+#: src/components/composer/mod.rs:1705
 msgid "The file of this message can't be changed"
 msgstr "Файл цього повідомлення не можна змінити"
 
-#: src/components/composer/mod.rs:1755
+#: src/components/composer/mod.rs:1778
 msgid "Show Sender Name"
 msgstr "З іменем відправника"
 
-#: src/components/composer/mod.rs:1757
+#: src/components/composer/mod.rs:1780
 msgid "Hide Sender Name"
 msgstr "Без імені відправника"
 
-#: src/components/composer/mod.rs:1762
+#: src/components/composer/mod.rs:1785
 msgid "Show Caption"
 msgstr "З описом"
 
-#: src/components/composer/mod.rs:1764
+#: src/components/composer/mod.rs:1787
 msgid "Hide Caption"
 msgstr "Без опису"
 
-#: src/components/composer/mod.rs:1769
+#: src/components/composer/mod.rs:1792
 msgid "Change Recipient"
 msgstr "Змінити отримувача"
 
-#: src/components/composer/mod.rs:1779
+#: src/components/composer/mod.rs:1802
 msgid "Below the Message"
 msgstr "Під повідомленням"
 
-#: src/components/composer/mod.rs:1781
+#: src/components/composer/mod.rs:1804
 msgid "Above the Message"
 msgstr "Над повідомленням"
 
-#: src/components/composer/mod.rs:1786
+#: src/components/composer/mod.rs:1809
 msgid "Smaller Media"
 msgstr "Зменшити медіа"
 
-#: src/components/composer/mod.rs:1788
+#: src/components/composer/mod.rs:1811
 msgid "Larger Media"
 msgstr "Збільшити медіа"
 
-#: src/components/composer/mod.rs:1796
+#: src/components/composer/mod.rs:1819
 #, rust-format
 msgid "Preview {link}"
 msgstr "Передогляд {link}"
 
-#: src/components/composer/mod.rs:1808 src/features/chat/history/mod.rs:1503
+#: src/components/composer/mod.rs:1831 src/features/chat/history/mod.rs:1503
 msgid "Forward To"
 msgstr "Переслати до"
 
-#: src/components/composer/mod.rs:1871 src/features/article/mod.rs:200
+#: src/components/composer/mod.rs:1894 src/features/article/mod.rs:200
 msgid "Photo or File"
 msgstr "Фото або файл"
 
-#: src/components/composer/mod.rs:1874
+#: src/components/composer/mod.rs:1897
 msgid "Poll"
 msgstr "Опитування"
 
-#: src/components/composer/mod.rs:1876 src/components/page/mod.rs:284
+#: src/components/composer/mod.rs:1899 src/components/page/mod.rs:284
 #: src/features/location/picker.rs:72 src/features/location/preview.rs:34
-#: src/modules/message_body.rs:173 src/modules/message_body.rs:186
+#: src/modules/message_body.rs:183 src/modules/message_body.rs:196
 #: src/modules/rich_message.rs:165
 msgid "Location"
 msgstr "Геолокація"
 
-#: src/components/composer/mod.rs:1877
+#: src/components/composer/mod.rs:1900
 #: src/features/sidebar/global_search/row.rs:26
 msgid "Contact"
 msgstr "Контакт"
 
-#: src/components/composer/mod.rs:1880 src/features/article/editor.rs:93
+#: src/components/composer/mod.rs:1903 src/features/article/editor.rs:93
 #: src/features/article/mod.rs:101
 msgid "Article"
 msgstr "Стаття"
 
-#: src/components/composer/mod.rs:2018
+#: src/components/composer/mod.rs:2041
 msgid "Sending video messages isn't allowed in this group."
 msgstr "У цій групі не дозволено надсилати відеоповідомлення."
 
-#: src/components/composer/mod.rs:2020
+#: src/components/composer/mod.rs:2043
 msgid "Sending voice messages isn't allowed in this group."
 msgstr "У цій групі не дозволено надсилати голосові."
 
-#: src/components/composer/mod.rs:2051
+#: src/components/composer/mod.rs:2074
 #, rust-format
 msgid "{name} doesn't accept voice and video messages"
 msgstr "{name} не приймає голосові й відеоповідомлення"
 
-#: src/components/composer/mod.rs:2073
+#: src/components/composer/mod.rs:2096
 msgid "Could not stop recording"
 msgstr "Не вдалося зупинити запис"
 
-#: src/components/composer/mod.rs:2161
+#: src/components/composer/mod.rs:2184
 #, rust-format
 msgid "Reply to {author}"
 msgstr "Відповідь {author}"
@@ -820,13 +825,13 @@ msgid "Answer {number}"
 msgstr "Відповідь {number}"
 
 #: src/components/composer/record.rs:156 src/features/media/mod.rs:260
-#: src/features/player/mod.rs:89 src/modules/message_body.rs:64
+#: src/features/player/mod.rs:89 src/modules/message_body.rs:74
 #: src/modules/rich_message.rs:163
 msgid "Voice message"
 msgstr "Голосове повідомлення"
 
 #: src/components/composer/record.rs:157 src/features/player/mod.rs:94
-#: src/modules/message_body.rs:169
+#: src/modules/message_body.rs:179
 msgid "Video message"
 msgstr "Відеоповідомлення"
 
@@ -859,7 +864,7 @@ msgstr "Коли буде в мережі"
 msgid "Slow Mode is active. You can send your next message in {time}."
 msgstr "Діє повільний режим. Ви зможете написати через {time}."
 
-#: src/components/composer/state.rs:108
+#: src/components/composer/state.rs:121
 msgid "New image"
 msgstr "Нове зображення"
 
@@ -1001,7 +1006,7 @@ msgstr "Показати місце на карті"
 msgid "View Profile"
 msgstr "Переглянути профіль"
 
-#: src/components/message_bubble/mod.rs:1266
+#: src/components/message_bubble/mod.rs:1294
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -1026,7 +1031,7 @@ msgid "New comments"
 msgstr "Нові коментарі"
 
 #: src/components/page/mod.rs:197 src/features/article/mod.rs:657
-#: src/modules/message_body.rs:239
+#: src/modules/message_body.rs:249
 msgid "Unsupported message"
 msgstr "Непідтримуване повідомлення"
 
@@ -1204,7 +1209,7 @@ msgstr "Маркований список"
 msgid "Numbered List"
 msgstr "Нумерований список"
 
-#: src/features/article/mod.rs:190 src/modules/message_body.rs:190
+#: src/features/article/mod.rs:190 src/modules/message_body.rs:200
 msgid "Checklist"
 msgstr "Список завдань"
 
@@ -1658,11 +1663,11 @@ msgstr "Видалити для _мене"
 msgid "Delete for _Everyone"
 msgstr "Видалити для _всіх"
 
-#: src/features/chat/history/edit.rs:62
+#: src/features/chat/history/edit.rs:63
 msgid "This message can't be edited anymore"
 msgstr "Це повідомлення вже не можна редагувати"
 
-#: src/features/chat/history/edit.rs:95
+#: src/features/chat/history/edit.rs:96
 msgid "This message has parts that can't be edited here"
 msgstr "Це повідомлення містить частини, які тут не можна редагувати"
 
@@ -2985,7 +2990,7 @@ msgstr "Збільшити"
 msgid "Zoom Out"
 msgstr "Зменшити"
 
-#: src/features/location/mod.rs:34 src/modules/message_body.rs:174
+#: src/features/location/mod.rs:34 src/modules/message_body.rs:184
 msgid "Live Location"
 msgstr "Маячок"
 
@@ -5978,202 +5983,202 @@ msgstr "Видалений акаунт"
 msgid "Click to copy"
 msgstr "Натисніть, щоб скопіювати"
 
-#: src/modules/message_body.rs:56 src/modules/rich_message.rs:155
+#: src/modules/message_body.rs:66 src/modules/rich_message.rs:155
 msgid "Photo"
 msgstr "Фото"
 
-#: src/modules/message_body.rs:57 src/modules/rich_message.rs:156
+#: src/modules/message_body.rs:67 src/modules/rich_message.rs:156
 msgid "Video"
 msgstr "Відео"
 
-#: src/modules/message_body.rs:60
+#: src/modules/message_body.rs:70
 msgid "File"
 msgstr "Файл"
 
-#: src/modules/message_body.rs:118 src/modules/rich_message.rs:158
+#: src/modules/message_body.rs:128 src/modules/rich_message.rs:158
 msgid "Audio"
 msgstr "Аудіо"
 
-#: src/modules/message_body.rs:150
+#: src/modules/message_body.rs:160
 msgid "Declined Call"
 msgstr "Відхилений дзвінок"
 
-#: src/modules/message_body.rs:151
+#: src/modules/message_body.rs:161
 msgid "Declined Video Call"
 msgstr "Відхилений відеодзвінок"
 
-#: src/modules/message_body.rs:152
+#: src/modules/message_body.rs:162
 msgid "Cancelled Call"
 msgstr "Скасований дзвінок"
 
-#: src/modules/message_body.rs:153
+#: src/modules/message_body.rs:163
 msgid "Cancelled Video Call"
 msgstr "Скасований відеодзвінок"
 
-#: src/modules/message_body.rs:154
+#: src/modules/message_body.rs:164
 msgid "Missed Call"
 msgstr "Пропущений дзвінок"
 
-#: src/modules/message_body.rs:155
+#: src/modules/message_body.rs:165
 msgid "Missed Video Call"
 msgstr "Пропущений відеодзвінок"
 
-#: src/modules/message_body.rs:156
+#: src/modules/message_body.rs:166
 msgid "Outgoing Call"
 msgstr "Вихідний дзвінок"
 
-#: src/modules/message_body.rs:157
+#: src/modules/message_body.rs:167
 msgid "Outgoing Video Call"
 msgstr "Вихідний відеодзвінок"
 
-#: src/modules/message_body.rs:158
+#: src/modules/message_body.rs:168
 msgid "Incoming Call"
 msgstr "Вхідний дзвінок"
 
-#: src/modules/message_body.rs:159
+#: src/modules/message_body.rs:169
 msgid "Incoming Video Call"
 msgstr "Вхідний відеодзвінок"
 
-#: src/modules/message_body.rs:171
+#: src/modules/message_body.rs:181
 #, rust-format
 msgid "{emoji} Sticker"
 msgstr "Стікер {emoji}"
 
-#: src/modules/message_body.rs:175
+#: src/modules/message_body.rs:185
 #, rust-format
 msgid "Contact: {name}"
 msgstr "Контакт: {name}"
 
-#: src/modules/message_body.rs:180
+#: src/modules/message_body.rs:190
 #, rust-format
 msgid "Poll: {question}"
 msgstr "Опитування: {question}"
 
-#: src/modules/message_body.rs:184
+#: src/modules/message_body.rs:194
 msgid "Video call"
 msgstr "Відеодзвінок"
 
-#: src/modules/message_body.rs:185
+#: src/modules/message_body.rs:195
 msgid "Call"
 msgstr "Дзвінок"
 
-#: src/modules/message_body.rs:187
+#: src/modules/message_body.rs:197
 msgid "Story"
 msgstr "Історія"
 
-#: src/modules/message_body.rs:188
+#: src/modules/message_body.rs:198
 msgid "Game"
 msgstr "Гра"
 
-#: src/modules/message_body.rs:189
+#: src/modules/message_body.rs:199
 msgid "Invoice"
 msgstr "Рахунок"
 
-#: src/modules/message_body.rs:191
+#: src/modules/message_body.rs:201
 msgid "Paid media"
 msgstr "Платне медіа"
 
-#: src/modules/message_body.rs:193
+#: src/modules/message_body.rs:203
 msgid "Expired media"
 msgstr "Термін медіа минув"
 
-#: src/modules/message_body.rs:195
+#: src/modules/message_body.rs:205
 msgid "Pinned a message"
 msgstr "закріпив(ла) повідомлення"
 
-#: src/modules/message_body.rs:198
+#: src/modules/message_body.rs:208
 msgid "Joined the group"
 msgstr "приєднався(лася) до групи"
 
-#: src/modules/message_body.rs:200
+#: src/modules/message_body.rs:210
 msgid "Joined the group via community"
 msgstr "приєднався(лася) до групи через спільноту"
 
-#: src/modules/message_body.rs:202
+#: src/modules/message_body.rs:212
 msgid "Added to a community"
 msgstr "Додано до спільноти"
 
-#: src/modules/message_body.rs:203
+#: src/modules/message_body.rs:213
 msgid "Removed from a community"
 msgstr "Чат видалено зі спільноти"
 
-#: src/modules/message_body.rs:204
+#: src/modules/message_body.rs:214
 msgid "Left the group"
 msgstr "вийшов(ла) з групи"
 
-#: src/modules/message_body.rs:206
+#: src/modules/message_body.rs:216
 #, rust-format
 msgid "Renamed the group to {title}"
 msgstr "змінив(ла) назву групи на {title}"
 
-#: src/modules/message_body.rs:208
+#: src/modules/message_body.rs:218
 msgid "Changed the group photo"
 msgstr "змінив(ла) фото групи"
 
-#: src/modules/message_body.rs:210
+#: src/modules/message_body.rs:220
 #, rust-format
 msgid "The topic “{name}” was created"
 msgstr "Створено гілку «{name}»"
 
-#: src/modules/message_body.rs:213
+#: src/modules/message_body.rs:223
 msgid "Changed the topic icon"
 msgstr "Змінено іконку гілки"
 
-#: src/modules/message_body.rs:216
+#: src/modules/message_body.rs:226
 #, rust-format
 msgid "Renamed the topic to “{name}”"
 msgstr "Гілку перейменовано на «{name}»"
 
-#: src/modules/message_body.rs:219
+#: src/modules/message_body.rs:229
 msgid "Closed the topic"
 msgstr "Гілку закрито"
 
-#: src/modules/message_body.rs:221
+#: src/modules/message_body.rs:231
 msgid "Reopened the topic"
 msgstr "Гілку перевідкрито"
 
-#: src/modules/message_body.rs:223
+#: src/modules/message_body.rs:233
 msgid "Hid the General topic"
 msgstr "Загальну гілку приховано"
 
-#: src/modules/message_body.rs:225
+#: src/modules/message_body.rs:235
 msgid "Showed the General topic"
 msgstr "Загальну гілку знову показано"
 
-#: src/modules/message_body.rs:226
+#: src/modules/message_body.rs:236
 msgid "Set a new wallpaper for this chat"
 msgstr "Встановлено нові шпалери для цього чату"
 
-#: src/modules/message_body.rs:229
+#: src/modules/message_body.rs:239
 #, rust-format
 msgid "Changed the chat theme to {name}"
 msgstr "Тему чату змінено на {name}"
 
-#: src/modules/message_body.rs:231
+#: src/modules/message_body.rs:241
 msgid "Changed the chat theme"
 msgstr "Тему чату змінено"
 
-#: src/modules/message_body.rs:232
+#: src/modules/message_body.rs:242
 msgid "Disabled the chat theme"
 msgstr "Тему чату вимкнено"
 
-#: src/modules/message_body.rs:234
+#: src/modules/message_body.rs:244
 msgid "Joined Telegram"
 msgstr "приєднався(лася) до Telegram"
 
-#: src/modules/message_body.rs:235
+#: src/modules/message_body.rs:245
 msgid "Took a screenshot"
 msgstr "зробив(ла) знімок екрана"
 
-#: src/modules/message_body.rs:236
+#: src/modules/message_body.rs:246
 msgid "Gift"
 msgstr "Подарунок"
 
-#: src/modules/message_body.rs:237
+#: src/modules/message_body.rs:247
 msgid "Video chat started"
 msgstr "Відеочат розпочато"
 
-#: src/modules/message_body.rs:238
+#: src/modules/message_body.rs:248
 msgid "Video chat ended"
 msgstr "Відеочат завершено"
 

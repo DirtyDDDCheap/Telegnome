@@ -135,6 +135,26 @@ window.dark .bubble.outgoing .waveform {
   border-radius: 0;
 }
 
+/* The media ends the bubble then. */
+.bubble.captioned.text-above > grid {
+  padding: 6px 12px 2px;
+}
+
+.bubble.captioned.text-above.headed > grid {
+  padding-top: 0;
+}
+
+.bubble.captioned.text-above .media,
+.bubble.captioned.text-above > .album {
+  border-radius: 0 0 18px 18px;
+}
+
+.bubble.captioned.text-above.commented .media,
+.bubble.captioned.text-above.commented > .album,
+.bubble.captioned.text-above > .album .media {
+  border-radius: 0;
+}
+
 /* Photos, videos and stickers; the corner radius is Unigram's overlay radius. */
 .media {
   border-radius: 10px;

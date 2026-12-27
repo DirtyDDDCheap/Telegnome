@@ -96,6 +96,19 @@ impl ComposerState {
         matches!(self, Self::Edit(_) | Self::Forward(_))
     }
 
+    /// Whether the edited message's text stands above its media, where it can.
+    pub fn is_text_above(&self) -> Option<bool> {
+        self.target()?.edit.as_ref()?.is_text_above
+    }
+
+    pub fn toggle_text_place(&mut self) {
+        if let Self::Edit(target) = self
+            && let Some(edit) = target.edit.as_mut()
+        {
+            edit.is_text_above = edit.is_text_above.map(|is_above| !is_above);
+        }
+    }
+
     /// Returns whether the edited message takes another file.
     pub fn replace_file(&mut self, path: PathBuf) -> bool {
         let Self::Edit(target) = self else {

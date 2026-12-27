@@ -62,8 +62,8 @@ dark style.
 - **Selecting and dragging:** a click on a message's time selects it, single pictures of an album
   can be picked, and media can be dragged into another chat
 - **Sending:** photos with a crop tool, videos that can be trimmed, cropped, compressed,
-  silenced or sent as GIFs, files, the camera,
-  voice and round video messages, locations, contacts, scheduled and silent messages, reminders
+  silenced or sent as GIFs, dragged into any order, with the text above or below them, files, the
+  camera, voice and round video messages, locations, contacts, scheduled and silent messages, reminders
 - **Media:** a photo viewer, videos with playback speed and picture-in-picture, times in texts that
   start a video there, a player for songs and voice messages that listens to the media keys,
   animated stickers, custom emoji, saved GIFs, voice messages as text
@@ -143,6 +143,7 @@ Cmd on macOS is Ctrl here. The most useful ones:
 | Ctrl+1 … 9 | Switch folders |
 | Ctrl+0 | Saved Messages |
 | Ctrl+O | Attach a file |
+| Ctrl+Shift+arrows | Move a pinned chat, or a picture before sending it |
 | Ctrl+R | Record a voice or round video message |
 | Ctrl+, | Settings |
 | Alt+1 … 4 | Switch accounts |

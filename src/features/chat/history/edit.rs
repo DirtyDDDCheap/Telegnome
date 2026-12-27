@@ -43,6 +43,7 @@ impl MessageHistory {
             text: row.formatted.unwrap_or_default(),
             summary: row.summary,
             is_caption: clicked.media.is_some(),
+            is_text_above: row.is_text_above,
             image: clicked.media.and_then(Media::into_preview),
             media: Some(MediaTarget {
                 message_id,
