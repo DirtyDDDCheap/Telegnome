@@ -1,16 +1,22 @@
 //! Bots that answer in the message box of any chat: "@gif cats".
 
+use std::collections::HashSet;
+
 use tdlib_rs::enums::{
-    Chat, InlineQueryResult as Result_, InlineQueryResults, User as AnyUser, UserType, Users,
+    Chat, ChatType, Chats, InlineQueryResult as Result_, InlineQueryResults, TopChatCategory,
+    User as AnyUser, UserType, Users,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{File, InlineQueryResultsButton, Thumbnail};
 
 use crate::features::media::{self, Media};
 use crate::libs::format;
-use crate::libs::tdlib::{TdError, call, client_id};
+use crate::libs::tdlib::{TdError, call, client_id, option_string};
 
 const STICKER_SIDE: i32 = 88;
+const MAX_USED: i32 = 20;
+/// Where Telegram names the bots that it offers for GIFs and pictures.
+const SEARCH_BOTS: [&str; 2] = ["animation_search_bot_username", "photo_search_bot_username"];
 
 /// A message that is meant for a bot.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,24 +37,52 @@ impl Asked {
     }
 }
 
-/// The user id of the bot. `None` for a person, or a bot that doesn't answer this way.
-pub async fn find(username: String) -> Option<i64> {
-    let Chat::Chat(chat) = call(functions::search_public_chat(username, client_id()))
-        .await
-        .ok()?;
-    let AnyUser::User(user) = call(functions::get_user(chat.id, client_id())).await.ok()?;
-    match user.r#type {
+/// The user id of the bot. `None` for a free name, a person, or a bot that doesn't answer
+/// this way.
+pub async fn find(username: String) -> Result<Option<i64>, TdError> {
+    let chat = match call(functions::search_public_chat(username, client_id())).await {
+        Ok(Chat::Chat(chat)) => chat,
+        Err(TdError::NotFound | TdError::Other { code: 400, .. }) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if !matches!(chat.r#type, ChatType::Private(_)) {
+        return Ok(None);
+    }
+    let AnyUser::User(user) = call(functions::get_user(chat.id, client_id())).await?;
+    Ok(match user.r#type {
         UserType::Bot(bot) if bot.is_inline => Some(user.id),
         _ => None,
-    }
+    })
 }
 
-/// The ids of the bots that the user has asked last.
-pub async fn recent() -> Vec<i64> {
-    match call(functions::get_recent_inline_bots(client_id())).await {
-        Ok(Users::Users(users)) => users.user_ids,
+/// The ids of the bots to offer for a name that begins with `query`: those that the user asks,
+/// then Telegram's own for GIFs and pictures.
+pub async fn offered(query: &str) -> Vec<i64> {
+    // TDLib knows only what was asked from this device; the account's list is on the server.
+    let category = TopChatCategory::InlineBots;
+    let mut bots = match call(functions::get_top_chats(category, MAX_USED, client_id())).await {
+        Ok(Chats::Chats(chats)) => chats.chat_ids,
         Err(_) => Vec::new(),
+    };
+    if let Ok(Users::Users(users)) = call(functions::get_recent_inline_bots(client_id())).await {
+        bots.extend(users.user_ids);
     }
+    if !query.is_empty() || bots.is_empty() {
+        let query = query.to_lowercase();
+        for name in SEARCH_BOTS {
+            let Some(username) = option_string(name).await else {
+                continue;
+            };
+            if username.to_lowercase().starts_with(&query)
+                && let Ok(Some(bot)) = find(username).await
+            {
+                bots.push(bot);
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    bots.retain(|id| seen.insert(*id));
+    bots
 }
 
 #[derive(Clone, Debug)]

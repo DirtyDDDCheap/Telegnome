@@ -126,6 +126,13 @@ pub async fn option_integer(name: &str) -> Option<i64> {
     }
 }
 
+pub async fn option_string(name: &str) -> Option<String> {
+    match option(name).await? {
+        OptionValue::String(option) => Some(option.value),
+        _ => None,
+    }
+}
+
 /// The clients of all accounts.
 static CLIENTS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 

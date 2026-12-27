@@ -26,7 +26,8 @@ pub struct InlineBots {
 pub struct Answer {
     generation: u64,
     username: String,
-    bot: Option<i64>,
+    /// `None` while Telegram has not told.
+    bot: Option<Option<i64>>,
     is_first: bool,
     page: Option<Page>,
 }
@@ -57,7 +58,9 @@ impl Composer {
     /// Whether the text is for a bot, as far as is known.
     pub(super) fn check_inline(&mut self, sender: &ComponentSender<Self>) -> bool {
         let can_ask = !self.state.is_editing() && self.state.forward().is_none();
-        let asked = Asked::of(&self.text.get().text)
+        let buffer = &self.text.buffer;
+        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+        let asked = Asked::of(&text)
             .filter(|asked| can_ask && self.inline.known.get(&asked.username) != Some(&None));
         if asked == self.inline.asked {
             return asked.is_some();
@@ -88,15 +91,20 @@ impl Composer {
         let known = self.inline.known.get(&asked.username).copied().flatten();
         let generation = self.inline.generation;
         sender.oneshot_command(async move {
+            // A failure is not worth a notice: the user may still be typing.
+            let log = |error| glib::g_warning!("ggram", "Asking a bot failed: {error}");
             let bot = match known {
-                Some(bot) => Some(bot),
-                None => inline_query::find(asked.username.clone()).await,
+                Some(bot) => Some(Some(bot)),
+                None => inline_query::find(asked.username.clone())
+                    .await
+                    .map_err(log)
+                    .ok(),
             };
             let is_first = offset.is_empty();
-            let page = match bot {
-                // A bot without an answer is not worth a notice: the user may still be typing.
+            let page = match bot.flatten() {
                 Some(bot) => inline_query::ask(bot, chat_id, asked.query, offset)
                     .await
+                    .map_err(log)
                     .ok(),
                 None => None,
             };
@@ -111,11 +119,13 @@ impl Composer {
     }
 
     pub(super) fn show_answer(&mut self, answer: Answer) {
-        self.inline.known.insert(answer.username, answer.bot);
+        if let Some(bot) = answer.bot {
+            self.inline.known.insert(answer.username, bot);
+        }
         if answer.generation != self.inline.generation {
             return;
         }
-        if answer.bot.is_none() {
+        if answer.bot == Some(None) {
             self.inline.close();
             return;
         }

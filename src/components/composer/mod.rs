@@ -49,7 +49,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
     InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
-    Message, MessageSendOptions, SupergroupFullInfo,
+    Message, MessageSendOptions, SupergroupFullInfo, User,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -358,8 +358,8 @@ pub enum ComposerCmd {
         generation: u64,
         query: String,
         /// Those that answer in any chat.
-        bots: Vec<i64>,
-        user_ids: Vec<i64>,
+        bots: Vec<User>,
+        members: Vec<User>,
     },
     Answered(Box<Answer>),
     Joined(Joined),
@@ -1432,14 +1432,11 @@ impl Component for Composer {
                 generation,
                 query,
                 bots,
-                user_ids,
+                members,
             } => {
                 if self.word_generation == generation {
-                    let store = self.store.borrow();
-                    let mut found = suggestions::bots(&store, &bots, &query);
-                    found.extend(suggestions::people(&store, &user_ids));
-                    drop(store);
-                    self.suggest(&found);
+                    let own_id = self.store.borrow().my_user().map(|me| me.id);
+                    self.suggest(&suggestions::people(&bots, &members, &query, own_id));
                 }
             }
             ComposerCmd::Joined(joined) => self.joined(joined, &sender),

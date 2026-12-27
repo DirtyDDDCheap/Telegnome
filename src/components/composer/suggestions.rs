@@ -9,7 +9,7 @@ use relm4::adw;
 use relm4::gtk::{self, gdk, glib, prelude::*};
 use tdlib_rs::enums::{
     ChatMembers, ChatMembersFilter, EmojiKeywords, Hashtags, MessageSender, MessageTopic,
-    TextEntityType,
+    TextEntityType, User as AnyUser,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
@@ -21,7 +21,7 @@ use crate::features::bot::commands::Command;
 use crate::libs::emoji::as_picture;
 use crate::libs::tdlib::{self, call};
 use crate::modules::preferences;
-use crate::modules::store::{Store, user_name};
+use crate::modules::store::user_name;
 
 const MAX_PEOPLE: i32 = 30;
 const MAX_EMOJI: usize = 30;
@@ -131,12 +131,12 @@ pub fn matching(commands: &[Command], query: &str) -> Vec<Suggestion> {
     found.map(Suggestion::Command).collect()
 }
 
-/// The ids of the members that a mention can start with `query`.
+/// The members that a mention can start with `query`.
 pub async fn search_people(
     chat_id: i64,
     query: String,
     topic_id: Option<MessageTopic>,
-) -> Vec<i64> {
+) -> Vec<User> {
     let filter = ChatMembersFilter::Mention(ChatMembersFilterMention { topic_id });
     let found = call(functions::search_chat_members(
         chat_id,
@@ -153,7 +153,18 @@ pub async fn search_people(
         MessageSender::User(user) => Some(user.user_id),
         MessageSender::Chat(_) => None,
     });
-    users.collect()
+    users_of(users.collect()).await
+}
+
+/// From TDLib: the store may not have heard of them yet.
+pub async fn users_of(ids: Vec<i64>) -> Vec<User> {
+    let mut users = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Ok(AnyUser::User(user)) = call(functions::get_user(id, tdlib::client_id())).await {
+            users.push(user);
+        }
+    }
+    users
 }
 
 pub async fn search_emoji(query: String) -> Vec<Suggestion> {
@@ -184,25 +195,24 @@ pub async fn search_hashtags(prefix: String) -> Vec<Suggestion> {
     found.map(Suggestion::Hashtag).collect()
 }
 
-pub fn people(store: &Store, user_ids: &[i64]) -> Vec<Suggestion> {
-    let own_id = store.my_user().map(|me| me.id);
-    let users = user_ids.iter().filter(|&&id| Some(id) != own_id);
+/// The bots whose usernames, or a word of their names, begin with `query`, then the others.
+pub fn people(bots: &[User], others: &[User], query: &str, own_id: Option<i64>) -> Vec<Suggestion> {
+    let query = query.to_lowercase();
+    let is_match = |bot: &&User| {
+        let name = user_name(bot).to_lowercase();
+        let usernames = bot.usernames.iter().flat_map(|all| &all.active_usernames);
+        let mut words = name.split_whitespace().map(str::to_owned);
+        words.any(|word| word.starts_with(&query))
+            || usernames
+                .into_iter()
+                .any(|name| name.to_lowercase().starts_with(&query))
+    };
+    let mut seen: HashSet<i64> = own_id.into_iter().collect();
+    let users = bots.iter().filter(is_match).chain(others);
     users
-        .filter_map(|id| store.users.get(id))
-        .filter(|user| !user.first_name.is_empty())
+        .filter(|user| !user.first_name.is_empty() && seen.insert(user.id))
         .map(|user| Suggestion::Person(Person::of(user)))
         .collect()
-}
-
-/// The bots whose usernames begin with `query`.
-pub fn bots(store: &Store, user_ids: &[i64], query: &str) -> Vec<Suggestion> {
-    let query = query.to_lowercase();
-    let is_match = |id: &&i64| {
-        let username = store.username_of(**id).map(str::to_lowercase);
-        username.is_some_and(|name| name.starts_with(&query))
-    };
-    let found: Vec<i64> = user_ids.iter().filter(is_match).copied().collect();
-    people(store, &found)
 }
 
 /// How a suggestion was picked.
@@ -431,5 +441,43 @@ mod tests {
         let mention = person(None).mention();
         assert_eq!(mention.text, "Олена ");
         assert_eq!(mention.entities[0].length, 5);
+    }
+}
+
+#[cfg(all(test, feature = "bench"))]
+mod people_tests {
+    use tdlib_rs::types::Usernames;
+
+    use super::*;
+    use crate::bench::fixtures;
+
+    #[test]
+    fn bots_come_first_and_once() {
+        let user = |id: i64, name: &str, username: &str| {
+            let mut user = fixtures::user(id);
+            user.first_name = name.into();
+            user.usernames = Some(Usernames {
+                active_usernames: vec![username.into()],
+                ..Default::default()
+            });
+            user
+        };
+        let bots = [user(1, "GIF Search", "gif"), user(2, "Wikipedia", "wiki")];
+        let others = [
+            user(3, "Ґіг", "gig"),
+            user(1, "GIF Search", "gif"),
+            user(9, "Me", "gin"),
+        ];
+        let names = |query: &str| -> Vec<i64> {
+            let found = people(&bots, &others, query, Some(9));
+            let ids = found.iter().map(|it| match it {
+                Suggestion::Person(person) => person.user_id,
+                _ => 0,
+            });
+            ids.collect()
+        };
+        assert_eq!(names("Gi"), [1, 3]);
+        assert_eq!(names("sea"), [1, 3]);
+        assert_eq!(names("wi"), [2, 3, 1]);
     }
 }

@@ -44,6 +44,11 @@ popover.suggestions-popover > contents {
   padding: 6px;
 }
 
+/* The bar keeps a list from being lower than itself: a single line would have a gap under it. */
+popover.suggestions-popover scrollbar slider {
+  min-height: 16px;
+}
+
 button.inline-picture {
   min-width: 0;
   min-height: 0;

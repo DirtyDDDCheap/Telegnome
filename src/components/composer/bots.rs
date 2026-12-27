@@ -325,18 +325,19 @@ impl Composer {
         }
         let topic = self.topic();
         let is_group = self.chat_is(is_group);
+        let is_editing = self.state.is_editing();
         sender.oneshot_command(async move {
             let found = match word.kind {
                 Kind::Emoji => suggestions::search_emoji(word.query).await,
                 Kind::Hashtag => suggestions::search_hashtags(word.query).await,
                 Kind::Command | Kind::Person => {
                     // A message for a bot begins with its name.
-                    let bots = if word.start == 0 {
-                        inline_query::recent().await
+                    let bots = if word.start == 0 && !is_editing {
+                        suggestions::users_of(inline_query::offered(&word.query).await).await
                     } else {
                         Vec::new()
                     };
-                    let user_ids = if is_group {
+                    let members = if is_group {
                         suggestions::search_people(chat_id, word.query.clone(), topic).await
                     } else {
                         Vec::new()
@@ -345,7 +346,7 @@ impl Composer {
                         generation,
                         query: word.query,
                         bots,
-                        user_ids,
+                        members,
                     };
                 }
             };
