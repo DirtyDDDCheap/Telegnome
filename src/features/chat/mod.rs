@@ -1,5 +1,7 @@
 use gettextrs::gettext;
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use relm4::adw::prelude::*;
@@ -15,6 +17,7 @@ use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::media_drag::{self, DropCard};
 use crate::components::message_bubble::text_selection;
+use crate::components::swipe;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
 use crate::features::invites::{self, bar::RequestBar};
@@ -22,6 +25,7 @@ use crate::features::members::{self, Group};
 use crate::features::picker::dock::Dock;
 use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
+use crate::features::wallpaper::{self, Backdrop};
 use crate::libs::tdlib;
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
@@ -38,7 +42,6 @@ pub mod message_search;
 pub mod pinned;
 pub mod selection;
 mod trail;
-pub mod wallpaper;
 
 /// Chat switch and page fade duration, within the 150–200 ms the design asks for.
 const FADE_MS: u32 = 180;
@@ -59,6 +62,12 @@ pub struct ChatPage {
     thread: Option<Arc<Thread>>,
     /// Only the messages are shown that wait for their time.
     is_schedule: bool,
+    backdrop: Backdrop,
+    has_look: bool,
+    /// The style of the chat's theme.
+    colors: Option<String>,
+    /// The chat that the wallpaper and the colors are of.
+    look_id: Option<i64>,
     /// Whose profile covers the chat.
     person_id: Option<i64>,
     person: Controller<Profile>,
@@ -69,6 +78,8 @@ pub struct ChatPage {
     is_collapsed: bool,
     /// The header shows its back button.
     has_back: bool,
+    /// The same or a person's page, for the swipe.
+    can_go_back: Rc<Cell<bool>>,
     /// The split view of the picker's panel, the root of this page.
     panel: adw::OverlaySplitView,
     dock: Dock,
@@ -110,6 +121,8 @@ pub enum ChatPageMsg {
     Link(String),
     /// Bubbles were switched on or off.
     MessageStyleChanged,
+    /// The wallpaper, the theme of the app or its chats.
+    LookChanged,
     Back,
     Person(ProfileOutput),
     ShowInfo(i64),
@@ -175,6 +188,7 @@ pub enum ChatPageOutput {
     OpenChat(i64),
     /// The topics of a group instead of its messages.
     OpenTopics(i64),
+    OpenCommunity(i64),
     /// A message is hidden until its Undo toast ends.
     DeletePending(i64),
     /// The back button of the narrow layout.
@@ -206,12 +220,22 @@ impl Component for ChatPage {
             },
 
             #[wrap(Some)]
-            set_content = &gtk::Stack {
+            #[name = "stage"]
+            set_content = &gtk::Overlay {
+                #[wrap(Some)]
+                set_child = &gtk::Stack {
                 set_transition_type: gtk::StackTransitionType::Crossfade,
                 set_transition_duration: FADE_MS,
 
-                add_named[Some("chat")] = &adw::ToolbarView {
                 // The wallpaper spans the whole pane: the composer floats on it too.
+                #[name = "look"]
+                add_named[Some("chat")] = &gtk::Overlay {
+                #[watch]
+                set_css_classes: &model.ground_classes(),
+                set_child: Some(model.backdrop.widget()),
+
+                #[name = "pane"]
+                add_overlay = &adw::ToolbarView {
                 #[watch]
                 set_css_classes: pane_classes(model.chat_id.is_some()),
                 // The header cards float over the history, which scrolls under them.
@@ -270,11 +294,13 @@ impl Component for ChatPage {
                 append: model.composer.widget(),
                 },
                 },
+                },
 
                 add_named: (model.person.widget(), Some("person")),
 
                 #[watch]
                 set_visible_child_name: if model.person_id.is_some() { "person" } else { "chat" },
+                },
             },
         }
     }
@@ -372,6 +398,10 @@ impl Component for ChatPage {
             chat_id: None,
             thread: None,
             is_schedule: false,
+            backdrop: Backdrop::new(),
+            has_look: false,
+            colors: None,
+            look_id: None,
             person_id: None,
             person,
             trail: Vec::new(),
@@ -379,6 +409,7 @@ impl Component for ChatPage {
             listed_id: None,
             is_collapsed: false,
             has_back: false,
+            can_go_back: Rc::default(),
             panel: root.clone(),
             dock: Dock::new(),
             wants_picker: preferences::load().picker_panel,
@@ -399,6 +430,10 @@ impl Component for ChatPage {
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
+        widgets.look.set_measure_overlay(&widgets.pane, true);
+        let input = sender.input_sender().clone();
+        adw::StyleManager::default()
+            .connect_dark_notify(move |_| input.emit(ChatPageMsg::LookChanged));
         let dropped = sender.input_sender().clone();
         model.drop_card.install(&widgets.chat_area, move |paths| {
             dropped.emit(ChatPageMsg::DropFiles(paths));
@@ -442,6 +477,13 @@ impl Component for ChatPage {
         let input = sender.input_sender().clone();
         back.connect_pressed(move |_, _, _, _| input.emit(ChatPageMsg::Back));
         root.add_controller(back);
+        let (input, can_go) = (sender.input_sender().clone(), model.can_go_back.clone());
+        swipe::install_back(
+            &widgets.stage,
+            &widgets.stage,
+            move || can_go.get(),
+            move || input.emit(ChatPageMsg::Back),
+        );
 
         ComponentParts { model, widgets }
     }
@@ -493,7 +535,9 @@ impl Component for ChatPage {
                 Some(chat_id) if self.place() != Some(Place::Chat(chat_id)) => self.open(chat_id),
                 _ => self.history.emit(HistoryMsg::ScrollToBottom),
             },
+            ChatPageMsg::LookChanged => self.update_look(),
             ChatPageMsg::MessageStyleChanged => {
+                self.update_look();
                 self.history.emit(HistoryMsg::MessageStyleChanged);
             }
             ChatPageMsg::Back => self.back(&sender),
@@ -516,6 +560,7 @@ impl Component for ChatPage {
                 self.history.emit(HistoryMsg::ChatChanged);
                 self.composer.emit(ComposerMsg::ChatChanged);
                 self.pinned.emit(PinnedMsg::ChatChanged);
+                self.update_look();
             }
             ChatPageMsg::ChatChanged(_) => {}
             ChatPageMsg::History(output) => self.on_history(*output, &sender),
@@ -595,6 +640,9 @@ impl Component for ChatPage {
             }),
         }
         self.update_back();
+        if self.look_id != self.chat_id {
+            self.update_look();
+        }
         self.update_drop();
         self.update_picker(&sender);
         self.update_requests();
@@ -613,6 +661,9 @@ impl Component for ChatPage {
             }
         }
         self.update_back();
+        if self.look_id != self.chat_id {
+            self.update_look();
+        }
         self.update_drop();
         self.update_picker(&sender);
     }
@@ -631,6 +682,7 @@ impl ChatPage {
 
     fn update_back(&mut self) {
         let has_back = self.is_collapsed || !self.trail.is_empty();
+        self.can_go_back.set(has_back || self.person_id.is_some());
         if has_back != self.has_back {
             self.has_back = has_back;
             self.header.emit(HeaderMsg::SetBack(has_back));
@@ -766,6 +818,30 @@ impl ChatPage {
             self.header.emit(HeaderMsg::ThreadChanged(thread.clone()));
             self.composer
                 .emit(ComposerMsg::ThreadChanged(thread.clone()));
+        }
+    }
+
+    fn ground_classes(&self) -> Vec<&'static str> {
+        let mut classes = vec!["chat-ground"];
+        // Telegram's backgrounds take the place of the app's own.
+        classes.extend((!self.has_look).then_some("chat-wallpaper"));
+        classes.extend(self.colors.as_ref().map(|_| wallpaper::THEMED_CLASS));
+        classes
+    }
+
+    fn update_look(&mut self) {
+        self.look_id = self.chat_id;
+        let store = self.store.borrow();
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        let look = chat.and_then(|chat| wallpaper::look_of(&store, chat));
+        let colors = chat.and_then(|chat| wallpaper::colors_of(&store, chat));
+        drop(store);
+        self.has_look = look.is_some();
+        self.backdrop.show(look);
+        // Loading a style makes GTK look at every widget again.
+        if self.colors != colors {
+            wallpaper::set_colors(colors.as_deref());
+            self.colors = colors;
         }
     }
 
@@ -975,6 +1051,9 @@ impl ChatPage {
                 self.header.emit(HeaderMsg::SetSearching(true));
             }
             ProfileOutput::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
+            ProfileOutput::Community(id) => {
+                let _ = sender.output(ChatPageOutput::OpenCommunity(id));
+            }
             ProfileOutput::Person(person) => self.history.emit(HistoryMsg::OpenPerson(person)),
             ProfileOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
@@ -1017,6 +1096,15 @@ impl ChatPage {
     }
 }
 
+/// Without a chat the header has nothing to put on its card.
+fn pane_classes(has_chat: bool) -> &'static [&'static str] {
+    if has_chat {
+        &["chat-pane"]
+    } else {
+        &["chat-pane", "no-chat"]
+    }
+}
+
 fn mirror_visibility(widget: &impl IsA<gtk::Widget>, target: &gtk::Overlay, class: &'static str) {
     let target = target.clone();
     widget.connect_visible_notify(move |widget| {
@@ -1026,13 +1114,4 @@ fn mirror_visibility(widget: &impl IsA<gtk::Widget>, target: &gtk::Overlay, clas
             target.remove_css_class(class);
         }
     });
-}
-
-/// Without a chat the header has nothing to put on its card.
-fn pane_classes(has_chat: bool) -> &'static [&'static str] {
-    if has_chat {
-        &["chat-pane", "chat-wallpaper"]
-    } else {
-        &["chat-pane", "chat-wallpaper", "no-chat"]
-    }
 }

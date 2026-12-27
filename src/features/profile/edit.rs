@@ -8,18 +8,19 @@ use std::rc::Rc;
 
 use crate::components::widgets::{KEEP_OPEN_CLASS, hint};
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::glib;
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{ChatType, InputChatPhoto, InputFile};
+use tdlib_rs::enums::{ChatMemberStatus, ChatType, InputChatPhoto, InputFile};
 use tdlib_rs::functions;
 use tdlib_rs::types::{InputChatPhotoStatic, InputFileLocal};
 
 use super::rows::about_request;
 use crate::components::avatar;
 use crate::components::chat_tile::avatar_text;
-use crate::components::crop::{self, Purpose};
+use crate::components::crop;
 use crate::components::text_area_row::TextAreaRow;
 use crate::components::username_field::UsernameField;
+use crate::features::communities;
 use crate::features::members::{Group, manage};
 use crate::libs::tdlib::{self, TdError, call};
 use crate::libs::textures;
@@ -223,6 +224,19 @@ pub fn present(
     {
         page.add(&rows);
     }
+    let owned = group.filter(|_| {
+        let status = chat.and_then(|chat| store.member_status(chat));
+        matches!(status, Some(ChatMemberStatus::Creator(_)))
+    });
+    if let Some(group) = owned {
+        page.add(&communities::group_rows(
+            shared_store,
+            group,
+            &dialog,
+            &navigation,
+            &editor.toasts,
+        ));
+    }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&page));
@@ -250,9 +264,9 @@ impl Editor {
             .css_classes(["flat"])
             .build();
         let editor = Rc::downgrade(self);
-        change.connect_clicked(move |button| {
+        change.connect_clicked(move |_| {
             if let Some(editor) = editor.upgrade() {
-                editor.pick_photo(button);
+                editor.pick_photo();
             }
         });
         let editor = Rc::downgrade(self);
@@ -385,41 +399,15 @@ impl Editor {
         );
     }
 
-    fn pick_photo(self: &Rc<Self>, button: &gtk::Button) {
-        let filter = gtk::FileFilter::new();
-        filter.set_name(Some(&gettext("Images")));
-        for mime in ["image/jpeg", "image/png", "image/webp"] {
-            filter.add_mime_type(mime);
-        }
-        let dialog = gtk::FileDialog::builder()
-            .title(gettext("Change Photo"))
-            .default_filter(&filter)
-            .modal(true)
-            .build();
-        let window = button.root().and_downcast::<gtk::Window>();
+    fn pick_photo(self: &Rc<Self>) {
         let editor = self.clone();
-        dialog.open(window.as_ref(), gio::Cancellable::NONE, move |result| {
-            if let Some(path) = result.ok().and_then(|file| file.path()) {
-                editor.crop_photo(path);
+        crop::pick_profile_photo(&self.avatar, move |path| match path {
+            Some(path) => editor.use_photo(path),
+            None => {
+                let error = gettext("Could not open the image");
+                editor.toasts.add_toast(adw::Toast::new(&error));
             }
         });
-    }
-
-    fn crop_photo(self: &Rc<Self>, path: PathBuf) {
-        let editor = self.clone();
-        crop::present(
-            &self.avatar,
-            path,
-            Purpose::ProfilePhoto,
-            None,
-            move |cropped| match cropped {
-                Some(cropped) => editor.use_photo(cropped.path),
-                None => {
-                    let error = gettext("Could not open the image");
-                    editor.toasts.add_toast(adw::Toast::new(&error));
-                }
-            },
-        );
     }
 
     fn use_photo(self: &Rc<Self>, path: PathBuf) {

@@ -24,6 +24,8 @@ use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_styl
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::chat_removal::{self, Removal};
+use crate::features::communities;
+use crate::features::media::{self, viewer};
 use crate::features::new_channel;
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
@@ -203,6 +205,7 @@ pub enum AppMsg {
     /// A group with topics, as one chat.
     OpenWhole(i64),
     OpenTopics(i64),
+    OpenCommunity(i64),
     OpenTopic(Box<ForumTopic>),
     /// The chats show again instead of the topics.
     TopicsClosed,
@@ -244,6 +247,7 @@ pub enum AppMsg {
     ToggleSidebar,
     Toast(String),
     MessageStyleChanged,
+    LookChanged,
     DeletePending(i64),
     RemoveChat(Removal),
     UndoRemoval(i64),
@@ -278,68 +282,76 @@ impl Component for App {
             set_width_request: 360,
             set_height_request: 294,
 
-            #[name = "toasts"]
-            adw::ToastOverlay {
-                gtk::Stack {
-                    set_transition_type: gtk::StackTransitionType::Crossfade,
+            // The media viewer comes over everything.
+            gtk::Overlay {
+                add_css_class: viewer::STAGE_CLASS,
 
-                    add_named: (model.auth.widget(), Some("auth")),
+                #[wrap(Some)]
+                #[name = "toasts"]
+                set_child = &adw::ToastOverlay {
+                    gtk::Stack {
+                        set_transition_type: gtk::StackTransitionType::Crossfade,
 
-                    // Not a NavigationSplitView: that one moves both panes into a new
-                    // NavigationView on every collapse, and re-rooting a widget tree drops
-                    // every label's Pango layout (`gtk_label_root`) and restyles every
-                    // node. Here the panes keep their parents: collapsing only turns the
-                    // sidebar into a full-width overlay that slides over the chat.
-                    #[name = "split_view"]
-                    add_named[Some("main")] = &adw::OverlaySplitView {
-                        // Swiping the list away would only reveal an empty chat pane.
-                        set_enable_hide_gesture: false,
-                        set_sidebar: Some(model.sidebar.widget()),
-                        #[wrap(Some)]
-                        #[name = "content_overlay"]
-                        set_content = &gtk::Overlay {
+                        add_named: (model.auth.widget(), Some("auth")),
+
+                        // Not a NavigationSplitView: that one moves both panes into a new
+                        // NavigationView on every collapse, and re-rooting a widget tree drops
+                        // every label's Pango layout (`gtk_label_root`) and restyles every
+                        // node. Here the panes keep their parents: collapsing only turns the
+                        // sidebar into a full-width overlay that slides over the chat.
+                        #[name = "split_view"]
+                        add_named[Some("main")] = &adw::OverlaySplitView {
+                            // The chat page has its own swipe: it goes back page by page.
+                            set_enable_show_gesture: false,
+                            // Swiping the list away would only reveal an empty chat pane.
+                            set_enable_hide_gesture: false,
+                            set_sidebar: Some(model.sidebar.widget()),
                             #[wrap(Some)]
-                            set_child = &gtk::Stack {
-                            set_hhomogeneous: false,
-                            set_vhomogeneous: false,
-                            set_transition_type: gtk::StackTransitionType::None,
-
-                            add_named: (model.chat_page.widget(), Some("chat")),
-                            add_named: (model.settings.widget(), Some("settings")),
-                            add_named[Some("contacts")] = &adw::ToolbarView {
-                                add_top_bar: &player_bar,
-
+                            #[name = "content_overlay"]
+                            set_content = &gtk::Overlay {
                                 #[wrap(Some)]
-                                set_content = &adw::StatusPage {
-                                    add_css_class: "status-icon-circle",
-                                    set_icon_name: Some("ggram-contacts-symbolic"),
-                                    set_title: &gettext("Choose a Contact"),
-                                    set_description: Some(&gettext("Pick a contact to start a chat")),
+                                set_child = &gtk::Stack {
+                                set_hhomogeneous: false,
+                                set_vhomogeneous: false,
+                                set_transition_type: gtk::StackTransitionType::None,
+
+                                add_named: (model.chat_page.widget(), Some("chat")),
+                                add_named: (model.settings.widget(), Some("settings")),
+                                add_named[Some("contacts")] = &adw::ToolbarView {
+                                    add_top_bar: &player_bar,
+
+                                    #[wrap(Some)]
+                                    set_content = &adw::StatusPage {
+                                        add_css_class: "status-icon-circle",
+                                        set_icon_name: Some("ggram-contacts-symbolic"),
+                                        set_title: &gettext("Choose a Contact"),
+                                        set_description: Some(&gettext("Pick a contact to start a chat")),
+                                    },
+                                },
+
+                                #[watch]
+                                set_visible_child_name: model.content_name(),
                                 },
                             },
-
+                            // Pinned, the list stays up when the window collapses; unpinned,
+                            // collapsing shows the open chat. Neither case animates.
                             #[watch]
-                            set_visible_child_name: model.content_name(),
+                            set_pin_sidebar: !(model.shows_chat || model.shows_settings),
+
+                            connect_collapsed_notify[sender] => move |split| {
+                                sender.input(AppMsg::Collapsed(split.is_collapsed()));
+                            },
+                            connect_show_sidebar_notify[sender] => move |split| {
+                                if split.is_collapsed() && split.shows_sidebar() {
+                                    sender.input(AppMsg::CloseChat);
+                                }
                             },
                         },
-                        // Pinned, the list stays up when the window collapses; unpinned,
-                        // collapsing shows the open chat. Neither case animates.
+
+                        // After the pages, so the names exist when first applied.
                         #[watch]
-                        set_pin_sidebar: !(model.shows_chat || model.shows_settings),
-
-                        connect_collapsed_notify[sender] => move |split| {
-                            sender.input(AppMsg::Collapsed(split.is_collapsed()));
-                        },
-                        connect_show_sidebar_notify[sender] => move |split| {
-                            if split.is_collapsed() && split.shows_sidebar() {
-                                sender.input(AppMsg::CloseChat);
-                            }
-                        },
+                        set_visible_child_name: if model.is_ready { "main" } else { "auth" },
                     },
-
-                    // After the pages, so the names exist when first applied.
-                    #[watch]
-                    set_visible_child_name: if model.is_ready { "main" } else { "auth" },
                 },
             },
         }
@@ -347,7 +359,9 @@ impl Component for App {
 
     fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
         // Before the pages: the history is laid out for bubbles or without them.
-        settings::apply_appearance(&preferences::load());
+        let preferences = preferences::load();
+        settings::apply_appearance(&preferences);
+        media::set_autoplay_gifs(preferences.autoplay_gifs);
         for directory in [
             recorder::DIRECTORY,
             video_note::DIRECTORY,
@@ -377,6 +391,7 @@ impl Component for App {
                 SidebarOutput::OpenTopic(topic) => AppMsg::OpenTopic(topic),
                 SidebarOutput::OpenWhole(chat_id) => AppMsg::OpenWhole(chat_id),
                 SidebarOutput::TopicsClosed => AppMsg::TopicsClosed,
+                SidebarOutput::OpenCommunity(id) => AppMsg::OpenCommunity(id),
                 SidebarOutput::OpenInfo(chat_id) => AppMsg::OpenInfo(chat_id),
                 SidebarOutput::Restore(chat_id) => AppMsg::RestoreChat(chat_id),
                 SidebarOutput::Drop { chat_id, paths } => AppMsg::DropFiles { chat_id, paths },
@@ -400,6 +415,7 @@ impl Component for App {
                 ChatPageOutput::DeletePending(message_id) => AppMsg::DeletePending(message_id),
                 ChatPageOutput::OpenChat(chat_id) => AppMsg::OpenWhole(chat_id),
                 ChatPageOutput::OpenTopics(chat_id) => AppMsg::OpenTopics(chat_id),
+                ChatPageOutput::OpenCommunity(id) => AppMsg::OpenCommunity(id),
                 ChatPageOutput::Back => AppMsg::CloseChat,
                 ChatPageOutput::DraftSaved => AppMsg::DraftSaved,
             },
@@ -411,6 +427,7 @@ impl Component for App {
                 SettingsOutput::Back => AppMsg::SettingsBack,
                 SettingsOutput::Toast(text) => AppMsg::Toast(text),
                 SettingsOutput::MessageStyleChanged => AppMsg::MessageStyleChanged,
+                SettingsOutput::LookChanged => AppMsg::LookChanged,
             },
         );
 
@@ -496,6 +513,10 @@ impl Component for App {
                 self.open_topics(chat_id, &widgets.split_view);
             }
             AppMsg::OpenTopics(chat_id) => self.open_topics(chat_id, &widgets.split_view),
+            AppMsg::OpenCommunity(id) => {
+                self.reveal_list(&widgets.split_view);
+                self.sidebar.emit(SidebarMsg::OpenCommunity(id));
+            }
             AppMsg::OpenWhole(chat_id) => self.show_chat(chat_id, &widgets.split_view),
             AppMsg::OpenTopic(topic) => {
                 let chat_id = topic.info.chat_id;
@@ -651,6 +672,7 @@ impl Component for App {
                 self.reveal_sidebar(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings));
             }
+            AppMsg::LookChanged => self.chat_page.emit(ChatPageMsg::LookChanged),
             AppMsg::MessageStyleChanged => {
                 self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
             }
@@ -762,17 +784,23 @@ impl App {
 
     /// The narrow layout shows the chat instead of the list.
     fn show_chat(&mut self, chat_id: i64, split_view: &adw::OverlaySplitView) {
+        viewer::dismiss();
         self.open_chat(chat_id);
         self.sidebar.emit(SidebarMsg::Show(chat_id));
         self.show_content(split_view);
     }
 
     fn open_topics(&mut self, chat_id: i64, split_view: &adw::OverlaySplitView) {
+        self.reveal_list(split_view);
+        self.sidebar.emit(SidebarMsg::OpenTopics(chat_id));
+    }
+
+    /// In the narrow layout the list comes over the chat.
+    fn reveal_list(&mut self, split_view: &adw::OverlaySplitView) {
         self.reveal_sidebar(split_view);
         if split_view.is_collapsed() {
             split_view.set_show_sidebar(true);
         }
-        self.sidebar.emit(SidebarMsg::OpenTopics(chat_id));
     }
 
     fn show_content(&mut self, split_view: &adw::OverlaySplitView) {
@@ -898,6 +926,12 @@ impl App {
                 self.is_ready = true;
                 self.sidebar.emit(SidebarMsg::Restore(last_chat::load()));
                 load_main_chat_list(sender);
+                // The answer is only their ids: each comes as an update, which the router takes.
+                relm4::spawn_local(async {
+                    if let Err(error) = communities::load_joined().await {
+                        eprintln!("Can't load the communities: {error}");
+                    }
+                });
             }
             AuthorizationState::Closed if self.is_quitting => {
                 relm4::main_application().quit();
@@ -981,6 +1015,20 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
         }
     });
     window.add_action(&link);
+
+    let ids = Some(<(i64, i64)>::static_variant_type());
+    let name = viewer::SHOW_MESSAGE_ACTION.trim_start_matches("win.");
+    let message = gio::SimpleAction::new(name, ids.as_deref());
+    let input = sender.input_sender().clone();
+    message.connect_activate(move |_, ids| {
+        if let Some((chat_id, message_id)) = ids.and_then(|ids| ids.get::<(i64, i64)>()) {
+            input.emit(AppMsg::OpenMessage {
+                chat_id,
+                message_id,
+            });
+        }
+    });
+    window.add_action(&message);
 
     // "Archived Chats" is a check item in the primary menu, so it keeps a boolean state.
     let archived = gio::SimpleAction::new_stateful("archived", None, &false.to_variant());

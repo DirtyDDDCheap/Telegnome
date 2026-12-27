@@ -16,6 +16,7 @@ use crate::modules::store::{SharedStore, Store};
 
 /// The window has these actions, so any menu can offer them.
 pub const ACTION_GROUP: &str = "removal";
+pub const DELETE: &str = "removal.delete";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -107,7 +108,7 @@ pub fn menu_entries(store: &Store, chat: &Chat) -> Vec<MenuEntry> {
             .then(|| gettext("Delete Chat")),
     };
     let clear = can_clear.then(|| entry(gettext("Clear History"), "removal.clear"));
-    let delete = delete.map(|label| entry(label, "removal.delete"));
+    let delete = delete.map(|label| entry(label, DELETE));
     clear.into_iter().chain(delete).collect()
 }
 

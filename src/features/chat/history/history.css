@@ -1,5 +1,5 @@
 /* The plain chat colour; the wallpaper below paints over it. */
-.chat-pane {
+.chat-ground {
   background-color: var(--chat-bg);
 }
 

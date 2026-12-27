@@ -5,6 +5,7 @@ pub mod emoji;
 pub mod fonts;
 pub mod format;
 pub mod geolocation;
+pub mod gzip;
 pub mod keyboard_layout;
 pub mod keyring;
 pub mod lottie;

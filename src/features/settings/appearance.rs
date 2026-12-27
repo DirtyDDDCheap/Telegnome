@@ -7,8 +7,9 @@ use relm4::Sender;
 
 use super::SettingsMsg;
 use crate::components::message_bubble;
-use crate::features::chat::wallpaper;
+use crate::features::wallpaper;
 use crate::modules::preferences::{self, Accent, Preferences, Theme};
+use crate::modules::store::SharedStore;
 
 fn theme_labels() -> [String; 4] {
     [
@@ -45,15 +46,15 @@ thread_local! {
     };
 }
 
-/// The design's appearance card: theme tiles, accent swatches and wallpaper tiles.
-pub fn group(toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
+/// The design's appearance card: theme tiles, accent swatches and the wallpaper.
+pub fn group(store: &SharedStore, toast: &Sender<SettingsMsg>) -> adw::PreferencesGroup {
     let preferences = preferences::load();
     let group = adw::PreferencesGroup::builder()
         .title(gettext("Appearance"))
         .build();
     group.add(&theme_row(preferences.theme));
     group.add(&accent_row(preferences.accent));
-    let wallpaper = wallpaper_row(preferences.wallpaper, toast);
+    let wallpaper = wallpaper_row(store, toast);
     group.add(&bubbles_row(preferences.bubbles, &wallpaper, toast));
     group.add(&wallpaper);
     group
@@ -217,7 +218,7 @@ fn swatch(class: &str, label: &str) -> gtk::Button {
 /// Off is macOS Telegram's list mode, which has no wallpaper either.
 fn bubbles_row(
     is_on: bool,
-    wallpaper: &gtk::ListBoxRow,
+    wallpaper: &adw::ActionRow,
     settings: &Sender<SettingsMsg>,
 ) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
@@ -235,35 +236,23 @@ fn bubbles_row(
     row
 }
 
-/// Our wallpaper is on or off: the first tile is the pattern, the last none. The two picture
-/// tiles of the design are placeholders.
-fn wallpaper_row(is_on: bool, toast: &Sender<SettingsMsg>) -> gtk::ListBoxRow {
-    let tiles = gtk::Box::builder().spacing(10).homogeneous(true).build();
-    let tile = |class: &str, label: String| {
-        let button = gtk::Button::builder()
-            .css_classes(["wallpaper-tile", class])
-            .tooltip_text(&label)
-            .build();
-        button.set_size_request(-1, 72);
-        button.update_property(&[gtk::accessible::Property::Label(&label)]);
-        tiles.append(&button);
-        button
-    };
-    let pattern = tile("pattern", gettext("Pattern"));
-    for (class, label) in [
-        ("sunset", gettext("Sunset")),
-        ("mountains", gettext("Mountains")),
-    ] {
-        let toast = toast.clone();
-        tile(class, label).connect_clicked(move |_| {
-            toast.emit(SettingsMsg::Toast(gettext("Not implemented yet")));
+/// Opens the gallery of wallpapers. The choice is for the light or the dark theme, whichever
+/// shows.
+fn wallpaper_row(store: &SharedStore, settings: &Sender<SettingsMsg>) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(gettext("Chat Wallpaper"))
+        .activatable(true)
+        .build();
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let (store, settings) = (store.clone(), settings.clone());
+    row.connect_activated(move |row| {
+        let settings = settings.clone();
+        wallpaper::present(row, &store, wallpaper::Target::AllChats, move || {
+            change(|_| {});
+            settings.emit(SettingsMsg::LookChanged);
         });
-    }
-    let none = tile("none", gettext("No Wallpaper"));
-    choice_buttons(&[pattern, none], Some(if is_on { 0 } else { 1 }), |index| {
-        change(|preferences| preferences.wallpaper = index == 0);
     });
-    card_row(&gettext("Chat Wallpaper"), None, &tiles)
+    row
 }
 
 /// Applies the color scheme, accent override and wallpaper: at startup and after every change.
@@ -280,7 +269,7 @@ pub fn apply(preferences: &Preferences) {
         accent_css(preferences.accent),
         swatch_css(),
         if is_black { BLACK_CSS } else { "" },
-        wallpaper::css(preferences.wallpaper, preferences.bubbles, is_black)
+        wallpaper::builtin_css(preferences.wallpaper, preferences.bubbles, is_black)
     );
     ACCENT_PROVIDER.with(|provider| provider.load_from_string(&css));
 }

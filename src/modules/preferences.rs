@@ -9,6 +9,7 @@ const APPEARANCE: &str = "appearance";
 const NOTIFICATIONS: &str = "notifications";
 const WINDOW: &str = "window";
 const PLAYER: &str = "player";
+const DATA: &str = "data";
 pub const SIDEBAR_WIDTH: i32 = 392;
 /// Nine emoji in a row.
 pub const PICKER_WIDTH: i32 = SIDEBAR_WIDTH;
@@ -157,6 +158,7 @@ pub struct Preferences {
     pub music_rate: i32,
     pub voice_rate: i32,
     pub volume: i32,
+    pub autoplay_gifs: bool,
 }
 
 impl Default for Preferences {
@@ -176,6 +178,7 @@ impl Default for Preferences {
             music_rate: 100,
             voice_rate: 100,
             volume: 100,
+            autoplay_gifs: true,
         }
     }
 }
@@ -230,6 +233,9 @@ pub fn load() -> Preferences {
             .integer(PLAYER, "voice-rate")
             .unwrap_or(defaults.voice_rate),
         volume: file.integer(PLAYER, "volume").unwrap_or(defaults.volume),
+        autoplay_gifs: file
+            .boolean(DATA, "autoplay-gifs")
+            .unwrap_or(defaults.autoplay_gifs),
     }
 }
 
@@ -257,5 +263,6 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(PLAYER, "music-rate", preferences.music_rate);
     file.set_integer(PLAYER, "voice-rate", preferences.voice_rate);
     file.set_integer(PLAYER, "volume", preferences.volume);
+    file.set_boolean(DATA, "autoplay-gifs", preferences.autoplay_gifs);
     let _ = file.save_to_file(path());
 }

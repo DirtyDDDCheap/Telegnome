@@ -2,7 +2,9 @@ use std::borrow::Cow;
 
 use gettextrs::gettext;
 use relm4::gtk::glib;
-use tdlib_rs::enums::{CallDiscardReason, MessageContent, MessageSender, MessageSendingState};
+use tdlib_rs::enums::{
+    CallDiscardReason, ChatTheme, MessageContent, MessageSender, MessageSendingState,
+};
 use tdlib_rs::types::{Audio, Chat, FormattedText, Message, MessageCall};
 
 use crate::modules::{rich_message, rich_text};
@@ -197,6 +199,11 @@ fn service_text(content: &MessageContent) -> String {
         MessageContent::MessageChatAddMembers(_)
         | MessageContent::MessageChatJoinByLink
         | MessageContent::MessageChatJoinByRequest => gettext("Joined the group"),
+        MessageContent::MessageChatJoinFromCommunity(_) => {
+            gettext("Joined the group via community")
+        }
+        MessageContent::MessageChatAddedToCommunity(_) => gettext("Added to a community"),
+        MessageContent::MessageChatRemovedFromCommunity => gettext("Removed from a community"),
         MessageContent::MessageChatDeleteMember(_) => gettext("Left the group"),
         MessageContent::MessageChatChangeTitle(m) => {
             gettext("Renamed the group to {title}").replace("{title}", &m.title)
@@ -219,6 +226,14 @@ fn service_text(content: &MessageContent) -> String {
             gettext("Hid the General topic")
         }
         MessageContent::MessageForumTopicIsHiddenToggled(_) => gettext("Showed the General topic"),
+        MessageContent::MessageChatSetBackground(_) => gettext("Set a new wallpaper for this chat"),
+        MessageContent::MessageChatSetTheme(m) => match &m.theme {
+            Some(ChatTheme::Emoji(theme)) => {
+                gettext("Changed the chat theme to {name}").replace("{name}", &theme.name)
+            }
+            Some(ChatTheme::Gift(_)) => gettext("Changed the chat theme"),
+            None => gettext("Disabled the chat theme"),
+        },
         MessageContent::MessageContactRegistered => gettext("Joined Telegram"),
         MessageContent::MessageScreenshotTaken => gettext("Took a screenshot"),
         MessageContent::MessageGift(_) | MessageContent::MessageUpgradedGift(_) => gettext("Gift"),

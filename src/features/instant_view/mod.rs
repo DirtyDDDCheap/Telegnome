@@ -15,6 +15,7 @@ use crate::components::links;
 use crate::components::page::text::{self, Target};
 use crate::components::page::{self, Builder, Shown};
 use crate::components::widgets::{icon_button, track_dark_style};
+use crate::features::media::viewer;
 use crate::libs::format::views;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::rich_message;
@@ -27,13 +28,17 @@ const TEXT_WIDTH: i32 = 640;
 /// `origin`.
 pub fn present(origin: &impl IsA<gtk::Widget>, url: &str) {
     let navigation = adw::NavigationView::new();
+    let stage = gtk::Overlay::builder()
+        .child(&navigation)
+        .css_classes([viewer::STAGE_CLASS])
+        .build();
     let window = adw::Window::builder()
         .title(gettext("Instant View"))
         .default_width(WINDOW_SIZE.0)
         .default_height(WINDOW_SIZE.1)
         .width_request(MIN_SIZE.0)
         .height_request(MIN_SIZE.1)
-        .content(&navigation)
+        .content(&stage)
         .build();
     if let Some(parent) = origin.root().and_downcast::<gtk::Window>() {
         window.set_application(parent.application().as_ref());

@@ -53,6 +53,8 @@ const GROUP_GAP_SECONDS: i32 = 300;
 const BUBBLE_FAR_MARGIN: i32 = 64;
 const BUBBLE_MAX_WIDTH: i32 = 520;
 /// Avatars, tails and times line up with the edges of the header's card.
+/// On the rows of messages that can be answered.
+pub const CAN_REPLY_CLASS: &str = "can-reply";
 const EDGE_MARGIN: i32 = 16;
 /// The bubble's margin in the CSS.
 const TAIL_WIDTH: i32 = 8;
@@ -103,6 +105,10 @@ thread_local! {
 /// made with, so lists in view need new rows after a change.
 pub fn set_list_mode(is_list: bool) {
     IS_LIST.set(is_list);
+}
+
+pub fn is_list_mode() -> bool {
+    IS_LIST.get()
 }
 
 /// Bubbles stay in a column in the middle; a list starts at the left edge and its times are
@@ -1045,6 +1051,11 @@ impl RelmListItem for MessageRow {
 
     fn bind(&mut self, widgets: &mut MessageRowWidgets, root: &mut gtk::Box) {
         root.set_widget_name(&format!("{} {}", self.id, self.day));
+        if self.can_reply {
+            root.add_css_class(CAN_REPLY_CLASS);
+        } else {
+            root.remove_css_class(CAN_REPLY_CLASS);
+        }
         widgets.day.set_label(&self.day);
         widgets.day.set_visible(self.starts_day && !self.is_hidden);
         widgets.line.set_visible(!self.is_hidden);

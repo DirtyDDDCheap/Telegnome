@@ -1,4 +1,4 @@
-//! A dialog to pick any number of chats.
+//! A dialog to pick chats: one with a click, or several with checks.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -34,6 +34,7 @@ struct Row {
     id: i64,
     tile: ChatTileData,
     picked: Rc<RefCell<Vec<i64>>>,
+    has_check: bool,
     /// While the row is on screen.
     check: Option<gtk::CheckButton>,
 }
@@ -69,6 +70,7 @@ impl RelmListItem for Row {
 
     fn bind(&mut self, widgets: &mut RowWidgets, _root: &mut gtk::Box) {
         widgets.tile.bind(&self.tile);
+        widgets.check.set_visible(self.has_check);
         widgets
             .check
             .set_active(self.picked.borrow().contains(&self.id));
@@ -127,6 +129,7 @@ pub fn present(
     let done = gtk::Button::builder()
         .label(gettext("Done"))
         .css_classes(["suggested-action"])
+        .visible(request.limit > 1)
         .build();
     let header = adw::HeaderBar::new();
     header.pack_end(&done);
@@ -144,12 +147,14 @@ pub fn present(
 
     let picked = Rc::new(RefCell::new(request.picked));
     let (closing, chosen) = (dialog.downgrade(), picked.clone());
-    done.connect_clicked(move |_| {
+    let finish = Rc::new(move || {
         if let Some(dialog) = closing.upgrade() {
             dialog.close();
         }
         on_done(chosen.borrow().clone());
     });
+    let finish_many = finish.clone();
+    done.connect_clicked(move |_| finish_many());
 
     let (clicked, chosen, limit) = (Rc::downgrade(&list), picked.clone(), request.limit);
     view.connect_activate(move |_, position| {
@@ -160,6 +165,11 @@ pub fn present(
             return;
         };
         let row = row.borrow();
+        if limit == 1 {
+            chosen.replace(vec![row.id]);
+            finish();
+            return;
+        }
         let mut chosen = chosen.borrow_mut();
         let was_picked = chosen.contains(&row.id);
         if was_picked {
@@ -207,6 +217,7 @@ pub fn present(
             id: chat.id,
             tile: ChatTileData::from_chat(&store, chat, false),
             picked: picked.clone(),
+            has_check: request.limit > 1,
             check: None,
         }));
         stack.set_visible_child_name("list");

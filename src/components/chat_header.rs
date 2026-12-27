@@ -4,10 +4,12 @@ use std::sync::Arc;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, graphene};
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
+use tdlib_rs::enums::ChatType;
 use tdlib_rs::functions;
 
 use crate::components::avatar;
 use crate::components::chat_tile::{IdentityBadge, avatar_text};
+use crate::components::message_bubble;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{
     MenuEntry, MenuParts, PlainAction, animations_enabled, drag_moves_window, fill_menu,
@@ -15,6 +17,7 @@ use crate::components::widgets::{
 };
 use crate::features::chat::history::thread::{Kind, Thread};
 use crate::features::chat_removal;
+use crate::features::wallpaper;
 use crate::libs::format;
 use crate::libs::tdlib::{self, call};
 use crate::modules::chats;
@@ -62,6 +65,8 @@ pub enum HeaderMsg {
     SearchToggled(bool),
     Menu,
     ToggleMute,
+    Wallpaper,
+    Theme,
     Schedule,
     ClearSchedule,
     ViewAsTopics,
@@ -294,6 +299,8 @@ impl Component for Header {
             HeaderMsg::Profile => {
                 let _ = sender.output(HeaderOutput::Profile);
             }
+            HeaderMsg::Wallpaper => self.pick_wallpaper(&widgets.menu_button),
+            HeaderMsg::Theme => self.pick_theme(&widgets.menu_button, &sender),
             HeaderMsg::Schedule => {
                 let _ = sender.output(HeaderOutput::Schedule);
             }
@@ -410,6 +417,12 @@ impl Header {
         if !self.is_part() && store.is_forum(chat) {
             entries.push(entry(gettext("View as Topics"), "header.topics"));
         }
+        if !self.is_part() && matches!(chat.r#type, ChatType::Private(_)) {
+            if !message_bubble::is_list_mode() {
+                entries.push(entry(gettext("Change Wallpaper"), "header.wallpaper"));
+            }
+            entries.push(entry(gettext("Select Theme"), "header.theme"));
+        }
         if self.is_schedule {
             entries.push(entry(gettext("Clear All"), "header.delete"));
         }
@@ -434,6 +447,28 @@ impl Header {
         let (x, y) = (f64::from(place.x()), f64::from(place.y()));
         popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
             menu.popover.insert_action_group("header", Some(&actions));
+        });
+    }
+
+    fn pick_wallpaper(&self, button: &gtk::Button) {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return;
+        };
+        let target = wallpaper::Target::Chat {
+            id: chat.id,
+            name: store.display_title(chat),
+            can_share: store.is_premium() && !store.is_saved_messages(chat),
+        };
+        drop(store);
+        wallpaper::present(button, &self.store, target, || {});
+    }
+
+    fn pick_theme(&self, button: &gtk::Button, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else { return };
+        let output = sender.output_sender().clone();
+        wallpaper::choose_theme(button, &self.store, chat_id, move |error| {
+            output.emit(HeaderOutput::Toast(error));
         });
     }
 
@@ -504,6 +539,14 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     PlainAction {
         name: "mute",
         msg: || HeaderMsg::ToggleMute,
+    },
+    PlainAction {
+        name: "wallpaper",
+        msg: || HeaderMsg::Wallpaper,
+    },
+    PlainAction {
+        name: "theme",
+        msg: || HeaderMsg::Theme,
     },
     PlainAction {
         name: "schedule",

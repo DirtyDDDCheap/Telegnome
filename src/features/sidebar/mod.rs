@@ -1,4 +1,5 @@
 mod chat_list;
+mod community;
 mod folders;
 mod global_search;
 mod nav;
@@ -18,12 +19,14 @@ use tdlib_rs::enums::{ChatList as TdChatList, Update};
 use tdlib_rs::types::ForumTopic;
 
 use crate::components::chat_tile::IdentityBadge;
+use crate::components::swipe;
 use crate::components::widgets::sidebar_button;
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
 use crate::features::picker::status_chooser;
 use crate::features::player;
 use crate::modules::store::SharedStore;
 use chat_list::{ChatList, ChatListMsg, ChatListOutput};
+use community::{CommunityList, CommunityListMsg, CommunityListOutput};
 use folders::strip::TabStrip;
 use folders::{Folders, FoldersMsg, FoldersOutput};
 use global_search::{GlobalSearch, GlobalSearchMsg, GlobalSearchOutput};
@@ -47,6 +50,9 @@ pub struct Sidebar {
     topics: Controller<TopicList>,
     /// The group whose topics show instead of the chats.
     forum_id: Option<i64>,
+    community: Controller<CommunityList>,
+    /// The community whose chats show instead of all chats.
+    community_id: Option<i64>,
     folders: Controller<Folders>,
     search: Controller<GlobalSearch>,
     contacts: Controller<Contacts>,
@@ -86,6 +92,8 @@ pub enum SidebarMsg {
     Mark(i64),
     Unselect,
     OpenTopics(i64),
+    OpenCommunity(i64),
+    FromCommunity(CommunityListOutput),
     TopicUpdate(Box<Update>),
     FromTopics(TopicListOutput),
     Select(SelectDirection),
@@ -125,6 +133,7 @@ pub enum SidebarOutput {
     OpenWhole(i64),
     /// The chats show again instead of the topics.
     TopicsClosed,
+    OpenCommunity(i64),
     OpenInfo(i64),
     /// Files dropped on a chat.
     Drop {
@@ -232,6 +241,7 @@ impl SimpleComponent for Sidebar {
 
                         // No transition: opacity animations on large widgets drop frames.
                         #[wrap(Some)]
+                        #[name = "lists"]
                         set_content = &gtk::Stack {
                             set_hhomogeneous: false,
                             set_transition_type: gtk::StackTransitionType::None,
@@ -245,6 +255,8 @@ impl SimpleComponent for Sidebar {
                             add_named[Some("results")] = &gtk::Box {},
 
                             add_named: (model.topics.widget(), Some("topics")),
+
+                            add_named: (model.community.widget(), Some("community")),
 
                             #[watch]
                             set_visible_child_name: model.chats_page_name(),
@@ -295,6 +307,7 @@ impl SimpleComponent for Sidebar {
             .launch((store.clone(), strip.clone()))
             .forward(sender.output_sender(), |output| match output {
                 ChatListOutput::Open(chat_id) => SidebarOutput::Open(chat_id),
+                ChatListOutput::OpenCommunity(id) => SidebarOutput::OpenCommunity(id),
                 ChatListOutput::Restore(chat_id) => SidebarOutput::Restore(chat_id),
                 ChatListOutput::Drop { chat_id, paths } => SidebarOutput::Drop { chat_id, paths },
                 ChatListOutput::Toast(text) => SidebarOutput::Toast(text),
@@ -302,6 +315,9 @@ impl SimpleComponent for Sidebar {
         let topics = TopicList::builder()
             .launch(store.clone())
             .forward(sender.input_sender(), SidebarMsg::FromTopics);
+        let community = CommunityList::builder()
+            .launch(store.clone())
+            .forward(sender.input_sender(), SidebarMsg::FromCommunity);
         let folders = Folders::builder().launch((store.clone(), strip)).forward(
             sender.input_sender(),
             |output| match output {
@@ -390,6 +406,8 @@ impl SimpleComponent for Sidebar {
             chat_list,
             topics,
             forum_id: None,
+            community,
+            community_id: None,
             folders,
             search,
             contacts,
@@ -414,6 +432,18 @@ impl SimpleComponent for Sidebar {
             input.emit(SidebarMsg::Sound(bar.get_visible()));
         });
         let widgets = view_output!();
+        let (lists, input) = (widgets.lists.clone(), sender.input_sender().clone());
+        let can_go = move || {
+            let name = lists.visible_child_name();
+            matches!(name.as_deref(), Some("topics" | "community"))
+        };
+        let lists = widgets.lists.clone();
+        swipe::install_back(&widgets.lists, &widgets.overlay, can_go, move || {
+            input.emit(match lists.visible_child_name().as_deref() {
+                Some("topics") => SidebarMsg::FromTopics(TopicListOutput::Back),
+                _ => SidebarMsg::FromCommunity(CommunityListOutput::Back),
+            });
+        });
         widgets.bottom_bar.append(&model.bottom_bar.root);
         // The list is never narrower than the bar.
         widgets
@@ -442,6 +472,9 @@ impl SimpleComponent for Sidebar {
                         self.close_topics(&sender);
                     }
                 }
+                if self.community_id.is_some() {
+                    self.community.emit(CommunityListMsg::Changed(chat_id));
+                }
             }
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
@@ -459,6 +492,7 @@ impl SimpleComponent for Sidebar {
                 // Search results would hide the folder.
                 self.end_search();
                 self.close_topics(&sender);
+                self.close_community();
                 self.folders.emit(FoldersMsg::Select(position));
             }
             SidebarMsg::Restore(chat_id) => self.chat_list.emit(ChatListMsg::Restore(chat_id)),
@@ -474,24 +508,47 @@ impl SimpleComponent for Sidebar {
                     self.close_topics(&sender);
                 }
                 self.topics.emit(TopicListMsg::Unselect);
+                self.leave_community_without(chat_id);
+                self.community.emit(CommunityListMsg::Mark(Some(chat_id)));
             }
-            SidebarMsg::Mark(chat_id) => self.chat_list.emit(ChatListMsg::Mark(chat_id)),
+            SidebarMsg::Mark(chat_id) => {
+                self.chat_list.emit(ChatListMsg::Mark(chat_id));
+                self.community.emit(CommunityListMsg::Mark(Some(chat_id)));
+            }
             SidebarMsg::Unselect => {
                 self.chat_list.emit(ChatListMsg::Unselect);
                 self.topics.emit(TopicListMsg::Unselect);
+                self.community.emit(CommunityListMsg::Mark(None));
             }
             SidebarMsg::Select(direction) => {
                 if self.forum_id.is_some() {
                     self.topics.emit(TopicListMsg::Select(direction));
+                } else if self.community_id.is_some() {
+                    self.community.emit(CommunityListMsg::Select(direction));
                 } else {
                     self.chat_list.emit(ChatListMsg::Select(direction));
                 }
             }
             SidebarMsg::OpenTopics(chat_id) => {
                 self.forum_id = Some(chat_id);
+                self.leave_community_without(chat_id);
                 self.end_search();
                 self.topics.emit(TopicListMsg::Open(chat_id));
                 self.show_page(Page::Chats, &sender);
+            }
+            SidebarMsg::OpenCommunity(id) => {
+                self.close_topics(&sender);
+                self.community_id = Some(id);
+                self.end_search();
+                self.community.emit(CommunityListMsg::Open(id));
+                self.show_page(Page::Chats, &sender);
+            }
+            SidebarMsg::FromCommunity(output) => {
+                let _ = sender.output(match output {
+                    CommunityListOutput::Open(chat_id) => SidebarOutput::Open(chat_id),
+                    CommunityListOutput::Toast(text) => SidebarOutput::Toast(text),
+                    CommunityListOutput::Back => return self.close_community(),
+                });
             }
             SidebarMsg::TopicUpdate(update) => {
                 if self.forum_id.is_some() {
@@ -509,6 +566,7 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::ShowArchive(is_shown) => {
                 self.close_topics(&sender);
+                self.close_community();
                 self.is_archive_shown = is_shown;
                 self.folders.emit(FoldersMsg::ArchiveShown(is_shown));
                 self.show_list();
@@ -527,6 +585,7 @@ impl SimpleComponent for Sidebar {
                 self.end_search();
                 self.forum_id = None;
                 self.topics.emit(TopicListMsg::Close);
+                self.close_community();
                 self.is_archive_shown = false;
                 self.list = TdChatList::Main;
                 self.folders.emit(FoldersMsg::ArchiveShown(false));
@@ -587,6 +646,8 @@ impl Sidebar {
             "results"
         } else if self.forum_id.is_some() {
             "topics"
+        } else if self.community_id.is_some() {
+            "community"
         } else {
             "chats"
         }
@@ -601,6 +662,26 @@ impl Sidebar {
         if self.forum_id.take().is_some() {
             self.topics.emit(TopicListMsg::Close);
             let _ = sender.output(SidebarOutput::TopicsClosed);
+        }
+    }
+
+    fn close_community(&mut self) {
+        if self.community_id.take().is_some() {
+            self.community.emit(CommunityListMsg::Close);
+        }
+    }
+
+    /// The open community stays only for its own chats.
+    fn leave_community_without(&mut self, chat_id: i64) {
+        let has_chat = self.community_id.is_none_or(|id| {
+            let store = self.store.borrow();
+            store
+                .communities
+                .touched_chats(id)
+                .any(|known| known == chat_id)
+        });
+        if !has_chat {
+            self.close_community();
         }
     }
 

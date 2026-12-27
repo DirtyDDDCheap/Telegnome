@@ -564,6 +564,7 @@ impl RelmGridItem for MediaCell {
 
     fn bind(&mut self, widgets: &mut MediaCellWidgets, picture: &mut gtk::Picture) {
         widgets.bound.set(self.message_id);
+        picture.set_widget_name(&viewer::picture_name(self.message_id));
         widgets.watch = self
             .media
             .image

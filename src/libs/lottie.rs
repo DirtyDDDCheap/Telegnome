@@ -1,16 +1,16 @@
 //! Draws the vector animations of TGS stickers (gzipped Lottie files) with ThorVG.
 
 use std::ffi::{CStr, c_char, c_float, c_int, c_uint, c_void};
-use std::io;
 use std::ptr;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::Duration;
 
-use relm4::gtk::{gdk, gio, glib, prelude::*};
+use relm4::gtk::{gdk, glib, prelude::*};
 
 use super::animation::Frame;
+use super::gzip;
 
 const SUCCESS: c_int = 0;
 /// Premultiplied; blue comes first in memory.
@@ -18,9 +18,6 @@ const ARGB8888: c_int = 1;
 const DEFAULT_ENGINE: c_int = 1;
 const LOTTIE: &CStr = c"lottie+json";
 const NO_DIRECTORY: &CStr = c"";
-
-/// Telegram allows 64 KB packed; far more than any real sticker needs unpacked.
-const MAX_BYTES: usize = 16 * 1024 * 1024;
 const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
 #[link(name = "thorvg-1")]
@@ -95,7 +92,7 @@ unsafe impl Send for Lottie {}
 
 impl Lottie {
     pub fn open(path: &str, size: (i32, i32), min_interval: Duration) -> Option<Self> {
-        let json = unpack(path).ok()?;
+        let json = gzip::unpack(path).ok()?;
         let size = (u32::try_from(size.0).ok()?, u32::try_from(size.1).ok()?);
         let length = usize::try_from(size.0.checked_mul(size.1)?).ok()?;
         if length == 0 {
@@ -207,28 +204,6 @@ impl Drop for Lottie {
             if !self.animation.is_null() {
                 tvg_animation_del(ptr::replace(&raw mut self.animation, ptr::null_mut()));
             }
-        }
-    }
-}
-
-/// The JSON of a TGS file.
-fn unpack(path: &str) -> io::Result<Vec<u8>> {
-    let packed = std::fs::read(path)?;
-    let stream = gio::ConverterInputStream::new(
-        &gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(packed)),
-        &gio::ZlibDecompressor::new(gio::ZlibCompressorFormat::Gzip),
-    );
-    let mut json = Vec::new();
-    loop {
-        let part = stream
-            .read_bytes(64 * 1024, gio::Cancellable::NONE)
-            .map_err(io::Error::other)?;
-        if part.is_empty() {
-            return Ok(json);
-        }
-        json.extend_from_slice(&part);
-        if json.len() > MAX_BYTES {
-            return Err(io::Error::other("too large"));
         }
     }
 }

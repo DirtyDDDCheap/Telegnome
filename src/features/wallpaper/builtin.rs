@@ -1,4 +1,4 @@
-//! Chat wallpaper. The gradient and the pattern are CSS on the message list's overlay
+//! The app's own wallpaper. The gradient and the pattern are CSS on the message list's overlay
 //! (`history.css`): GTK loads `data/pattern.svg` from the gresource once and tiles the
 //! texture, so resizes and scrolling only move a cached texture. The Settings
 //! switches hide the image through `css`; the plain chat colour stays.

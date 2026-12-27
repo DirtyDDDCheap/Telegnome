@@ -64,7 +64,8 @@ pub(super) fn present(
 }
 
 /// The contacts' chats, which the picker shows: a private chat has its user's id.
-async fn contacts(store: &SharedStore) -> Result<Vec<i64>, TdError> {
+/// The people the user can pick, each with a private chat for the picker to show.
+pub async fn contacts(store: &SharedStore) -> Result<Vec<i64>, TdError> {
     let known: HashSet<i64> = store.borrow().users.keys().copied().collect();
     let fetched = load::fetch(known).await?;
     let ids = load::cache(store, fetched);

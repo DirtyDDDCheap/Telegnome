@@ -10,6 +10,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
 
 use crate::components::media_drag;
+use crate::modules::communities;
 
 const OPEN_DELAY: Duration = Duration::from_millis(600);
 const DROP_CLASS: &str = "drop-row";
@@ -99,5 +100,7 @@ fn chat_at(list: &gtk::Widget, x: f64, y: f64) -> Option<(i64, gtk::Widget)> {
     let row = std::iter::successors(Some(picked), gtk::Widget::parent)
         .find(|widget| widget.parent().as_ref() == Some(list))?;
     let chat_id = row.first_child()?.widget_name().parse().ok()?;
-    Some((chat_id, row))
+    communities::from_row_id(chat_id)
+        .is_none()
+        .then_some((chat_id, row))
 }

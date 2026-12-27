@@ -67,6 +67,33 @@ impl Ratio {
     }
 }
 
+/// Asks for a picture and crops it to a profile photo. `on_done` gets `None` when it can't be
+/// read; it isn't called when the user changes their mind.
+pub fn pick_profile_photo(
+    anchor: &impl IsA<gtk::Widget>,
+    on_done: impl Fn(Option<PathBuf>) + 'static,
+) {
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some(&gettext("Images")));
+    for mime in ["image/jpeg", "image/png", "image/webp"] {
+        filter.add_mime_type(mime);
+    }
+    let dialog = gtk::FileDialog::builder()
+        .title(gettext("Change Photo"))
+        .default_filter(&filter)
+        .modal(true)
+        .build();
+    let window = anchor.root().and_downcast::<gtk::Window>();
+    let anchor = anchor.clone();
+    dialog.open(window.as_ref(), gio::Cancellable::NONE, move |result| {
+        if let Some(path) = result.ok().and_then(|file| file.path()) {
+            present(&anchor, path, Purpose::ProfilePhoto, None, move |cropped| {
+                on_done(cropped.map(|cropped| cropped.path));
+            });
+        }
+    });
+}
+
 /// `last` is an earlier crop of the same picture. `on_done` gets `None` when the picture can't
 /// be read or saved; it isn't called when the dialog is cancelled.
 pub fn present(

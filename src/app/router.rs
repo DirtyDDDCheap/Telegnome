@@ -5,11 +5,13 @@ use tdlib_rs::enums::{ConnectionState, Update};
 
 use super::App;
 use crate::features::chat::ChatPageMsg;
+use crate::features::communities as communities_ui;
 use crate::features::media;
 use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
 use crate::features::transcript;
+use crate::modules::communities;
 
 impl App {
     pub(super) fn route(
@@ -65,14 +67,34 @@ impl App {
             | Update::ForumTopicInfo(_) => {
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
+            Update::DefaultBackground(_) | Update::EmojiChatThemes(_) => {
+                self.store.borrow_mut().apply(update);
+                self.chat_page.emit(ChatPageMsg::LookChanged);
+            }
             _ => {
                 let Some(chat_id) = self.store.borrow_mut().apply(update) else {
                     return;
                 };
                 self.sidebar.emit(SidebarMsg::Changed(chat_id));
-                self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
+                if let Some(id) = communities::from_row_id(chat_id) {
+                    self.load_community(id);
+                } else {
+                    self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
+                }
             }
         }
+    }
+
+    fn load_community(&self, id: i64) {
+        if !self.store.borrow().communities.is_missing(id) {
+            return;
+        }
+        let (store, sidebar) = (self.store.clone(), self.sidebar.sender().clone());
+        relm4::spawn_local(async move {
+            if communities_ui::load(&store, id).await.is_ok() {
+                sidebar.emit(SidebarMsg::Changed(communities::row_id(id)));
+            }
+        });
     }
 }
 

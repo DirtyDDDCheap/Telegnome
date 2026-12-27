@@ -1,0 +1,49 @@
+.swipe-mark {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  background-color: var(--bubble-in);
+  color: var(--fg-dim);
+  transform: scale(0.8);
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
+}
+
+.swipe-mark.enough {
+  background-color: var(--accent-bg);
+  color: var(--accent-on);
+  transform: scale(1);
+}
+
+/* The ground that a swiped row covers its buttons with. */
+.swiped-row {
+  color: var(--sidebar-bg-color);
+}
+
+.swipe-button {
+  padding: 0;
+  border-radius: 0;
+  color: var(--accent-on);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.swipe-button.read,
+.swipe-button.archive {
+  background-color: var(--blue-3);
+}
+
+.swipe-button.pin {
+  background-color: var(--green-5);
+}
+
+.swipe-button.mute {
+  background-color: var(--orange-4);
+}
+
+.swipe-button.delete {
+  background-color: var(--red-3);
+}
+
+.swipe-button:hover {
+  filter: brightness(1.1);
+}

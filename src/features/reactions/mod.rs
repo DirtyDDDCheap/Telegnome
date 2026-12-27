@@ -1,3 +1,5 @@
+mod effect;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
@@ -10,6 +12,7 @@ use crate::components::custom_emoji::CustomEmoji;
 use crate::features::picker::reaction_chooser;
 use crate::libs::emoji::as_picture;
 use crate::libs::tdlib;
+pub use effect::play as play_effect;
 
 const QUICK_COUNT: usize = 6;
 const ROW_SIZE: i32 = 8;
@@ -199,6 +202,8 @@ impl Pill {
                 self.label.set_label(&reaction.count.to_string());
             }
         }
+        self.button
+            .set_widget_name(&effect::pill_name(message_id, &reaction.symbol));
         let is_custom = matches!(reaction.symbol, Symbol::Custom(_));
         self.picture.root().set_visible(is_custom);
         // The target comes first: GtkActionable checks it against the action's type.

@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::libs::format::{self, format_last_seen};
+use crate::modules::communities::{self, Communities};
 use crate::modules::identity::{Identity, Special, identity_of};
 use crate::modules::permissions::{
     is_channel, status_can_create_topics, status_can_delete, status_can_edit_info, status_can_join,
@@ -14,8 +15,9 @@ use tdlib_rs::enums::{
     MessageSender, NotificationSettingsScope, Update, UserStatus,
 };
 use tdlib_rs::types::{
-    BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, File, FormattedText, Message,
-    Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User, Usernames,
+    Background, BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, EmojiChatTheme, File,
+    FormattedText, Message, Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
+    Usernames,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -38,6 +40,10 @@ pub struct Store {
     /// Groups as TDLib last sent them, by supergroup / basic group id.
     supergroups: HashMap<i64, Supergroup>,
     basic_groups: HashMap<i64, BasicGroup>,
+    pub communities: Communities,
+    /// The wallpapers of all chats, for the light and the dark theme.
+    pub default_backgrounds: [Option<Background>; 2],
+    pub chat_themes: Vec<EmojiChatTheme>,
     /// The chat of each group, learned from `updateNewChat`.
     supergroup_chats: HashMap<i64, i64>,
     basic_group_chats: HashMap<i64, i64>,
@@ -62,6 +68,16 @@ impl Store {
                 };
                 self.chats.insert(id, u.chat);
                 Some(id)
+            }
+            Update::Community(u) => {
+                let id = u.community.id;
+                self.communities.set(u.community);
+                Some(communities::row_id(id))
+            }
+            Update::CommunityFullInfo(u) => {
+                self.communities
+                    .set_full(u.community_id, u.community_full_info);
+                Some(communities::row_id(u.community_id))
             }
             Update::ChatTitle(u) => {
                 self.chats.get_mut(&u.chat_id)?.title = u.title;
@@ -160,6 +176,22 @@ impl Store {
                 // The user's own badge shows without a chat.
                 (self.chats.contains_key(&id) || id == self.my_id).then_some(id)
             }
+            Update::DefaultBackground(u) => {
+                self.default_backgrounds[usize::from(u.for_dark_theme)] = u.background;
+                None
+            }
+            Update::EmojiChatThemes(u) => {
+                self.chat_themes = u.chat_themes;
+                None
+            }
+            Update::ChatBackground(u) => {
+                self.chats.get_mut(&u.chat_id)?.background = u.background;
+                Some(u.chat_id)
+            }
+            Update::ChatTheme(u) => {
+                self.chats.get_mut(&u.chat_id)?.theme = u.theme;
+                Some(u.chat_id)
+            }
             Update::ChatEmojiStatus(u) => {
                 self.chats.get_mut(&u.chat_id)?.emoji_status = u.emoji_status;
                 Some(u.chat_id)
@@ -236,6 +268,10 @@ impl Store {
     pub fn is_muted(&self, chat: &Chat) -> bool {
         let settings = &chat.notification_settings;
         if !settings.use_default_mute_for {
+            return settings.mute_for > 0;
+        }
+        let shared = self.communities.settings_of(chat.id);
+        if let Some(settings) = shared.filter(|settings| !settings.use_default_mute_for) {
             return settings.mute_for > 0;
         }
 
@@ -729,6 +765,10 @@ impl Store {
                 .users
                 .get(&t.user_id)
                 .is_some_and(|u| matches!(u.status, UserStatus::Online(_) | UserStatus::Offline(_)))
+    }
+
+    pub fn is_premium(&self) -> bool {
+        self.users.get(&self.my_id).is_some_and(|me| me.is_premium)
     }
 
     pub fn is_saved_messages(&self, chat: &Chat) -> bool {

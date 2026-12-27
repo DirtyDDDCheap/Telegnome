@@ -6,8 +6,11 @@ pub mod animation;
 pub mod downloads;
 pub mod photos;
 pub mod playback;
+pub mod save;
 mod sizes;
 pub mod viewer;
+
+use std::cell::Cell;
 
 use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
@@ -31,7 +34,13 @@ pub use sizes::fit_box;
 pub use sizes::photo_size_for;
 use sizes::{STICKER_MAX, media_size};
 
+thread_local! {
+    static AUTOPLAYS_GIFS: Cell<bool> = const { Cell::new(true) };
+}
+
 const VOICE_AUTO_DOWNLOAD: i64 = 512 * 1024;
+/// Bigger GIFs wait for a click, unless they are here already.
+const GIF_AUTO_DOWNLOAD: i64 = 10 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaKind {
@@ -286,6 +295,8 @@ pub fn animation_media(animation: &Animation) -> Media {
         duration: animation.duration,
         title: animation.file_name.clone(),
         detail: format_file_size(animation.animation.size),
+        // Others are real GIF files.
+        motion: (animation.mime_type == "video/mp4").then_some(Format::Mp4),
         ..base(
             MediaKind::Animation,
             media_size(animation.width, animation.height),
@@ -377,6 +388,19 @@ pub fn preview_thumbnail(content: &MessageContent) -> Option<Vec<u8>> {
 fn mini(thumbnail: Option<&tdlib_rs::types::Minithumbnail>) -> Option<Vec<u8>> {
     let bytes = glib::base64_decode(&thumbnail?.data);
     (!bytes.is_empty()).then_some(bytes)
+}
+
+/// What plays in place of the picture without being asked to.
+pub fn autoplay_of(media: &Media, file: &File) -> Option<Format> {
+    let is_welcome = media.kind != MediaKind::Animation
+        || (AUTOPLAYS_GIFS.get()
+            && (file.local.is_downloading_completed || file.size <= GIF_AUTO_DOWNLOAD));
+    media.motion.filter(|_| is_welcome)
+}
+
+/// For the messages shown from now on.
+pub fn set_autoplay_gifs(is_on: bool) {
+    AUTOPLAYS_GIFS.set(is_on);
 }
 
 pub fn auto_downloads(media: &Media) -> bool {

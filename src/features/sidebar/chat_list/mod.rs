@@ -1,6 +1,7 @@
 mod drop;
 mod lists;
 pub(super) mod row;
+mod swipe_buttons;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -17,13 +18,16 @@ use tdlib_rs::functions;
 use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
 use super::{SWITCH_MS, SelectDirection};
+use crate::features::communities as communities_ui;
 use crate::features::folder_editor;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
+use crate::modules::communities;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 use lists::ListPage;
 use row::ChatRow;
+use swipe_buttons::SwipeButtons;
 
 const CHATS_PAGE_SIZE: i32 = 50;
 
@@ -45,6 +49,7 @@ pub struct ChatList {
     is_flush_scheduled: bool,
     /// Shared with the row actions, which live outside the model.
     shown: ShownList,
+    swipe_buttons: SwipeButtons,
 }
 
 #[derive(Debug)]
@@ -81,6 +86,7 @@ pub enum ChatListMsg {
 #[derive(Debug)]
 pub enum ChatListOutput {
     Open(i64),
+    OpenCommunity(i64),
     /// Opened automatically at startup, without leaving the list on narrow windows.
     Restore(i64),
     /// Files dropped on a chat.
@@ -119,7 +125,9 @@ impl SimpleComponent for ChatList {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let shown = Rc::new(RefCell::new(TdChatList::Main));
         let mut model = ChatList {
+            swipe_buttons: SwipeButtons::new(&root, store.clone(), shown.clone()),
             store,
             stack: gtk::Stack::new(),
             strip,
@@ -129,11 +137,16 @@ impl SimpleComponent for ChatList {
             restore: None,
             dirty: HashSet::new(),
             is_flush_scheduled: false,
-            shown: Rc::new(RefCell::new(TdChatList::Main)),
+            shown,
         };
         model.add_page(&TdChatList::Main, &sender);
         let stack = &model.stack;
         let widgets = view_output!();
+        let failed = sender.input_sender().clone();
+        let actions = communities_ui::actions(&model.store, &root, move |error| {
+            failed.emit(ChatListMsg::Failed(error));
+        });
+        root.insert_action_group(communities_ui::ACTION_GROUP, Some(&actions));
         let error_sender = sender.clone();
         let (folders_store, parent) = (model.store.clone(), root.downgrade());
         root.insert_action_group(
@@ -175,23 +188,27 @@ impl SimpleComponent for ChatList {
                 let rows = &self.shown_page().rows;
                 let chat_id = saved
                     .filter(|&id| rows.find(|row| row.id == id).is_some())
-                    .or_else(|| rows.get_visible(0).map(|item| item.borrow().id));
+                    .or_else(|| {
+                        let mut ids = (0..rows.len())
+                            .filter_map(|i| rows.get_visible(i).map(|item| item.borrow().id));
+                        ids.find(|&id| communities::from_row_id(id).is_none())
+                    });
                 if let Some(chat_id) = chat_id {
                     self.restore_chat(chat_id, &sender);
                 }
             }
             ChatListMsg::Show(chat_id) => {
-                self.select_id(chat_id);
-                if self.open_chat_id == Some(chat_id) {
+                let was_open = self.open_chat_id.replace(chat_id) == Some(chat_id);
+                self.select_open();
+                if was_open {
                     return;
                 }
 
-                self.open_chat_id = Some(chat_id);
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::Mark(chat_id) => {
                 self.open_chat_id = Some(chat_id);
-                self.select_id(chat_id);
+                self.select_open();
             }
             ChatListMsg::Clear => {
                 for page in self.pages.drain(..) {
@@ -209,26 +226,35 @@ impl SimpleComponent for ChatList {
                 if self.open_chat_id == Some(chat_id) {
                     return;
                 }
+                if let Some(community_id) = communities::from_row_id(chat_id) {
+                    // It is selected for the open chat behind it.
+                    if self.open_row_id(&self.shown_list()) == Some(chat_id) {
+                        return;
+                    }
+                    self.select_open();
+                    let _ = sender.output(ChatListOutput::OpenCommunity(community_id));
+                    return;
+                }
 
                 self.open_chat_id = Some(chat_id);
-                self.select_id(chat_id);
+                self.select_open();
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::ClickedOpen => {
-                if let Some(chat_id) = self.open_chat_id {
+                if let Some(id) = self.selected_id().and_then(communities::from_row_id) {
+                    let _ = sender.output(ChatListOutput::OpenCommunity(id));
+                } else if let Some(chat_id) = self.open_chat_id {
                     let _ = sender.output(ChatListOutput::Open(chat_id));
                 }
             }
             ChatListMsg::Unselect => {
                 self.open_chat_id = None;
-                for page in &self.pages {
-                    page.select(None);
-                }
+                self.select_open();
             }
             ChatListMsg::Select(direction) => self.select_neighbour(direction),
             ChatListMsg::OpenChat(chat_id) => {
-                self.select_id(chat_id);
                 self.open_chat_id = Some(chat_id);
+                self.select_open();
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
             ChatListMsg::ShowList(list) => self.show_list(list, &sender),
@@ -265,12 +291,14 @@ pub(super) fn open_row_click(on_click: impl Fn() + 'static) -> gtk::GestureClick
 impl ChatList {
     /// Rebuilds the chat's row in every list that has it.
     fn refresh_row(&mut self, chat_id: i64) {
-        if !self.store.borrow().chats.contains_key(&chat_id) {
+        let is_community = communities::from_row_id(chat_id).is_some();
+        if !is_community && !self.store.borrow().chats.contains_key(&chat_id) {
             return;
         }
 
         for index in 0..self.pages.len() {
             let row = self.build_row(chat_id, &self.pages[index].list);
+            let is_open = self.open_row_id(&self.pages[index].list) == Some(chat_id);
             let page = &mut self.pages[index];
             let is_at_top = page
                 .rows
@@ -286,7 +314,7 @@ impl ChatList {
             };
             page.rows.append(row);
 
-            if self.open_chat_id == Some(chat_id) {
+            if is_open {
                 page.select(Some(chat_id));
             }
             // ListView keeps its anchor row in view: a row sorted in above it at the top
@@ -307,6 +335,16 @@ impl ChatList {
     /// drained the pending TDLib updates, so a burst costs one rebuild per chat.
     fn mark_dirty(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.dirty.insert(chat_id);
+        {
+            let store = self.store.borrow();
+            let communities = &store.communities;
+            // The row of a community and those of its chats take each other's place.
+            if let Some(id) = communities::from_row_id(chat_id) {
+                self.dirty.extend(communities.touched_chats(id));
+            }
+            let row = communities.collapsed_of(chat_id).map(communities::row_id);
+            self.dirty.extend(row);
+        }
         if self.is_flush_scheduled {
             return;
         }
@@ -326,6 +364,8 @@ impl ChatList {
                 self.restore_chat(chat_id, sender);
             }
         }
+        let buttons = self.swipe_buttons.clone();
+        glib::idle_add_local_once(move || buttons.check());
     }
 
     fn load_more(&mut self, sender: &ComponentSender<Self>) {
@@ -377,12 +417,22 @@ impl ChatList {
         }
 
         self.open_chat_id = Some(chat_id);
-        self.select_id(chat_id);
+        self.select_open();
         let _ = sender.output(ChatListOutput::Restore(chat_id));
     }
 
     fn build_row(&self, chat_id: i64, list: &TdChatList) -> Option<ChatRow> {
         let store = self.store.borrow();
+        let is_grouped = communities::is_grouped_in(list);
+        if let Some(id) = communities::from_row_id(chat_id) {
+            let is_shown = is_grouped && store.communities.collapsed().any(|known| known == id);
+            return is_shown
+                .then(|| ChatRow::of_community(&store, id, list))
+                .flatten();
+        }
+        if is_grouped && store.communities.collapsed_of(chat_id).is_some() {
+            return None;
+        }
         let chat = store.chats.get(&chat_id)?;
         let order = store::list_order(chat, list);
 
@@ -401,10 +451,21 @@ impl ChatList {
         rows.get_visible(position).map(|item| item.borrow().id)
     }
 
-    fn select_id(&self, chat_id: i64) {
+    fn select_open(&self) {
         for page in &self.pages {
-            page.select(Some(chat_id));
+            page.select(self.open_row_id(&page.list));
         }
+    }
+
+    /// The row of the open chat, or that of the community it is behind.
+    fn open_row_id(&self, list: &TdChatList) -> Option<i64> {
+        let chat_id = self.open_chat_id?;
+        let store = self.store.borrow();
+        let community = store
+            .communities
+            .collapsed_of(chat_id)
+            .filter(|_| communities::is_grouped_in(list));
+        Some(community.map_or(chat_id, communities::row_id))
     }
 
     fn select_neighbour(&self, direction: SelectDirection) {

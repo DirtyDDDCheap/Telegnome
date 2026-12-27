@@ -7,6 +7,7 @@ use tdlib_rs::enums::ChatList as TdChatList;
 
 use super::row::ChatRow;
 use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click};
+use crate::modules::communities;
 
 /// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
 /// one is shown.
@@ -97,6 +98,7 @@ impl ChatList {
         let transition = self.transition_to(&list);
         self.add_page(&list, sender);
         *self.shown.borrow_mut() = list;
+        self.swipe_buttons.close_now();
         let root = &self.shown_page().root;
         self.stack.set_transition_type(transition);
         self.stack.set_visible_child(root);
@@ -134,13 +136,14 @@ impl ChatList {
         }
 
         let mut page = ListPage::new(list.clone(), sender);
-        let chat_ids: Vec<i64> = self.store.borrow().chats.keys().copied().collect();
-        page.rows.extend_from_iter(
-            chat_ids
-                .into_iter()
-                .filter_map(|chat_id| self.build_row(chat_id, list)),
-        );
-        page.select(self.open_chat_id);
+        let ids: Vec<i64> = {
+            let store = self.store.borrow();
+            let collapsed = store.communities.collapsed().map(communities::row_id);
+            store.chats.keys().copied().chain(collapsed).collect()
+        };
+        page.rows
+            .extend_from_iter(ids.into_iter().filter_map(|id| self.build_row(id, list)));
+        page.select(self.open_row_id(list));
         self.stack.add_child(&page.root);
         self.pages.push(page);
         if !matches!(list, TdChatList::Main) {

@@ -19,8 +19,8 @@ use crate::features::chat_removal;
 use crate::features::media;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
-use crate::modules::message_body;
 use crate::modules::store::{self, Store};
+use crate::modules::{communities, message_body};
 
 const THUMBNAIL_SIZE: i32 = 36;
 const TOPIC_ICON_SIZE: i32 = 36;
@@ -50,12 +50,15 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) has_reaction: bool,
     /// Set when the row is a topic of a group instead of a chat.
     pub(in crate::features::sidebar) topic: Option<TopicPart>,
+    /// The row stands for all chats of a community.
+    is_community: bool,
+    /// Set when the menu isn't that of a chat.
+    pub(in crate::features::sidebar) menu: Option<Vec<MenuEntry>>,
 }
 
 pub(in crate::features::sidebar) struct TopicPart {
     pub(in crate::features::sidebar) mark: TopicMark,
     pub(in crate::features::sidebar) is_closed: bool,
-    pub(in crate::features::sidebar) menu: Vec<MenuEntry>,
 }
 
 impl ChatRow {
@@ -114,12 +117,85 @@ impl ChatRow {
             is_marked_unread: chat.is_marked_as_unread,
             removal: chat_removal::menu_entries(store, chat),
             topic: None,
+            is_community: false,
+            menu: None,
         }
+    }
+
+    /// One row for the chats of a community that the list has; `None` when it has none of them.
+    pub(super) fn of_community(store: &Store, id: i64, list: &TdChatList) -> Option<Self> {
+        let community = store.communities.get(id)?;
+        let info = store.communities.full(id)?;
+        let is_listed = |chat: &&Chat| {
+            store::list_order(chat, list) != 0 && !store.removed_chats.contains(&chat.id)
+        };
+        let chats: Vec<&Chat> = info
+            .chats
+            .iter()
+            .filter_map(|chat| store.chats.get(&chat.chat_id))
+            .filter(is_listed)
+            .collect();
+        let date = |chat: &Chat| chat.last_message.as_ref().map(|message| message.date);
+        let latest = chats.iter().max_by_key(|chat| date(chat))?;
+        let order = chats
+            .iter()
+            .map(|chat| store::list_order(chat, list))
+            .max()?;
+        let is_pinned = chats.iter().any(|chat| store::is_pinned(chat, list));
+        let is_unread = |chat: &&&Chat| chat.unread_count > 0 || chat.is_marked_as_unread;
+        let has_unread = chats.iter().any(|chat| is_unread(&chat));
+
+        let row = Self::of(store, latest, order, is_pinned, store.chat_activity(latest));
+        let preview_author = if row.is_draft {
+            row.preview_author
+        } else {
+            Some(store.display_title(latest))
+        };
+        Some(Self {
+            id: communities::row_id(id),
+            tile: ChatTileData {
+                title: community.name.clone(),
+                photo: community.photo.as_ref().map(|photo| photo.small.clone()),
+                special: None,
+                identity: None,
+                is_online: false,
+                ..row.tile
+            },
+            preview_author,
+            unread_count: chats.iter().map(|chat| chat.unread_count).sum(),
+            is_marked_unread: has_unread,
+            is_muted: chats
+                .iter()
+                .filter(|chat| !has_unread || is_unread(chat))
+                .all(|chat| store.is_muted(chat)),
+            has_mention: chats.iter().any(|chat| chat.unread_mention_count > 0),
+            has_reaction: chats.iter().any(|chat| chat.unread_reaction_count > 0),
+            is_community: true,
+            menu: Some(community_menu(id, store.communities.is_muted(id))),
+            ..row
+        })
     }
 
     pub(in crate::features::sidebar) fn has_unread(&self) -> bool {
         self.unread_count > 0 || self.is_marked_unread
     }
+}
+
+fn community_menu(id: i64, is_muted: bool) -> Vec<MenuEntry> {
+    let entry = |label, action| MenuEntry {
+        label,
+        action,
+        target: Some(id),
+    };
+    let mute = if is_muted {
+        gettext("Unmute")
+    } else {
+        gettext("Mute")
+    };
+    vec![
+        entry(mute, "community.mute"),
+        entry(gettext("Ungroup"), "community.ungroup"),
+    ]
 }
 
 impl PartialEq for ChatRow {
@@ -263,6 +339,11 @@ impl RelmListItem for ChatRow {
         root.set_widget_name(&self.id.to_string());
         widgets.tile.bind(&self.tile);
         self.bind_topic(widgets);
+        if self.is_community {
+            widgets.tile.avatar.add_css_class("community-avatar");
+        } else {
+            widgets.tile.avatar.remove_css_class("community-avatar");
+        }
         widgets.mention.set_visible(self.has_mention);
         widgets.mention.set_css_classes(if self.is_muted {
             &["unread-badge", "mention", "muted"]
@@ -308,8 +389,8 @@ impl RelmListItem for ChatRow {
         badge_classes.extend(is_dot.then_some("dot"));
         widgets.badge.set_css_classes(&badge_classes);
         widgets.badge.set_visible(self.has_unread());
-        if let Some(topic) = &self.topic {
-            fill_menu(&widgets.menu, &topic.menu);
+        if let Some(entries) = &self.menu {
+            fill_menu(&widgets.menu, entries);
             return;
         }
         fill_row_menu(

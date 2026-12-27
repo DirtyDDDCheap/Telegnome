@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gettextrs::gettext;
 use relm4::gtk::{gdk, prelude::*};
 use relm4::{adw, gtk};
 use tdlib_rs::types::File;
@@ -14,7 +15,7 @@ use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
-use crate::features::media::{Media, MediaKind, MediaState};
+use crate::features::media::{Media, MediaKind, MediaState, viewer};
 use crate::features::player::{self, screen};
 use crate::features::transcript::Transcript;
 use crate::libs::format;
@@ -336,6 +337,14 @@ impl MediaContent {
         }
     }
 
+    fn autoplay(&self, media: &Media, file: &File) {
+        let is_new = !self.is_covered() && self.playback.borrow().is_none();
+        if let Some(motion) = media::autoplay_of(media, file).filter(|_| is_new) {
+            let playback = animation::play(&self.picture, &media.file, motion, media.size);
+            self.playback.replace(Some(playback));
+        }
+    }
+
     fn is_covered(&self) -> bool {
         self.uncover.borrow().is_some()
     }
@@ -362,6 +371,8 @@ impl MediaContent {
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
         }
+        self.picture
+            .set_widget_name(&viewer::picture_name(message_id));
         self.picture_box.set_visible(true);
         self.picture_box.set_size_request(-1, size.1);
         self.picture_box.set_css_classes(match media.kind {
@@ -370,10 +381,7 @@ impl MediaContent {
             _ => &["media"],
         });
         self.picture.set_paintable(Some(&media::placeholder(size)));
-        if let Some(motion) = media.motion.filter(|_| !self.is_covered()) {
-            let playback = animation::play(&self.picture, &media.file, motion, size);
-            self.playback.replace(Some(playback));
-        }
+        self.autoplay(media, &downloads::latest(&media.file));
 
         let has_full = Rc::new(Cell::new(false));
         let show = {
@@ -455,8 +463,13 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     if media.kind == MediaKind::VideoNote {
         widgets.show_circle(media, file);
     }
+    if media.kind == MediaKind::Animation {
+        widgets.autoplay(media, file);
+    }
     if media.kind.is_visual() {
+        let plays = widgets.playback.borrow().is_some();
         let icon = match (media.kind, state) {
+            (MediaKind::Animation, MediaState::Open) if plays => None,
             (MediaKind::VideoNote, MediaState::Open) => {
                 (player::is_open(file) && !is_playing).then_some("ggram-play-symbolic")
             }
@@ -473,9 +486,11 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
             _ if is_active => transfer,
             MediaKind::Photo | MediaKind::Sticker => String::new(),
             MediaKind::Embed if media.duration == 0 => String::new(),
+            MediaKind::Animation => gettext("GIF"),
             _ => format::format_duration(media.duration),
         };
-        widgets.chip.set_visible(!chip.is_empty());
+        let is_gif_on = media.kind == MediaKind::Animation && plays && !is_active;
+        widgets.chip.set_visible(!chip.is_empty() && !is_gif_on);
         widgets.chip.set_label(&chip);
         widgets.progress.set_visible(is_active);
         widgets.progress.set_fraction(media::progress(file));

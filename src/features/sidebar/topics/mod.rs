@@ -604,8 +604,8 @@ impl TopicList {
         row.topic = Some(TopicPart {
             mark: TopicMark::of(&topic.info),
             is_closed: topic.info.is_closed,
-            menu: menu::entries(topic, row.is_muted, powers),
         });
+        row.menu = Some(menu::entries(topic, row.is_muted, powers));
         Some(row)
     }
 

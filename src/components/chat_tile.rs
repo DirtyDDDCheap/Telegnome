@@ -66,7 +66,7 @@ impl ChatTileData {
 pub struct ChatTile {
     pub root: gtk::Box,
     avatar_place: gtk::Overlay,
-    avatar: adw::Avatar,
+    pub avatar: adw::Avatar,
     avatar_file: Rc<Cell<i32>>,
     online: gtk::Box,
     title: gtk::Label,

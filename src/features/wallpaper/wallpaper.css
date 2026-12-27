@@ -1,0 +1,54 @@
+/* Over the wallpaper of a chat with a dark theme. */
+.backdrop-shade {
+  background-color: #000000;
+}
+
+.wallpaper-grid > flowboxchild {
+  padding: 0;
+  border-radius: 13px;
+}
+
+button.wallpaper-choice {
+  padding: 0;
+  border-radius: 13px;
+  transition: transform 150ms ease-out;
+}
+
+button.wallpaper-choice:hover {
+  transform: scale(1.03);
+}
+
+.wallpaper-frame {
+  border-radius: 13px;
+  background-color: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+button.wallpaper-choice.selected {
+  box-shadow: 0 0 0 2px var(--window-bg), 0 0 0 4px var(--accent-bg);
+}
+
+.wallpaper-check {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 6px;
+  border-radius: 999px;
+  background-color: var(--accent-bg);
+  color: var(--accent-on);
+}
+
+.theme-emoji {
+  font-size: 1.6em;
+}
+
+.wallpaper-bubble {
+  padding: 8px 12px;
+  border-radius: 18px;
+  background-color: var(--bubble-in);
+  color: var(--fg);
+}
+
+.wallpaper-bubble.own {
+  background-color: var(--bubble-out);
+  color: var(--bubble-out-fg);
+}

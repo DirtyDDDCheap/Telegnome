@@ -84,6 +84,8 @@ pub enum ProfileOutput {
     /// A link in the bio or description.
     Link(String),
     Person(MessageSender),
+    /// Its chats show in the sidebar.
+    Community(i64),
     Toast(String),
 }
 
@@ -340,7 +342,7 @@ impl Component for Profile {
                 self.chat_id = Some(chat_id);
                 self.can_search = can_search;
                 self.refresh(&sender);
-                self.show_details(&widgets.info, &widgets.toasts);
+                self.show_details(&widgets.info, &widgets.toasts, &sender);
                 self.shared.emit(SharedMediaMsg::Open(chat_id));
             }
             ProfileMsg::Close => {
@@ -384,7 +386,7 @@ impl Component for Profile {
             }
             ProfileMsg::Edited => {
                 self.refresh(&sender);
-                self.show_details(&widgets.info, &widgets.toasts);
+                self.show_details(&widgets.info, &widgets.toasts, &sender);
             }
             ProfileMsg::ShowEmojiSet => self.show_emoji_set(root, &sender),
             ProfileMsg::Toast(text) => {
@@ -419,7 +421,12 @@ impl Profile {
     }
 
     /// The username and phone of a private chat, then the bio or description; rebuilt on open.
-    fn show_details(&self, info: &gtk::Box, toasts: &adw::ToastOverlay) {
+    fn show_details(
+        &self,
+        info: &gtk::Box,
+        toasts: &adw::ToastOverlay,
+        sender: &ComponentSender<Self>,
+    ) {
         clear_box(info);
         let store = self.store.borrow();
         let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
@@ -431,6 +438,10 @@ impl Profile {
             group.add(&rows::detail_row(label, &value, toasts));
         }
         rows::add_about(&group, chat, toasts);
+        let sender = sender.clone();
+        rows::add_community(&group, chat, &self.store, move |id| {
+            let _ = sender.output(ProfileOutput::Community(id));
+        });
         info.append(&group);
     }
 

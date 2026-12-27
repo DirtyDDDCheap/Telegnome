@@ -1,4 +1,5 @@
 pub mod chats;
+pub mod communities;
 pub mod delivery;
 pub mod identity;
 pub mod markup;

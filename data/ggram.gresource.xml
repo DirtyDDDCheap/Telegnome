@@ -54,6 +54,8 @@
     <file alias="ggram-more-symbolic.svg">icons/ggram-more-symbolic.svg</file>
     <file alias="ggram-muted-symbolic.svg">icons/ggram-muted-symbolic.svg</file>
     <file alias="ggram-paint-symbolic.svg">icons/ggram-paint-symbolic.svg</file>
+    <file alias="ggram-palette-symbolic.svg">icons/ggram-palette-symbolic.svg</file>
+    <file alias="ggram-picture-symbolic.svg">icons/ggram-picture-symbolic.svg</file>
     <file alias="ggram-pause-symbolic.svg">icons/ggram-pause-symbolic.svg</file>
     <file alias="ggram-person-add-symbolic.svg">icons/ggram-person-add-symbolic.svg</file>
     <file alias="ggram-person-symbolic.svg">icons/ggram-person-symbolic.svg</file>
@@ -61,6 +63,8 @@
     <file alias="ggram-pin-symbolic.svg">icons/ggram-pin-symbolic.svg</file>
     <file alias="ggram-play-symbolic.svg">icons/ggram-play-symbolic.svg</file>
     <file alias="ggram-eye-symbolic.svg">icons/ggram-eye-symbolic.svg</file>
+    <file alias="ggram-zoom-in-symbolic.svg">icons/ggram-zoom-in-symbolic.svg</file>
+    <file alias="ggram-zoom-out-symbolic.svg">icons/ggram-zoom-out-symbolic.svg</file>
     <file alias="ggram-quote-symbolic.svg">icons/ggram-quote-symbolic.svg</file>
     <file alias="ggram-reply-symbolic.svg">icons/ggram-reply-symbolic.svg</file>
     <file alias="ggram-resize-symbolic.svg">icons/ggram-resize-symbolic.svg</file>

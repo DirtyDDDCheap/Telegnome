@@ -97,6 +97,34 @@ pub fn play(picture: &gtk::Picture, file: &File, format: Format, size: (i32, i32
     }
 }
 
+/// Plays `file` in `picture` from its start to its end, after a download where needed.
+pub async fn play_once(picture: &gtk::Picture, file: &File, format: Format, size: (i32, i32)) {
+    let local = latest(file).local;
+    let path = if local.is_downloading_completed {
+        Some(local.path)
+    } else {
+        download_now(file.id).await
+    };
+    let Some(path) = path else { return };
+    let scale = picture.scale_factor();
+    let pixels = (size.0 * scale, size.1 * scale);
+    let mut decoder = Decoder::open(path, format, pixels, FULL_INTERVAL).await;
+    let mut due = Instant::now();
+    while let Some(ready) = decoder.take() {
+        let Some((next, frame)) = ready.next().await else {
+            return;
+        };
+        glib::timeout_future(due.saturating_duration_since(Instant::now())).await;
+        picture.set_paintable(Some(&frame.texture));
+        due = (due + frame.duration).max(Instant::now());
+        if frame.is_last {
+            next.close();
+        } else {
+            decoder = Some(next);
+        }
+    }
+}
+
 /// Whether the picture shows an animation, and not what stood there before.
 pub fn is_playing(picture: &gtk::Picture) -> bool {
     picture

@@ -41,6 +41,8 @@ pub enum SettingsMsg {
     SetCollapsed(bool),
     Toast(String),
     MessageStyleChanged,
+    /// Another wallpaper.
+    LookChanged,
 }
 
 #[derive(Debug)]
@@ -49,6 +51,8 @@ pub enum SettingsOutput {
     Toast(String),
     /// Bubbles were switched on or off.
     MessageStyleChanged,
+    /// Another wallpaper.
+    LookChanged,
 }
 
 #[relm4::component(pub)]
@@ -106,13 +110,13 @@ impl SimpleComponent for Settings {
             notifications: Notifications::new(toast.clone()),
             privacy: Privacy::new(store.clone(), root.clone(), toast.clone()),
             devices: Devices::new(toast.clone()),
-            folders: Folders::new(store, toast.clone()),
+            folders: Folders::new(store.clone(), toast.clone()),
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
 
         widgets.page.add(model.profile.widget());
-        widgets.page.add(&appearance::group(&toast));
+        widgets.page.add(&appearance::group(&store, &toast));
 
         let navigation = widgets.navigation.clone();
         let sections = adw::PreferencesGroup::new();
@@ -164,6 +168,9 @@ impl SimpleComponent for Settings {
             SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
             SettingsMsg::Toast(text) => {
                 let _ = sender.output(SettingsOutput::Toast(text));
+            }
+            SettingsMsg::LookChanged => {
+                let _ = sender.output(SettingsOutput::LookChanged);
             }
             SettingsMsg::MessageStyleChanged => {
                 let _ = sender.output(SettingsOutput::MessageStyleChanged);

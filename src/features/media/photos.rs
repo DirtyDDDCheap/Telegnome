@@ -15,7 +15,6 @@ use tdlib_rs::types::{Chat, ChatPhoto};
 use super::sizes::{media_size, photo_size_for};
 use super::viewer::{self, Gallery, Item};
 use super::{Media, MediaKind, base, mini};
-use crate::libs::format::format_day;
 use crate::libs::tdlib::{self, TdError, call};
 
 /// TDLib's largest page.
@@ -170,7 +169,10 @@ fn item(photo: &ChatPhoto) -> Option<Item> {
     Some(Item {
         id: photo.id,
         media: media(photo)?,
-        caption: format_day(photo.added_date),
+        caption: String::new(),
+        date: photo.added_date,
+        sender: None,
+        can_save: true,
     })
 }
 

@@ -10,6 +10,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, FormattedText};
 
 use crate::libs::tdlib;
+use crate::modules::store::SharedStore;
 use crate::modules::{markup, phone};
 
 /// Centres the 16 px icon in a row of two lines.
@@ -51,6 +52,48 @@ pub fn add_about(group: &adw::PreferencesGroup, chat: &Chat, toasts: &adw::Toast
             return;
         };
         group.add(&about_row(&label, &text, &toasts));
+    });
+}
+
+/// Adds the community that the chat is part of, once TDLib answers.
+pub fn add_community(
+    group: &adw::PreferencesGroup,
+    chat: &Chat,
+    store: &SharedStore,
+    on_open: impl Fn(i64) + 'static,
+) {
+    let (chat_type, client_id) = (chat.r#type.clone(), tdlib::client_id());
+    let (group, store) = (group.clone(), store.clone());
+    relm4::spawn_local(async move {
+        let id = match chat_type {
+            ChatType::Supergroup(t) => {
+                functions::get_supergroup_full_info(t.supergroup_id, client_id)
+                    .await
+                    .map(|enums::SupergroupFullInfo::SupergroupFullInfo(info)| info.community_id)
+            }
+            ChatType::Private(t) => functions::get_user_full_info(t.user_id, client_id)
+                .await
+                .map(|enums::UserFullInfo::UserFullInfo(info)| info.community_id),
+            _ => return,
+        };
+        let Some(id) = id.ok().filter(|&id| id != 0) else {
+            return;
+        };
+        let store = store.borrow();
+        let Some(community) = store.communities.get(id) else {
+            return;
+        };
+        let row = adw::ActionRow::builder()
+            .title(gettext("Community"))
+            .subtitle(&community.name)
+            .use_markup(false)
+            .activatable(true)
+            .build();
+        row.add_css_class("property");
+        row.add_prefix(&gtk::Image::from_icon_name("ggram-users-symbolic"));
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        row.connect_activated(move |_| on_open(id));
+        group.add(&row);
     });
 }
 

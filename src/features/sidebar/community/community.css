@@ -1,0 +1,21 @@
+/* Room to scroll the last rows out from under the floating bar; the rows aren't the last part. */
+.chat-sidebar .community-chats listview {
+  padding-bottom: 0;
+}
+
+.community-chats {
+  padding-bottom: 84px;
+}
+
+.community-section {
+  padding: 12px 15px 4px;
+}
+
+.community-requests {
+  margin: 0 12px 8px;
+}
+
+/* A second picture seems to lie behind that of a community. */
+.community-avatar {
+  filter: drop-shadow(4px 0 0 color-mix(in srgb, var(--fg-dim) 60%, transparent));
+}

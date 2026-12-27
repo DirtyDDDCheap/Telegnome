@@ -30,6 +30,7 @@ const ENTRIES: &[EntryOf] = &[
     reply_elsewhere,
     copy,
     copy_image,
+    save_as,
     save_gif,
     transcribe,
     copy_transcript,
@@ -125,6 +126,14 @@ fn copy_image(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Copy Image"), "msg.copy-image", row).filter(|_| is_photo && row.can_forward)
 }
 
+fn save_as(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let is_file = row
+        .media
+        .as_ref()
+        .is_some_and(|media| !matches!(media.kind, MediaKind::Sticker | MediaKind::Embed));
+    item(gettext("Save As…"), "msg.save-as", row).filter(|_| is_file && row.can_forward)
+}
+
 fn save_gif(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     let is_gif = row
         .media
@@ -200,6 +209,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "copy-image",
         msg: HistoryMsg::CopyImage,
+    },
+    IdAction {
+        name: "save-as",
+        msg: HistoryMsg::SaveAs,
     },
     IdAction {
         name: "save-gif",

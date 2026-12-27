@@ -281,7 +281,7 @@ fn is_on(area: &gtk::Widget, x: f64, y: f64, test: fn(&gtk::Widget) -> bool) -> 
 }
 
 /// The row at this height, and the point's place in it.
-fn row_at(
+pub fn row_at(
     list: &gtk::ListView,
     area: &gtk::Widget,
     x: f64,

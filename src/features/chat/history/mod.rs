@@ -39,7 +39,7 @@ use crate::features::chat::selection::Summary;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
 use crate::features::location;
-use crate::features::media::{self, Media, MediaKind, viewer};
+use crate::features::media::{self, Media, MediaKind, save, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::reactions::{self, Pick};
@@ -69,6 +69,7 @@ mod paging;
 mod reply;
 mod schedule;
 mod source;
+mod swipe_reply;
 pub mod thread;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
@@ -227,6 +228,7 @@ pub enum HistoryMsg {
     OpenInstantView(i64),
     Copy(i64),
     CopyImage(i64),
+    SaveAs(i64),
     SaveGif(i64),
     /// The sets of the custom emoji in the text.
     ShowEmojiSets(i64),
@@ -550,6 +552,7 @@ impl Component for MessageHistory {
         beside::install(scroller, message_list, move |press| {
             pick_sender.input(HistoryMsg::Press(press));
         });
+        swipe_reply::install(scroller, message_list, &root);
         let scroll_sender = sender.clone();
         scroller
             .vadjustment()
@@ -753,6 +756,7 @@ impl Component for MessageHistory {
                 }
             }
             HistoryMsg::CopyImage(message_id) => self.copy_image(message_id, &sender),
+            HistoryMsg::SaveAs(message_id) => self.save_as(message_id, root, &sender),
             HistoryMsg::Copy(message_id) => self.copy(message_id, root, &sender),
             HistoryMsg::Delete(message_id) => {
                 self.ask_delete(self.album_ids(message_id), false, &sender)
@@ -766,7 +770,7 @@ impl Component for MessageHistory {
             HistoryMsg::FlushDelete => self.finish_delete(&sender),
             HistoryMsg::Retry(message_id) => self.retry(message_id, &sender),
             HistoryMsg::SendGreeting => self.send_greeting(&sender),
-            HistoryMsg::React(pick) => self.react(pick, &sender),
+            HistoryMsg::React(pick) => self.react(pick, root, &sender),
             HistoryMsg::Select(message_id) => self.select(Spot {
                 message_id,
                 is_picture: false,
@@ -1356,6 +1360,18 @@ impl MessageHistory {
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
     }
 
+    fn save_as(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
+        let Some((_, row)) = self.find_row(message_id) else {
+            return;
+        };
+        if let Some(media) = &row.media {
+            let output = sender.output_sender().clone();
+            save::save_as(root, media, row.date_unix, move |notice| {
+                output.emit(HistoryOutput::Toast(notice));
+            });
+        }
+    }
+
     fn copy_image(&self, message_id: i64, sender: &ComponentSender<Self>) {
         let Some(media) = self.media_of(message_id) else {
             return;
@@ -1542,11 +1558,12 @@ impl MessageHistory {
         });
     }
 
-    fn react(&self, pick: Pick, sender: &ComponentSender<Self>) {
+    fn react(&self, pick: Pick, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
             return;
         };
 
+        reactions::play_effect(root, &pick);
         run(sender, reactions::toggle(chat_id, pick));
     }
 
