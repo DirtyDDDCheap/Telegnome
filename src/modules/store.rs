@@ -1,6 +1,6 @@
 use gettextrs::gettext;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::libs::format::{self, format_last_seen};
@@ -22,6 +22,8 @@ pub type SharedStore = Rc<RefCell<Store>>;
 #[derive(Default)]
 pub struct Store {
     pub chats: HashMap<i64, Chat>,
+    /// Chats that leave the lists already, while their removal can be undone.
+    pub removed_chats: HashSet<i64>,
     pub users: HashMap<i64, User>,
     /// Chat folders in TDLib's order, and the position of the main list among them.
     pub chat_folders: Vec<ChatFolderInfo>,
@@ -378,6 +380,15 @@ impl Store {
             ChatType::Private(t) => self.users.get(&t.user_id)?.usernames.as_ref(),
             ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id)?.usernames.as_ref(),
             _ => None,
+        }
+    }
+
+    pub fn is_member(&self, chat: &Chat) -> bool {
+        match self.member_status(chat) {
+            Some(ChatMemberStatus::Creator(creator)) => creator.is_member,
+            Some(ChatMemberStatus::Restricted(restricted)) => restricted.is_member,
+            Some(ChatMemberStatus::Left | ChatMemberStatus::Banned(_)) | None => false,
+            Some(ChatMemberStatus::Administrator(_) | ChatMemberStatus::Member(_)) => true,
         }
     }
 

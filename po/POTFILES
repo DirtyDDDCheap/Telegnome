@@ -49,6 +49,7 @@ src/features/chat/mod.rs
 src/features/chat/pinned/geometry.rs
 src/features/chat/pinned/mod.rs
 src/features/chat/selection/mod.rs
+src/features/chat_removal/mod.rs
 src/features/contacts/mod.rs
 src/features/contacts/picker.rs
 src/features/folder_editor/chat_picker.rs

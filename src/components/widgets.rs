@@ -15,6 +15,7 @@ pub struct PlainAction<M> {
     pub msg: fn() -> M,
 }
 
+#[derive(Clone)]
 pub struct MenuEntry {
     pub label: String,
     pub action: &'static str,
@@ -73,6 +74,15 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
 /// The design's icon for a menu action; actions without one show their label only.
 fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
+        "chat.pin" => "ggram-pin-symbolic",
+        "chat.mute" | "header.mute" => "ggram-bell-symbolic",
+        "chat.read" => "ggram-double-check-symbolic",
+        "chat.archive" => "ggram-archive-symbolic",
+        "chat.folders" => "ggram-folder-symbolic",
+        "header.info" => "ggram-info-symbolic",
+        "win.close-chat" => "ggram-close-symbolic",
+        "removal.clear" => "ggram-clear-symbolic",
+        "removal.delete" => "ggram-delete-symbolic",
         "msg.reply" | "msg.reply-elsewhere" => "ggram-reply-symbolic",
         "msg.copy" | "msg.copy-image" => "ggram-copy-symbolic",
         "msg.emoji-sets" => "ggram-emoji-symbolic",

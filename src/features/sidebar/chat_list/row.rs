@@ -9,6 +9,7 @@ use relm4::typed_view::list::RelmListItem;
 
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::widgets::MenuEntry;
 use crate::components::widgets::add_context_menu;
 use crate::features::media;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
@@ -34,6 +35,8 @@ pub(super) struct ChatRow {
     pub(super) is_archived: bool,
     /// Marked as unread by hand: a dot instead of a count.
     pub(super) is_marked_unread: bool,
+    /// The last items of its menu.
+    pub(super) removal: Vec<MenuEntry>,
     pub(super) has_mention: bool,
     pub(super) has_reaction: bool,
 }
@@ -226,6 +229,7 @@ impl RelmListItem for ChatRow {
                 has_unread: self.has_unread(),
                 is_archived: self.is_archived,
             },
+            &self.removal,
         );
     }
 }

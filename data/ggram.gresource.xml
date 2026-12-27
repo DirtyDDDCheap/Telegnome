@@ -5,6 +5,7 @@
     <file alias="ggram-table-symbolic.svg">icons/ggram-table-symbolic.svg</file>
     <file alias="ggram-formula-symbolic.svg">icons/ggram-formula-symbolic.svg</file>
     <file alias="ggram-highlight-symbolic.svg">icons/ggram-highlight-symbolic.svg</file>
+    <file alias="ggram-archive-symbolic.svg">icons/ggram-archive-symbolic.svg</file>
     <file alias="ggram-attach-symbolic.svg">icons/ggram-attach-symbolic.svg</file>
     <file alias="ggram-back-symbolic.svg">icons/ggram-back-symbolic.svg</file>
     <file alias="ggram-chats-filled-symbolic.svg">icons/ggram-chats-filled-symbolic.svg</file>
@@ -40,7 +41,6 @@
     <file alias="ggram-info-symbolic.svg">icons/ggram-info-symbolic.svg</file>
     <file alias="ggram-instant-view-symbolic.svg">icons/ggram-instant-view-symbolic.svg</file>
     <file alias="ggram-keyboard-symbolic.svg">icons/ggram-keyboard-symbolic.svg</file>
-    <file alias="ggram-leave-symbolic.svg">icons/ggram-leave-symbolic.svg</file>
     <file alias="ggram-lock-symbolic.svg">icons/ggram-lock-symbolic.svg</file>
     <file alias="ggram-menu-symbolic.svg">icons/ggram-menu-symbolic.svg</file>
     <file alias="ggram-mic-symbolic.svg">icons/ggram-mic-symbolic.svg</file>

@@ -20,6 +20,7 @@ use crate::components::crop;
 use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
+use crate::features::chat_removal::{self, Removal};
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
 use crate::features::player;
@@ -179,6 +180,8 @@ pub struct App {
     open_chat: Option<i64>,
     /// The Undo toast of a deleted message, while it is shown.
     delete_toast: Option<adw::Toast>,
+    /// The chats that go once their toasts are gone.
+    removals: Vec<(Removal, adw::Toast)>,
 }
 
 #[derive(Debug)]
@@ -219,6 +222,14 @@ pub enum AppMsg {
     Toast(String),
     MessageStyleChanged,
     DeletePending(i64),
+    RemoveChat(Removal),
+    UndoRemoval(i64),
+    FinishRemoval(i64),
+    /// The server took the chat away, or didn't.
+    Removed {
+        chat_id: i64,
+        error: Option<String>,
+    },
     /// The open chat's draft is stored: TDLib can close.
     DraftSaved,
     ShowArchive(bool),
@@ -388,6 +399,7 @@ impl Component for App {
             page: Page::Chats,
             open_chat: None,
             delete_toast: None,
+            removals: Vec::new(),
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
@@ -407,6 +419,14 @@ impl Component for App {
             panel_breakpoint,
         );
         add_actions(&root, &sender);
+        let (input, toasts) = (sender.input_sender().clone(), sender.input_sender().clone());
+        let removal = chat_removal::actions(
+            &root,
+            model.store.clone(),
+            move |removal| input.emit(AppMsg::RemoveChat(removal)),
+            move |error| toasts.emit(AppMsg::Toast(error)),
+        );
+        root.insert_action_group(chat_removal::ACTION_GROUP, Some(&removal));
         let quit_sender = sender.input_sender().clone();
         root.connect_close_request(move |_| {
             quit_sender.emit(AppMsg::Quit);
@@ -573,6 +593,24 @@ impl Component for App {
             AppMsg::DeletePending(message_id) => {
                 self.show_delete_toast(message_id, &widgets.toasts);
             }
+            AppMsg::RemoveChat(removal) => {
+                if self.open_chat == Some(removal.chat_id) {
+                    sender.input(AppMsg::CloseChat);
+                }
+                self.hold_removal(removal, &widgets.toasts, &sender);
+            }
+            AppMsg::UndoRemoval(chat_id) => {
+                self.removals
+                    .retain(|(removal, _)| removal.chat_id != chat_id);
+                self.show_removed(chat_id, false);
+            }
+            AppMsg::FinishRemoval(chat_id) => self.finish_removal(chat_id, &sender),
+            AppMsg::Removed { chat_id, error } => {
+                self.show_removed(chat_id, false);
+                if let Some(error) = error {
+                    sender.input(AppMsg::Toast(error));
+                }
+            }
             AppMsg::DraftSaved => close_client(),
             AppMsg::ShowArchive(is_shown) => self.sidebar.emit(SidebarMsg::ShowArchive(is_shown)),
             AppMsg::NewGroup => {
@@ -584,7 +622,7 @@ impl Component for App {
             AppMsg::LogOut => {
                 fire(tdlib_rs::functions::log_out(tdlib::client_id()));
             }
-            AppMsg::Quit => self.quit(),
+            AppMsg::Quit => self.quit(&sender),
         }
 
         self.update_view(widgets, sender);
@@ -595,13 +633,17 @@ impl App {
     /// Stores the open chat's draft, then closes the TDLib client (`DraftSaved`) and quits
     /// on its `Closed` state. Exiting while the client runs makes TDLib's teardown race the
     /// receive thread (SIGSEGV on exit). The timeout quits anyway if TDLib hangs.
-    fn quit(&mut self) {
+    fn quit(&mut self, sender: &ComponentSender<Self>) {
         if self.is_quitting {
             return;
         }
 
         self.is_quitting = true;
         player::stop();
+        let chat_ids: Vec<i64> = self.removals.iter().map(|(r, _)| r.chat_id).collect();
+        for chat_id in chat_ids {
+            self.finish_removal(chat_id, sender);
+        }
         self.chat_page.emit(ChatPageMsg::FlushDraft);
         glib::timeout_add_local_once(QUIT_TIMEOUT, || relm4::main_application().quit());
     }
@@ -689,6 +731,62 @@ impl App {
 
         toasts.add_toast(toast.clone());
         self.delete_toast = Some(toast);
+    }
+
+    fn hold_removal(
+        &mut self,
+        removal: Removal,
+        toasts: &adw::ToastOverlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        let chat_id = removal.chat_id;
+        let toast = adw::Toast::builder()
+            .title(removal.done_text())
+            .button_label(gettext("Undo"))
+            .timeout(DELETE_UNDO_SECONDS)
+            .build();
+        let input = sender.input_sender().clone();
+        toast.connect_button_clicked(move |toast| {
+            input.emit(AppMsg::UndoRemoval(chat_id));
+            toast.dismiss();
+        });
+        let input = sender.input_sender().clone();
+        toast.connect_dismissed(move |_| input.emit(AppMsg::FinishRemoval(chat_id)));
+        toasts.add_toast(toast.clone());
+        self.removals.push((removal, toast));
+        self.show_removed(chat_id, true);
+    }
+
+    /// Nothing happens after an Undo, which has taken the removal back.
+    fn finish_removal(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
+        let held = self
+            .removals
+            .iter()
+            .position(|(removal, _)| removal.chat_id == chat_id);
+        let Some(held) = held else {
+            return;
+        };
+        let (removal, toast) = self.removals.remove(held);
+        toast.dismiss();
+        let input = sender.input_sender().clone();
+        relm4::spawn_local(async move {
+            let error = removal.commit().await.err();
+            input.emit(AppMsg::Removed {
+                chat_id,
+                error: error.map(|error| error.to_string()),
+            });
+        });
+    }
+
+    fn show_removed(&self, chat_id: i64, is_removed: bool) {
+        let mut store = self.store.borrow_mut();
+        if is_removed {
+            store.removed_chats.insert(chat_id);
+        } else {
+            store.removed_chats.remove(&chat_id);
+        }
+        drop(store);
+        self.sidebar.emit(SidebarMsg::Changed(chat_id));
     }
 
     fn dismiss_delete_toast(&mut self) {

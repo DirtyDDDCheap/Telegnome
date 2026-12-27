@@ -54,51 +54,49 @@ const ACTIONS: &[IdAction<Action>] = &[
     },
 ];
 
-pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState) {
+pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &[MenuEntry]) {
     let entry = |label, action| MenuEntry {
         label,
         action,
         target: Some(chat_id),
     };
 
-    fill_menu(
-        menu,
-        &[
-            entry(
-                if state.is_pinned {
-                    gettext("Unpin")
-                } else {
-                    gettext("Pin")
-                },
-                "chat.pin",
-            ),
-            entry(
-                if state.is_muted {
-                    gettext("Unmute")
-                } else {
-                    gettext("Mute")
-                },
-                "chat.mute",
-            ),
-            entry(
-                if state.has_unread {
-                    gettext("Mark as Read")
-                } else {
-                    gettext("Mark as Unread")
-                },
-                "chat.read",
-            ),
-            entry(
-                if state.is_archived {
-                    gettext("Unarchive")
-                } else {
-                    gettext("Archive")
-                },
-                "chat.archive",
-            ),
-            entry(gettext("Add to Folder…"), "chat.folders"),
-        ],
-    )
+    let entries = [
+        entry(
+            if state.is_pinned {
+                gettext("Unpin")
+            } else {
+                gettext("Pin")
+            },
+            "chat.pin",
+        ),
+        entry(
+            if state.is_muted {
+                gettext("Unmute")
+            } else {
+                gettext("Mute")
+            },
+            "chat.mute",
+        ),
+        entry(
+            if state.has_unread {
+                gettext("Mark as Read")
+            } else {
+                gettext("Mark as Unread")
+            },
+            "chat.read",
+        ),
+        entry(
+            if state.is_archived {
+                gettext("Unarchive")
+            } else {
+                gettext("Archive")
+            },
+            "chat.archive",
+        ),
+        entry(gettext("Add to Folder…"), "chat.folders"),
+    ];
+    fill_menu(menu, &[&entries[..], removal].concat());
 }
 
 pub fn row_actions(

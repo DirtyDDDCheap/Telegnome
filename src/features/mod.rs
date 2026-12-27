@@ -1,6 +1,7 @@
 pub mod article;
 pub mod auth;
 pub mod chat;
+pub mod chat_removal;
 pub mod contacts;
 pub mod folder_editor;
 pub mod forward;

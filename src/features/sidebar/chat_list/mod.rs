@@ -19,6 +19,7 @@ use super::row_actions::{ShownList, row_actions};
 use super::{SWITCH_MS, SelectDirection};
 use crate::components::chat_tile::ChatTileData;
 use crate::components::custom_emoji;
+use crate::features::chat_removal;
 use crate::features::folder_editor;
 use crate::features::media;
 use crate::libs::format::format_date;
@@ -385,7 +386,7 @@ impl ChatList {
         let chat = store.chats.get(&chat_id)?;
         let order = store::list_order(chat, list);
 
-        if order == 0 {
+        if order == 0 || store.removed_chats.contains(&chat_id) {
             return None;
         }
 
@@ -436,6 +437,7 @@ impl ChatList {
             is_pinned,
             is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
             is_marked_unread: chat.is_marked_as_unread,
+            removal: chat_removal::menu_entries(&store, chat),
         })
     }
 

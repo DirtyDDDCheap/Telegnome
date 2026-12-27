@@ -305,6 +305,7 @@ impl Component for ChatPage {
                     HeaderOutput::SearchToggled(is_searching) => {
                         ChatPageMsg::SearchToggled(is_searching)
                     }
+                    HeaderOutput::Toast(text) => ChatPageMsg::Toast(text),
                 });
         let search_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let search = ChatSearch::builder()

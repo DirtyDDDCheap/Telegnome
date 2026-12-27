@@ -2,14 +2,19 @@ use gettextrs::gettext;
 use std::sync::Arc;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, gio};
+use relm4::gtk::{gdk, gio, graphene};
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
 
 use crate::components::avatar;
 use crate::components::chat_tile::{IdentityBadge, avatar_text};
-use crate::components::widgets::{animations_enabled, drag_moves_window, sidebar_button};
+use crate::components::widgets::{
+    MenuEntry, MenuParts, PlainAction, animations_enabled, drag_moves_window, fill_menu,
+    plain_actions, popup_menu, sidebar_button,
+};
 use crate::features::chat::history::thread::Thread;
+use crate::features::chat_removal;
 use crate::libs::format;
+use crate::modules::chats;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 
@@ -46,6 +51,8 @@ pub enum HeaderMsg {
     Profile,
     Back,
     SearchToggled(bool),
+    Menu,
+    ToggleMute,
 }
 
 #[derive(Debug)]
@@ -54,6 +61,7 @@ pub enum HeaderOutput {
     /// The profile button: the page shows its side panel or the profile as a page.
     Profile,
     SearchToggled(bool),
+    Toast(String),
 }
 
 #[relm4::component(pub)]
@@ -166,13 +174,14 @@ impl Component for Header {
                 },
             },
 
-            pack_end = &gtk::MenuButton {
+            #[name = "menu_button"]
+            pack_end = &gtk::Button {
                 set_icon_name: "ggram-more-symbolic",
                 set_tooltip_text: Some(&gettext("Chat Menu")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Chat Menu"))],
                 #[watch]
                 set_visible: model.chat_id.is_some(),
-                set_menu_model: Some(&chat_menu()),
+                connect_clicked => HeaderMsg::Menu,
             },
 
             pack_end = &gtk::ToggleButton {
@@ -244,6 +253,8 @@ impl Component for Header {
             HeaderMsg::SetBack(has_back) => self.has_back = has_back,
             HeaderMsg::SetSearching(is_searching) => self.is_searching = is_searching,
             HeaderMsg::SetSelecting(is_selecting) => self.is_selecting = is_selecting,
+            HeaderMsg::Menu => self.open_menu(&widgets.menu_button, &sender),
+            HeaderMsg::ToggleMute => self.toggle_mute(&sender),
             HeaderMsg::Profile => {
                 let _ = sender.output(HeaderOutput::Profile);
             }
@@ -293,6 +304,68 @@ impl Header {
         }
     }
 
+    fn open_menu(&self, button: &gtk::Button, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return;
+        };
+        let entry = |label, action| MenuEntry {
+            label,
+            action,
+            target: None,
+        };
+        let mute = if store.is_muted(chat) {
+            gettext("Unmute")
+        } else {
+            gettext("Mute")
+        };
+        let mut entries = vec![
+            entry(gettext("Chat Info"), "header.info"),
+            entry(mute, "header.mute"),
+            entry(gettext("Close Chat"), "win.close-chat"),
+        ];
+        if self.thread.is_none() {
+            entries.extend(chat_removal::menu_entries(&store, chat));
+        }
+        drop(store);
+        let menu = gio::Menu::new();
+        fill_menu(&menu, &entries);
+
+        // Not in the header, whose buttons have their own style.
+        let page = button.ancestor(adw::ToolbarView::static_type());
+        let corner = graphene::Point::new(0.0, button.height() as f32);
+        let place = page
+            .as_ref()
+            .and_then(|page| button.compute_point(page, &corner));
+        let Some(place) = place else {
+            return;
+        };
+        let input = sender.input_sender().clone();
+        let actions = plain_actions(ACTIONS, move |msg| input.emit(msg));
+        let (x, y) = (f64::from(place.x()), f64::from(place.y()));
+        popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
+            menu.popover.insert_action_group("header", Some(&actions));
+        });
+    }
+
+    fn toggle_mute(&self, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
+            return;
+        };
+        let request = chats::set_muted(
+            chat.id,
+            chat.notification_settings.clone(),
+            !store.is_muted(chat),
+        );
+        let output = sender.output_sender().clone();
+        relm4::spawn_local(async move {
+            if let Err(error) = request.await {
+                output.emit(HeaderOutput::Toast(error.to_string()));
+            }
+        });
+    }
+
     /// Comments show their channel's name below the title.
     fn avatar_name(&self) -> &str {
         if self.thread.is_some() {
@@ -320,8 +393,15 @@ impl Header {
     }
 }
 
-fn chat_menu() -> gio::Menu {
-    let menu = gio::Menu::new();
-    menu.append(Some(&gettext("Close Chat")), Some("win.close-chat"));
-    menu
-}
+type Emit = fn() -> HeaderMsg;
+
+const ACTIONS: &[PlainAction<HeaderMsg>] = &[
+    PlainAction {
+        name: "info",
+        msg: (|| HeaderMsg::Profile) as Emit,
+    },
+    PlainAction {
+        name: "mute",
+        msg: || HeaderMsg::ToggleMute,
+    },
+];
