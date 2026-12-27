@@ -151,6 +151,8 @@ struct List {
     is_loading: Rc<Cell<bool>>,
     group: adw::PreferencesGroup,
     rows: Rc<RefCell<Vec<adw::ActionRow>>>,
+    /// Never shown: a check button alone in its group would be a square one that can be unticked.
+    group_leader: gtk::CheckButton,
     proxies: Rc<RefCell<Vec<AddedProxy>>>,
     on_change: Rc<dyn Fn()>,
 }
@@ -178,6 +180,7 @@ impl List {
             is_loading: Rc::default(),
             group: adw::PreferencesGroup::new(),
             rows: Rc::default(),
+            group_leader: gtk::CheckButton::new(),
             proxies: Rc::default(),
             on_change: Rc::new(on_change),
         };
@@ -236,12 +239,10 @@ impl List {
             self.group.remove(&row);
         }
         self.group.set_visible(!proxies.is_empty());
-        // A check button alone in its group would be a square one.
-        let group = gtk::CheckButton::new();
         let mut rows = Vec::new();
         for added in &proxies {
             let (row, check) = self.row(&added.proxy, added.is_enabled);
-            check.set_group(Some(&group));
+            check.set_group(Some(&self.group_leader));
             self.group.add(&row);
             rows.push(row);
         }
