@@ -38,6 +38,9 @@ RUN dnf install -y --setopt=install_weak_deps=False libshumate-devel && dnf clea
 # Faster linking: mold through clang, set up in .cargo/config.toml.
 RUN dnf install -y --setopt=install_weak_deps=False mold clang && dnf clean all
 
+# Shows videos (gtk4paintablesink).
+RUN dnf install -y --setopt=install_weak_deps=False gstreamer1-plugin-gtk4 && dnf clean all
+
 # Builds TDLib (scripts/tdlib.sh).
 RUN dnf install -y --setopt=install_weak_deps=False \
       cmake ninja-build gperf git perl make lld libcxx-static \

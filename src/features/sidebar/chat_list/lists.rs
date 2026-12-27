@@ -7,8 +7,9 @@ use tdlib_rs::enums::ChatList as TdChatList;
 
 use super::keys::Highlight;
 use super::row::ChatRow;
-use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click};
+use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click, reorder};
 use crate::modules::communities;
+use crate::modules::store::SharedStore;
 
 /// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
 /// one is shown.
@@ -23,7 +24,11 @@ pub(super) struct ListPage {
 }
 
 impl ListPage {
-    pub(super) fn new(list: TdChatList, sender: &ComponentSender<ChatList>) -> Self {
+    pub(super) fn new(
+        list: TdChatList,
+        store: SharedStore,
+        sender: &ComponentSender<ChatList>,
+    ) -> Self {
         let rows = TypedListView::<ChatRow, gtk::SingleSelection>::with_sorting();
         rows.selection_model.set_autoselect(false);
         rows.selection_model.set_can_unselect(true);
@@ -47,6 +52,10 @@ impl ListPage {
             move |chat_id| open.emit(ChatListMsg::Show(chat_id)),
             move |chat_id, paths| dropped.emit(ChatListOutput::Drop { chat_id, paths }),
         );
+        let failed = sender.input_sender().clone();
+        reorder::install(&rows.view, store, list.clone(), move |error| {
+            failed.emit(ChatListMsg::Failed(error));
+        });
 
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -141,7 +150,7 @@ impl ChatList {
             return;
         }
 
-        let mut page = ListPage::new(list.clone(), sender);
+        let mut page = ListPage::new(list.clone(), self.store.clone(), sender);
         let ids: Vec<i64> = {
             let store = self.store.borrow();
             let collapsed = store.communities.collapsed().map(communities::row_id);

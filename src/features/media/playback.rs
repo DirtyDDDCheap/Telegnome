@@ -46,26 +46,6 @@ const RISKY_EXTENSIONS: [&str; 40] = [
     "command",
 ];
 
-/// A stream for a local audio or video file. When GTK's backend can't play it (a missing
-/// codec), the file opens in the default application and `on_failed` runs.
-pub fn open_stream(
-    path: &str,
-    parent: &impl IsA<gtk::Widget>,
-    on_failed: impl Fn() + 'static,
-) -> gtk::MediaFile {
-    let stream = gtk::MediaFile::for_filename(path);
-    let path = path.to_owned();
-    let parent = parent.clone().upcast::<gtk::Widget>();
-    stream.connect_error_notify(move |stream| {
-        if stream.error().is_none() {
-            return;
-        }
-        on_failed();
-        open_file(&parent, &path);
-    });
-    stream
-}
-
 /// Files that can run programs (no extension, or a script, installer or web page) ask first.
 pub fn open_file(parent: &impl IsA<gtk::Widget>, path: &str) {
     let window = parent.root().and_downcast::<gtk::Window>();

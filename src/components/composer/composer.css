@@ -54,6 +54,13 @@ button.send-button {
   color: var(--accent-on);
 }
 
+/* "59:59" has to fit the button. */
+button.send-button .countdown {
+  font-size: 12px;
+  font-weight: 600;
+  font-feature-settings: "tnum";
+}
+
 /* The reply / edit bar is a card above the field; its text has an accent rule on the left. */
 .composer-target {
   padding: 6px 12px;

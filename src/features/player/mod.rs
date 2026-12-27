@@ -19,10 +19,11 @@ use tdlib_rs::enums::MessageContent;
 use tdlib_rs::functions;
 use tdlib_rs::types::{File, Message};
 
+use crate::components::sound_controls::RATES;
 use crate::features::media::downloads::{self, Watch, latest, touch};
 use crate::features::media::{self, Media, MediaKind, playback};
 use crate::libs::camera::Frame;
-use crate::libs::sound::{Event, OnFrame, Sound};
+use crate::libs::sound::{Event, OnFrame, Pictures, Sound};
 use crate::libs::tdlib::{self, fire};
 use crate::modules::preferences;
 use crate::modules::store::{SharedStore, Store};
@@ -31,7 +32,6 @@ use queue::{Queue, Side};
 
 /// How often the seek line moves while something plays.
 const TICK: Duration = Duration::from_millis(250);
-pub const RATES: (f64, f64) = (0.2, 2.5);
 
 #[derive(Clone, Debug, Default)]
 pub struct Track {
@@ -147,6 +147,8 @@ struct Player {
     track: RefCell<Option<Track>>,
     status: Cell<Status>,
     sound: RefCell<Option<Sound>>,
+    /// Where the sound starts that opens.
+    start_at: Cell<Option<Duration>>,
     /// The download of the sound that plays next.
     download: RefCell<Option<Watch>>,
     queue: RefCell<Queue>,
@@ -228,6 +230,18 @@ pub fn press(media: &Media, origin: Option<Origin>) {
             return;
         }
         player.start_with_queue(media, origin);
+    });
+}
+
+/// Plays a song or voice message from `start` on.
+pub fn play_at(media: &Media, origin: Option<Origin>, start: Duration) {
+    if is_open(&media.file) {
+        seek(start);
+        return play();
+    }
+    PLAYER.with(|player| {
+        player.start_with_queue(media, origin);
+        player.start_at.set(Some(start));
     });
 }
 
@@ -473,7 +487,11 @@ impl Player {
         let sound = Sound::open(
             Path::new(&file.local.path),
             rate_of(is_music),
-            is_video.then(|| frames_to_screen(run, file.id)),
+            if is_video {
+                Pictures::Frames(frames_to_screen(run, file.id))
+            } else {
+                Pictures::None
+            },
             move |event| {
                 PLAYER.with(|player| {
                     if player.run.get() == run {
@@ -494,7 +512,13 @@ impl Player {
 
     fn sound_event(&self, event: Event) {
         match event {
-            Event::Ready => self.notify(Change::State),
+            Event::Ready => {
+                if let Some(start) = self.start_at.take() {
+                    seek(start);
+                }
+                self.notify(Change::State);
+            }
+            Event::Moved => {}
             Event::Ended => self.ended(),
             Event::Failed => self.fail(),
         }
@@ -517,6 +541,7 @@ impl Player {
     /// Lets go of the current sound; its row goes back to the play icon.
     fn halt(&self) {
         self.run.set(self.run.get() + 1);
+        self.start_at.take();
         let was_loading = self.status.get() == Status::Loading;
         self.set_status(Status::Stopped);
         let (track, sound) = (self.track.take(), self.sound.take());

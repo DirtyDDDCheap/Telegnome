@@ -2,6 +2,7 @@
 //! people.
 
 mod people;
+mod read_date;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -11,10 +12,12 @@ use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
 
 use crate::components::faces;
+use crate::components::submenu::{self, Level};
 use crate::components::widgets::menu_item;
 use crate::libs::format;
 use crate::libs::tdlib::client_id;
 use people::People;
+pub use people::popup_reaction;
 
 const FACE: i32 = 20;
 
@@ -26,15 +29,20 @@ struct Known {
     has_viewers: bool,
     /// Voice and video messages count who played them.
     is_played: bool,
+    /// When the other person of a private chat read it.
+    has_read_date: bool,
 }
 
 /// Fills in the menu's last line once TDLib has answered; nothing shows if there is nothing to tell.
-pub fn add_menu_line(menu: &gtk::Popover, items: &gtk::Box, (chat_id, message_id): (i64, i64)) {
-    let (menu, items) = (menu.downgrade(), items.downgrade());
+pub fn add_menu_line(items: &gtk::Box, (chat_id, message_id): (i64, i64)) {
+    let items = items.downgrade();
     glib::spawn_future_local(async move {
         let Some(known) = known(chat_id, message_id).await else {
             return;
         };
+        if known.has_read_date {
+            read_date::add_menu_line(&items, (chat_id, message_id)).await;
+        }
         let reacted = known.reactions.unwrap_or_default();
         if !known.has_viewers && reacted == 0 {
             return;
@@ -53,17 +61,10 @@ pub fn add_menu_line(menu: &gtk::Popover, items: &gtk::Box, (chat_id, message_id
                 return;
             };
             items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-            // The people hang on it: a button would take the clicks on what hangs on itself.
-            let holder = gtk::Box::default();
-            button.set_hexpand(true);
-            holder.append(&button);
-            items.append(&holder);
+            items.append(&button);
         }
 
         let (people, first) = People::load(chat_id, message_id, known).await;
-        let (Some(menu), Some(items)) = (menu.upgrade(), items.upgrade()) else {
-            return;
-        };
         let viewed = people.viewer_count();
         let text = match first.as_slice() {
             [person] if reacted == 0 => person.face.name.clone(),
@@ -74,20 +75,14 @@ pub fn add_menu_line(menu: &gtk::Popover, items: &gtk::Box, (chat_id, message_id
             return;
         }
 
-        label.set_hexpand(true);
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let photos = faces::stack();
         faces::fill(&photos, &people::faces_of(&first), FACE);
-        let arrow = gtk::Image::builder()
-            .icon_name("ggram-forward-arrow-symbolic")
-            .pixel_size(14)
-            .build();
         if let Some(content) = label.parent().and_downcast::<gtk::Box>() {
             content.append(&photos);
-            content.append(&arrow);
         }
         button.set_sensitive(true);
-        people.attach(&button, &menu, &items, first);
+        submenu::attach(&button, Level::Last, move |lines| people.fill(lines, first));
     });
 }
 
@@ -129,6 +124,7 @@ async fn known(chat_id: i64, message_id: i64) -> Option<Known> {
             message.content,
             MessageContent::MessageVoiceNote(_) | MessageContent::MessageVideoNote(_)
         ),
+        has_read_date: properties.can_get_read_date,
     })
 }
 

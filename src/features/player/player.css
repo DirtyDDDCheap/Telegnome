@@ -18,11 +18,16 @@
 }
 
 .player-row > button,
+.player-row > box > button,
 .player-row > menubutton > button {
   min-width: 40px;
   min-height: 40px;
   padding: 0;
   border-radius: 8px;
+}
+
+.stranger-offer.destructive {
+  color: var(--error-color);
 }
 
 .player-row > button.player-track {
@@ -41,11 +46,6 @@
   font-weight: normal;
   line-height: 18px;
   color: var(--fg-dim);
-}
-
-.player-speed > button {
-  font-size: 13px;
-  font-weight: 600;
 }
 
 /* The seek line, on the card's lower edge between its round corners. */

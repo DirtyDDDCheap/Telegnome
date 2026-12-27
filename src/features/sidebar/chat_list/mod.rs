@@ -1,6 +1,7 @@
 mod drop;
 mod keys;
 mod lists;
+mod reorder;
 pub(super) mod row;
 mod swipe_buttons;
 

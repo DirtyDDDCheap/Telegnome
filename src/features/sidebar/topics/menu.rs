@@ -5,6 +5,7 @@ use tdlib_rs::types::{Chat, ForumTopic};
 
 use super::TopicListMsg;
 use crate::components::widgets::{IdAction, MenuEntry, PlainAction};
+use crate::libs::tdlib::MUTE_FOREVER_S;
 use crate::modules::store::Store;
 
 pub(super) const ACTIONS: &[IdAction<TopicListMsg>] = &[
@@ -14,7 +15,11 @@ pub(super) const ACTIONS: &[IdAction<TopicListMsg>] = &[
     },
     IdAction {
         name: "mute",
-        msg: TopicListMsg::Mute,
+        msg: |id| TopicListMsg::MuteFor(id, MUTE_FOREVER_S),
+    },
+    IdAction {
+        name: "unmute",
+        msg: |id| TopicListMsg::MuteFor(id, 0),
     },
     IdAction {
         name: "read",
@@ -94,10 +99,10 @@ pub(super) fn entries(topic: &ForumTopic, is_muted: bool, powers: Powers) -> Vec
     } else {
         gettext("Pin")
     };
-    let mute = if is_muted {
-        gettext("Unmute")
+    let (mute, mute_action) = if is_muted {
+        (gettext("Unmute"), "topic.unmute")
     } else {
-        gettext("Mute")
+        (gettext("Mute"), "topic.mute")
     };
     let close = if topic.info.is_closed {
         gettext("Reopen Topic")
@@ -107,7 +112,7 @@ pub(super) fn entries(topic: &ForumTopic, is_muted: bool, powers: Powers) -> Vec
     let has_unread = topic.unread_count > 0;
     [
         entry(pin, "topic.pin").filter(|_| powers.can_pin),
-        entry(mute, "topic.mute"),
+        entry(mute, mute_action),
         entry(gettext("Mark as Read"), "topic.read").filter(|_| has_unread),
         entry(gettext("Copy Link"), "topic.link"),
         entry(gettext("Edit Topic"), "topic.edit").filter(|_| powers.can_edit),

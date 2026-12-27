@@ -17,6 +17,7 @@ mod poll_dialog;
 mod record;
 pub mod rich_text;
 mod send_menu;
+mod slow_mode;
 mod state;
 mod suggestions;
 mod typing;
@@ -41,7 +42,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
     InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
-    Message, MessageSendOptions,
+    Message, MessageSendOptions, SupergroupFullInfo,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -80,6 +81,7 @@ use hold::Hold;
 use record::{ButtonMode, Recording, Take, elapsed_label};
 use rich_text::RichText;
 use send_menu::Ways;
+use slow_mode::SlowMode;
 use state::{ComposeTarget, ComposerState, Event};
 use suggestions::{Accept, Suggestion, Suggestions, Word};
 use typing::Typing;
@@ -105,6 +107,7 @@ pub struct ReplyTarget {
 pub struct Composer {
     store: SharedStore,
     chat_id: Option<i64>,
+    slow_mode: SlowMode,
     /// The same for the picker, which outlives a chat.
     open_chat: Rc<Cell<i64>>,
     /// Made when its button is first pressed, not at startup.
@@ -246,6 +249,16 @@ pub enum ComposerMsg {
     /// The word at the cursor is settled, unless it changed since this generation.
     FindPeople(u64),
     Accept(Suggestion, Accept),
+    /// Of a user or a chat, by its id.
+    Mention(i64),
+    /// Telegram told how long a group makes its members wait.
+    SlowMode {
+        chat_id: i64,
+        info: Box<SupergroupFullInfo>,
+    },
+    /// A message of the user arrived in the open chat.
+    MessageSent,
+    CountDown,
 }
 
 #[derive(Debug)]
@@ -302,6 +315,10 @@ pub enum ComposerCmd {
     People {
         generation: u64,
         user_ids: Vec<i64>,
+    },
+    SlowMode {
+        chat_id: i64,
+        info: Box<SupergroupFullInfo>,
     },
 }
 
@@ -754,10 +771,24 @@ impl Component for Composer {
                         set_class_active: ("recording", model.recorder.is_some()),
                         connect_clicked => ComposerMsg::SendButton,
 
-                        gtk::Image {
-                            #[watch]
-                            set_icon_name: Some(model.button.icon()),
-                            set_pixel_size: 20,
+                        gtk::Box {
+                            set_halign: gtk::Align::Center,
+
+                            gtk::Image {
+                                #[watch]
+                                set_icon_name: Some(model.button.icon()),
+                                set_pixel_size: 20,
+                                #[watch]
+                                set_visible: model.countdown().is_none(),
+                            },
+
+                            gtk::Label {
+                                add_css_class: "countdown",
+                                #[watch]
+                                set_label: &model.countdown().unwrap_or_default(),
+                                #[watch]
+                                set_visible: model.countdown().is_some(),
+                            },
                         },
                     },
                 },
@@ -792,6 +823,7 @@ impl Component for Composer {
         let mut model = Composer {
             store,
             chat_id: None,
+            slow_mode: SlowMode::default(),
             open_chat: Rc::default(),
             picker: None,
             can_dock: true,
@@ -918,9 +950,19 @@ impl Component for Composer {
             }
             msg => msg,
         };
+        if !matches!(self.delivery, Delivery::Later(_)) && self.is_too_early(&msg, &sender) {
+            self.delivery = Delivery::Now;
+            self.update_view(widgets, sender);
+            return;
+        }
 
         match msg {
             ComposerMsg::Deliver(..) => {}
+            ComposerMsg::SlowMode { chat_id, info } => {
+                self.slow_mode_changed(chat_id, &info, &sender);
+            }
+            ComposerMsg::MessageSent => self.message_sent(&sender),
+            ComposerMsg::CountDown => self.count_on(&sender),
             ComposerMsg::ShowSchedule => {
                 let _ = sender.output(ComposerOutput::OpenSchedule);
             }
@@ -1119,6 +1161,10 @@ impl Component for Composer {
                 self.toggle_commands();
             }
             ComposerMsg::FindPeople(generation) => self.find_people(generation, &sender),
+            ComposerMsg::Mention(id) => {
+                self.mention(id);
+                widgets.composer_view.grab_focus();
+            }
             ComposerMsg::Accept(picked, how) => {
                 self.accept(picked, how, &sender);
                 widgets.composer_view.grab_focus();
@@ -1172,6 +1218,9 @@ impl Component for Composer {
             }
             ComposerCmd::Failed(error) => {
                 let _ = sender.output(ComposerOutput::Toast(error));
+            }
+            ComposerCmd::SlowMode { chat_id, info } => {
+                self.slow_mode_changed(chat_id, &info, &sender);
             }
             ComposerCmd::OpenChat(chat_id) => {
                 let _ = sender.output(ComposerOutput::OpenChat(chat_id));
@@ -1407,6 +1456,7 @@ impl Composer {
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.chat_id = Some(chat_id);
         self.open_chat.set(chat_id);
+        self.load_slow_mode(sender);
         self.restore_draft(chat_id, sender);
         if !self.is_schedule && self.chat_is(|store, chat| bot::is_bot(store, chat.id)) {
             self.load_commands(sender);
@@ -1886,7 +1936,8 @@ impl Composer {
                 Some(parse_markdown(caption, id).await)
             };
             // One after another, so they arrive in this order; only the first is a reply.
-            for mut contents in attachments.into_messages(caption) {
+            let messages = gio::spawn_blocking(move || attachments.into_messages(caption)).await;
+            for mut contents in messages.map_err(|_| attach::unreadable())? {
                 let (topic, reply, options) = (topic.clone(), reply.take(), options.clone());
                 if contents.len() > 1 {
                     functions::send_message_album(chat_id, topic, reply, options, contents, id)

@@ -15,9 +15,10 @@ use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::custom_emoji;
 use crate::components::receipt;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
-use crate::components::widgets::{MenuEntry, add_context_menu, fill_menu};
+use crate::components::widgets::{MenuEntry, add_context_menu_with, fill_menu};
 use crate::features::chat_removal;
 use crate::features::media;
+use crate::features::mute;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
 use crate::modules::communities;
@@ -325,7 +326,15 @@ impl RelmListItem for ChatRow {
         tile.add_subtitle_end(&badge);
 
         let menu = gio::Menu::new();
-        add_context_menu(&tile.root, &menu);
+        let _ = add_context_menu_with(
+            &tile.root,
+            &menu,
+            |_, _| {},
+            |menu| {
+                mute::attach_to(menu, "chat.mute");
+                mute::attach_to(menu, "topic.mute");
+            },
+        );
 
         (
             tile.root.clone(),

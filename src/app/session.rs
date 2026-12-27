@@ -330,6 +330,7 @@ impl App {
     /// Everything on screen that belongs to an account.
     fn reset_session(&mut self, window: &adw::ApplicationWindow) {
         viewer::dismiss();
+        viewer::pip::close();
         self.is_ready = false;
         self.open_chat = None;
         self.shows_chat = false;

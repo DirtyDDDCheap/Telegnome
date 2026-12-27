@@ -3,10 +3,10 @@
 use gettextrs::gettext;
 use relm4::gtk::{self, glib, prelude::*};
 
-use super::bar::popover_button;
 use super::queue::Order;
 use super::{Repeat, Status, Track};
 use crate::components::cover::Cover;
+use crate::components::sound_controls::popover_button;
 use crate::components::widgets::icon_button;
 use crate::libs::format::format_duration;
 

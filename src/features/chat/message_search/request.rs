@@ -110,7 +110,7 @@ pub async fn first_message_of(chat_id: i64, days: &DayRange) -> Result<Option<i6
     Ok(Some(newest.map_or(before.id, |message| message.id)))
 }
 
-async fn last_message_by(chat_id: i64, date: i32) -> Result<Option<Message>, TdError> {
+pub async fn last_message_by(chat_id: i64, date: i32) -> Result<Option<Message>, TdError> {
     let found = functions::get_chat_message_by_date(chat_id, date, tdlib::client_id()).await;
     match found {
         Ok(enums::Message::Message(message)) => Ok(Some(message)),

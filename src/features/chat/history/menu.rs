@@ -31,6 +31,7 @@ const ENTRIES: &[EntryOf] = &[
     reply_elsewhere,
     copy,
     copy_image,
+    copy_link,
     save_as,
     save_gif,
     transcribe,
@@ -40,8 +41,10 @@ const ENTRIES: &[EntryOf] = &[
     forward,
     profile,
     retract_vote,
+    stop_poll,
     select,
     edit,
+    report,
     delete,
     emoji_sets,
 ];
@@ -105,6 +108,22 @@ fn profile(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
 fn retract_vote(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     let has_vote = row.card.as_ref().is_some_and(Card::can_retract_vote);
     item(gettext("Retract Vote"), "msg.retract-vote", row).filter(|_| has_vote)
+}
+
+fn stop_poll(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let is_open = matches!(&row.card, Some(Card::Poll(poll)) if !poll.is_closed);
+    let is_own = row.is_outgoing && row.forwarded_from.is_none();
+    let can_stop = is_open && is_own && row.scheduled.is_none() && !row.is_unsent();
+    item(gettext("Stop Poll"), "msg.stop-poll", row).filter(|_| can_stop)
+}
+
+fn report(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    item(gettext("Report"), "msg.report", row).filter(|_| row.can_report)
+}
+
+fn copy_link(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let has_link = row.has_link && !row.is_unsent();
+    item(gettext("Copy Message Link"), "msg.copy-link", row).filter(|_| has_link)
 }
 
 fn copy(
@@ -213,6 +232,18 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         msg: HistoryMsg::ReplyElsewhere,
     },
     IdAction {
+        name: "copy-link",
+        msg: HistoryMsg::CopyLink,
+    },
+    IdAction {
+        name: "stop-poll",
+        msg: HistoryMsg::StopPoll,
+    },
+    IdAction {
+        name: "report",
+        msg: HistoryMsg::Report,
+    },
+    IdAction {
         name: "copy-image",
         msg: HistoryMsg::CopyImage,
     },
@@ -231,6 +262,18 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "person",
         msg: |id| HistoryMsg::ShowPerson(sender_of(id)),
+    },
+    IdAction {
+        name: "write-to",
+        msg: HistoryMsg::WriteTo,
+    },
+    IdAction {
+        name: "mention",
+        msg: HistoryMsg::Mention,
+    },
+    IdAction {
+        name: "search-from",
+        msg: HistoryMsg::SearchFrom,
     },
     IdAction {
         name: "open-media",

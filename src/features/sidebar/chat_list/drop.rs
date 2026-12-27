@@ -95,7 +95,7 @@ fn hover(chat_id: i64, row: &gtk::Widget, on_open: Rc<impl Fn(i64) + 'static>) -
 }
 
 /// The chat's id and the list's own widget of its row. Rows carry the id as their name.
-fn chat_at(list: &gtk::Widget, x: f64, y: f64) -> Option<(i64, gtk::Widget)> {
+pub(super) fn chat_at(list: &gtk::Widget, x: f64, y: f64) -> Option<(i64, gtk::Widget)> {
     let picked = list.pick(x, y, gtk::PickFlags::DEFAULT)?;
     let row = std::iter::successors(Some(picked), gtk::Widget::parent)
         .find(|widget| widget.parent().as_ref() == Some(list))?;

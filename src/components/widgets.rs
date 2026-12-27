@@ -72,10 +72,13 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
 }
 
 /// The design's icon for a menu action; actions without one show their label only.
-fn menu_icon(action: &str) -> Option<&'static str> {
+pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
         "chat.pin" | "topic.pin" => "ggram-pin-symbolic",
-        "chat.mute" | "header.mute" | "topic.mute" | "community.mute" => "ggram-bell-symbolic",
+        "chat.mute" | "header.mute" | "topic.mute" => "ggram-muted-symbolic",
+        "chat.unmute" | "header.unmute" | "topic.unmute" | "community.mute" => {
+            "ggram-bell-symbolic"
+        }
         "chat.read" | "topic.read" | "attention.read-mentions" | "attention.read-reactions" => {
             "ggram-double-check-symbolic"
         }
@@ -95,7 +98,7 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "community-list.remove" => "ggram-close-symbolic",
         "topic.close" => "ggram-lock-symbolic",
         "topic.hide" | "topics.general" => "ggram-eye-symbolic",
-        "topic.link" => "ggram-link-symbolic",
+        "topic.link" | "msg.copy-link" => "ggram-link-symbolic",
         "topic.delete" => "ggram-delete-symbolic",
         "topics.messages" | "header.topics" => "ggram-chats-symbolic",
         "header.info" | "topics.info" => "ggram-info-symbolic",
@@ -115,6 +118,12 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.copy-transcript" => "ggram-copy-symbolic",
         "msg.save-gif" | "msg.save-as" => "ggram-download-symbolic",
         "msg.pin" | "msg.unpin" => "ggram-pin-symbolic",
+        "msg.person" | "msg.profile" => "ggram-person-symbolic",
+        "msg.write-to" => "ggram-chats-symbolic",
+        "msg.mention" => "ggram-mention-symbolic",
+        "msg.search-from" => "ggram-search-symbolic",
+        "msg.stop-poll" => "ggram-stop-symbolic",
+        "msg.report" => "ggram-report-symbolic",
         "msg.forward" => "ggram-forward-symbolic",
         "msg.select" => "ggram-select-symbolic",
         "msg.edit" => "ggram-edit-symbolic",
@@ -273,18 +282,8 @@ pub fn popup_menu(
     content.append(&slot);
     content.append(&items);
 
-    let popover = gtk::Popover::builder()
-        .child(&content)
-        .has_arrow(false)
-        .halign(gtk::Align::Start)
-        .css_classes(["message-menu"])
-        .build();
-    popover.set_parent(parent);
-    popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    popover.connect_closed(|popover| {
-        let popover = popover.clone();
-        glib::idle_add_local_once(move || popover.unparent());
-    });
+    let popover = menu_popover(parent, x, y);
+    popover.set_child(Some(&content));
 
     for index in 0..menu.n_items() {
         let Some(action) = menu
@@ -318,6 +317,38 @@ pub fn popup_menu(
     on_open(&parts);
     parts.popover.popup();
     Some(parts.popover)
+}
+
+/// A menu's card with something else than lines in it. `fill` gets the menu.
+pub fn popup_card(
+    parent: &gtk::Widget,
+    (x, y): (f64, f64),
+    content: &impl IsA<gtk::Widget>,
+    fill: impl FnOnce(&gtk::Popover),
+) {
+    let card = gtk::Box::builder()
+        .css_classes(["menu-card", "menu-items"])
+        .build();
+    card.append(content);
+    let popover = menu_popover(parent, x, y);
+    popover.set_child(Some(&card));
+    fill(&popover);
+    popover.popup();
+}
+
+fn menu_popover(parent: &gtk::Widget, x: f64, y: f64) -> gtk::Popover {
+    let popover = gtk::Popover::builder()
+        .has_arrow(false)
+        .halign(gtk::Align::Start)
+        .css_classes(["message-menu"])
+        .build();
+    popover.set_parent(parent);
+    popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    popover.connect_closed(|popover| {
+        let popover = popover.clone();
+        glib::idle_add_local_once(move || popover.unparent());
+    });
+    popover
 }
 
 fn is_destructive(action: &str) -> bool {
@@ -438,6 +469,14 @@ pub fn ask_before_closing(
             closing.force_close();
         });
     });
+}
+
+/// Fits an open dialog to its content again: on its own it keeps the height it opened with.
+pub fn refit(dialog: &adw::Dialog) {
+    if let Some(content) = dialog.child() {
+        let (_, height, ..) = content.measure(gtk::Orientation::Vertical, dialog.content_width());
+        dialog.set_content_height(height);
+    }
 }
 
 pub fn ask_before_discarding(
@@ -579,4 +618,17 @@ fn begin_window_move(drag: &gtk::GestureDrag, widget: &gtk::Widget) -> Option<()
     );
     drag.reset();
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// GTK only shows its sign for a missing picture, and nobody hears of it.
+    #[test]
+    fn the_app_has_all_its_icons() {
+        let list = include_str!("../../data/ggram.gresource.xml");
+        for file in std::fs::read_dir("data/icons").unwrap().flatten() {
+            let name = file.file_name().into_string().unwrap();
+            assert!(list.contains(&format!(">icons/{name}<")), "{name}");
+        }
+    }
 }

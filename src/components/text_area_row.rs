@@ -29,10 +29,13 @@ impl TextAreaRow {
             .valign(gtk::Align::Start)
             .margin_start(12)
             .margin_top(12)
+            .margin_bottom(12)
             .can_target(false)
             .build();
         let overlay = gtk::Overlay::builder().child(&view).build();
         overlay.add_overlay(&hint);
+        // An empty text view has no height until it is drawn for the first time.
+        overlay.set_measure_overlay(&hint, true);
         view.buffer().connect_changed(move |buffer| {
             hint.set_visible(buffer.char_count() == 0);
             let mut end = buffer.end_iter();
@@ -58,6 +61,10 @@ impl TextAreaRow {
 
     pub fn set_text(&self, text: &str) {
         self.view.buffer().set_text(text);
+    }
+
+    pub fn grab_focus(&self) {
+        self.view.grab_focus();
     }
 
     pub fn set_sensitive(&self, is_sensitive: bool) {

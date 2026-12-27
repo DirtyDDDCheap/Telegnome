@@ -6,7 +6,7 @@ use tdlib_rs::enums::{ConnectionState, Update};
 use super::App;
 use crate::features::chat::ChatPageMsg;
 use crate::features::communities as communities_ui;
-use crate::features::media;
+use crate::features::media::{self, viewer::pip};
 use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
@@ -55,6 +55,7 @@ impl App {
             Update::DeleteMessages(ref u) => {
                 if u.is_permanent {
                     player::forget(u.chat_id, &u.message_ids);
+                    pip::forget(u.chat_id, &u.message_ids);
                 }
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
@@ -64,7 +65,8 @@ impl App {
             | Update::MessageInteractionInfo(_)
             | Update::MessageContent(_)
             | Update::MessageEdited(_)
-            | Update::ForumTopicInfo(_) => {
+            | Update::ForumTopicInfo(_)
+            | Update::SupergroupFullInfo(_) => {
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
             Update::MessageUnreadReactions(_) | Update::MessageMentionRead(_) => {

@@ -11,7 +11,7 @@ use relm4::{
 };
 use tdlib_rs::enums::Update;
 use tdlib_rs::functions;
-use tdlib_rs::types::{Error, ForumTopic, ForumTopicInfo};
+use tdlib_rs::types::{Error, ForumTopic, ForumTopicInfo, UpdateSupergroupFullInfo};
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
@@ -26,6 +26,7 @@ use crate::features::members::{self, Group};
 use crate::features::picker::dock::Dock;
 use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
+use crate::features::strangers::StrangerBar;
 use crate::features::translate::bar::{self, TranslateBar};
 use crate::features::wallpaper::{self, Backdrop};
 use crate::libs::tdlib;
@@ -57,6 +58,7 @@ const SEARCH_SHOWN_CLASS: &str = "search-shown";
 const PLAYER_SHOWN_CLASS: &str = "player-shown";
 const REQUESTS_SHOWN_CLASS: &str = "requests-shown";
 const TRANSLATE_SHOWN_CLASS: &str = "translate-shown";
+const STRANGERS_SHOWN_CLASS: &str = "strangers-shown";
 
 pub struct ChatPage {
     store: SharedStore,
@@ -107,6 +109,7 @@ pub struct ChatPage {
     pending_compose: Option<(i64, ComposerMsg)>,
     drop_card: DropCard,
     requests: RequestBar,
+    strangers: StrangerBar,
     translate: TranslateBar,
     /// A message to show in a chat that is about to open.
     pending_jump: Option<(i64, Target)>,
@@ -273,6 +276,7 @@ impl Component for ChatPage {
                 add_top_bar: model.selection.widget(),
                 add_top_bar: model.search.widget(),
                 add_top_bar: &player_bar,
+                add_top_bar: &model.strangers.root,
                 add_top_bar: &model.requests.root,
                 add_top_bar: &model.translate.root,
 
@@ -425,6 +429,7 @@ impl Component for ChatPage {
 
         let opened = sender.input_sender().clone();
         let translated = opened.clone();
+        let (noticed, noticed_store) = (opened.clone(), store.clone());
         let model = ChatPage {
             store,
             chat_id: None,
@@ -458,6 +463,9 @@ impl Component for ChatPage {
             selection_actions: selection_actions.clone(),
             pending_compose: None,
             drop_card: DropCard::new(),
+            strangers: StrangerBar::new(noticed_store, move |text| {
+                noticed.emit(ChatPageMsg::Toast(text));
+            }),
             requests: RequestBar::new(move || opened.emit(ChatPageMsg::OpenRequests)),
             translate: TranslateBar::new(move |action| {
                 translated.emit(ChatPageMsg::Translate(action))
@@ -482,6 +490,7 @@ impl Component for ChatPage {
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
+        mirror_visibility(&model.strangers.root, &content, STRANGERS_SHOWN_CLASS);
         mirror_visibility(&model.requests.root, &content, REQUESTS_SHOWN_CLASS);
         mirror_visibility(&model.translate.root, &content, TRANSLATE_SHOWN_CLASS);
 
@@ -583,6 +592,13 @@ impl Component for ChatPage {
             ChatPageMsg::Td(update) => {
                 if let Update::ForumTopicInfo(u) = &*update {
                     self.on_topic_changed(&u.info);
+                }
+                match &*update {
+                    Update::MessageSendSucceeded(u) if Some(u.message.chat_id) == self.chat_id => {
+                        self.composer.emit(ComposerMsg::MessageSent);
+                    }
+                    Update::SupergroupFullInfo(u) => self.on_group_info(u),
+                    _ => {}
                 }
                 self.history.emit(HistoryMsg::Td(update));
             }
@@ -925,9 +941,20 @@ impl ChatPage {
         }
     }
 
+    fn on_group_info(&self, update: &UpdateSupergroupFullInfo) {
+        let chat_id = self.store.borrow().chat_of_supergroup(update.supergroup_id);
+        if let Some(chat_id) = chat_id.filter(|id| Some(*id) == self.chat_id) {
+            self.composer.emit(ComposerMsg::SlowMode {
+                chat_id,
+                info: Box::new(update.supergroup_full_info.clone()),
+            });
+        }
+    }
+
     fn update_requests(&self) {
         let chat_id = self.chat_id.filter(|_| !self.is_part());
         self.requests.show(&self.store.borrow(), chat_id);
+        self.strangers.show(chat_id);
     }
 
     fn open_requests(&self, sender: &ComponentSender<Self>) {
@@ -1099,6 +1126,11 @@ impl ChatPage {
             }
             HistoryOutput::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), sender);
+            }
+            HistoryOutput::Mention(id) => self.composer.emit(ComposerMsg::Mention(id)),
+            HistoryOutput::SearchFrom(member) => {
+                self.search(sender);
+                self.search.emit(ChatSearchMsg::From(Some(member)));
             }
             HistoryOutput::Edit(target) => self.composer.emit(ComposerMsg::Edit(target)),
             HistoryOutput::Pin(message_id) => self.pinned.emit(PinnedMsg::Pin(message_id)),

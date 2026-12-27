@@ -40,7 +40,7 @@ use crate::features::sidebar::{
     quick_switcher, recent_switcher,
 };
 use crate::libs::tdlib::{fire, run};
-use crate::libs::{paths, recorder, tdlib, video_note};
+use crate::libs::{paths, recorder, tdlib, video_clip, video_note};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use accounts::Accounts;
@@ -455,6 +455,7 @@ impl Component for App {
         for directory in [
             recorder::DIRECTORY,
             video_note::DIRECTORY,
+            video_clip::DIRECTORY,
             composer::paste::DIRECTORY,
             crop::DIRECTORY,
         ] {
@@ -639,6 +640,7 @@ impl Component for App {
                 }
             }
             AppMsg::Lock if lock::is_set() => {
+                viewer::pip::close();
                 let input = sender.input_sender().clone();
                 lock::lock(root, move |event| input.emit(AppMsg::Unlock(event)));
             }
@@ -893,6 +895,7 @@ impl Component for App {
                     .iter()
                     .for_each(|message| self.remember_scheduled(message));
             }
+            AppMsg::Record if viewer::turn_shown() => {}
             AppMsg::Record if self.is_chat_seen(&widgets.split_view) => {
                 self.chat_page.emit(ChatPageMsg::Record);
             }

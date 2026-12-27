@@ -1,4 +1,4 @@
-mod request;
+pub mod request;
 mod row;
 mod sender_picker;
 

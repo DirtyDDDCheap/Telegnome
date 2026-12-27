@@ -4,11 +4,13 @@ use std::future::Future;
 use std::rc::Rc;
 
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu, id_actions};
+use crate::features::mute;
 use crate::libs::tdlib::TdError;
 use crate::modules::chats;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 use relm4::gtk::gio;
+use relm4::gtk::gio::prelude::ActionMapExt;
 use tdlib_rs::enums::ChatList;
 
 /// The list the sidebar shows; the pin item acts on it.
@@ -38,6 +40,10 @@ const ACTIONS: &[IdAction<Action>] = &[
     },
     IdAction {
         name: "mute",
+        msg: Action::Mute,
+    },
+    IdAction {
+        name: "unmute",
         msg: Action::Mute,
     },
     IdAction {
@@ -76,7 +82,11 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &
             } else {
                 gettext("Mute")
             },
-            "chat.mute",
+            if state.is_muted {
+                "chat.unmute"
+            } else {
+                "chat.mute"
+            },
         ),
         entry(
             if state.has_unread {
@@ -106,13 +116,26 @@ pub fn row_actions(
     on_error: impl Fn(String) + 'static,
 ) -> gio::SimpleActionGroup {
     let on_error = Rc::new(on_error);
-    id_actions(ACTIONS, move |action| {
+    let mute = {
+        let (store, on_error) = (store.clone(), on_error.clone());
+        mute::action(move |chat_id, seconds| {
+            let chats = &store.borrow().chats;
+            let Some(chat) = chats.get(&chat_id) else {
+                return;
+            };
+            let settings = chat.notification_settings.clone();
+            spawn(chats::mute_for(chat_id, settings, seconds), &on_error);
+        })
+    };
+    let actions = id_actions(ACTIONS, move |action| {
         if let Action::Folders(chat_id) = action {
             on_folders(chat_id);
         } else {
             run(&store, &shown_list.borrow(), action, &on_error);
         }
-    })
+    });
+    actions.add_action(&mute);
+    actions
 }
 
 fn run(
@@ -128,10 +151,13 @@ fn run(
                 return;
             };
             let is_pinned = store::is_pinned(chat, list);
-            spawn(
-                chats::set_pinned(list.clone(), chat_id, !is_pinned),
-                on_error,
-            );
+            let (list, on_error) = (list.clone(), on_error.clone());
+            relm4::spawn_local(async move {
+                let result = chats::set_pinned(list.clone(), chat_id, !is_pinned).await;
+                if let Err(error) = result {
+                    on_error(pin_failure(&list, error.to_string()).await);
+                }
+            });
         }
         Action::Mute(chat_id) => {
             let Some(chat) = store.chats.get(&chat_id) else {
@@ -178,6 +204,21 @@ fn run(
             spawn(chats::set_archived(chat_id, !is_archived), on_error);
         }
         Action::Folders(_) => {}
+    }
+}
+
+async fn pin_failure(list: &ChatList, error: String) -> String {
+    let is_full = error.contains("maximum number");
+    match chats::pinned_max(list).await.filter(|_| is_full) {
+        Some(max) if matches!(list, ChatList::Folder(_)) => gettext(
+            "Sorry, a folder can't have more than {count} chosen chats, and pinned chats count as well.",
+        )
+        .replace("{count}", &max.to_string()),
+        Some(max) => gettext(
+            "Sorry, you can't pin more than {count} chats to the top. Unpin some of the pinned ones first.",
+        )
+        .replace("{count}", &max.to_string()),
+        None => error,
     }
 }
 

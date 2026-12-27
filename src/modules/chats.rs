@@ -7,11 +7,20 @@ use crate::libs::tdlib::{MUTE_FOREVER_S, TdError, call};
 
 pub async fn set_muted(
     chat_id: i64,
-    mut settings: ChatNotificationSettings,
+    settings: ChatNotificationSettings,
     is_muted: bool,
 ) -> Result<(), TdError> {
+    let seconds = if is_muted { MUTE_FOREVER_S } else { 0 };
+    mute_for(chat_id, settings, seconds).await
+}
+
+pub async fn mute_for(
+    chat_id: i64,
+    mut settings: ChatNotificationSettings,
+    seconds: i32,
+) -> Result<(), TdError> {
     settings.use_default_mute_for = false;
-    settings.mute_for = if is_muted { MUTE_FOREVER_S } else { 0 };
+    settings.mute_for = seconds;
     call(functions::set_chat_notification_settings(
         chat_id,
         settings,
@@ -49,6 +58,17 @@ pub async fn set_pinned(list: ChatList, chat_id: i64, is_pinned: bool) -> Result
         tdlib::client_id(),
     ))
     .await
+}
+
+/// How many chats Telegram lets this account pin in a list; more with Premium.
+pub async fn pinned_max(list: &ChatList) -> Option<i64> {
+    let option = match list {
+        ChatList::Main => "pinned_chat_count_max",
+        ChatList::Archive => "pinned_archived_chat_count_max",
+        // Pinned chats count as chosen ones there.
+        ChatList::Folder(_) => "chat_folder_chosen_chat_count_max",
+    };
+    tdlib::option_integer(option).await
 }
 
 pub async fn set_archived(chat_id: i64, is_archived: bool) -> Result<(), TdError> {

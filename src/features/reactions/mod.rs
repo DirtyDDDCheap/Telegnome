@@ -1,8 +1,11 @@
 mod effect;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::{gdk, gio, glib, graphene};
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{
     AvailableReactions, ChatAvailableReactions, ChatType, MessageSender, ReactionType,
@@ -16,6 +19,7 @@ use tdlib_rs::types::{
 use crate::components::custom_emoji::CustomEmoji;
 use crate::components::faces::{self, Face, MAX_FACES};
 use crate::features::picker::reaction_chooser;
+use crate::features::readers;
 use crate::libs::emoji::as_picture;
 use crate::libs::tdlib;
 use crate::modules::permissions::is_channel;
@@ -80,6 +84,8 @@ pub struct Reaction {
     pub is_chosen: bool,
     /// Everybody behind the reaction, in place of the count; empty where the count shows.
     pub faces: Vec<Face>,
+    /// Telegram tells who left it.
+    pub has_list: bool,
 }
 
 /// Paid reactions have no pill.
@@ -104,6 +110,7 @@ pub fn from_info(
                     .iter()
                     .map(|sender| Face::of(store, sender))
                     .collect(),
+                has_list: reactions.can_get_added_reactions,
             })
         })
         .collect()
@@ -216,6 +223,33 @@ struct Pill {
     picture: CustomEmoji,
     label: gtk::Label,
     faces: gtk::Box,
+    /// The message and the reaction whose people a right click lists.
+    listed: Rc<RefCell<Option<Listed>>>,
+}
+
+type Listed = ((i64, i64), Symbol);
+
+/// Nothing is claimed where nobody is told: the click is for the message then.
+fn list_on_right_click(button: &gtk::Button, listed: Rc<RefCell<Option<Listed>>>) {
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    click.connect_pressed(move |click, _, x, y| {
+        // A button would take the clicks on what hangs on it.
+        let place = click.widget().and_then(|button| {
+            let row = button.parent()?;
+            let point = graphene::Point::new(x as f32, y as f32);
+            Some((button.compute_point(&row, &point)?, row))
+        });
+        let listed = listed.borrow().clone();
+        if let (Some((point, row)), Some((message, symbol))) = (place, listed) {
+            click.set_state(gtk::EventSequenceState::Claimed);
+            let point = (f64::from(point.x()), f64::from(point.y()));
+            readers::popup_reaction(&row, message, symbol.into_type(), point);
+        }
+    });
+    button.add_controller(click);
 }
 
 impl Pill {
@@ -231,16 +265,23 @@ impl Pill {
             .css_classes(["reaction-pill"])
             .child(&content)
             .build();
+        let listed: Rc<RefCell<Option<Listed>>> = Rc::default();
+        list_on_right_click(&button, listed.clone());
         Self {
             button,
             picture,
             label,
             faces,
+            listed,
         }
     }
 
-    fn bind(&self, message_id: i64, reaction: Option<&Reaction>) {
+    fn bind(&self, (chat_id, message_id): (i64, i64), reaction: Option<&Reaction>) {
         self.button.set_visible(reaction.is_some());
+        let listed = reaction
+            .filter(|reaction| reaction.has_list)
+            .map(|reaction| ((chat_id, message_id), reaction.symbol.clone()));
+        self.listed.replace(listed);
         let Some(reaction) = reaction else {
             self.button.set_action_name(None);
             self.picture.clear();
@@ -306,7 +347,7 @@ impl Pills {
         }
     }
 
-    pub fn bind(&mut self, message_id: i64, reactions: &[Reaction], align: gtk::Align) {
+    pub fn bind(&mut self, message: (i64, i64), reactions: &[Reaction], align: gtk::Align) {
         self.root.set_visible(!reactions.is_empty());
         self.root.set_halign(align);
         while self.pills.len() < reactions.len() {
@@ -315,7 +356,7 @@ impl Pills {
             self.pills.push(pill);
         }
         for (index, pill) in self.pills.iter().enumerate() {
-            pill.bind(message_id, reactions.get(index));
+            pill.bind(message, reactions.get(index));
         }
     }
 }

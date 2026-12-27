@@ -24,7 +24,8 @@ use crate::components::topic_icon::TopicMark;
 use crate::components::widgets::{
     MenuEntry, MenuParts, confirm, fill_menu, icon_button, id_actions, plain_actions, popup_menu,
 };
-use crate::libs::tdlib::{MUTE_FOREVER_S, TdError, call, client_id};
+use crate::features::mute;
+use crate::libs::tdlib::{TdError, call, client_id};
 use crate::modules::store::{self, SharedStore};
 use menu::Powers;
 use state::{Change, Topics};
@@ -100,7 +101,8 @@ pub enum TopicListMsg {
     ShowGeneral,
     Info,
     Pin(i64),
-    Mute(i64),
+    /// The topic and the seconds.
+    MuteFor(i64, i32),
     Read(i64),
     Edit(i64),
     CloseTopic(i64),
@@ -226,6 +228,10 @@ impl Component for TopicList {
         };
         let input = sender.input_sender().clone();
         let actions = id_actions(menu::ACTIONS, move |msg| input.emit(msg));
+        let input = sender.input_sender().clone();
+        actions.add_action(&mute::action(move |id, seconds| {
+            input.emit(TopicListMsg::MuteFor(id, seconds));
+        }));
         root.insert_action_group("topic", Some(&actions));
         let widgets = view_output!();
 
@@ -364,12 +370,11 @@ impl Component for TopicList {
                     client_id(),
                 ))
             }),
-            TopicListMsg::Mute(id) => {
-                let is_muted = self.topic(id).is_some_and(|topic| self.is_muted(topic));
+            TopicListMsg::MuteFor(id, seconds) => {
                 self.change(id, &sender, move |topic| {
                     let mut settings = topic.notification_settings;
                     settings.use_default_mute_for = false;
-                    settings.mute_for = if is_muted { 0 } else { MUTE_FOREVER_S };
+                    settings.mute_for = seconds;
                     call(functions::set_forum_topic_notification_settings(
                         topic.info.chat_id,
                         topic.info.forum_topic_id,
@@ -613,12 +618,6 @@ impl TopicList {
 
     fn topic(&self, id: i64) -> Option<&ForumTopic> {
         self.topics.get(i32::try_from(id).ok()?)
-    }
-
-    fn is_muted(&self, topic: &ForumTopic) -> bool {
-        let store = self.store.borrow();
-        let chat = store.chats.get(&topic.info.chat_id);
-        chat.is_some_and(|chat| store.is_muted(&as_chat(chat, topic)))
     }
 
     fn selected_id(&self) -> Option<i32> {

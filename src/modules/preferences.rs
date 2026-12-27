@@ -157,6 +157,7 @@ pub struct Preferences {
     /// The speeds and the volume of the player, in percent.
     pub music_rate: i32,
     pub voice_rate: i32,
+    pub video_rate: i32,
     pub volume: i32,
     pub autoplay_gifs: bool,
     /// Where messages are translated to: a code of Telegram's, empty for the app's language.
@@ -183,6 +184,7 @@ impl Default for Preferences {
             records_video: false,
             music_rate: 100,
             voice_rate: 100,
+            video_rate: 100,
             volume: 100,
             autoplay_gifs: true,
             translate_to: String::new(),
@@ -245,6 +247,9 @@ pub fn load() -> Preferences {
         voice_rate: file
             .integer(PLAYER, "voice-rate")
             .unwrap_or(defaults.voice_rate),
+        video_rate: file
+            .integer(PLAYER, "video-rate")
+            .unwrap_or(defaults.video_rate),
         volume: file.integer(PLAYER, "volume").unwrap_or(defaults.volume),
         autoplay_gifs: file
             .boolean(DATA, "autoplay-gifs")
@@ -287,6 +292,7 @@ pub fn save(preferences: &Preferences) {
     file.set_boolean(WINDOW, "records-video", preferences.records_video);
     file.set_integer(PLAYER, "music-rate", preferences.music_rate);
     file.set_integer(PLAYER, "voice-rate", preferences.voice_rate);
+    file.set_integer(PLAYER, "video-rate", preferences.video_rate);
     file.set_integer(PLAYER, "volume", preferences.volume);
     file.set_boolean(DATA, "autoplay-gifs", preferences.autoplay_gifs);
     file.set_string(DATA, "translate-to", &preferences.translate_to);

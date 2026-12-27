@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::{gdk, gio, glib, graphene};
 use relm4::typed_view::list::RelmListItem;
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{MessageContent, MessageSchedulingState, MessageSender};
@@ -28,13 +28,16 @@ use tdlib_rs::types::{File, FormattedText, TextQuote};
 use crate::components::avatar;
 use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
+use crate::components::links;
 use crate::components::spoiler::{self, Hidden};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
+use crate::features::forward;
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind, Preview};
+use crate::features::members::person_menu;
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
@@ -57,6 +60,9 @@ const BUBBLE_MAX_WIDTH: i32 = 520;
 /// On the rows of messages that can be answered.
 pub const CAN_REPLY_CLASS: &str = "can-reply";
 const EDGE_MARGIN: i32 = 16;
+const PRESS_DAY_ACTION: &str = "msg.press-day";
+/// Takes the id of the message and the seconds.
+const PLAY_AT_ACTION: &str = "msg.play-at";
 /// The bubble's margin in the CSS.
 const TAIL_WIDTH: i32 = 8;
 /// See the text label's `width_chars`.
@@ -182,6 +188,9 @@ pub struct MessageRow {
     pub can_reply: bool,
     /// Protected chats can't forward their messages.
     pub can_forward: bool,
+    /// A link can lead to it: in supergroups and channels.
+    pub has_link: bool,
+    pub can_report: bool,
     pub receipt: Receipt,
     /// First message of its day: shows the day separator.
     pub starts_day: bool,
@@ -696,8 +705,14 @@ impl RelmListItem for MessageRow {
                 // that is one word per line. 10 halved chat opening (make bench: 63 → 28 ms
                 // p95); 5 keeps most of the cost.
                 set_width_chars: MIN_WIDTH_CHARS,
-                connect_activate_link => |label, uri| {
-                    let _ = label.activate_action("msg.link", Some(&uri.to_variant()));
+                connect_activate_link[row = shown.clone()] => move |label, uri| {
+                    let id = row.borrow().as_ref().map(|row| row.id);
+                    let _ = match (links::time(uri), id) {
+                        (Some(seconds), Some(id)) => {
+                            label.activate_action(PLAY_AT_ACTION, Some(&(id, seconds).to_variant()))
+                        }
+                        _ => label.activate_action("msg.link", Some(&uri.to_variant())),
+                    };
                     glib::Propagation::Stop
                 },
             }
@@ -991,11 +1006,12 @@ impl RelmListItem for MessageRow {
                 let (reaction_target, shown) = (reaction_target.clone(), shown.clone());
                 move |menu| {
                     reactions::open_quick_row(&menu.popover, &menu.slot, reaction_target.get());
+                    forward::submenu::attach_to(&menu.items);
                     if let Some(row) = shown.borrow().as_ref()
                         && (row.is_outgoing || !row.reactions.is_empty())
                     {
                         let message = (row.chat_id, row.id);
-                        readers::add_menu_line(&menu.popover, &menu.items, message);
+                        readers::add_menu_line(&menu.items, message);
                     }
                 }
             },
@@ -1004,6 +1020,8 @@ impl RelmListItem for MessageRow {
         for sender in [avatar.upcast_ref::<gtk::Widget>(), author.upcast_ref()] {
             add_click(sender, message_id.clone(), "msg.profile");
         }
+        add_day_click(&day, shown.clone());
+        add_person_menu(&avatar, &row, shown.clone());
         add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
         let light = Light {
             line: line.clone(),
@@ -1306,7 +1324,9 @@ impl RelmListItem for MessageRow {
             .set_visible(!has_stamp && !(is_list && !has_text));
         widgets.stats.show(self);
         widgets.aside.keep_picture_size();
-        widgets.pills.bind(self.id, &self.reactions, own_align);
+        widgets
+            .pills
+            .bind((self.chat_id, self.id), &self.reactions, own_align);
         // Under the bubble, not under its tail.
         let tail = if is_list { 0 } else { TAIL_WIDTH };
         let below: [&gtk::Widget; 2] = [
@@ -1366,6 +1386,54 @@ fn clicked(mut row: MessageRow, picture: Option<i64>) -> Clicked {
         is_picture: picture.is_some(),
         has_selection,
     }
+}
+
+/// Where a click is in the history's view, for what opens there.
+pub fn place_in_history(click: &gtk::GestureClick, x: f64, y: f64) -> Option<(f64, f64)> {
+    let label = click.widget()?;
+    let view = label.ancestor(gtk::ScrolledWindow::static_type());
+    // The date that stays on top is beside the list, not in it.
+    let view = view.or_else(|| label.parent())?;
+    let place = label.compute_point(&view, &graphene::Point::new(x as f32, y as f32))?;
+    Some((place.x().into(), place.y().into()))
+}
+
+fn add_day_click(day: &gtk::Label, shown: Rc<RefCell<Option<MessageRow>>>) {
+    day.set_cursor_from_name(Some("pointer"));
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |click, _, x, y| {
+        let date = shown.borrow().as_ref().map(|row| i64::from(row.date_unix));
+        if let (Some(day), Some(date), Some((x, y))) =
+            (click.widget(), date, place_in_history(click, x, y))
+        {
+            let _ = day.activate_action(PRESS_DAY_ACTION, Some(&(date, x, y).to_variant()));
+        }
+    });
+    day.add_controller(click);
+}
+
+/// The menu hangs on the row: the photo lays out only itself.
+fn add_person_menu(avatar: &adw::Avatar, row: &gtk::Box, shown: Rc<RefCell<Option<MessageRow>>>) {
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .build();
+    let row = row.downgrade();
+    click.connect_pressed(move |click, _, x, y| {
+        let (Some(avatar), Some(row)) = (click.widget(), row.upgrade()) else {
+            return;
+        };
+        let shown = shown.borrow();
+        let Some(message) = shown.as_ref().filter(|message| message.shows_author) else {
+            return;
+        };
+        let point = graphene::Point::new(x as f32, y as f32);
+        if let Some(place) = avatar.compute_point(&row, &point) {
+            click.set_state(gtk::EventSequenceState::Claimed);
+            let place = (f64::from(place.x()), f64::from(place.y()));
+            person_menu::popup(row.upcast_ref(), message.chat_id, &message.sender, place);
+        }
+    });
+    avatar.add_controller(click);
 }
 
 fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static str) {

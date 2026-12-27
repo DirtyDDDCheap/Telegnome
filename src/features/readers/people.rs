@@ -1,12 +1,11 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::Duration;
 
 use relm4::adw;
 use relm4::adw::prelude::*;
-use relm4::gtk::{self, gdk, glib};
-use tdlib_rs::enums;
+use relm4::gtk::{self, glib};
+use tdlib_rs::enums::{self, ReactionType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{AddedReactions, MessageViewer};
 
@@ -14,6 +13,8 @@ use super::Known;
 use crate::components::avatar;
 use crate::components::custom_emoji::CustomEmoji;
 use crate::components::faces::{Face, MAX_FACES};
+use crate::components::submenu::Lines;
+use crate::components::widgets::popup_card;
 use crate::features::members::id_of;
 use crate::features::reactions::Symbol;
 use crate::libs::emoji::as_picture;
@@ -27,11 +28,6 @@ const AVATAR: i32 = 32;
 const EMOJI: i32 = 20;
 /// TDLib's largest page.
 const PAGE: i32 = 100;
-/// Time to move the pointer from the line over to the people.
-const CLOSE_DELAY: Duration = Duration::from_millis(300);
-/// Puts the last person level with the line, which sits this much above the end of its card
-/// and of the people's (`menu.css`).
-const LEVEL: i32 = 18;
 
 pub struct Person {
     /// Chats have negative ids, so they never meet a user's.
@@ -46,6 +42,8 @@ pub struct People {
     chat_id: i64,
     message_id: i64,
     has_reactions: bool,
+    /// Only those who left this one.
+    reaction: Option<ReactionType>,
     /// `None` where TDLib doesn't tell them.
     viewers: Option<Vec<MessageViewer>>,
     /// Where the next page of reactions starts; `None` while one loads and once all are here.
@@ -65,6 +63,7 @@ impl People {
             chat_id,
             message_id,
             has_reactions: known.reactions.is_some_and(|count| count > 0),
+            reaction: None,
             viewers,
             next: RefCell::new(Some(String::new())),
             reacted: RefCell::default(),
@@ -85,7 +84,7 @@ impl People {
 
         let mut people = Vec::new();
         if self.has_reactions
-            && let Ok(page) = added_reactions(self.chat_id, self.message_id, offset).await
+            && let Ok(page) = self.added_reactions(offset).await
         {
             for reaction in page.reactions {
                 let id = id_of(&reaction.sender_id);
@@ -115,14 +114,79 @@ impl People {
         people
     }
 
-    /// Opens the people beside the menu's line, when the pointer is on it or it is activated.
-    pub fn attach(
+    async fn added_reactions(&self, offset: String) -> Result<AddedReactions, TdError> {
+        let request = functions::get_message_added_reactions(
+            self.chat_id,
+            self.message_id,
+            self.reaction.clone(),
+            offset,
+            PAGE,
+            client_id(),
+        );
+        let enums::AddedReactions::AddedReactions(page) = call(request).await?;
+        Ok(page)
+    }
+
+    /// Puts the people into a submenu. More of them load at its end.
+    pub fn fill(self, lines: &Lines, first: Vec<Person>) {
+        lines.scrolled.set_width_request(WIDTH);
+        self.list_in(&lines.list, &lines.scrolled, &lines.menu, first);
+    }
+
+    fn list_in(
         self,
-        line: &gtk::Button,
+        list: &gtk::Box,
+        scrolled: &gtk::ScrolledWindow,
         menu: &gtk::Popover,
-        items: &gtk::Box,
         first: Vec<Person>,
     ) {
+        let menu = menu.downgrade();
+        for person in first {
+            list.append(&row(person, &menu));
+        }
+        let (people, rows) = (Rc::new(self), list.downgrade());
+        scrolled.connect_edge_reached(move |_, edge| {
+            if edge != gtk::PositionType::Bottom {
+                return;
+            }
+            let (people, rows, menu) = (people.clone(), rows.clone(), menu.clone());
+            glib::spawn_future_local(async move {
+                for person in people.next_page().await {
+                    let Some(list) = rows.upgrade() else {
+                        return;
+                    };
+                    list.append(&row(person, &menu));
+                }
+            });
+        });
+    }
+}
+
+/// A menu of the people who left one reaction, once they are known.
+pub fn popup_reaction(
+    parent: &gtk::Widget,
+    (chat_id, message_id): (i64, i64),
+    reaction: ReactionType,
+    (x, y): (f64, f64),
+) {
+    let parent = parent.downgrade();
+    glib::spawn_future_local(async move {
+        let people = People {
+            chat_id,
+            message_id,
+            has_reactions: true,
+            reaction: Some(reaction),
+            viewers: None,
+            next: RefCell::new(Some(String::new())),
+            reacted: RefCell::default(),
+        };
+        let first = people.next_page().await;
+        let Some(parent) = parent.upgrade().filter(|parent| parent.is_mapped()) else {
+            return;
+        };
+        if first.is_empty() {
+            return;
+        }
         let list = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
@@ -133,133 +197,10 @@ impl People {
             .width_request(WIDTH)
             .child(&list)
             .build();
-        let card = gtk::Box::builder()
-            .css_classes(["menu-card", "menu-items"])
-            .build();
-        card.append(&scrolled);
-        // The menu around it holds the grab and closes both.
-        let submenu = gtk::Popover::builder()
-            .child(&card)
-            .has_arrow(false)
-            .autohide(false)
-            .position(gtk::PositionType::Right)
-            .valign(gtk::Align::End)
-            .css_classes(["message-menu"])
-            .build();
-        submenu.set_offset(0, LEVEL);
-        if let Some(holder) = line.parent() {
-            submenu.set_parent(&holder);
-        }
-        let shown = line.downgrade();
-        submenu.connect_visible_notify(move |submenu| {
-            let Some(line) = shown.upgrade() else {
-                return;
-            };
-            if submenu.is_visible() {
-                line.add_css_class("open");
-            } else {
-                line.remove_css_class("open");
-            }
-        });
-        line.update_property(&[gtk::accessible::Property::HasPopup(true)]);
-
-        let menu = menu.downgrade();
-        for person in first {
-            list.append(&row(person, &menu));
-        }
-        let people = Rc::new(self);
-        let (rows, loading_menu) = (list.downgrade(), menu.clone());
-        scrolled.connect_edge_reached(move |_, edge| {
-            if edge != gtk::PositionType::Bottom {
-                return;
-            }
-            let (people, rows, menu) = (people.clone(), rows.clone(), loading_menu.clone());
-            glib::spawn_future_local(async move {
-                for person in people.next_page().await {
-                    let Some(list) = rows.upgrade() else {
-                        return;
-                    };
-                    list.append(&row(person, &menu));
-                }
-            });
-        });
-
-        open_on_hover(line, items, &submenu, &card);
-        open_on_keys(line, &submenu, &list);
-    }
-}
-
-fn open_on_hover(line: &gtk::Button, items: &gtk::Box, submenu: &gtk::Popover, card: &gtk::Box) {
-    let on_line = gtk::EventControllerMotion::new();
-    let opening = submenu.downgrade();
-    on_line.connect_enter(move |_, _, _| {
-        if let Some(submenu) = opening.upgrade() {
-            submenu.popup();
-        }
-    });
-    line.add_controller(on_line.clone());
-    let on_card = gtk::EventControllerMotion::new();
-    card.add_controller(on_card.clone());
-
-    let on_items = gtk::EventControllerMotion::new();
-    let (closing, is_waiting) = (submenu.downgrade(), Rc::new(Cell::new(false)));
-    on_items.connect_motion(move |_, _, _| {
-        if on_line.contains_pointer() || is_waiting.replace(true) {
-            return;
-        }
-        let (on_line, on_card) = (on_line.clone(), on_card.clone());
-        let (closing, is_waiting) = (closing.clone(), is_waiting.clone());
-        glib::timeout_add_local_once(CLOSE_DELAY, move || {
-            is_waiting.set(false);
-            if !on_line.contains_pointer()
-                && !on_card.contains_pointer()
-                && let Some(submenu) = closing.upgrade()
-            {
-                submenu.popdown();
-            }
+        popup_card(&parent, (x, y), &scrolled, |menu| {
+            people.list_in(&list, &scrolled, menu, first);
         });
     });
-    items.add_controller(on_items);
-}
-
-fn open_on_keys(line: &gtk::Button, submenu: &gtk::Popover, list: &gtk::Box) {
-    let open = {
-        let (submenu, list) = (submenu.downgrade(), list.downgrade());
-        move || {
-            if let (Some(submenu), Some(list)) = (submenu.upgrade(), list.upgrade()) {
-                submenu.popup();
-                list.child_focus(gtk::DirectionType::TabForward);
-            }
-        }
-    };
-    line.connect_clicked({
-        let open = open.clone();
-        move |_| open()
-    });
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if key != gdk::Key::Right {
-            return glib::Propagation::Proceed;
-        }
-        open();
-        glib::Propagation::Stop
-    });
-    line.add_controller(keys);
-
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let (closing, line) = (submenu.downgrade(), line.downgrade());
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if !matches!(key, gdk::Key::Left | gdk::Key::Escape) {
-            return glib::Propagation::Proceed;
-        }
-        if let (Some(submenu), Some(line)) = (closing.upgrade(), line.upgrade()) {
-            line.grab_focus();
-            submenu.popdown();
-        }
-        glib::Propagation::Stop
-    });
-    submenu.add_controller(keys);
 }
 
 fn row(person: Person, menu: &glib::WeakRef<gtk::Popover>) -> gtk::Button {
@@ -365,21 +306,4 @@ async fn viewers(chat_id: i64, message_id: i64) -> Result<Vec<MessageViewer>, Td
     let request = functions::get_message_viewers(chat_id, message_id, client_id());
     let enums::MessageViewers::MessageViewers(viewers) = call(request).await?;
     Ok(viewers.viewers)
-}
-
-async fn added_reactions(
-    chat_id: i64,
-    message_id: i64,
-    offset: String,
-) -> Result<AddedReactions, TdError> {
-    let request = functions::get_message_added_reactions(
-        chat_id,
-        message_id,
-        None,
-        offset,
-        PAGE,
-        client_id(),
-    );
-    let enums::AddedReactions::AddedReactions(page) = call(request).await?;
-    Ok(page)
 }

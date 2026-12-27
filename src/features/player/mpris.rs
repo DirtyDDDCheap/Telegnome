@@ -9,6 +9,7 @@ use relm4::gtk::{gio, glib, prelude::*};
 
 use super::queue::Order;
 use super::{Repeat, Status};
+use crate::components::sound_controls::RATES;
 use crate::features::media::downloads::latest;
 
 const NAME: &str = "org.mpris.MediaPlayer2.telegnome";
@@ -259,8 +260,8 @@ fn player_property(name: &str) -> glib::Variant {
         "Metadata" => metadata(),
         "Volume" => super::volume().to_variant(),
         "Position" => microseconds(super::position()).to_variant(),
-        "MinimumRate" => super::RATES.0.to_variant(),
-        "MaximumRate" => super::RATES.1.to_variant(),
+        "MinimumRate" => RATES.0.to_variant(),
+        "MaximumRate" => RATES.1.to_variant(),
         "CanGoNext" => super::can_step(true).to_variant(),
         "CanGoPrevious" => super::can_step(false).to_variant(),
         "CanSeek" => matches!(status, Status::Playing | Status::Paused).to_variant(),

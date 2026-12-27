@@ -8,6 +8,9 @@ const ALLOWED_SCHEMES: [&str; 5] = ["http", "https", "tg", "mailto", "tel"];
 /// The scheme of a link that copies its text, for monospace parts of a message.
 const COPY_SCHEME: &str = "ggram-copy:";
 
+/// The scheme of a time in a text, in seconds.
+const TIME_SCHEME: &str = "ggram-time:";
+
 /// Someone a link leads to inside Telegram.
 #[derive(Debug, PartialEq)]
 pub enum Person {
@@ -26,6 +29,27 @@ pub fn copy_link(text: &str) -> String {
 pub fn text_to_copy(uri: &str) -> Option<String> {
     let text = uri.strip_prefix(COPY_SCHEME)?;
     glib::Uri::unescape_string(text, None).map(Into::into)
+}
+
+pub fn time_link(seconds: i32) -> String {
+    format!("{TIME_SCHEME}{seconds}")
+}
+
+/// The seconds of a [`time_link`].
+pub fn time(uri: &str) -> Option<i32> {
+    uri.strip_prefix(TIME_SCHEME)?.parse().ok()
+}
+
+/// The page of a video, for the sites that can start it later than at its beginning.
+pub fn at_time(url: &str, seconds: i32) -> String {
+    let is_youtube = ["youtube.com/", "youtu.be/"]
+        .iter()
+        .any(|site| url.contains(site));
+    if !is_youtube || url.contains('#') {
+        return url.to_owned();
+    }
+    let mark = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{mark}t={seconds}s")
 }
 
 pub fn user_link(user_id: i64) -> String {

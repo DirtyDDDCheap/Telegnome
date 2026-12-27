@@ -35,9 +35,15 @@ pub enum Purpose {
     Reminder,
     /// The end of an invite link.
     Expiry,
+    /// A chat stays silent until then.
+    Mute,
 }
 
 impl Purpose {
+    fn is_message(self) -> bool {
+        matches!(self, Self::Message | Self::Reminder)
+    }
+
     pub fn of_message(is_reminder: bool) -> Self {
         if is_reminder {
             Self::Reminder
@@ -77,8 +83,8 @@ pub fn present(
     relm4::spawn_local(async move {
         // Telegram repeats messages only for Premium accounts. Asked first: a dialog doesn't
         // grow for a row that appears later.
-        let can_repeat = question.purpose != Purpose::Expiry
-            && tdlib::option_bool("is_premium").await == Some(true);
+        let can_repeat =
+            question.purpose.is_message() && tdlib::option_bool("is_premium").await == Some(true);
         show(&parent, &question, can_repeat, on_pick);
     });
 }
@@ -103,6 +109,7 @@ fn show(
         Purpose::Message => gettext("Schedule Message"),
         Purpose::Reminder => gettext("Set a Reminder"),
         Purpose::Expiry => gettext("Expiry Date"),
+        Purpose::Mute => gettext("Mute"),
     };
     let send = gtk::Button::builder()
         .css_classes(["pill", "suggested-action"])
@@ -285,6 +292,7 @@ impl Form {
         send.set_sensitive(date.is_some());
         send.set_label(&match date {
             Some(_) if self.purpose == Purpose::Expiry => gettext("Set"),
+            Some(_) if self.purpose == Purpose::Mute => gettext("Mute"),
             Some(date) => send_label(date),
             None => gettext("This time has passed"),
         });

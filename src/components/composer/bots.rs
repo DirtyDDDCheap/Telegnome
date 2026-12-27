@@ -333,6 +333,29 @@ impl Composer {
         }
     }
 
+    pub(super) fn mention(&self, id: i64) {
+        let store = self.store.borrow();
+        let username = |chat| store.usernames(chat)?.active_usernames.first();
+        let mention = match store.users.get(&id) {
+            Some(user) => suggestions::Person::of(user).mention(),
+            None => match store.chats.get(&id).and_then(username) {
+                Some(username) => FormattedText {
+                    text: format!("@{username} "),
+                    entities: Vec::new(),
+                },
+                None => return,
+            },
+        };
+        drop(store);
+
+        let buffer = &self.text.buffer;
+        let mut before = buffer.iter_at_offset(buffer.cursor_position());
+        if before.backward_char() && !before.char().is_whitespace() {
+            buffer.insert_at_cursor(" ");
+        }
+        self.text.insert(&mention);
+    }
+
     fn finish_word(&self, text: &FormattedText) {
         let buffer = &self.text.buffer;
         let cursor = buffer.iter_at_offset(buffer.cursor_position());

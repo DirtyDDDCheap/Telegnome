@@ -32,21 +32,25 @@ use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
 use crate::components::spoiler;
 use crate::components::transition::Transition;
-use crate::components::widgets::{id_actions, plain_actions};
+use crate::components::widgets::{confirm, id_actions, plain_actions};
 use crate::features::bot::press::{self, Outcome, Pressed};
 use crate::features::bot::{self, inline_keyboard};
 use crate::features::chat::selection::Summary;
+use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
 use crate::features::location;
 use crate::features::media::{self, Media, MediaKind, save, viewer};
+use crate::features::members::sender_of;
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::proxy;
 use crate::features::reactions::{self, Pick, Reaction};
+use crate::features::report;
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
 use crate::features::translate::{self, bar};
+use crate::libs::day_range::DayRange;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
@@ -63,6 +67,7 @@ use translation::ChatTranslation;
 
 mod attention;
 mod cache;
+mod day_menu;
 mod delete;
 mod edit;
 pub mod jump;
@@ -74,6 +79,7 @@ mod schedule;
 mod source;
 mod swipe_reply;
 pub mod thread;
+mod time_stamp;
 mod translation;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
@@ -116,6 +122,8 @@ pub struct MessageHistory {
     looks_soon: bool,
     /// Day of the topmost visible message, pinned over the list while scrolled.
     sticky_day: String,
+    /// The date clicked last.
+    pressed_day: Option<DayRange>,
     cache: HistoryCache<MessageRow>,
     /// Deleted from the list, deleted in TDLib once the Undo toast ends.
     pending_delete: Option<PendingDelete>,
@@ -200,6 +208,18 @@ pub enum HistoryMsg {
         is_older: bool,
     },
     Forward(i64),
+    /// Picked in the menu: the message and the chat.
+    ForwardToChat((i64, i64)),
+    /// These take a sender's id.
+    WriteTo(i64),
+    Mention(i64),
+    SearchFrom(i64),
+    /// A click on a date between the messages, or on the one that stays on top.
+    PressDay(day_menu::Press),
+    PressStickyDay((f64, f64)),
+    CopyLink(i64),
+    StopPoll(i64),
+    Report(i64),
     ForwardTo {
         chat_id: i64,
         forward: Box<Forward>,
@@ -232,6 +252,7 @@ pub enum HistoryMsg {
     MediaAction(i64),
     /// A click on a link in a message.
     Link(String),
+    PlayAt(time_stamp::Stamp),
     /// A link to Telegram leads there.
     Follow {
         uri: String,
@@ -316,6 +337,9 @@ pub enum HistoryOutput {
         chat_id: i64,
         forward: Box<Forward>,
     },
+    /// Someone's user id.
+    Mention(i64),
+    SearchFrom(MessageSender),
     Edit(Box<EditTarget>),
     Pin(i64),
     Unpin(i64),
@@ -367,6 +391,10 @@ pub enum HistoryCmd {
         generation: u64,
         messages: Vec<Message>,
     },
+    PlayAt {
+        message: Box<Message>,
+        start: Duration,
+    },
     ReplyLoaded {
         chat_id: i64,
         message_id: i64,
@@ -401,6 +429,8 @@ pub enum HistoryCmd {
     },
     /// The path of a picture to copy.
     Image(String),
+    /// To the message that the user copies.
+    MessageLink(String),
     Notice(String),
     Failed(String),
     Done,
@@ -425,7 +455,14 @@ impl Component for MessageHistory {
             add_css_class: "sticky-day",
             set_halign: gtk::Align::Center,
             set_valign: gtk::Align::Start,
-            set_can_target: false,
+            set_cursor_from_name: Some("pointer"),
+            add_controller = gtk::GestureClick {
+                connect_released[sender] => move |click, _, x, y| {
+                    if let Some(place) = message_bubble::place_in_history(click, x, y) {
+                        sender.input(HistoryMsg::PressStickyDay(place));
+                    }
+                },
+            },
             #[watch]
             set_label: &model.sticky_day,
             #[watch]
@@ -584,6 +621,7 @@ impl Component for MessageHistory {
             translation: ChatTranslation::default(),
             looks_soon: false,
             sticky_day: String::new(),
+            pressed_day: None,
             cache: HistoryCache::default(),
             pending_delete: None,
             selection: None,
@@ -629,6 +667,7 @@ impl Component for MessageHistory {
             let sender = sender.clone();
             move |msg| sender.input(msg)
         };
+        store::share(&model.store);
         let actions = id_actions(MESSAGE_ACTIONS, emit);
         let link = gio::SimpleAction::new("link", Some(glib::VariantTy::STRING));
         let link_sender = sender.clone();
@@ -638,6 +677,33 @@ impl Component for MessageHistory {
             }
         });
         actions.add_action(&link);
+        let target = <(i64, i64)>::static_variant_type();
+        let forward_to = gio::SimpleAction::new("forward-to", Some(&target));
+        let forward_sender = sender.clone();
+        forward_to.connect_activate(move |_, target| {
+            if let Some(target) = target.and_then(glib::Variant::get) {
+                forward_sender.input(HistoryMsg::ForwardToChat(target));
+            }
+        });
+        actions.add_action(&forward_to);
+        let press_day =
+            gio::SimpleAction::new("press-day", Some(&day_menu::Press::static_variant_type()));
+        let day_sender = sender.clone();
+        press_day.connect_activate(move |_, press| {
+            if let Some(press) = press.and_then(glib::Variant::get) {
+                day_sender.input(HistoryMsg::PressDay(press));
+            }
+        });
+        actions.add_action(&press_day);
+        let stamp = time_stamp::Stamp::static_variant_type();
+        let play_at = gio::SimpleAction::new("play-at", Some(&stamp));
+        let play_sender = sender.clone();
+        play_at.connect_activate(move |_, stamp| {
+            if let Some(stamp) = stamp.and_then(glib::Variant::get) {
+                play_sender.input(HistoryMsg::PlayAt(stamp));
+            }
+        });
+        actions.add_action(&play_at);
         let place = <inline_keyboard::Place>::static_variant_type();
         let press = gio::SimpleAction::new("press-button", Some(&place));
         let press_sender = sender.clone();
@@ -747,6 +813,33 @@ impl Component for MessageHistory {
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
             }
+            HistoryMsg::ForwardToChat((message_id, chat_id)) => {
+                self.forward_to(message_id, chat_id, &sender)
+            }
+            HistoryMsg::WriteTo(user_id) => self.open_user(user_id, HistoryMsg::ShowChat, &sender),
+            HistoryMsg::Mention(id) => {
+                let _ = sender.output(HistoryOutput::Mention(id));
+            }
+            HistoryMsg::SearchFrom(id) => {
+                let _ = sender.output(HistoryOutput::SearchFrom(sender_of(id)));
+            }
+            HistoryMsg::PressDay(press) => self.press_day(press, root, &sender),
+            HistoryMsg::PressStickyDay(place) => self.press_sticky_day(place, root, &sender),
+            HistoryMsg::CopyLink(message_id) => self.copy_link(message_id, &sender),
+            HistoryMsg::StopPoll(message_id) => self.ask_stop_poll(message_id, root),
+            HistoryMsg::Report(message_id) => {
+                if let Some(chat_id) = self.chat_id {
+                    let output = sender.output_sender().clone();
+                    report::present(
+                        root,
+                        chat_id,
+                        self.album_ids(message_id),
+                        move |_, notice| {
+                            output.emit(HistoryOutput::Toast(notice));
+                        },
+                    );
+                }
+            }
             HistoryMsg::ForwardTo { chat_id, forward } => {
                 self.end_selection();
                 let _ = sender.output(HistoryOutput::ForwardIn { chat_id, forward });
@@ -804,6 +897,7 @@ impl Component for MessageHistory {
             HistoryMsg::OpenPreview(message_id) => self.open_preview(message_id, root, &sender),
             HistoryMsg::OpenInstantView(message_id) => self.open_instant_view(message_id, root),
             HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
+            HistoryMsg::PlayAt(stamp) => self.play_at(stamp, root, &sender),
             HistoryMsg::Follow { uri, destination } => match destination {
                 Ok(destination) => self.follow(&uri, destination, root, &sender),
                 Err(error) => {
@@ -911,6 +1005,7 @@ impl Component for MessageHistory {
                 generation,
                 messages,
             } => self.merge_around(chat_id, generation, messages, &sender),
+            HistoryCmd::PlayAt { message, start } => self.play_message_at(&message, start, root),
             HistoryCmd::ReplyLoaded {
                 chat_id,
                 message_id,
@@ -944,6 +1039,10 @@ impl Component for MessageHistory {
             HistoryCmd::BotAbout { bot_id, text } => self.bot_about = Some((bot_id, text)),
             HistoryCmd::Image(path) => {
                 let _ = sender.output(HistoryOutput::Toast(copy_picture(root, &path)));
+            }
+            HistoryCmd::MessageLink(link) => {
+                root.clipboard().set_text(&link);
+                let _ = sender.output(HistoryOutput::Toast(gettext("Link copied")));
             }
             HistoryCmd::Notice(text) => {
                 let _ = sender.output(HistoryOutput::Toast(text));
@@ -991,6 +1090,7 @@ impl MessageHistory {
             return;
         };
         self.waiting = Waiting::default();
+        self.pressed_day = None;
         if self.thread.take().is_some() || std::mem::take(&mut self.is_schedule) {
             self.reset_history();
             return;
@@ -1407,6 +1507,57 @@ impl MessageHistory {
                 forward: Box::new(forward.clone()),
             });
         });
+    }
+
+    /// Another chat opens with the forward ready to be sent; the user's own gets it at once.
+    fn forward_to(&self, message_id: i64, chat_id: i64, sender: &ComponentSender<Self>) {
+        let Some(forward) = self.forward_of(self.album_ids(message_id)) else {
+            return;
+        };
+        if chat_id != self.store.borrow().my_id() {
+            let forward = Box::new(forward);
+            return sender.input(HistoryMsg::ForwardTo { chat_id, forward });
+        }
+        sender.oneshot_command(async move {
+            HistoryCmd::Notice(match forward_messages(forward, chat_id, None, None).await {
+                Ok(()) => gettext("Forwarded to Saved Messages"),
+                Err(error) => error.to_string(),
+            })
+        });
+    }
+
+    fn copy_link(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let (is_thread, id) = (self.thread.is_some(), tdlib::client_id());
+        sender.oneshot_command(async move {
+            let empty = String::new();
+            let request =
+                functions::get_message_link(chat_id, message_id, 0, 0, empty, false, is_thread, id);
+            match request.await {
+                Ok(enums::MessageLink::MessageLink(link)) => HistoryCmd::MessageLink(link.link),
+                Err(error) => HistoryCmd::Notice(error.message),
+            }
+        });
+    }
+
+    fn ask_stop_poll(&self, message_id: i64, root: &gtk::Overlay) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        confirm(
+            root,
+            &gettext("Stop Poll?"),
+            &gettext(
+                "If you stop this poll now, nobody will be able to vote in it anymore. This action cannot be undone.",
+            ),
+            &gettext("Stop Poll"),
+            move || {
+                let id = tdlib::client_id();
+                fire(functions::stop_poll(chat_id, message_id, id));
+            },
+        );
     }
 
     fn forward_of(&self, message_ids: Vec<i64>) -> Option<Forward> {

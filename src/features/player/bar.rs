@@ -5,6 +5,7 @@ use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 
 use super::{Change, Status, playlist};
+use crate::components::sound_controls::{Speed, Volume};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::icon_button;
 use crate::libs::format::format_duration;
@@ -46,11 +47,12 @@ pub fn bar() -> gtk::Widget {
         .css_classes(["flat", "player-track"])
         .build();
 
-    // Not the button's own label, which comes with an arrow.
-    let speed_label = gtk::Label::new(None);
-    let speed = speed_button();
-    speed.set_child(Some(&speed_label));
-    let volume = volume_button();
+    let speed = Speed::new(super::rate, super::set_rate);
+    let volume = Volume::new(
+        gtk::Orientation::Horizontal,
+        gtk::PositionType::Bottom,
+        super::set_volume,
+    );
     let list = playlist::button();
     let close = icon_button("ggram-close-symbolic", &gettext("Close"));
     close.connect_clicked(|_| super::stop());
@@ -60,8 +62,8 @@ pub fn bar() -> gtk::Widget {
         row.append(button);
     }
     row.append(&track);
-    row.append(&speed);
-    row.append(&volume);
+    row.append(&speed.button);
+    row.append(&volume.root);
     row.append(&list);
     row.append(&close);
 
@@ -84,8 +86,8 @@ pub fn bar() -> gtk::Widget {
         WIDE,
         adw::LengthUnit::Px,
     ));
-    narrow.add_setter(&speed, "visible", Some(&false.to_value()));
-    narrow.add_setter(&volume, "visible", Some(&false.to_value()));
+    narrow.add_setter(&speed.button, "visible", Some(&false.to_value()));
+    narrow.add_setter(&volume.root, "visible", Some(&false.to_value()));
     root.add_breakpoint(narrow);
 
     let refresh = {
@@ -122,9 +124,8 @@ pub fn bar() -> gtk::Widget {
             play.update_property(&[gtk::accessible::Property::Label(&name)]);
             previous.set_sensitive(super::can_step(false));
             next.set_sensitive(super::can_step(true));
-            speed_label.set_label(&speed_text(super::rate()));
-            set_class(&speed_label, "dimmed", super::rate() == 1.0);
-            volume.set_icon_name(volume_icon());
+            speed.show(super::rate());
+            volume.show(super::volume());
             list.set_visible(playing.is_music && playing.origin.is_some());
             line.set_sensitive(super::status() != Status::Loading);
             move_line(&line);
@@ -143,14 +144,6 @@ fn label(class: &str) -> gtk::Label {
         .single_line_mode(true)
         .css_classes([class])
         .build()
-}
-
-fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, is_set: bool) {
-    if is_set {
-        widget.add_css_class(class);
-    } else {
-        widget.remove_css_class(class);
-    }
 }
 
 fn move_line(line: &gtk::Scale) {
@@ -191,88 +184,4 @@ fn seek_line() -> gtk::Scale {
         true
     });
     line
-}
-
-fn speed_text(rate: f64) -> String {
-    format!("{rate:.1}×")
-}
-
-fn speed_button() -> gtk::MenuButton {
-    let scale = popover_scale(super::RATES, 0.1, &gettext("Playback Speed"));
-    scale.add_mark(1.0, gtk::PositionType::Bottom, None);
-    scale.connect_change_value(|scale, _, value| {
-        // In steps, or no speed is ever exactly the normal one.
-        let value = ((value * 10.0).round() / 10.0).clamp(super::RATES.0, super::RATES.1);
-        scale.set_value(value);
-        super::set_rate(value);
-        gtk::glib::Propagation::Stop
-    });
-    let reset = gtk::Button::builder()
-        .label(gettext("Set to Default"))
-        .css_classes(["flat"])
-        .build();
-    reset.connect_clicked({
-        let scale = scale.downgrade();
-        move |_| {
-            super::set_rate(1.0);
-            if let Some(scale) = scale.upgrade() {
-                scale.set_value(1.0);
-            }
-        }
-    });
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-    content.append(&scale);
-    content.append(&reset);
-
-    let button = popover_button(&content, &gettext("Playback Speed"));
-    button.add_css_class("player-speed");
-    if let Some(popover) = button.popover() {
-        popover.connect_show(move |_| scale.set_value(super::rate()));
-    }
-    button
-}
-
-fn volume_icon() -> &'static str {
-    if super::volume() == 0.0 {
-        "ggram-volume-off-symbolic"
-    } else {
-        "ggram-volume-symbolic"
-    }
-}
-
-fn volume_button() -> gtk::MenuButton {
-    let scale = popover_scale((0.0, 1.0), 0.05, &gettext("Volume"));
-    scale.connect_change_value(|scale, _, value| {
-        let value = value.clamp(0.0, 1.0);
-        scale.set_value(value);
-        super::set_volume(value);
-        gtk::glib::Propagation::Stop
-    });
-    let button = popover_button(&scale, &gettext("Volume"));
-    if let Some(popover) = button.popover() {
-        popover.connect_show(move |_| scale.set_value(super::volume()));
-    }
-    button
-}
-
-fn popover_scale(range: (f64, f64), step: f64, name: &str) -> gtk::Scale {
-    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, range.0, range.1, step);
-    scale.set_width_request(180);
-    scale.update_property(&[gtk::accessible::Property::Label(name)]);
-    scale
-}
-
-pub(super) fn popover_button(content: &impl IsA<gtk::Widget>, name: &str) -> gtk::MenuButton {
-    let popover = gtk::Popover::builder().child(content).build();
-    let button = gtk::MenuButton::builder()
-        .popover(&popover)
-        .valign(gtk::Align::Center)
-        .tooltip_text(name)
-        .css_classes(["flat"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
-    button
 }

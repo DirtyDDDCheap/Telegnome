@@ -8,6 +8,7 @@ mod list;
 mod load;
 pub mod manage;
 mod permissions;
+pub mod person_menu;
 mod restrict;
 mod rights;
 

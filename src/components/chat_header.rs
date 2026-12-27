@@ -17,9 +17,10 @@ use crate::components::widgets::{
 };
 use crate::features::chat::history::thread::{Kind, Thread};
 use crate::features::chat_removal;
+use crate::features::mute;
 use crate::features::wallpaper;
 use crate::libs::format;
-use crate::libs::tdlib::{self, call, fire};
+use crate::libs::tdlib::{self, MUTE_FOREVER_S, call, fire};
 use crate::modules::chats;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
@@ -64,7 +65,8 @@ pub enum HeaderMsg {
     Back,
     SearchToggled(bool),
     Menu,
-    ToggleMute,
+    /// Seconds; 0 lets it be heard again.
+    MuteFor(i32),
     Wallpaper,
     Theme,
     Schedule,
@@ -297,7 +299,7 @@ impl Component for Header {
             HeaderMsg::SetSearching(is_searching) => self.is_searching = is_searching,
             HeaderMsg::SetSelecting(is_selecting) => self.is_selecting = is_selecting,
             HeaderMsg::Menu => self.open_menu(&widgets.menu_button, &sender),
-            HeaderMsg::ToggleMute => self.toggle_mute(&sender),
+            HeaderMsg::MuteFor(seconds) => self.mute_for(seconds, &sender),
             HeaderMsg::Profile => {
                 let _ = sender.output(HeaderOutput::Profile);
             }
@@ -406,15 +408,15 @@ impl Header {
             action,
             target: None,
         };
-        let mute = if store.is_muted(chat) {
-            gettext("Unmute")
+        let (mute, mute_action) = if store.is_muted(chat) {
+            (gettext("Unmute"), "header.unmute")
         } else {
-            gettext("Mute")
+            (gettext("Mute"), "header.mute")
         };
         let mut entries = vec![
             entry(gettext("Chat Info"), "header.info"),
             // A topic has its own switch, in the list of topics.
-            entry(mute, "header.mute"),
+            entry(mute, mute_action),
             entry(gettext("Close Chat"), "win.close-chat"),
         ];
         if chat.has_scheduled_messages && !self.is_part() {
@@ -459,8 +461,16 @@ impl Header {
         let input = sender.input_sender().clone();
         let actions = plain_actions(ACTIONS, move |msg| input.emit(msg));
         let (x, y) = (f64::from(place.x()), f64::from(place.y()));
+        let input = sender.input_sender().clone();
+        actions.add_action(&mute::action(move |_, seconds| {
+            input.emit(HeaderMsg::MuteFor(seconds));
+        }));
+        // The page outlives the menu, and picking a date does too.
+        if let Some(page) = &page {
+            page.insert_action_group("header", Some(&actions));
+        }
         popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
-            menu.popover.insert_action_group("header", Some(&actions));
+            mute::attach_to(menu, "header.mute");
         });
     }
 
@@ -498,16 +508,12 @@ impl Header {
         });
     }
 
-    fn toggle_mute(&self, sender: &ComponentSender<Self>) {
+    fn mute_for(&self, seconds: i32, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
         let Some(chat) = self.chat_id.and_then(|id| store.chats.get(&id)) else {
             return;
         };
-        let request = chats::set_muted(
-            chat.id,
-            chat.notification_settings.clone(),
-            !store.is_muted(chat),
-        );
+        let request = chats::mute_for(chat.id, chat.notification_settings.clone(), seconds);
         let output = sender.output_sender().clone();
         relm4::spawn_local(async move {
             if let Err(error) = request.await {
@@ -552,7 +558,11 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     },
     PlainAction {
         name: "mute",
-        msg: || HeaderMsg::ToggleMute,
+        msg: || HeaderMsg::MuteFor(MUTE_FOREVER_S),
+    },
+    PlainAction {
+        name: "unmute",
+        msg: || HeaderMsg::MuteFor(0),
     },
     PlainAction {
         name: "wallpaper",

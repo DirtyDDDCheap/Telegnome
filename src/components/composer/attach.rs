@@ -8,14 +8,18 @@ use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{self, gio};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::types::{
-    Contact, FormattedText, InputDocument, InputFileLocal, InputMessageContact,
-    InputMessageDocument, InputMessagePhoto, InputPhoto,
+    Contact, Error, FormattedText, InputDocument, InputFileLocal, InputMessageContact,
+    InputMessageDocument, InputMessagePhoto, InputMessageVideo, InputPhoto, InputThumbnail,
+    InputVideo,
 };
 
 use crate::features::contacts::picker;
+use crate::libs::video_clip::VideoClip;
 use crate::modules::store::{SharedStore, user_name};
 
 const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+/// Telegram plays these by itself; the others stay files.
+const VIDEO_EXTENSIONS: [&str; 3] = ["mp4", "m4v", "mov"];
 
 /// TDLib's largest album.
 pub const ALBUM_MAX: usize = 10;
@@ -23,43 +27,52 @@ pub const ALBUM_MAX: usize = 10;
 /// The picked files, as the preview sends them.
 #[derive(Debug)]
 pub struct Attachments {
-    pub images: Vec<PathBuf>,
+    /// Photos and videos.
+    pub media: Vec<PathBuf>,
     pub files: Vec<PathBuf>,
     pub caption: FormattedText,
-    /// Images go as photos (Telegram compresses them) rather than as documents.
-    pub as_photos: bool,
-    /// Images go together, in albums of up to `ALBUM_MAX`.
+    /// They go as such, not as documents. Telegram compresses the photos.
+    pub as_media: bool,
+    /// They go together, in albums of up to `ALBUM_MAX`.
     pub is_grouped: bool,
-    /// Photos stay blurred until a click.
+    /// They stay blurred until a click.
     pub is_hidden: bool,
 }
 
 impl Attachments {
-    /// The contents of each message or album in order; the first one carries the caption.
+    /// The contents of each message or album in order; the first one carries the caption. Reads
+    /// the videos, which takes a moment.
     pub fn into_messages(
         self,
         mut caption: Option<FormattedText>,
     ) -> Vec<Vec<InputMessageContent>> {
         let album = if self.is_grouped { ALBUM_MAX } else { 1 };
-        let mut messages: Vec<Vec<InputMessageContent>> = Vec::new();
-        for images in self.images.chunks(album) {
-            let is_album = images.len() > 1;
-            messages.push(
-                images
-                    .iter()
-                    .map(|path| {
-                        let content = file_content(path, caption.take(), self.as_photos, is_album);
-                        if self.is_hidden {
-                            hidden(content)
-                        } else {
-                            content
-                        }
-                    })
-                    .collect(),
-            );
+        let mut files = Vec::new();
+        let mut contents = Vec::new();
+        let is_album = self.is_grouped && self.media.len() > 1;
+        for path in self.media {
+            if !self.as_media {
+                contents.push(document(&path, is_album));
+            } else if let Some(content) = media_content(&path) {
+                contents.push(if self.is_hidden {
+                    hidden(content)
+                } else {
+                    content
+                });
+            } else {
+                files.push(path);
+            }
         }
-        for path in &self.files {
-            messages.push(vec![file_content(path, caption.take(), false, false)]);
+        files.extend(self.files);
+
+        let mut messages: Vec<Vec<InputMessageContent>> = Vec::new();
+        let mut contents = contents.into_iter().peekable();
+        while contents.peek().is_some() {
+            messages.push(contents.by_ref().take(album).collect());
+        }
+        messages.extend(files.iter().map(|path| vec![document(path, false)]));
+        if let Some(first) = messages.first_mut().and_then(|message| message.first_mut()) {
+            set_caption(first, caption.take());
         }
         messages
     }
@@ -82,44 +95,101 @@ pub fn pick_files(parent: &impl IsA<gtk::Widget>, on_pick: impl FnOnce(Vec<PathB
     });
 }
 
+/// A photo or a video if `as_media` and it is one, else a document.
 pub fn file_content(
     path: &Path,
     caption: Option<FormattedText>,
-    as_photo: bool,
-    is_album: bool,
+    as_media: bool,
 ) -> InputMessageContent {
-    let file = InputFile::Local(InputFileLocal {
-        path: path.to_string_lossy().into_owned(),
-    });
+    let media = as_media.then(|| media_content(path)).flatten();
+    let mut content = media.unwrap_or_else(|| document(path, false));
+    set_caption(&mut content, caption);
+    content
+}
 
-    if !as_photo {
-        return InputMessageContent::InputMessageDocument(InputMessageDocument {
-            document: InputDocument {
-                document: file,
-                thumbnail: None,
-                // An album holds one type only.
-                disable_content_type_detection: is_album,
-            },
-            caption,
-        });
+fn set_caption(content: &mut InputMessageContent, caption: Option<FormattedText>) {
+    match content {
+        InputMessageContent::InputMessageDocument(it) => it.caption = caption,
+        InputMessageContent::InputMessagePhoto(it) => it.caption = caption,
+        InputMessageContent::InputMessageVideo(it) => it.caption = caption,
+        _ => {}
+    }
+}
+
+/// Reading the files went wrong in a way that nobody foresaw.
+pub fn unreadable() -> Error {
+    Error {
+        code: 0,
+        message: gettext("Can't read the files"),
+    }
+}
+
+fn local(path: &Path) -> InputFile {
+    InputFile::Local(InputFileLocal {
+        path: path.to_string_lossy().into_owned(),
+    })
+}
+
+fn document(path: &Path, is_album: bool) -> InputMessageContent {
+    InputMessageContent::InputMessageDocument(InputMessageDocument {
+        document: InputDocument {
+            document: local(path),
+            thumbnail: None,
+            // An album holds one type only.
+            disable_content_type_detection: is_album,
+        },
+        caption: None,
+    })
+}
+
+fn media_content(path: &Path) -> Option<InputMessageContent> {
+    if is_video(path) {
+        return video_content(path);
     }
     // Without its size every app would have to guess the shape of the photo.
     let (width, height) =
         Pixbuf::file_info(path).map_or((0, 0), |(_, width, height)| (width, height));
-    InputMessageContent::InputMessagePhoto(InputMessagePhoto {
+    Some(InputMessageContent::InputMessagePhoto(InputMessagePhoto {
         photo: InputPhoto {
-            photo: file,
+            photo: local(path),
             thumbnail: None,
             video: None,
             added_sticker_file_ids: Vec::new(),
             width,
             height,
         },
-        caption,
+        caption: None,
         show_caption_above_media: false,
         self_destruct_type: None,
         has_spoiler: false,
-    })
+    }))
+}
+
+/// `None` if the file can't be played here: it goes as it is then.
+fn video_content(path: &Path) -> Option<InputMessageContent> {
+    let clip = VideoClip::read(path)?;
+    let thumbnail = clip.picture().map(|picture| InputThumbnail {
+        thumbnail: local(&picture.path),
+        width: picture.width,
+        height: picture.height,
+    });
+    Some(InputMessageContent::InputMessageVideo(InputMessageVideo {
+        video: InputVideo {
+            video: local(path),
+            thumbnail,
+            cover: None,
+            start_timestamp: 0,
+            added_sticker_file_ids: Vec::new(),
+            duration: clip.seconds,
+            width: clip.first.width,
+            height: clip.first.height,
+            supports_streaming: true,
+        },
+        caption: None,
+        show_caption_above_media: false,
+        self_destruct_type: None,
+        has_spoiler: false,
+    }))
 }
 
 fn hidden(content: InputMessageContent) -> InputMessageContent {
@@ -130,16 +200,28 @@ fn hidden(content: InputMessageContent) -> InputMessageContent {
                 ..photo
             })
         }
+        InputMessageContent::InputMessageVideo(video) => {
+            InputMessageContent::InputMessageVideo(InputMessageVideo {
+                has_spoiler: true,
+                ..video
+            })
+        }
         other => other,
     }
 }
 
 pub fn is_photo(path: &Path) -> bool {
+    has_extension(path, &PHOTO_EXTENSIONS)
+}
+
+pub fn is_video(path: &Path) -> bool {
+    has_extension(path, &VIDEO_EXTENSIONS)
+}
+
+fn has_extension(path: &Path, known: &[&str]) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            PHOTO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-        })
+        .is_some_and(|extension| known.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
 /// Asks for a contact, then whether to send it.

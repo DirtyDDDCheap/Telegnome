@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
-use relm4::gtk::glib;
+use relm4::gtk::{gdk, glib};
 
 use crate::libs::camera::{Frame, read_frame};
 
@@ -19,8 +19,17 @@ pub type OnFrame = Box<dyn Fn(Frame) + Send + Sync>;
 pub enum Event {
     /// The length and the position are known from here on.
     Ready,
+    /// A jump to another place, or to another speed, is over.
+    Moved,
     Ended,
     Failed,
+}
+
+/// What becomes of the pictures of a video.
+pub enum Pictures {
+    None,
+    Frames(OnFrame),
+    To(gst::Element),
 }
 
 /// Dropping it stops the sound.
@@ -29,24 +38,32 @@ pub struct Sound {
     rate: Rc<Cell<f64>>,
     /// Where it was last: unknown for a moment after a jump.
     last: Cell<Duration>,
+    is_playing: Cell<bool>,
+    is_over: Rc<Cell<bool>>,
+    /// Where to go on after a restart.
+    restart: Rc<Cell<Option<Duration>>>,
     _watch: gst::bus::BusWatchGuard,
 }
 
 impl Sound {
-    /// Opens a file, paused; `on_event` runs on the main loop. Without `on_frame` only its sound
-    /// plays.
+    /// Opens a file, paused; `on_event` runs on the main loop.
     pub fn open(
         path: &Path,
         rate: f64,
-        on_frame: Option<OnFrame>,
+        pictures: Pictures,
         on_event: impl Fn(Event) + 'static,
     ) -> Option<Self> {
-        gst::init().ok()?;
+        init()?;
         let uri = glib::filename_to_uri(path, None).ok()?;
         let playbin = gst::ElementFactory::make("playbin").build().ok()?;
-        if let Some(on_frame) = on_frame {
+        let sink = match pictures {
+            Pictures::None => None,
+            Pictures::Frames(on_frame) => Some(frame_sink(on_frame)?),
+            Pictures::To(sink) => Some(sink),
+        };
+        if let Some(sink) = sink {
             playbin.set_property_from_str("flags", "video+audio+soft-volume");
-            playbin.set_property("video-sink", frame_sink(on_frame)?);
+            playbin.set_property("video-sink", sink);
         } else {
             // Without the video flag: a song's cover would open a window of its own.
             playbin.set_property_from_str("flags", "audio+soft-volume");
@@ -57,11 +74,14 @@ impl Sound {
         }
 
         let rate = Rc::new(Cell::new(rate));
+        let is_over = Rc::new(Cell::new(false));
+        let restart = Rc::new(Cell::new(None::<Duration>));
         let watch = playbin
             .bus()?
             .add_watch_local({
                 let (playbin, rate, is_ready) =
                     (playbin.downgrade(), rate.clone(), Cell::new(false));
+                let (is_over, restart) = (is_over.clone(), restart.clone());
                 move |_, message| {
                     match message.view() {
                         gst::MessageView::AsyncDone(_) if !is_ready.replace(true) => {
@@ -72,7 +92,18 @@ impl Sound {
                             }
                             on_event(Event::Ready);
                         }
-                        gst::MessageView::Eos(_) => on_event(Event::Ended),
+                        gst::MessageView::AsyncDone(_) => {
+                            match (playbin.upgrade(), restart.take()) {
+                                (Some(playbin), Some(position)) => {
+                                    seek(&playbin, rate.get(), position);
+                                }
+                                _ => on_event(Event::Moved),
+                            }
+                        }
+                        gst::MessageView::Eos(_) => {
+                            is_over.set(true);
+                            on_event(Event::Ended);
+                        }
                         gst::MessageView::Error(_) => on_event(Event::Failed),
                         _ => {}
                     }
@@ -84,6 +115,9 @@ impl Sound {
             playbin,
             rate,
             last: Cell::default(),
+            is_playing: Cell::default(),
+            is_over,
+            restart,
             _watch: watch,
         };
         sound.playbin.set_state(gst::State::Paused).ok()?;
@@ -91,6 +125,7 @@ impl Sound {
     }
 
     pub fn set_playing(&self, is_playing: bool) {
+        self.is_playing.set(is_playing);
         let state = if is_playing {
             gst::State::Playing
         } else {
@@ -112,9 +147,17 @@ impl Sound {
             .map(Into::into)
     }
 
-    pub fn seek(&self, position: Duration) {
+    /// `Event::Moved` follows, unless it returns false.
+    pub fn seek(&self, position: Duration) -> bool {
         self.last.set(position);
-        seek(&self.playbin, self.rate.get(), position);
+        if self.is_over.take() && has_decoder(&self.playbin, "openh264dec") {
+            // After the end this decoder gives no more pictures (GStreamer 1.28).
+            self.restart.set(Some(position));
+            let _ = self.playbin.set_state(gst::State::Ready);
+            self.set_playing(self.is_playing.get());
+            return true;
+        }
+        seek(&self.playbin, self.rate.get(), position)
     }
 
     pub fn set_rate(&self, rate: f64) {
@@ -132,6 +175,51 @@ impl Drop for Sound {
     fn drop(&mut self) {
         let _ = self.playbin.set_state(gst::State::Null);
     }
+}
+
+pub fn init() -> Option<()> {
+    gst::init().ok()?;
+    thread_local! {
+        static RANKED: Cell<bool> = const { Cell::new(false) };
+    }
+    if !RANKED.replace(true) {
+        spare_nvidia();
+    }
+    Some(())
+}
+
+/// In a computer with two graphics chips, videos are decoded by the one that draws the desktop:
+/// GStreamer finds both equally good, and the Nvidia chip would wake up for every video.
+fn spare_nvidia() {
+    let registry = gst::Registry::get();
+    for decoder in registry.features_by_plugin("nvcodec") {
+        let other = (decoder.name().strip_prefix("nv"))
+            .filter(|name| name.ends_with("dec"))
+            .and_then(|name| registry.lookup_feature(&format!("va{name}")));
+        if let Some(other) = other {
+            decoder.set_rank(other.rank() - 1);
+        }
+    }
+}
+
+/// Shows the pictures in GTK, straight from the graphics chip where it can.
+pub fn screen_sink() -> Option<(gst::Element, gdk::Paintable)> {
+    init()?;
+    let sink = gst::ElementFactory::make("gtk4paintablesink")
+        .build()
+        .ok()?;
+    let paintable = sink.property::<gdk::Paintable>("paintable");
+    let has_gl = paintable
+        .property::<Option<gdk::GLContext>>("gl-context")
+        .is_some();
+    if !has_gl {
+        return Some((sink, paintable));
+    }
+    let gl_sink = gst::ElementFactory::make("glsinkbin")
+        .property("sink", &sink)
+        .build()
+        .ok()?;
+    Some((gl_sink, paintable))
 }
 
 /// playbin converts the pictures for it.
@@ -160,9 +248,18 @@ fn frame_sink(on_frame: OnFrame) -> Option<gst::Element> {
     Some(sink)
 }
 
-fn seek(playbin: &gst::Element, rate: f64, position: Duration) {
+fn has_decoder(playbin: &gst::Element, name: &str) -> bool {
+    let Some(playbin) = playbin.downcast_ref::<gst::Bin>() else {
+        return false;
+    };
+    (playbin.iterate_recurse().into_iter().flatten())
+        .filter_map(|element| element.factory())
+        .any(|factory| factory.name() == name)
+}
+
+fn seek(playbin: &gst::Element, rate: f64, position: Duration) -> bool {
     let position = gst::ClockTime::try_from(position).unwrap_or_default();
-    let _ = playbin.seek(
+    let result = playbin.seek(
         rate,
         gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
         gst::SeekType::Set,
@@ -170,4 +267,5 @@ fn seek(playbin: &gst::Element, rate: f64, position: Duration) {
         gst::SeekType::None,
         gst::ClockTime::NONE,
     );
+    result.is_ok()
 }

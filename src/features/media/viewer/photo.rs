@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, gio, glib};
+use relm4::gtk::{gdk, gio, glib, graphene, gsk};
 use relm4::{adw, gtk};
 
 use super::flight::Place;
@@ -16,6 +16,8 @@ const DOUBLE_CLICK_ZOOM: f64 = 2.5;
 const STEP: f64 = 1.5;
 const WHEEL_STEP: f64 = 1.15;
 const ZOOM_MS: u32 = 200;
+/// Two alike, so that each turn starts the animation of `viewer.css` again.
+const TURN_CLASSES: [&str; 2] = ["turned", "turned-again"];
 
 /// What the bars and buttons take of the window, on the left and right and above and below.
 #[derive(Clone, Copy, Debug)]
@@ -48,6 +50,10 @@ struct Parts {
     picture: gtk::Picture,
     path: Option<String>,
     size: Cell<(i32, i32)>,
+    /// Quarters to the left.
+    turns: Cell<u8>,
+    /// Not turned.
+    texture: RefCell<Option<gdk::Paintable>>,
     room: Room,
     zoom: Cell<f64>,
     has_full: Cell<bool>,
@@ -87,6 +93,8 @@ impl Photo {
             picture,
             path,
             size: Cell::new(size),
+            turns: Cell::default(),
+            texture: RefCell::new(first.cloned()),
             room,
             zoom: Cell::new(1.0),
             has_full: Cell::default(),
@@ -106,6 +114,33 @@ impl Photo {
 
     pub fn paintable(&self) -> Option<gdk::Paintable> {
         self.0.picture.paintable()
+    }
+
+    /// As it is shown, turned or not.
+    pub fn size(&self) -> (i32, i32) {
+        self.0.size.get()
+    }
+
+    pub fn turn_left(&self) {
+        let parts = &self.0;
+        let turns = (parts.turns.get() + 1) % 4;
+        parts.turns.set(turns);
+        let (width, height) = parts.size.get();
+        parts.size.set((height, width));
+        parts.zoom.set(1.0);
+        self.draw();
+        self.resize((parts.scrolled.width(), parts.scrolled.height()));
+        let index = usize::from(turns % 2);
+        parts.picture.remove_css_class(TURN_CLASSES[1 - index]);
+        parts.picture.add_css_class(TURN_CLASSES[index]);
+    }
+
+    fn draw(&self) {
+        let texture = self.0.texture.borrow();
+        let shown = texture
+            .as_ref()
+            .and_then(|texture| turned(texture, self.0.turns.get()));
+        self.0.picture.set_paintable(shown.as_ref());
     }
 
     pub fn is_zoomed(&self) -> bool {
@@ -167,8 +202,16 @@ impl Photo {
                 return;
             };
             if max.is_none() || !photo.has_full.get() {
-                photo.picture.set_paintable(Some(&texture));
-                Self(photo).follow_shape((texture.width(), texture.height()));
+                let (width, height) = (texture.width(), texture.height());
+                let is_on_side = photo.turns.get() % 2 == 1;
+                photo.texture.replace(Some(texture.upcast()));
+                let photo = Self(photo);
+                photo.draw();
+                photo.follow_shape(if is_on_side {
+                    (height, width)
+                } else {
+                    (width, height)
+                });
             }
         });
     }
@@ -337,6 +380,27 @@ fn kept_offset(offset: f64, anchor: f64, before: f64, after: f64, shown: f64) ->
     let margin = |size: f64| ((shown - size) / 2.0).max(0.0);
     let point = (offset + anchor - margin(before)) / before.max(1.0);
     point * after + margin(after) - anchor
+}
+
+fn turned(texture: &gdk::Paintable, turns: u8) -> Option<gdk::Paintable> {
+    if turns == 0 {
+        return Some(texture.clone());
+    }
+    let (width, height) = (texture.intrinsic_width(), texture.intrinsic_height());
+    let (w, h) = (width as f32, height as f32);
+    // Where the turn leaves the top left corner of what is seen.
+    let (corner, size) = match turns {
+        1 => ((0.0, w), (h, w)),
+        2 => ((w, h), (w, h)),
+        _ => ((h, 0.0), (h, w)),
+    };
+    let snapshot = gtk::Snapshot::new();
+    let turn = gsk::Transform::new()
+        .translate(&graphene::Point::new(corner.0, corner.1))
+        .rotate(-90.0 * f32::from(turns));
+    snapshot.transform(Some(&turn));
+    texture.snapshot(&snapshot, width.into(), height.into());
+    snapshot.to_paintable(Some(&graphene::Size::new(size.0, size.1)))
 }
 
 #[cfg(test)]

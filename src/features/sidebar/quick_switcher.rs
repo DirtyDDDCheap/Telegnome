@@ -358,7 +358,7 @@ pub async fn opened_last(limit: i32) -> Vec<i64> {
     ids(functions::get_recently_opened_chats(limit, tdlib::client_id()).await)
 }
 
-async fn written_most() -> Vec<i64> {
+pub async fn written_most() -> Vec<i64> {
     let category = TopChatCategory::Users;
     ids(functions::get_top_chats(category, POPULAR_COUNT, tdlib::client_id()).await)
 }

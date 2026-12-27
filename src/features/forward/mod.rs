@@ -1,5 +1,6 @@
 mod pending;
 pub mod request;
+pub mod submenu;
 
 use gettextrs::gettext;
 use std::cell::RefCell;
@@ -50,7 +51,7 @@ impl RelmListItem for ForwardRow {
 pub fn menu_entry(message_id: i64, can_forward: bool) -> Option<MenuEntry> {
     can_forward.then_some(MenuEntry {
         label: gettext("Forward"),
-        action: "msg.forward",
+        action: submenu::FORWARD_ACTION,
         target: Some(message_id),
     })
 }

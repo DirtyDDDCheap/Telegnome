@@ -51,27 +51,28 @@ dark style.
 
 ## What works
 
-- **Chats:** folders with an editor, archive, pinned and muted chats, drafts, clearing the
-  history, deleting or leaving with an Undo, search in one chat (by person and date) or everywhere,
-  a quick switcher
+- **Chats:** folders with an editor, archive, pinned chats in any order, muting for as long as you
+  like, drafts, clearing the history, deleting or leaving with an Undo, search in one chat (by
+  person and date) or everywhere, a quick switcher
 - **Messages:** replies with quotes, editing, forwarding with or without the sender's name,
   reactions, formatting as you type, polls, albums, comments, link previews, Instant View, rich text
   articles, spoilers, bots with their buttons and commands
-- **Who saw it:** who reacted to a message and who read it, and buttons that jump to unread mentions
-  and new reactions
-- **Selecting and dragging:** a click on a message's time selects it, single pictures of an album can
-  be picked, and media can be dragged into another chat
-- **Sending:** photos with a crop tool, files, the camera, voice and round video messages, locations,
-  contacts, scheduled and silent messages, reminders
-- **Media:** a photo and video viewer, a player for songs and voice messages that listens to the
-  media keys, animated stickers, custom emoji, saved GIFs, voice messages as text
-- **Profiles:** profile photos and their history, shared media, blocking people and bots, editing
-  your own profile and the groups you manage
-- **Groups and channels:** new groups and channels, member lists, admin rights and permissions, invite
-  links, join requests, topics, communities
+- **Who saw it:** who reacted to a message, who read it and when, and buttons that jump to unread
+  mentions and new reactions
+- **Selecting and dragging:** a click on a message's time selects it, single pictures of an album
+  can be picked, and media can be dragged into another chat
+- **Sending:** photos with a crop tool, videos, files, the camera, voice and round video messages,
+  locations, contacts, scheduled and silent messages, reminders
+- **Media:** a photo viewer, videos with playback speed and picture-in-picture, times in texts that
+  start a video there, a player for songs and voice messages that listens to the media keys,
+  animated stickers, custom emoji, saved GIFs, voice messages as text
+- **Profiles:** profile photos and their history, shared media, blocking and reporting, editing your
+  own profile and the groups you manage
+- **Groups and channels:** new groups and channels, member lists, admin rights and permissions,
+  invite links, join requests, topics, communities
 - **Translation:** single messages or whole chats, with a list of languages to leave alone
-- **Keyboard:** chats, messages, folders and accounts without the mouse, with the keys of Telegram for
-  macOS
+- **Keyboard:** chats, messages, folders and accounts without the mouse, with the keys of Telegram
+  for macOS
 - **Look and motion:** chat themes and wallpapers, chats with or without bubbles, reactions that
   burst, swipe gestures, GIFs that play in the chat
 - **Account:** up to four accounts, privacy settings, active sessions, a passcode lock, a two-step

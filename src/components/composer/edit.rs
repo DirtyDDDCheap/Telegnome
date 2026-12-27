@@ -2,11 +2,12 @@
 
 use std::path::PathBuf;
 
+use relm4::gtk::gio;
 use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Error, FormattedText, RichMessage};
 
-use super::attach::{file_content, is_photo};
+use super::attach::{file_content, is_photo, is_video, unreadable};
 use super::drafts::parse_markdown;
 use super::text_content;
 use crate::features::media::Preview;
@@ -68,8 +69,10 @@ impl Edit {
             } else {
                 media.caption
             };
-            let as_photo = is_photo(&path) && !media.is_document;
-            let content = file_content(&path, Some(caption), as_photo, false);
+            let as_media = (is_photo(&path) || is_video(&path)) && !media.is_document;
+            let content =
+                gio::spawn_blocking(move || file_content(&path, Some(caption), as_media)).await;
+            let content = content.map_err(|_| unreadable())?;
             functions::edit_message_media(chat_id, media.message_id, content, client_id).await?;
             if has_text {
                 return Ok(());

@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Instant;
 
-use tdlib_rs::types::{MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
+use tdlib_rs::enums::{ChatMemberStatus, ChatType};
+use tdlib_rs::types::{Chat, MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
 
 use super::paging::{group_rows, splice_rows};
 use super::*;
@@ -10,6 +11,7 @@ use crate::features::schedule;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody, Receipt};
 use crate::modules::permissions::is_channel;
+use crate::modules::store::Store;
 
 impl MessageHistory {
     pub(super) fn apply(&mut self, update: Update, sender: &ComponentSender<Self>) {
@@ -335,6 +337,11 @@ impl MessageHistory {
             can_pin: is_sent && chat.is_some_and(|chat| store.can_pin(chat)),
             can_reply: is_sent && chat.is_some_and(|chat| !store.is_read_only(chat)),
             can_forward: is_sent && chat.is_some_and(|chat| !chat.has_protected_content),
+            has_link: is_sent
+                && chat.is_some_and(|chat| matches!(chat.r#type, ChatType::Supergroup(_))),
+            can_report: is_sent
+                && !message.is_outgoing
+                && chat.is_some_and(|chat| can_report(&store, chat)),
             receipt,
             starts_day: true,
             starts_group: true,
@@ -615,5 +622,17 @@ fn chat_of(update: &Update) -> Option<i64> {
         Update::MessageSendSucceeded(u) => Some(u.message.chat_id),
         Update::MessageSendFailed(u) => Some(u.message.chat_id),
         _ => None,
+    }
+}
+
+/// Only what others wrote where many read it, or a bot.
+fn can_report(store: &Store, chat: &Chat) -> bool {
+    match chat.r#type {
+        ChatType::Private(_) => bot::is_bot(store, chat.id),
+        ChatType::Secret(_) => false,
+        _ => !matches!(
+            store.member_status(chat),
+            Some(ChatMemberStatus::Creator(_))
+        ),
     }
 }

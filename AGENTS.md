@@ -139,6 +139,17 @@ Rules:
 | `src/features/media/downloads.rs` | Registry of file states fed by `updateFile` (`watch`, `latest`), download and cancel | — |
 | `src/features/media/player.rs`, `playback.rs` | The audio player (one track at a time); `open_stream` and `open_with_default_app` (fallback when GTK can't play a file) | — |
 | `src/features/media/viewer/` | Photos and videos over the whole window: `Viewer` covers the window's `viewer-stage` overlay (a dialog where one is open already). `flight.rs` the picture that flies out of the chat and back, `photo.rs` zooming, `gallery.rs` the neighbours in the chat (`getChatMessagePosition`, `searchChatMessages` with `PhotoAndVideo`) or of a page | `GalleryWindow` |
+| `src/features/sidebar/chat_list/reorder.rs` | Dragging pinned chats (Ctrl+Shift+Up and Down on the focused row): the whole new order goes to `setPinnedChats` of the shown list, and the rows follow TDLib's updates | — |
+| `src/features/media/viewer/film.rs`, `video.rs`, `pip.rs` | A video: `Film` plays it (`libs/sound.rs` with the sink from `screen_sink()`; speed kept in the `video_rate` preference), `video::page` is the picture with the one-line bar that hides after 2 s, `pip` the small window. Its title stays the untranslated "Picture-in-Picture": GNOME extensions that keep such windows on top find them by it | — |
+| `src/components/sound_controls.rs` | `Speed` and `Volume` (the slider opens on hover, a click mutes), for the player's card and videos | — |
+| `src/components/submenu.rs` | A submenu of a message or chat menu: opens on hover, a click or the right arrow, beside the menu | — |
+| `src/features/mute/` | "Mute for…" times as a submenu, and the dialog for a date of one's own | — |
+| `src/features/forward/submenu.rs`, `readers/read_date.rs`, `members/person_menu.rs` | The message menu's Forward To list, "Read … at …" in private chats, and the menu of a sender's photo | — |
+| `src/features/report/` | Reports messages or a chat; Telegram asks the questions (`ReportChatResult`), each one is a page of the dialog | — |
+| `src/features/strangers/` | The card above a chat with someone new (`Chat::action_bar`): block, add, share the number, report | — |
+| `src/features/chat/history/day_menu.rs`, `time_stamp.rs` | What a click on a day offers, and playing a video or song from a time written in a text (own media, then the link, then the replied message) | — |
+| `src/components/composer/slow_mode.rs` | The countdown in place of the send button in groups with slow mode | — |
+| `src/libs/video_clip.rs` | Reads length, size and a preview picture of a video before it is sent | — |
 | `src/features/media/save.rs` | Save As…: downloads a file where needed and copies it to where the user wants it | — |
 | `src/components/swipe/` | Sideways swipes on a touchpad or touchscreen: `install` tells a `Swiped` how far the fingers are, `Slide` moves a still of a row, `install_back` goes back. Used by `history/swipe_reply.rs` and `chat_list/swipe_buttons.rs` | — |
 | `src/features/reactions/effect.rs` | What bursts around a reaction that the user gives (Telegram's `around_animation`), played once over the chat | — |

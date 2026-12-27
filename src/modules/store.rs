@@ -1,7 +1,7 @@
 use gettextrs::gettext;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use crate::libs::format::{self, format_last_seen};
 use crate::modules::communities::{self, Communities};
@@ -21,6 +21,19 @@ use tdlib_rs::types::{
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
+
+thread_local! {
+    static SHARED: RefCell<Weak<RefCell<Store>>> = const { RefCell::new(Weak::new()) };
+}
+
+/// The store for menus that open on a row of a list, which has only its own data.
+pub fn share(store: &SharedStore) {
+    SHARED.set(Rc::downgrade(store));
+}
+
+pub fn shared() -> Option<SharedStore> {
+    SHARED.with_borrow(Weak::upgrade)
+}
 
 #[derive(Default)]
 pub struct Store {
@@ -91,6 +104,10 @@ impl Store {
             }
             Update::ChatPermissions(u) => {
                 self.chats.get_mut(&u.chat_id)?.permissions = u.permissions;
+                Some(u.chat_id)
+            }
+            Update::ChatActionBar(u) => {
+                self.chats.get_mut(&u.chat_id)?.action_bar = u.action_bar;
                 Some(u.chat_id)
             }
             Update::ChatPendingJoinRequests(u) => {
@@ -469,6 +486,10 @@ impl Store {
             || self.member_status(chat).is_some_and(|status| {
                 status_can_edit_info(status, &chat.permissions, is_channel(chat))
             })
+    }
+
+    pub fn chat_of_supergroup(&self, supergroup_id: i64) -> Option<i64> {
+        self.supergroup_chats.get(&supergroup_id).copied()
     }
 
     pub fn supergroup(&self, chat: &Chat) -> Option<&Supergroup> {

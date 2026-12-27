@@ -7,6 +7,39 @@
   background-color: var(--hover);
 }
 
+/* Where a dragged pinned chat goes. */
+.chat-list > row.drop-above,
+.chat-list > row.drop-below {
+  --line: var(--accent-bg);
+  background-image: linear-gradient(var(--line), var(--line));
+  background-repeat: no-repeat;
+  background-size: calc(100% - 24px) 2px;
+}
+
+.chat-list > row.drop-above {
+  background-position: center top;
+}
+
+.chat-list > row.drop-below {
+  background-position: center bottom;
+}
+
+.chat-list > row:selected.drop-above,
+.chat-list > row:selected.drop-below {
+  --line: var(--accent-on);
+}
+
+/* The chat under the pointer: a row has no background of its own. */
+.dragged-chat {
+  border-radius: 8px;
+  background-color: var(--popover-bg);
+  box-shadow: var(--shadow-popover);
+}
+
+.chat-list > row.dragged-row {
+  opacity: 0.4;
+}
+
 /* The row the arrow keys are on while no chat is open. */
 .chat-list.highlighting > row:focus {
   background-color: var(--hover);

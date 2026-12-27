@@ -1,29 +1,32 @@
 //! Photos and videos over the whole window. The picture flies out of the chat and back into it.
 
+mod film;
 mod flight;
 mod gallery;
 mod photo;
+pub mod pip;
+mod video;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{Chat, InputChatPhoto, MessageSender, User};
+use tdlib_rs::enums::{self, Chat, InputChatPhoto, MessageSender, User};
 use tdlib_rs::functions;
 use tdlib_rs::types::InputChatPhotoPrevious;
 
 pub(super) use gallery::{Gallery, Item};
 
 use super::downloads::{self, Watch};
-use super::playback::open_stream;
-use super::{self as media, Media, MediaKind, MediaState, save};
+use super::{self as media, Media, MediaKind, MediaState, playback, save};
 use crate::components::widgets::{confirm, icon_button, menu_button};
-use crate::features::player;
 use crate::libs::format::{format_day, format_time};
 use crate::libs::tdlib::{self, TdError, call};
+use film::Film;
 use flight::{Flight, Place};
 use gallery::{Located, Neighbours, fetch_located, locate_photo};
 use photo::{Photo, Room};
@@ -34,6 +37,7 @@ pub const STAGE_CLASS: &str = "viewer-stage";
 pub const SHOW_MESSAGE_ACTION: &str = "win.show-message";
 
 const SAVE_ACTION: &str = "save";
+const COPY_ACTION: &str = "copy";
 const BAR_HEIGHT: i32 = 56;
 const BUTTON_ROOM: i32 = 72;
 /// Below it the buttons at the sides lie over the picture.
@@ -63,6 +67,18 @@ pub fn present(
     media: &Media,
     caption: &str,
 ) {
+    present_at(parent, chat_id, message_id, media, caption, None);
+}
+
+/// The same, with a video that starts at `start`.
+pub fn present_at(
+    parent: &impl IsA<gtk::Widget>,
+    chat_id: i64,
+    message_id: i64,
+    media: &Media,
+    caption: &str,
+    start: Option<Duration>,
+) {
     let item = Item {
         id: message_id,
         media: media.clone(),
@@ -71,7 +87,7 @@ pub fn present(
         sender: None,
         can_save: false,
     };
-    open(parent, Gallery::Chat(chat_id), item);
+    open_at(parent, Gallery::Chat(chat_id), item, start);
 }
 
 /// Shows a photo or video that isn't a message's, among the others of the same page.
@@ -79,19 +95,29 @@ pub fn present_page(parent: &impl IsA<gtk::Widget>, media: Vec<Media>, index: us
     let items: Vec<Item> = media
         .into_iter()
         .zip(1..)
-        .map(|(media, id)| Item {
-            id,
-            media,
-            caption: String::new(),
-            date: 0,
-            sender: None,
-            can_save: true,
-        })
+        .map(|(media, id)| page_item(media, id))
         .collect();
     let Some(shown) = items.get(index).cloned() else {
         return;
     };
     open(parent, Gallery::Page(items), shown);
+}
+
+/// One video that isn't a message's, from `start` on.
+pub fn present_page_at(parent: &impl IsA<gtk::Widget>, media: Media, start: Duration) {
+    let item = page_item(media, 1);
+    open_at(parent, Gallery::Page(vec![item.clone()]), item, Some(start));
+}
+
+fn page_item(media: Media, id: i64) -> Item {
+    Item {
+        id,
+        media,
+        caption: String::new(),
+        date: 0,
+        sender: None,
+        can_save: true,
+    }
 }
 
 /// Closes the viewer at once: something else takes the window.
@@ -101,12 +127,27 @@ pub fn dismiss() {
     }
 }
 
+/// `Ctrl+R` belongs to the viewer while it is open. Whether there was one.
+pub fn turn_shown() -> bool {
+    let viewer = OPEN.with_borrow(Weak::upgrade);
+    let is_open = viewer.filter(|viewer| !viewer.is_closing.get());
+    if let Some(viewer) = &is_open {
+        viewer.turn();
+    }
+    is_open.is_some()
+}
+
 pub(super) fn open(parent: &impl IsA<gtk::Widget>, gallery: Gallery, item: Item) {
+    open_at(parent, gallery, item, None);
+}
+
+fn open_at(parent: &impl IsA<gtk::Widget>, gallery: Gallery, item: Item, start: Option<Duration>) {
     dismiss();
     let Some(viewer) = Viewer::new(parent.upcast_ref(), gallery) else {
         return;
     };
     OPEN.with_borrow_mut(|open| *open = Rc::downgrade(&viewer));
+    viewer.start_at.set(start);
     viewer.start(item);
 }
 
@@ -170,6 +211,7 @@ struct Viewer {
     caption: gtk::Label,
     more: gtk::MenuButton,
     save_action: gio::SimpleAction,
+    copy_action: gio::SimpleAction,
     /// For the user's own earlier photos.
     set_main: gtk::Button,
     loading: gtk::Box,
@@ -181,6 +223,9 @@ struct Viewer {
     gallery: Gallery,
     shown: RefCell<Option<Item>>,
     photo: RefCell<Option<Photo>>,
+    film: RefCell<Option<Rc<Film>>>,
+    /// Where the first video starts.
+    start_at: Cell<Option<Duration>>,
     /// The picture in the chat that the shown one stands for: hidden meanwhile.
     lifted: RefCell<Option<gtk::Widget>>,
     neighbours: RefCell<Neighbours<Item>>,
@@ -224,6 +269,8 @@ impl Viewer {
         let zoom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let zoom_out = icon_button("ggram-zoom-out-symbolic", &gettext("Zoom Out"));
         let zoom_in = icon_button("ggram-zoom-in-symbolic", &gettext("Zoom In"));
+        let turn = icon_button("ggram-rotate-symbolic", &gettext("Rotate"));
+        zoom.append(&turn);
         zoom.append(&zoom_out);
         zoom.append(&zoom_in);
         header.pack_end(&zoom);
@@ -298,6 +345,7 @@ impl Viewer {
             caption,
             more,
             save_action: gio::SimpleAction::new(SAVE_ACTION, None),
+            copy_action: gio::SimpleAction::new(COPY_ACTION, None),
             set_main,
             loading,
             progress,
@@ -306,6 +354,8 @@ impl Viewer {
             gallery,
             shown: RefCell::default(),
             photo: RefCell::default(),
+            film: RefCell::default(),
+            start_at: Cell::default(),
             lifted: RefCell::default(),
             neighbours: RefCell::default(),
             generation: Cell::default(),
@@ -319,6 +369,7 @@ impl Viewer {
         viewer.on_click(&viewer.previous, |viewer| viewer.go(false));
         viewer.on_click(&viewer.next, |viewer| viewer.go(true));
         viewer.on_click(&viewer.set_main, |viewer| viewer.make_main());
+        viewer.on_click(&turn, |viewer| viewer.turn());
         viewer.on_click(&zoom_out, |viewer| viewer.step_zoom(false));
         viewer.on_click(&zoom_in, |viewer| viewer.step_zoom(true));
         viewer.fill_more_menu();
@@ -451,11 +502,11 @@ impl Viewer {
     }
 
     fn fitted_place(&self) -> Place {
-        let size = self
-            .shown
-            .borrow()
-            .as_ref()
-            .map_or((1, 1), |item| item.media.natural);
+        let photo = self.photo.borrow().as_ref().map(Photo::size);
+        let size = photo.unwrap_or_else(|| {
+            let shown = self.shown.borrow();
+            shown.as_ref().map_or((1, 1), |item| item.media.natural)
+        });
         Place::fitted(size, self.room().area(self.window_size()))
     }
 
@@ -573,6 +624,7 @@ impl Viewer {
         }
         self.clear_pages();
         self.lift(None);
+        pip::hold(false);
     }
 
     fn show_item(
@@ -616,6 +668,8 @@ impl Viewer {
         let parts: Vec<String> = count.into_iter().chain(date).collect();
         self.title.set_subtitle(&parts.join(" · "));
         self.save_action.set_enabled(item.can_save);
+        let is_photo = item.media.kind == MediaKind::Photo;
+        self.copy_action.set_enabled(item.can_save && is_photo);
     }
 
     fn locate(self: &Rc<Self>, chat_id: i64, message_id: i64, generation: u64) {
@@ -749,10 +803,11 @@ impl Viewer {
         transition: gtk::StackTransitionType,
     ) {
         let is_photo = media.kind == MediaKind::Photo;
+        self.stop_film();
         let page: gtk::Widget = match path {
             Some(path) if !is_photo => {
                 self.photo.take();
-                self.video_page(&path, media.kind == MediaKind::Animation)
+                self.video_page(media, &path, first.as_ref())
             }
             path => {
                 let (room, window) = (self.room(), self.window_size());
@@ -768,7 +823,6 @@ impl Viewer {
         self.stack.set_transition_type(transition);
         self.stack.set_visible_child(&page);
         if let Some(before) = before {
-            stop(&before);
             let stack = self.stack.downgrade();
             glib::timeout_add_local_once(
                 std::time::Duration::from_millis(u64::from(FLIGHT_MS) * 2),
@@ -783,39 +837,82 @@ impl Viewer {
         }
     }
 
-    fn video_page(self: &Rc<Self>, path: &str, is_looped: bool) -> gtk::Widget {
+    fn video_page(
+        self: &Rc<Self>,
+        media: &Media,
+        path: &str,
+        first: Option<&gdk::Paintable>,
+    ) -> gtk::Widget {
+        let start = self.start_at.take();
+        let small = pip::take(media.file.id);
+        if let (Some(film), Some(start)) = (&small, start) {
+            film.seek(start);
+            film.set_playing(true);
+        }
+        let film = small.or_else(|| {
+            pip::hold(true);
+            let (viewer, file) = (Rc::downgrade(self), path.to_owned());
+            let is_looped = media.kind == MediaKind::Animation;
+            let film = Film::open(media.file.id, path, is_looped, start, move || {
+                if let Some(viewer) = viewer.upgrade() {
+                    viewer.play_elsewhere(&file);
+                }
+            })?;
+            film.set_playing(true);
+            Some(film)
+        });
+        let Some(film) = film else {
+            let (viewer, file) = (self.clone(), path.to_owned());
+            glib::idle_add_local_once(move || viewer.play_elsewhere(&file));
+            return gtk::Box::default().upcast();
+        };
         let viewer = Rc::downgrade(self);
-        let stream = open_stream(path, &self.parent, move || {
+        let page = video::page(&film, first, move || {
             if let Some(viewer) = viewer.upgrade() {
-                viewer.close();
+                viewer.shrink();
             }
         });
-        stream.set_loop(is_looped);
-        // A GIF makes no sound of its own.
-        if !is_looped {
-            stream.connect_playing_notify(|stream| {
-                if stream.is_playing() {
-                    player::pause();
-                }
-            });
-        }
+        self.film.replace(Some(film));
         let room = self.room();
-        gtk::Video::builder()
-            .media_stream(&stream)
-            .autoplay(true)
-            .margin_start(room.sides)
-            .margin_end(room.sides)
-            .margin_top(room.ends)
-            .margin_bottom(room.ends)
-            .build()
-            .upcast()
+        page.set_margin_start(room.sides);
+        page.set_margin_end(room.sides);
+        page.set_margin_top(room.ends);
+        page.set_margin_bottom(room.ends);
+        page
+    }
+
+    /// GStreamer can't play it (a missing codec): the default application may.
+    fn play_elsewhere(self: &Rc<Self>, path: &str) {
+        self.close();
+        playback::open_file(&self.parent, path);
+    }
+
+    /// The video goes on in a small window.
+    fn shrink(self: &Rc<Self>) {
+        let (film, item) = (self.film.take(), self.shown.borrow().clone());
+        if let (Some(film), Some(item)) = (film, item) {
+            self.close();
+            pip::present(film, self.gallery.clone(), item);
+        }
+    }
+
+    fn stop_film(&self) {
+        if let Some(film) = self.film.take() {
+            film.set_playing(false);
+        }
     }
 
     fn clear_pages(&self) {
         self.photo.take();
+        self.stop_film();
         while let Some(page) = self.stack.first_child() {
-            stop(&page);
             self.stack.remove(&page);
+        }
+    }
+
+    fn turn(&self) {
+        if let Some(photo) = &*self.photo.borrow() {
+            photo.turn_left();
         }
     }
 
@@ -833,18 +930,34 @@ impl Viewer {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let viewer = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| {
+        keys.connect_key_pressed(move |_, key, _, state| {
             let Some(viewer) = viewer.upgrade() else {
                 return glib::Propagation::Proceed;
             };
             if viewer.more.is_active() {
                 return glib::Propagation::Proceed;
             }
-            let is_video = viewer.photo.borrow().is_none();
+            let film = viewer.film.borrow().clone();
+            // It has keys of its own.
+            let focus = viewer.root.root().and_then(|root| root.focus());
+            if focus.is_some_and(|it| it.ancestor(gtk::Popover::static_type()).is_some()) {
+                return glib::Propagation::Proceed;
+            }
+            if state.contains(gdk::ModifierType::CONTROL_MASK) {
+                match key {
+                    gdk::Key::s if viewer.save_action.is_enabled() => viewer.save(),
+                    gdk::Key::c if viewer.copy_action.is_enabled() => viewer.copy(),
+                    gdk::Key::r => viewer.turn(),
+                    _ => return glib::Propagation::Proceed,
+                }
+                return glib::Propagation::Stop;
+            }
             match key {
                 gdk::Key::Escape => viewer.close(),
-                // It plays and pauses a video.
-                gdk::Key::space if !is_video => viewer.close(),
+                gdk::Key::space => match film {
+                    Some(film) => film.toggle(),
+                    None => viewer.close(),
+                },
                 gdk::Key::Left | gdk::Key::KP_Left => viewer.go(false),
                 gdk::Key::Right | gdk::Key::KP_Right => viewer.go(true),
                 gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => viewer.step_zoom(true),
@@ -991,12 +1104,20 @@ impl Viewer {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
         popover.set_child(Some(&list));
         let actions = gio::SimpleActionGroup::new();
-        let mut entries: Vec<(&str, String, &str, Run)> = vec![(
-            SAVE_ACTION,
-            gettext("Save As…"),
-            "ggram-download-symbolic",
-            Self::save,
-        )];
+        let mut entries: Vec<(&str, String, &str, Run)> = vec![
+            (
+                COPY_ACTION,
+                gettext("Copy Image"),
+                "ggram-copy-symbolic",
+                Self::copy,
+            ),
+            (
+                SAVE_ACTION,
+                gettext("Save As…"),
+                "ggram-download-symbolic",
+                Self::save,
+            ),
+        ];
         if let Gallery::Chat(_) = self.gallery {
             entries.push((
                 "show",
@@ -1014,10 +1135,10 @@ impl Viewer {
             ));
         }
         for (name, label, icon, run) in entries {
-            let action = if name == SAVE_ACTION {
-                self.save_action.clone()
-            } else {
-                gio::SimpleAction::new(name, None)
+            let action = match name {
+                SAVE_ACTION => self.save_action.clone(),
+                COPY_ACTION => self.copy_action.clone(),
+                _ => gio::SimpleAction::new(name, None),
             };
             let viewer = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
@@ -1032,6 +1153,28 @@ impl Viewer {
         }
         self.root.insert_action_group("viewer", Some(&actions));
         self.more.set_popover(Some(&popover));
+    }
+
+    fn copy(self: &Rc<Self>) {
+        let Some(item) = self.shown.borrow().clone() else {
+            return;
+        };
+        let viewer = self.clone();
+        glib::spawn_future_local(async move {
+            let (priority, id) = (tdlib::PRIORITY_USER, tdlib::client_id());
+            let request = functions::download_file(item.media.file.id, priority, 0, 0, true, id);
+            let enums::File::File(file) = match call(request).await {
+                Ok(file) => file,
+                Err(error) => return viewer.show_error(&error),
+            };
+            match gdk::Texture::from_filename(&file.local.path) {
+                Ok(texture) => {
+                    viewer.root.clipboard().set_texture(&texture);
+                    viewer.toast(&gettext("Image copied"));
+                }
+                Err(error) => viewer.toast(error.message()),
+            }
+        });
     }
 
     fn save(self: &Rc<Self>) {
@@ -1143,12 +1286,6 @@ fn side_button(icon: &str, label: &str) -> gtk::Button {
     button.set_valign(gtk::Align::Center);
     button.set_visible(false);
     button
-}
-
-fn stop(page: &gtk::Widget) {
-    if let Some(video) = page.downcast_ref::<gtk::Video>() {
-        video.set_media_stream(None::<&gtk::MediaStream>);
-    }
 }
 
 fn find(widget: &gtk::Widget, is_it: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {

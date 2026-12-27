@@ -137,7 +137,10 @@ fn segment(units: &[u16], start: usize, end: usize, entities: &[TextEntity]) -> 
             code = Some(entity_text);
             continue;
         }
-        link = link.or_else(|| link_target(&entity.r#type, entity_text));
+        link = link.or_else(|| match &entity.r#type {
+            TextEntityType::MediaTimestamp(stamp) => Some(links::time_link(stamp.media_timestamp)),
+            kind => link_target(kind, entity_text),
+        });
     }
 
     match link {
