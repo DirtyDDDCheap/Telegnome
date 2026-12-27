@@ -24,7 +24,7 @@ pub struct TileLayout {
     pub has_online_dot: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct ChatTileData {
     pub title: String,
     pub subtitle: String,

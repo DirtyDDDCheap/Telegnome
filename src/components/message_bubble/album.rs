@@ -164,7 +164,7 @@ impl Tile {
             .valign(gtk::Align::Start)
             .can_target(false)
             .build();
-        content.picture_box.add_overlay(&check);
+        content.add_over_picture(&check);
         Self { content, check }
     }
 
@@ -252,7 +252,7 @@ impl AlbumContent {
 
     pub fn set_views(&self, count: i32) {
         for tile in self.tiles.borrow().iter() {
-            tile.content.stamp.set_views(count);
+            tile.content.set_views(count);
         }
     }
 

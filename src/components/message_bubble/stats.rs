@@ -1,7 +1,7 @@
 //! A channel post's views and comments. Both change all the time, so the row that shows them
 //! is told to read them again: replacing it would cost the list its place.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use gettextrs::gettext;
@@ -72,13 +72,13 @@ pub struct Stamp {
 #[derive(Clone)]
 pub struct Meta {
     pub root: gtk::Box,
-    eye: gtk::Image,
-    views: gtk::Label,
+    /// The eye and the number, made for the first post of a channel.
+    views: Rc<OnceCell<(gtk::Image, gtk::Label)>>,
     edited: gtk::Label,
     date: gtk::Label,
     receipt: gtk::Image,
     /// Every part has its place then, also when it is empty.
-    is_column: Cell<bool>,
+    is_column: Rc<Cell<bool>>,
 }
 
 impl Meta {
@@ -92,17 +92,6 @@ impl Meta {
                 set_halign: gtk::Align::End,
                 set_valign: gtk::Align::End,
 
-                #[name = "eye"]
-                gtk::Image {
-                    set_icon_name: Some("ggram-eye-symbolic"),
-                    set_pixel_size: 14,
-                    set_visible: false,
-                },
-                #[name = "views"]
-                gtk::Label {
-                    set_margin_end: 4,
-                    set_visible: false,
-                },
                 #[name = "edited"]
                 gtk::Label {
                     set_visible: false,
@@ -114,12 +103,11 @@ impl Meta {
         }
         Self {
             root,
-            eye,
-            views,
+            views: Rc::default(),
             edited,
             date,
             receipt,
-            is_column: Cell::default(),
+            is_column: Rc::default(),
         }
     }
 
@@ -136,8 +124,6 @@ impl Meta {
         let time = if format::has_12_hours() { 8 } else { 5 };
         self.date.set_width_chars(time);
         self.date.set_xalign(1.0);
-        self.views.set_width_chars(4);
-        self.views.set_xalign(0.0);
     }
 
     pub fn set_date(&self, stamp: &Stamp) {
@@ -153,15 +139,33 @@ impl Meta {
     }
 
     pub fn set_views(&self, count: i32) {
-        let is_shown = count > 0;
-        self.eye.set_visible(is_shown);
-        self.views.set_visible(is_shown);
-        if is_shown {
-            self.views.set_label(&format::short_count(count));
-            let label = format::views(count);
-            self.views
-                .update_property(&[gtk::accessible::Property::Label(&label)]);
+        if count <= 0 {
+            if let Some((eye, views)) = self.views.get() {
+                eye.set_visible(false);
+                views.set_visible(false);
+            }
+            return;
         }
+        let (eye, views) = self.views.get_or_init(|| self.make_views());
+        eye.set_visible(true);
+        views.set_visible(true);
+        views.set_label(&format::short_count(count));
+        views.update_property(&[gtk::accessible::Property::Label(&format::views(count))]);
+    }
+
+    fn make_views(&self) -> (gtk::Image, gtk::Label) {
+        let eye = gtk::Image::builder()
+            .icon_name("ggram-eye-symbolic")
+            .pixel_size(14)
+            .build();
+        let views = gtk::Label::builder().margin_end(4).build();
+        if self.is_column.get() {
+            views.set_width_chars(4);
+            views.set_xalign(0.0);
+        }
+        self.root.prepend(&views);
+        self.root.prepend(&eye);
+        (eye, views)
     }
 }
 

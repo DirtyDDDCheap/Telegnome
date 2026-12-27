@@ -58,7 +58,7 @@ impl Samples {
     }
 }
 
-fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
+pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
     let text = FormattedText {
         text: sample.text.clone(),
         entities: Vec::new(),

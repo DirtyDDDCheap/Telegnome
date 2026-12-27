@@ -488,10 +488,15 @@ impl MessageHistory {
         };
 
         let is_album = row.album_id != 0;
+        let stays_at_bottom = self.stays_at_bottom() && !self.glide.is_moving();
         change(&mut row);
         self.set_row(position, row);
         if is_album {
             self.regroup(position);
+        }
+        // The row may be higher now, with its first reaction for one.
+        if stays_at_bottom {
+            self.glide.follow_bottom();
         }
     }
 

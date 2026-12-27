@@ -1,5 +1,6 @@
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::ops::Deref;
+use std::rc::{Rc, Weak};
 
 use gettextrs::gettext;
 use relm4::gtk::{gdk, prelude::*};
@@ -23,202 +24,246 @@ use crate::modules::power::Motion;
 
 type Uncover = Box<dyn FnOnce()>;
 
-/// The widgets of a message's media: a picture with overlays, or a card. Both are built
-/// once in `setup` and only shown or hidden in `bind`.
+/// The widgets of a message's media: a picture with overlays, or a card. Each is made for the
+/// first message that needs it: most rows show a text and nothing else.
 #[derive(Clone)]
-pub struct MediaContent {
+pub struct MediaContent(Rc<Parts>);
+
+pub struct Parts {
     pub picture_box: gtk::Overlay,
+    pub card: gtk::Box,
+    pictured: OnceCell<PictureParts>,
+    carded: OnceCell<CardParts>,
+    has_caption: Cell<bool>,
+    /// Shows the picture; only there while it is covered.
+    uncover: RefCell<Option<Uncover>>,
+    waveform_data: Rc<RefCell<Vec<u8>>>,
+    /// The message the recycled widgets show now; late results for other rows are dropped.
+    pub message_id: Rc<Cell<i64>>,
+    /// The row's interest in its media file; dropped when the row is unbound.
+    watch: RefCell<Vec<Watch>>,
+    playback: RefCell<Option<Playback>>,
+    /// What a drag takes along.
+    media: Rc<RefCell<Option<Media>>>,
+}
+
+struct PictureParts {
     picture: gtk::Picture,
     /// Fills the sides of a narrow picture that has a text.
     backdrop: gtk::Picture,
-    has_caption: Rc<Cell<bool>>,
     /// Over a picture that is hidden until a click.
     cover: gtk::DrawingArea,
-    /// Shows the picture; only there while it is covered.
-    uncover: Rc<RefCell<Option<Uncover>>>,
     button: gtk::Image,
     chip: gtk::Label,
     /// Around a round video message that plays.
     ring: gtk::DrawingArea,
     /// The time over a picture without a text.
-    pub stamp: Meta,
+    stamp: Meta,
     progress: gtk::ProgressBar,
-    pub card: gtk::Box,
-    card_button: gtk::Button,
+}
+
+struct CardParts {
+    button: gtk::Button,
     /// The button's icon, over the album cover of a song.
-    song_cover: Cover,
-    card_title: gtk::Label,
-    card_detail: gtk::Label,
+    cover: Cover,
+    title: gtk::Label,
+    detail: gtk::Label,
     waveform: gtk::DrawingArea,
     /// Shows a voice message as text.
     transcribe: gtk::Button,
-    waveform_data: Rc<RefCell<Vec<u8>>>,
-    /// The message the recycled widgets show now; late results for other rows are dropped.
-    pub message_id: Rc<Cell<i64>>,
-    /// The row's interest in its media file; dropped when the row is unbound.
-    watch: Rc<RefCell<Vec<Watch>>>,
-    playback: Rc<RefCell<Option<Playback>>>,
-    /// What a drag takes along.
-    media: Rc<RefCell<Option<Media>>>,
 }
 
-impl MediaContent {
-    pub fn new() -> Self {
+impl Deref for MediaContent {
+    type Target = Parts;
+
+    fn deref(&self) -> &Parts {
+        &self.0
+    }
+}
+
+impl PictureParts {
+    fn new(root: &gtk::Overlay) -> Self {
         let stamp = Meta::new(&["osd", "media-chip", "numeric"]);
         stamp.root.set_can_target(false);
-        let stamp_root = &stamp.root;
-        let song_cover = Cover::new(CARD_BUTTON);
+        let backdrop = gtk::Picture::builder()
+            .css_classes(["media-backdrop"])
+            .can_shrink(true)
+            .content_fit(gtk::ContentFit::Cover)
+            .can_target(false)
+            .visible(false)
+            .build();
+        let picture = gtk::Picture::builder()
+            .can_shrink(true)
+            .content_fit(gtk::ContentFit::Cover)
+            .build();
         let cover = spoiler::picture_cover();
-        let grain = &cover;
+        let button = gtk::Image::builder()
+            .css_classes(["osd", "media-button"])
+            .pixel_size(24)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .can_target(false)
+            .build();
+        let chip = gtk::Label::builder()
+            .css_classes(["osd", "media-chip"])
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Start)
+            .can_target(false)
+            .build();
         let ring = screen::ring();
-        let ring_area = &ring;
-        relm4::view! {
-            #[name = "picture_box"]
-            gtk::Overlay {
-                add_css_class: "media",
-                set_visible: false,
-                // Rounds the corners: GTK clips to the border radius.
-                set_overflow: gtk::Overflow::Hidden,
-
-                #[name = "backdrop"]
-                gtk::Picture {
-                    add_css_class: "media-backdrop",
-                    set_can_shrink: true,
-                    set_content_fit: gtk::ContentFit::Cover,
-                    set_can_target: false,
-                    set_visible: false,
-                },
-
-                add_overlay: picture = &gtk::Picture {
-                    set_can_shrink: true,
-                    set_content_fit: gtk::ContentFit::Cover,
-                },
-                set_measure_overlay: (&picture, true),
-
-                add_overlay: grain,
-
-                add_overlay: button = &gtk::Image {
-                    add_css_class: "osd",
-                    add_css_class: "media-button",
-                    set_pixel_size: 24,
-                    set_halign: gtk::Align::Center,
-                    set_valign: gtk::Align::Center,
-                    set_can_target: false,
-                },
-
-                add_overlay: chip = &gtk::Label {
-                    add_css_class: "osd",
-                    add_css_class: "media-chip",
-                    set_halign: gtk::Align::Start,
-                    set_valign: gtk::Align::Start,
-                    set_can_target: false,
-                },
-
-                add_overlay: stamp_root,
-
-                add_overlay: ring_area,
-
-                add_overlay: progress = &gtk::ProgressBar {
-                    add_css_class: "osd",
-                    set_valign: gtk::Align::End,
-                    set_visible: false,
-                    set_can_target: false,
-                },
-            },
-
-            #[name = "card"]
-            gtk::Box {
-                set_spacing: 8,
-                set_visible: false,
-
-                #[name = "card_button"]
-                gtk::Button {
-                    add_css_class: "circular",
-                    add_css_class: "suggested-action",
-                    add_css_class: "card-button",
-                    set_valign: gtk::Align::Center,
-                    set_child: Some(&song_cover.root),
-                },
-
-                gtk::Box {
-                    set_orientation: gtk::Orientation::Vertical,
-                    set_valign: gtk::Align::Center,
-
-                    #[name = "card_title"]
-                    gtk::Label {
-                        add_css_class: "heading",
-                        set_xalign: 0.0,
-                        set_ellipsize: gtk::pango::EllipsizeMode::End,
-                        set_single_line_mode: true,
-                        set_max_width_chars: 28,
-                    },
-
-                    #[name = "waveform"]
-                    gtk::DrawingArea {
-                        add_css_class: "waveform",
-                        set_content_width: WAVEFORM_WIDTH,
-                        set_content_height: WAVEFORM_HEIGHT,
-                        set_halign: gtk::Align::Start,
-                        set_visible: false,
-                    },
-
-                    #[name = "card_detail"]
-                    gtk::Label {
-                        add_css_class: "caption",
-                        add_css_class: "card-detail",
-                        add_css_class: "dim-label",
-                        set_xalign: 0.0,
-                        set_ellipsize: gtk::pango::EllipsizeMode::End,
-                        set_single_line_mode: true,
-                    },
-                },
-
-                #[name = "transcribe"]
-                gtk::Button {
-                    add_css_class: "transcribe",
-                    set_valign: gtk::Align::Center,
-                    set_margin_start: 4,
-                    set_visible: false,
-                },
-            },
-        }
-
-        let content = MediaContent {
-            picture_box,
+        let progress = gtk::ProgressBar::builder()
+            .css_classes(["osd"])
+            .valign(gtk::Align::End)
+            .visible(false)
+            .can_target(false)
+            .build();
+        root.set_child(Some(&backdrop));
+        root.add_overlay(&picture);
+        root.set_measure_overlay(&picture, true);
+        root.add_overlay(&cover);
+        root.add_overlay(&button);
+        root.add_overlay(&chip);
+        root.add_overlay(&stamp.root);
+        root.add_overlay(&ring);
+        root.add_overlay(&progress);
+        Self {
             picture,
             backdrop,
-            has_caption: Rc::default(),
             cover,
-            uncover: Rc::default(),
             button,
             chip,
             ring,
             stamp,
             progress,
-            card,
-            card_button,
-            song_cover,
-            card_title,
-            card_detail,
+        }
+    }
+}
+
+impl CardParts {
+    fn new(root: &gtk::Box) -> Self {
+        let cover = Cover::new(CARD_BUTTON);
+        let button = gtk::Button::builder()
+            .css_classes(["circular", "suggested-action", "card-button"])
+            .valign(gtk::Align::Center)
+            .child(&cover.root)
+            .build();
+        let title = gtk::Label::builder()
+            .css_classes(["heading"])
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .max_width_chars(28)
+            .build();
+        let waveform = gtk::DrawingArea::builder()
+            .css_classes(["waveform"])
+            .content_width(WAVEFORM_WIDTH)
+            .content_height(WAVEFORM_HEIGHT)
+            .halign(gtk::Align::Start)
+            .visible(false)
+            .build();
+        let detail = gtk::Label::builder()
+            .css_classes(["caption", "card-detail", "dim-label"])
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .build();
+        let texts = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        texts.append(&title);
+        texts.append(&waveform);
+        texts.append(&detail);
+        let transcribe = gtk::Button::builder()
+            .css_classes(["transcribe"])
+            .valign(gtk::Align::Center)
+            .margin_start(4)
+            .visible(false)
+            .build();
+        root.append(&button);
+        root.append(&texts);
+        root.append(&transcribe);
+        Self {
+            button,
+            cover,
+            title,
+            detail,
             waveform,
             transcribe,
+        }
+    }
+}
+
+impl MediaContent {
+    pub fn new() -> Self {
+        let picture_box = gtk::Overlay::builder()
+            .css_classes(["media"])
+            .visible(false)
+            // Rounds the corners: GTK clips to the border radius.
+            .overflow(gtk::Overflow::Hidden)
+            .build();
+        let card = gtk::Box::builder().spacing(8).visible(false).build();
+        Self(Rc::new(Parts {
+            picture_box,
+            card,
+            pictured: OnceCell::new(),
+            carded: OnceCell::new(),
+            has_caption: Cell::default(),
+            uncover: RefCell::default(),
             waveform_data: Rc::default(),
             message_id: Rc::default(),
-            watch: Rc::default(),
-            playback: Rc::default(),
+            watch: RefCell::default(),
+            playback: RefCell::default(),
             media: Rc::default(),
-        };
-        connect_media(&content);
-        content
+        }))
+    }
+
+    fn pictured(&self) -> &PictureParts {
+        self.pictured.get_or_init(|| {
+            connect_picture(self);
+            PictureParts::new(&self.picture_box)
+        })
+    }
+
+    fn carded(&self) -> &CardParts {
+        self.carded.get_or_init(|| {
+            let parts = CardParts::new(&self.card);
+            connect_card(self, &parts);
+            parts
+        })
+    }
+
+    /// Goes over the picture's own parts.
+    pub fn add_over_picture(&self, widget: &impl IsA<gtk::Widget>) {
+        self.pictured();
+        self.picture_box.add_overlay(widget);
+    }
+
+    /// Goes after `bind`, which makes the place for it.
+    pub fn set_views(&self, count: i32) {
+        if let Some(parts) = self.pictured.get() {
+            parts.stamp.set_views(count);
+        }
+    }
+
+    /// For what the widgets themselves hold: a strong one would keep them alive for good.
+    fn downgrade(&self) -> Weak<Parts> {
+        Rc::downgrade(&self.0)
     }
 
     pub fn unbind(&self) {
         self.message_id.set(0);
         self.watch.borrow_mut().clear();
         self.playback.take();
-        screen::leave(&self.picture);
+        self.leave_screen();
         self.media.take();
         self.uncover.take();
+    }
+
+    fn leave_screen(&self) {
+        if let Some(parts) = self.pictured.get() {
+            screen::leave(&parts.picture);
+        }
     }
 
     /// Before `bind`: a picture's place is wide enough for a text under it then.
@@ -238,8 +283,7 @@ impl MediaContent {
         self.message_id.set(message_id);
         self.watch.borrow_mut().clear();
         self.playback.take();
-        screen::leave(&self.picture);
-        self.ring.set_visible(false);
+        self.leave_screen();
         self.picture_box.set_visible(false);
         self.card.set_visible(false);
         self.media.replace(media.cloned());
@@ -248,46 +292,52 @@ impl MediaContent {
         };
 
         let is_covered = media.is_hidden && !spoiler::is_uncovered(Hidden::Picture, message_id);
-        self.cover.set_visible(is_covered);
-        self.cover.set_opacity(1.0);
-        let (view, shown) = (self.clone(), media.clone());
+        let (view, shown) = (self.downgrade(), media.clone());
         self.uncover.replace(is_covered.then(|| {
-            let uncover = move || view.show_covered(message_id, &shown);
+            let uncover = move || {
+                if let Some(view) = view.upgrade() {
+                    MediaContent(view).show_covered(message_id, &shown);
+                }
+            };
             Box::new(uncover) as Uncover
         }));
 
         let is_circle = media.kind == MediaKind::VideoNote;
         // A circle has no corners for them.
         let has_stamp = media.kind.is_visual() && can_stamp && !is_circle;
-        self.chip.set_halign(if is_circle {
-            gtk::Align::Center
-        } else {
-            gtk::Align::Start
-        });
-        self.chip.set_valign(if is_circle {
-            gtk::Align::End
-        } else {
-            gtk::Align::Start
-        });
         if media.kind.is_visual() {
+            let parts = self.pictured();
+            parts.ring.set_visible(false);
+            parts.cover.set_visible(is_covered);
+            parts.cover.set_opacity(1.0);
+            let (across, down) = if is_circle {
+                (gtk::Align::Center, gtk::Align::End)
+            } else {
+                (gtk::Align::Start, gtk::Align::Start)
+            };
+            parts.chip.set_halign(across);
+            parts.chip.set_valign(down);
             self.bind_picture(message_id, media);
-            self.stamp.set_date(date);
+            parts.stamp.set_date(date);
+            parts.stamp.root.set_visible(has_stamp);
         } else {
+            let parts = self.carded();
             self.card.set_visible(true);
             self.bind_cover(media.image.as_ref());
-            self.card_title.set_label(&media.title);
+            parts.title.set_label(&media.title);
             let is_voice = media.kind == MediaKind::VoiceNote;
-            self.card_title.set_visible(!is_voice);
-            self.waveform.set_visible(is_voice);
+            parts.title.set_visible(!is_voice);
+            parts.waveform.set_visible(is_voice);
             self.waveform_data.replace(media.waveform.clone());
-            self.waveform.queue_draw();
+            parts.waveform.queue_draw();
         }
-        self.stamp.root.set_visible(has_stamp);
 
         refresh_media(self, media, &downloads::latest(&media.file));
-        let (view, shown) = (self.clone(), media.clone());
+        let (view, shown) = (self.downgrade(), media.clone());
         let watch = downloads::watch(&media.file, move |file| {
-            refresh_media(&view, &shown, file);
+            if let Some(view) = view.upgrade() {
+                refresh_media(&MediaContent(view), &shown, file);
+            }
         });
         self.watch.borrow_mut().push(watch);
 
@@ -304,35 +354,38 @@ impl MediaContent {
             .media
             .as_ref()
             .is_some_and(|media| media.kind == MediaKind::VoiceNote);
-        let label = label.filter(|_| is_voice);
-        self.transcribe.set_visible(label.is_some());
-        let Some(label) = label else {
+        let Some(label) = label.filter(|_| is_voice) else {
+            if let Some(parts) = self.carded.get() {
+                parts.transcribe.set_visible(false);
+            }
             return;
         };
-        self.transcribe.set_tooltip_text(Some(&label));
-        self.transcribe
-            .update_property(&[gtk::accessible::Property::Label(&label)]);
+        let button = &self.carded().transcribe;
+        button.set_visible(true);
+        button.set_tooltip_text(Some(&label));
+        button.update_property(&[gtk::accessible::Property::Label(&label)]);
         let is_pending =
             row.is_transcript_open && matches!(row.transcript, None | Some(Transcript::Pending(_)));
         if is_pending {
-            self.transcribe.set_child(Some(&adw::Spinner::new()));
+            button.set_child(Some(&adw::Spinner::new()));
         } else if row.is_transcript_open {
-            self.transcribe.set_icon_name("ggram-up-symbolic");
+            button.set_icon_name("ggram-up-symbolic");
         } else {
-            self.transcribe.set_icon_name("insert-text-symbolic");
+            button.set_icon_name("insert-text-symbolic");
         }
     }
 
     fn bind_cover(&self, image: Option<&File>) {
-        self.song_cover.show(image);
+        let parts = self.carded();
+        parts.cover.show(image);
         // Else the accent colour shines through at the round edge.
         if let Some(image) = image {
-            self.card_button.remove_css_class("suggested-action");
+            parts.button.remove_css_class("suggested-action");
             // A row scrolled past cancels its pending download.
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
         } else {
-            self.card_button.add_css_class("suggested-action");
+            parts.button.add_css_class("suggested-action");
         }
     }
 
@@ -340,19 +393,20 @@ impl MediaContent {
     /// pictures show instead.
     fn show_circle(&self, media: &Media, file: &File) {
         let is_open = player::is_open(file);
-        self.ring.set_visible(is_open);
-        if is_open == screen::is_on(&self.picture) {
+        let parts = self.pictured();
+        parts.ring.set_visible(is_open);
+        if is_open == screen::is_on(&parts.picture) {
             return;
         }
         if is_open {
             self.playback.take();
-            screen::show_on(file, &self.picture, &self.ring);
+            screen::show_on(file, &parts.picture, &parts.ring);
         } else {
-            screen::leave(&self.picture);
+            screen::leave(&parts.picture);
             let motion = media.motion.filter(|_| self.playback.borrow().is_none());
             if let Some(motion) = motion {
                 let playback = animation::play(
-                    &self.picture,
+                    &parts.picture,
                     &media.file,
                     motion,
                     media.size,
@@ -371,7 +425,8 @@ impl MediaContent {
                 MediaKind::Sticker => Motion::Stickers,
                 _ => Motion::Videos,
             };
-            let playback = animation::play(&self.picture, &media.file, motion, media.size, kind);
+            let picture = &self.pictured().picture;
+            let playback = animation::play(picture, &media.file, motion, media.size, kind);
             self.playback.replace(Some(playback));
         }
     }
@@ -393,27 +448,28 @@ impl MediaContent {
 
     fn widen(&self, media: &Media) {
         let (width, height) = media.size;
+        let parts = self.pictured();
         let place = media::captioned_width(width);
         let is_framed = matches!(
             media.kind,
             MediaKind::Photo | MediaKind::Video | MediaKind::Animation
         );
         let is_wider = self.has_caption.get() && is_framed && place > width;
-        self.backdrop.set_visible(is_wider);
-        self.backdrop.set_paintable(None::<&gdk::Paintable>);
+        parts.backdrop.set_visible(is_wider);
+        parts.backdrop.set_paintable(None::<&gdk::Paintable>);
         if !is_wider {
-            self.picture.set_halign(gtk::Align::Fill);
-            self.picture.set_size_request(-1, -1);
+            parts.picture.set_halign(gtk::Align::Fill);
+            parts.picture.set_size_request(-1, -1);
             return;
         }
-        self.picture.set_halign(gtk::Align::Center);
-        self.picture.set_size_request(width, height);
-        self.backdrop.set_size_request(place, height);
+        parts.picture.set_halign(gtk::Align::Center);
+        parts.picture.set_size_request(width, height);
+        parts.backdrop.set_size_request(place, height);
         let Some(bytes) = media.mini.clone() else {
             return;
         };
         let (backdrop, current, id) = (
-            self.backdrop.clone(),
+            parts.backdrop.clone(),
             self.message_id.clone(),
             self.message_id.get(),
         );
@@ -424,7 +480,7 @@ impl MediaContent {
             }
         });
         if ready.is_some() {
-            self.backdrop.set_paintable(ready.as_ref());
+            parts.backdrop.set_paintable(ready.as_ref());
         }
     }
 
@@ -436,10 +492,13 @@ impl MediaContent {
         spoiler::uncover(Hidden::Picture, message_id);
         self.bind_picture(message_id, media);
         refresh_media(self, media, &downloads::latest(&media.file));
-        let (cover, uncover) = (self.cover.clone(), self.uncover.clone());
-        // The row may show another covered picture by then.
-        spoiler::fade_out(&self.cover, move || {
-            cover.set_visible(uncover.borrow().is_some());
+        let cover = &self.pictured().cover;
+        let view = self.downgrade();
+        spoiler::fade_out(cover, move || {
+            // The row may show another covered picture by then.
+            if let Some(view) = view.upgrade().map(MediaContent) {
+                view.pictured().cover.set_visible(view.is_covered());
+            }
         });
     }
 
@@ -447,6 +506,7 @@ impl MediaContent {
     /// reports it, and textures are decoded to exactly it.
     fn bind_picture(&self, message_id: i64, media: &Media) {
         let size = media.size;
+        let parts = self.pictured();
         // The shown picture is another file than the one the viewer opens: interest in it
         // too, so a row scrolled past cancels its pending download.
         let is_unseen = self.is_covered() || automatic::waits(media);
@@ -455,7 +515,8 @@ impl MediaContent {
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
         }
-        self.picture
+        parts
+            .picture
             .set_widget_name(&viewer::picture_name(message_id));
         self.picture_box.set_visible(true);
         self.picture_box.set_size_request(-1, size.1);
@@ -465,13 +526,13 @@ impl MediaContent {
             MediaKind::Sticker => &["media", "sticker"],
             _ => &["media"],
         });
-        self.picture.set_paintable(Some(&media::placeholder(size)));
+        parts.picture.set_paintable(Some(&media::placeholder(size)));
         self.autoplay(media, &downloads::latest(&media.file));
 
         let has_full = Rc::new(Cell::new(false));
         let show = {
             let (picture, current, has_full) = (
-                self.picture.clone(),
+                parts.picture.clone(),
                 self.message_id.clone(),
                 has_full.clone(),
             );
@@ -540,9 +601,10 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     let transfer = format!("{done} / {total}");
 
     if widgets.is_covered() {
-        widgets.button.set_visible(false);
-        widgets.chip.set_visible(false);
-        widgets.progress.set_visible(false);
+        let parts = widgets.pictured();
+        parts.button.set_visible(false);
+        parts.chip.set_visible(false);
+        parts.progress.set_visible(false);
         return;
     }
     if media.kind == MediaKind::VideoNote {
@@ -552,6 +614,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         widgets.autoplay(media, file);
     }
     if media.kind.is_visual() {
+        let parts = widgets.pictured();
         let plays = widgets.playback.borrow().is_some();
         let icon = match (media.kind, state) {
             (MediaKind::Animation | MediaKind::Video, MediaState::Open) if plays => None,
@@ -565,8 +628,8 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
             (_, MediaState::Download) => Some("ggram-download-symbolic"),
             (_, MediaState::Open) => Some("ggram-play-symbolic"),
         };
-        widgets.button.set_visible(icon.is_some());
-        widgets.button.set_icon_name(icon);
+        parts.button.set_visible(icon.is_some());
+        parts.button.set_icon_name(icon);
 
         let chip = match media.kind {
             _ if is_active => transfer,
@@ -576,10 +639,10 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
             _ => format::format_duration(media.duration),
         };
         let is_gif_on = media.kind == MediaKind::Animation && plays && !is_active;
-        widgets.chip.set_visible(!chip.is_empty() && !is_gif_on);
-        widgets.chip.set_label(&chip);
-        widgets.progress.set_visible(is_active);
-        widgets.progress.set_fraction(media::progress(file));
+        parts.chip.set_visible(!chip.is_empty() && !is_gif_on);
+        parts.chip.set_label(&chip);
+        parts.progress.set_visible(is_active);
+        parts.progress.set_fraction(media::progress(file));
         return;
     }
 
@@ -590,55 +653,60 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         (_, MediaState::Open) if is_playing => "ggram-pause-symbolic",
         _ => "ggram-play-symbolic",
     };
-    widgets.song_cover.set_icon(Some(icon));
-    widgets
-        .card_detail
+    let parts = widgets.carded();
+    parts.cover.set_icon(Some(icon));
+    parts
+        .detail
         .set_label(if is_active { &transfer } else { &media.detail });
 }
 
-/// Hooks the media widgets up: the waveform's drawing and the clicks.
-fn connect_media(widgets: &MediaContent) {
-    let data = widgets.waveform_data.clone();
-    widgets
+/// A click on the picture opens the viewer.
+fn connect_picture(content: &MediaContent) {
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .build();
+    let view = content.downgrade();
+    click.connect_released(move |gesture, _, _, _| {
+        let (Some(widget), Some(view)) = (gesture.widget(), view.upgrade().map(MediaContent))
+        else {
+            return;
+        };
+        let is_picking = picking::is_on();
+        if !is_picking && view.fetch_photo() {
+            return;
+        }
+        let covered = view.uncover.borrow_mut().take_if(|_| !is_picking);
+        let action = if covered.is_some() {
+            "msg.media-uncovered"
+        } else {
+            "msg.open-media"
+        };
+        covered.into_iter().for_each(|uncover| uncover());
+        let _ = widget.activate_action(action, Some(&view.message_id.get().to_variant()));
+    });
+    content.picture_box.add_controller(click);
+    media_drag::add_source(&content.picture_box, &content.media);
+}
+
+/// The button downloads, plays or opens.
+fn connect_card(content: &MediaContent, parts: &CardParts) {
+    let data = content.waveform_data.clone();
+    parts
         .waveform
         .set_draw_func(move |area, cr, width, height| {
             draw_waveform(area, cr, width, height, &data.borrow());
         });
+    media_drag::add_source(&content.card, &content.media);
 
-    // A click on the picture opens the viewer; the card's button downloads, plays or opens.
-    let click = gtk::GestureClick::builder()
-        .button(gdk::BUTTON_PRIMARY)
-        .build();
-    let (id, uncover) = (widgets.message_id.clone(), widgets.uncover.clone());
-    let view = widgets.clone();
-    click.connect_released(move |gesture, _, _, _| {
-        if let Some(widget) = gesture.widget() {
-            let is_picking = picking::is_on();
-            if !is_picking && view.fetch_photo() {
-                return;
-            }
-            let covered = uncover.borrow_mut().take_if(|_| !is_picking);
-            let action = if covered.is_some() {
-                "msg.media-uncovered"
-            } else {
-                "msg.open-media"
-            };
-            covered.into_iter().for_each(|uncover| uncover());
-            let _ = widget.activate_action(action, Some(&id.get().to_variant()));
-        }
-    });
-    widgets.picture_box.add_controller(click);
-    media_drag::add_source(&widgets.picture_box, &widgets.media);
-    media_drag::add_source(&widgets.card, &widgets.media);
-
-    let id = widgets.message_id.clone();
-    widgets.card_button.connect_clicked(move |button| {
-        let _ = button.activate_action("msg.media-action", Some(&id.get().to_variant()));
-    });
-    let id = widgets.message_id.clone();
-    widgets.transcribe.connect_clicked(move |button| {
-        let _ = button.activate_action("msg.transcribe", Some(&id.get().to_variant()));
-    });
+    for (button, action) in [
+        (&parts.button, "msg.media-action"),
+        (&parts.transcribe, "msg.transcribe"),
+    ] {
+        let id = content.message_id.clone();
+        button.connect_clicked(move |button| {
+            let _ = button.activate_action(action, Some(&id.get().to_variant()));
+        });
+    }
 }
 
 /// One round-capped bar per sample, 3 px wide with 2 px gaps, in the label's colour.

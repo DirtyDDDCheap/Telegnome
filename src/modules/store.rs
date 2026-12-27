@@ -468,7 +468,8 @@ impl Store {
         if message.is_outgoing {
             return Some(gettext("You"));
         }
-        Some(self.sender_short_name(&message.sender_id))
+        let name = self.sender_short_name(&message.sender_id);
+        (!name.is_empty()).then_some(name)
     }
 
     pub fn sender_photo(&self, sender: &MessageSender) -> Option<&File> {

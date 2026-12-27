@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 
 const CACHED_CHATS: usize = 8;
-const CACHED_ROWS: usize = 100;
+/// They all go into the list at once.
+const CACHED_ROWS: usize = 30;
 
 /// The newest rows of recently closed chats, most recent first. Reopening one renders
 /// from here at once; the network page that follows adds what arrived meanwhile.

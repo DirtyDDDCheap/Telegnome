@@ -28,34 +28,43 @@ pub fn create_client() -> i32 {
     tdjson::create_client()
 }
 
-/// Receive a single update or response from TdLib. If it's an update, it
-/// returns a tuple with the `Update` and the associated `client_id`.
+/// What TdLib sent.
+#[derive(Debug)]
+pub enum Received {
+    /// With the `client_id` it is for.
+    Update(Box<Update>, i32),
+    Answer(Answer),
+}
+
+/// The response to a request, whose future waits until it is delivered. Whoever an answer
+/// mentions was sent as an update before it, so handle those first.
+#[derive(Debug)]
+pub struct Answer(Value);
+
+impl Answer {
+    pub fn deliver(self) {
+        OBSERVER.notify(self.0);
+    }
+}
+
+/// Receive a single update or response from TdLib.
 /// Note that to start receiving updates for a client you need to send
 /// at least a request with it first.
-pub fn receive() -> Option<(Update, i32)> {
-    let response = tdjson::receive(2.0);
-    if let Some(response_str) = response {
-        let response: Value = serde_json::from_str(&response_str).unwrap();
-
-        match response.get("@extra") {
-            Some(_) => {
-                OBSERVER.notify(response);
-            }
-            None => {
-                let client_id = response["@client_id"].as_i64().unwrap() as i32;
-                match serde_json::from_value(response) {
-                    Ok(update) => {
-                        return Some((update, client_id));
-                    }
-                    Err(e) => {
-                        log::warn!("Received an unknown response: {response_str}\nReason: {e}");
-                    }
-                }
-            }
-        }
+pub fn receive() -> Option<Received> {
+    let response_str = tdjson::receive(2.0)?;
+    let response: Value = serde_json::from_str(&response_str).unwrap();
+    if response.get("@extra").is_some() {
+        return Some(Received::Answer(Answer(response)));
     }
 
-    None
+    let client_id = response["@client_id"].as_i64().unwrap() as i32;
+    match serde_json::from_value(response) {
+        Ok(update) => Some(Received::Update(Box::new(update), client_id)),
+        Err(e) => {
+            log::warn!("Received an unknown response: {response_str}\nReason: {e}");
+            None
+        }
+    }
 }
 
 pub(crate) async fn send_request(client_id: i32, mut request: Value) -> Value {

@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use relm4::adw::prelude::*;
 use relm4::typed_view::list::TypedListView;
@@ -11,13 +12,15 @@ use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_cli
 use crate::modules::communities;
 use crate::modules::store::SharedStore;
 
-/// One of TDLib's lists with its rows. It stays up to date, and keeps its place, while another
-/// one is shown.
+/// One of TDLib's lists with its rows. It keeps its place while another one is shown, and
+/// catches up with what changed when it is shown again.
 pub(super) struct ListPage {
     pub(super) list: TdChatList,
     pub(super) rows: TypedListView<ChatRow, gtk::SingleSelection>,
     pub(super) root: gtk::ScrolledWindow,
     pub(super) highlight: Highlight,
+    /// Chats that changed while another list was shown.
+    pub(super) stale: HashSet<i64>,
     pub(super) is_loading: bool,
     /// TDLib answered 404: every chat of the list is loaded.
     pub(super) has_all_chats: bool,
@@ -72,6 +75,7 @@ impl ListPage {
             rows,
             root,
             highlight: Highlight::default(),
+            stale: HashSet::new(),
             is_loading: false,
             has_all_chats: false,
         }
@@ -110,6 +114,7 @@ impl ChatList {
         let transition = self.transition_to(&list);
         self.add_page(&list, sender);
         *self.shown.borrow_mut() = list;
+        self.refresh_stale();
         self.swipe_buttons.close_now();
         for page in &self.pages {
             page.highlight.clear(&page.rows);

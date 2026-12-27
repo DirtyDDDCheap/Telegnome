@@ -31,7 +31,7 @@ use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
 pub use sizes::VIDEO_NOTE_SIZE;
 pub use sizes::photo_size_for;
-use sizes::{STICKER_MAX, media_size, natural_size};
+use sizes::{STICKER_MAX, media_size, natural_size, photo_covering};
 pub use sizes::{captioned_width, fit_box};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +108,26 @@ pub struct Preview {
     pub file: File,
     /// Of a round video message.
     pub is_round: bool,
+}
+
+/// What the last message of a chat shows in the chat list.
+#[derive(Clone, Debug)]
+pub struct ListPicture {
+    pub file: Option<File>,
+    /// Shown until the file is there.
+    pub mini: Option<Vec<u8>>,
+    pub size: (i32, i32),
+    pub is_round: bool,
+}
+
+/// The state of a file changes, its picture doesn't.
+impl PartialEq for ListPicture {
+    fn eq(&self, other: &Self) -> bool {
+        let id = |it: &Self| it.file.as_ref().map(|file| file.id);
+        id(self) == id(other)
+            && self.mini == other.mini
+            && (self.size, self.is_round) == (other.size, other.is_round)
+    }
 }
 
 /// Sharp on a song's button on a screen with twice the pixels.
@@ -352,7 +372,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
 pub fn preview_text(message: &Message) -> FormattedText {
     let body = MessageBody::of(&message.content);
     match &message.content {
-        content @ MessageContent::MessagePhoto(_) if preview_thumbnail(content).is_some() => body
+        content @ MessageContent::MessagePhoto(_) if list_picture(content, 1).is_some() => body
             .formatted()
             .cloned()
             .unwrap_or_else(|| body.formatted_summary()),
@@ -362,12 +382,29 @@ pub fn preview_text(message: &Message) -> FormattedText {
     }
 }
 
-/// The minithumbnail of a photo, video, animation or video note, for list previews.
-pub fn preview_thumbnail(content: &MessageContent) -> Option<Vec<u8>> {
-    let has_picture = |media: &Media| {
-        media.kind.is_visual() && media.kind != MediaKind::Sticker && !media.is_hidden
+/// A photo, video, animation, video note or sticker as a picture with sides of at most `side`.
+/// Only a sticker keeps its shape; what moves stands still.
+pub fn list_picture(content: &MessageContent, side: i32) -> Option<ListPicture> {
+    let media = media_of(content).filter(|media| media.kind.is_visual() && !media.is_hidden)?;
+    let (file, size) = match content {
+        MessageContent::MessagePhoto(m) => {
+            let smallest = photo_covering(&m.photo.sizes, side);
+            (smallest.map(|size| size.photo.clone()), (side, side))
+        }
+        MessageContent::MessageSticker(m) => {
+            let small = m.sticker.thumbnail.as_ref().map(|it| it.file.clone());
+            let size = fit_box(m.sticker.width, m.sticker.height, side);
+            (small.or(media.image), size)
+        }
+        _ => (media.image, (side, side)),
     };
-    media_of(content).filter(has_picture)?.mini
+    let has_picture = file.is_some() || media.mini.is_some();
+    has_picture.then_some(ListPicture {
+        file,
+        mini: media.mini,
+        size,
+        is_round: media.kind == MediaKind::VideoNote,
+    })
 }
 
 fn mini(thumbnail: Option<&tdlib_rs::types::Minithumbnail>) -> Option<Vec<u8>> {

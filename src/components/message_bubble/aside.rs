@@ -1,7 +1,7 @@
 //! What a sticker or a round video message replies to, or was forwarded from, stands beside it:
 //! there is no bubble to hold it.
 
-use std::cell::Cell;
+use std::cell::OnceCell;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;
@@ -11,7 +11,13 @@ const GAP: i32 = 3;
 
 /// Rows are recycled and few of them need this, so the widgets move only for those: another box
 /// around every bubble would cost each row a measure.
+#[derive(Default)]
 pub struct Aside {
+    boxes: OnceCell<Boxes>,
+    is_used: bool,
+}
+
+struct Boxes {
     /// Takes the place of the picture in the bubble.
     line: gtk::Box,
     /// The picture and its time.
@@ -19,7 +25,6 @@ pub struct Aside {
     notes: gtk::Box,
     /// Cuts the notes off where a narrow window has no room, instead of widening the whole list.
     frame: gtk::ScrolledWindow,
-    is_used: Cell<bool>,
 }
 
 /// The parts of a bubble in their usual order; `below` ends it with the time.
@@ -33,8 +38,8 @@ pub struct Parts<'a> {
     pub time: &'a gtk::Grid,
 }
 
-impl Aside {
-    pub fn new() -> Self {
+impl Boxes {
+    fn new() -> Self {
         let vertical = |spacing: i32| gtk::Box::new(gtk::Orientation::Vertical, spacing);
         let notes = vertical(4);
         notes.set_valign(gtk::Align::Start);
@@ -61,16 +66,22 @@ impl Aside {
             picture: vertical(4),
             notes,
             frame,
-            is_used: Cell::default(),
         }
     }
+}
 
-    pub fn place(&self, parts: &Parts, is_aside: bool, is_outgoing: bool) {
-        if self.is_used.replace(is_aside) != is_aside {
+impl Aside {
+    pub fn place(&mut self, parts: &Parts, is_aside: bool, is_outgoing: bool) {
+        if !is_aside && !self.is_used {
+            return;
+        }
+        let was_used = std::mem::replace(&mut self.is_used, is_aside);
+        let boxes = self.boxes.get_or_init(Boxes::new);
+        if was_used != is_aside {
             if is_aside {
-                self.move_out(parts);
+                boxes.move_out(parts);
             } else {
-                self.move_back(parts);
+                boxes.move_back(parts);
             }
         }
         if is_aside {
@@ -82,20 +93,22 @@ impl Aside {
             parts.forward.set_halign(align);
             parts.reply.set_halign(align);
             // Towards the middle of the chat.
-            let before = (!is_outgoing).then_some(&self.picture);
-            self.line.reorder_child_after(&self.frame, before);
+            let before = (!is_outgoing).then_some(&boxes.picture);
+            boxes.line.reorder_child_after(&boxes.frame, before);
         }
     }
 
     /// A narrow window would squeeze the circle. Called once the picture is set.
     pub fn keep_picture_size(&self) {
-        if self.is_used.get() {
-            self.picture.set_width_request(-1);
-            let (_, natural, ..) = self.picture.measure(gtk::Orientation::Horizontal, -1);
-            self.picture.set_width_request(natural);
+        if let Some(boxes) = self.boxes.get().filter(|_| self.is_used) {
+            boxes.picture.set_width_request(-1);
+            let (_, natural, ..) = boxes.picture.measure(gtk::Orientation::Horizontal, -1);
+            boxes.picture.set_width_request(natural);
         }
     }
+}
 
+impl Boxes {
     fn move_out(&self, parts: &Parts) {
         let bubble = parts.bubble;
         for (widget, to) in [

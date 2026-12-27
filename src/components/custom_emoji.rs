@@ -379,7 +379,7 @@ impl EmojiLabel {
 
     /// Calls `on_click` at a click on a quote that can be folded, unless it selected something
     /// or was on a link.
-    pub fn connect_fold(&self, on_click: impl Fn() + 'static) {
+    pub fn connect_fold(&self, on_click: impl Fn(&gtk::Label) + 'static) {
         let click = gtk::GestureClick::builder()
             .button(gdk::BUTTON_PRIMARY)
             .propagation_phase(gtk::PropagationPhase::Capture)
@@ -416,7 +416,7 @@ impl EmojiLabel {
                 None => return,
             };
             if spoiler::is_over(&label, &foldable, x, y) {
-                on_click();
+                on_click(&label);
             }
         };
         release.connect_event(move |_, event| {

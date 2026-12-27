@@ -1,15 +1,15 @@
-//! The small square picture in a reply bar.
+//! The small square picture in a reply bar or a chat row.
 
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
 use relm4::gtk;
-use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
+use relm4::gtk::{gdk, glib};
 use tdlib_rs::types::File;
 
-use crate::features::media::{self, Preview};
+use crate::features::media::{self, ListPicture, Preview};
 use crate::libs::textures;
 
 const SIZE: i32 = 36;
@@ -22,7 +22,7 @@ pub struct Thumbnail {
     /// more height.
     pub root: gtk::Overlay,
     picture: gtk::Picture,
-    size: (i32, i32),
+    side: i32,
     /// The file shown now; a picture that is decoded too late is dropped.
     file_id: Rc<Cell<i32>>,
 }
@@ -34,7 +34,8 @@ impl Thumbnail {
 
     pub fn sized(side: i32) -> Self {
         let picture = gtk::Picture::builder()
-            .content_fit(gtk::ContentFit::Cover)
+            // It is cut to fill its place already; a sticker keeps its shape.
+            .content_fit(gtk::ContentFit::Contain)
             .build();
         let place = gtk::Box::builder()
             .width_request(side)
@@ -52,7 +53,7 @@ impl Thumbnail {
         Self {
             root,
             picture,
-            size: (side, side),
+            side,
             file_id: Rc::default(),
         }
     }
@@ -63,7 +64,8 @@ impl Thumbnail {
         let (this, path) = (self.clone(), path.to_string_lossy().into_owned());
         glib::spawn_future_local(async move {
             let ratio = textures::pixel_ratio();
-            let texture = textures::decode_sharp(path, this.size, ratio).await;
+            let size = (this.side, this.side);
+            let texture = textures::decode_sharp(path, size, ratio).await;
             if this.file_id.get() == LOCAL {
                 this.picture.set_paintable(texture.as_ref());
                 this.root.set_visible(texture.is_some());
@@ -86,19 +88,58 @@ impl Thumbnail {
 
     pub fn show(&self, image: Option<&File>) {
         self.root.set_visible(image.is_some());
+        self.picture.set_paintable(gdk::Paintable::NONE);
+        self.load(image, (self.side, self.side));
+    }
+
+    /// Shows the tiny picture that came with the message until the real one is there.
+    pub fn show_list_picture(&self, picture: Option<&ListPicture>) {
+        self.set_round(picture.is_some_and(|picture| picture.is_round));
+        self.root.set_visible(picture.is_some());
+        self.picture.set_paintable(gdk::Paintable::NONE);
+        let Some(shown) = picture else {
+            self.file_id.set(0);
+            return;
+        };
+        if self.load(shown.file.as_ref(), shown.size) {
+            return;
+        }
+
+        let Some(mini) = shown.mini.clone() else {
+            return;
+        };
+        let (this, size) = (self.clone(), shown.size);
+        let id = self.file_id.get();
+        let show = move |texture: Option<gdk::Paintable>| {
+            let is_waiting = this.file_id.get() == id && this.picture.paintable().is_none();
+            if is_waiting {
+                this.picture.set_paintable(texture.as_ref());
+            }
+        };
+        let (later, bytes) = (show.clone(), mini.clone());
+        show(media::mini_texture(&mini, size, move || {
+            later(media::mini_texture(&bytes, size, || {}));
+        }));
+    }
+
+    /// Returns whether the picture shows already.
+    fn load(&self, image: Option<&File>, size: (i32, i32)) -> bool {
         self.file_id.set(image.map_or(0, |file| file.id));
         let Some(image) = image else {
-            self.picture.set_paintable(None::<&gtk::gdk::Paintable>);
-            return;
+            return false;
         };
 
         let (this, file) = (self.clone(), image.clone());
-        let texture = media::texture(image, self.size, move || {
-            if this.file_id.get() == file.id {
-                let texture = media::texture(&file, this.size, || {});
-                this.picture.set_paintable(texture.as_ref());
+        let texture = media::texture(image, size, move || {
+            if this.file_id.get() == file.id
+                && let Some(texture) = media::texture(&file, size, || {})
+            {
+                this.picture.set_paintable(Some(&texture));
             }
         });
-        self.picture.set_paintable(texture.as_ref());
+        if let Some(texture) = &texture {
+            self.picture.set_paintable(Some(texture));
+        }
+        texture.is_some()
     }
 }

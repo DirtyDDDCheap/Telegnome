@@ -294,49 +294,72 @@ pub(super) fn open_row_click(on_click: impl Fn() + 'static) -> gtk::GestureClick
 }
 
 impl ChatList {
-    /// Rebuilds the chat's row in every list that has it.
+    /// Brings the chat's row in the shown list up to date; the others do it once they are shown.
     fn refresh_row(&mut self, chat_id: i64) {
         let is_community = communities::from_row_id(chat_id).is_some();
         if !is_community && !self.store.borrow().chats.contains_key(&chat_id) {
             return;
         }
 
-        for index in 0..self.pages.len() {
-            let row = self.build_row(chat_id, &self.pages[index].list);
-            let is_open = self.open_row_id(&self.pages[index].list) == Some(chat_id);
-            let is_shown = self.pages[index].list == *self.shown.borrow();
-            let page = &mut self.pages[index];
-            let is_at_top = page
-                .rows
+        let shown = self.shown_list();
+        let Some(index) = self.pages.iter().position(|page| page.list == shown) else {
+            return;
+        };
+        for page in self.pages.iter_mut().filter(|page| page.list != shown) {
+            page.stale.insert(chat_id);
+        }
+        let row = self.build_row(chat_id, &shown);
+        let is_open = self.open_row_id(&shown) == Some(chat_id);
+        let page = &mut self.pages[index];
+        let position = page.rows.find(|row| row.id == chat_id);
+        let old = position.and_then(|position| page.rows.get(position));
+        // Most updates are about something that the list doesn't show.
+        let is_same = match (&old, &row) {
+            (Some(old), Some(row)) => old.borrow().is_drawn_as(row),
+            (None, None) => true,
+            _ => false,
+        };
+        if is_same {
+            return;
+        }
+
+        let is_at_top = page
+            .rows
+            .view
+            .vadjustment()
+            .is_none_or(|adjustment| adjustment.value() <= 0.0);
+        if let Some(position) = position {
+            page.rows.remove(position);
+        }
+        let Some(row) = row else {
+            return;
+        };
+        page.rows.append(row);
+
+        if is_open {
+            page.select(Some(chat_id));
+        }
+        page.highlight.keep(&page.rows, chat_id);
+        // ListView keeps its anchor row in view: a row sorted in above it at the top
+        // would push the list down.
+        let is_first = page
+            .rows
+            .get_visible(0)
+            .is_some_and(|item| item.borrow().id == chat_id);
+        if is_at_top && is_first {
+            page.rows
                 .view
-                .vadjustment()
-                .is_none_or(|adjustment| adjustment.value() <= 0.0);
+                .scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        }
+    }
 
-            if let Some(position) = page.rows.find(|row| row.id == chat_id) {
-                page.rows.remove(position);
-            }
-            let Some(row) = row else {
-                continue;
-            };
-            page.rows.append(row);
-
-            if is_open {
-                page.select(Some(chat_id));
-            }
-            if is_shown {
-                page.highlight.keep(&page.rows, chat_id);
-            }
-            // ListView keeps its anchor row in view: a row sorted in above it at the top
-            // would push the list down.
-            let is_first = page
-                .rows
-                .get_visible(0)
-                .is_some_and(|item| item.borrow().id == chat_id);
-            if is_at_top && is_first {
-                page.rows
-                    .view
-                    .scroll_to(0, gtk::ListScrollFlags::NONE, None);
-            }
+    /// For a list that is shown again.
+    fn refresh_stale(&mut self) {
+        let shown = self.shown_list();
+        let page = self.pages.iter_mut().find(|page| page.list == shown);
+        let stale = page.map(|page| std::mem::take(&mut page.stale));
+        for chat_id in stale.into_iter().flatten() {
+            self.refresh_row(chat_id);
         }
     }
 

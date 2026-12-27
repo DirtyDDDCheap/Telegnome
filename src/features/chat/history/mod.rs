@@ -323,7 +323,6 @@ pub enum HistoryOutput {
         chat_id: i64,
         target: Target,
     },
-    /// A sticker from the set of another.
     /// Out of a set opened from a message.
     Pick(picker::Pick),
     /// The message is hidden; the Undo toast decides whether it is deleted.
@@ -1065,7 +1064,6 @@ impl Component for MessageHistory {
     }
 }
 
-/// What a set opened from a message does with a pick and an error.
 /// Writes a question to a bot in the open chat, or in one of these kinds that the user picks.
 fn ask_in(
     parent: &gtk::Overlay,
@@ -1103,6 +1101,7 @@ fn ask_in(
     );
 }
 
+/// What a set opened from a message does with a pick and an error.
 fn set_handlers(
     sender: &ComponentSender<MessageHistory>,
 ) -> (set_dialog::OnPick, set_dialog::OnError) {

@@ -78,6 +78,15 @@ pub fn photo_size_for(sizes: &[PhotoSize], width: i32) -> Option<&PhotoSize> {
         .or_else(|| sizes.last())
 }
 
+/// The smallest size that fills a square with sides of `side` sharply on every screen.
+pub fn photo_covering(sizes: &[PhotoSize], side: i32) -> Option<&PhotoSize> {
+    let wanted = f64::from(side) * textures::pixel_ratio() * NEARLY;
+    sizes
+        .iter()
+        .find(|size| f64::from(size.width.min(size.height)) >= wanted)
+        .or_else(|| sizes.last())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,5 +113,15 @@ mod tests {
         assert_eq!(width * 40, height * 22);
         assert!(height >= MEDIA_MAX);
         assert_eq!(natural_size(&[size(0, 0)], None), FALLBACK_SIZE);
+    }
+
+    #[test]
+    fn a_small_square_is_filled_by_the_short_side() {
+        // Wide enough for any screen, but not high enough.
+        let sizes = [size(2000, 10), size(2000, 1500), size(4000, 3000)];
+        let picked = photo_covering(&sizes, 36).map(|size| size.height);
+        assert_eq!(picked, Some(1500));
+        let picked = photo_covering(&sizes[..1], 36).map(|size| size.height);
+        assert_eq!(picked, Some(10));
     }
 }

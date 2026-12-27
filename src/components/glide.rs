@@ -187,6 +187,11 @@ impl Glide {
         self.is_following.get() && self.tick.borrow().is_some()
     }
 
+    /// Whether an inertia or a key moves the list now.
+    pub fn is_moving(&self) -> bool {
+        !self.is_following.get() && self.tick.borrow().is_some()
+    }
+
     /// Call before rows are added above: GTK may be bouncing off the edge they move away.
     pub fn leave_top(&self) {
         let adjustment = self.scroller.vadjustment();

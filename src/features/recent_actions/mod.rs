@@ -21,13 +21,15 @@ use crate::features::media::{Media, MediaKind, viewer};
 use crate::features::members::{Frame, id_of, know_person, tile};
 use crate::libs::format;
 use crate::libs::tdlib::{call, client_id};
+use crate::modules::rich_text;
 use event::{Entry, Quote};
 use filters::Choice;
 
 const PAGE_SIZE: i32 = 50;
 const AVATAR: i32 = 36;
 /// A deleted message can be a whole article.
-const QUOTE_LINES: i32 = 8;
+const QUOTE_LINES: usize = 8;
+const QUOTE_CHARS: usize = 60;
 const PICTURE: i32 = 56;
 
 struct Log {
@@ -326,8 +328,6 @@ impl QuoteBox {
             .css_classes(["caption", "dim-label"])
             .build();
         let text = wrapping_label();
-        text.set_lines(QUOTE_LINES);
-        text.set_ellipsize(pango::EllipsizeMode::End);
         column.append(&title);
         column.append(&text);
         root.append(&thumbnail.root);
@@ -348,7 +348,8 @@ impl QuoteBox {
         self.title.set_label(title.unwrap_or_default());
         let text = quote.map_or("", |quote| quote.text.as_str());
         self.text.set_visible(!text.is_empty());
-        self.text.set_label(text);
+        let text = rich_text::first_lines(&rich_text::plain(text), QUOTE_LINES, QUOTE_CHARS);
+        self.text.set_label(&text.text);
 
         let media = quote.and_then(|quote| quote.media.clone());
         self.thumbnail.set_round(

@@ -1,7 +1,7 @@
 //! The messages picked in selection mode. Rows read it when they are bound and on
 //! [`PICK_ACTION`]: replacing them would cost the list its place.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -46,7 +46,8 @@ pub fn is_picked(message_id: i64) -> bool {
 pub struct PickMark {
     line: gtk::Overlay,
     row: gtk::Box,
-    check: gtk::Image,
+    /// Made for the first selection.
+    check: Rc<OnceCell<gtk::Image>>,
     /// The row's message, or all of its album.
     message_ids: Rc<RefCell<Vec<i64>>>,
     /// The row's end margin outside selection mode.
@@ -60,20 +61,10 @@ pub struct PickMark {
 
 impl PickMark {
     pub fn new(line: &gtk::Overlay, row: &gtk::Box) -> Self {
-        let check = gtk::Image::builder()
-            .icon_name("ggram-check-symbolic")
-            .pixel_size(14)
-            .css_classes(["selection-check"])
-            .halign(gtk::Align::End)
-            .valign(gtk::Align::Center)
-            .can_target(false)
-            .visible(false)
-            .build();
-        line.add_overlay(&check);
         Self {
             line: line.clone(),
             row: row.clone(),
-            check,
+            check: Rc::default(),
             message_ids: Rc::default(),
             margin: Rc::default(),
             has_space: Rc::default(),
@@ -130,12 +121,30 @@ impl PickMark {
         }
     }
 
+    fn check(&self) -> &gtk::Image {
+        self.check.get_or_init(|| {
+            let check = gtk::Image::builder()
+                .icon_name("ggram-check-symbolic")
+                .pixel_size(14)
+                .css_classes(["selection-check"])
+                .halign(gtk::Align::End)
+                .valign(gtk::Align::Center)
+                .can_target(false)
+                .visible(false)
+                .build();
+            self.line.add_overlay(&check);
+            check
+        })
+    }
+
     fn mark(&self) {
         let is_picked = self.message_ids.borrow().iter().all(|id| is_picked(*id));
-        for widget in [
-            self.line.upcast_ref::<gtk::Widget>(),
-            self.check.upcast_ref(),
-        ] {
+        if is_on() {
+            self.check();
+        }
+        let line: &gtk::Widget = self.line.upcast_ref();
+        let check = self.check.get().map(Cast::upcast_ref::<gtk::Widget>);
+        for widget in std::iter::once(line).chain(check) {
             if is_picked {
                 widget.add_css_class("picked");
             } else {
@@ -146,8 +155,8 @@ impl PickMark {
 
     fn show(&self, shown: f64) {
         self.shown.set(shown);
-        self.check.set_visible(shown > 0.0);
-        self.check.set_opacity(shown);
+        self.check().set_visible(shown > 0.0);
+        self.check().set_opacity(shown);
         let space = if self.has_space.get() { 0 } else { SPACE };
         let extra = (f64::from(space) * shown).round() as i32;
         self.row.set_margin_end(self.margin.get() + extra);

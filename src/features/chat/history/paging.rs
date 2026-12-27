@@ -196,6 +196,10 @@ impl MessageHistory {
         };
 
         // Latest position first, so the earlier ones stay valid.
+        if !missing.newer.is_empty() {
+            let end = self.messages.len();
+            self.insert_messages(end, &pick(&missing.newer), true, sender);
+        }
         for (position, ids) in middle_runs(&loaded, &missing.middle) {
             let position = u32::try_from(position).unwrap_or_default();
             self.insert_messages(position, &pick(&ids), true, sender);
@@ -203,13 +207,7 @@ impl MessageHistory {
         if !missing.older.is_empty() {
             self.insert_messages(0, &pick(&missing.older), true, sender);
         }
-        if missing.newer.is_empty() {
-            return false;
-        }
-
-        let end = self.messages.len();
-        self.insert_messages(end, &pick(&missing.newer), true, sender);
-        true
+        !missing.newer.is_empty()
     }
 
     /// The database page may lack the target itself: then the view scrolls once it arrives.
@@ -270,25 +268,26 @@ impl MessageHistory {
             })
             .unwrap_or_default();
 
+        let is_due = |row: &MessageRow| row.receipt == Receipt::Sent && row.id <= last_read_id;
+        // Every change of the chat comes here: most find nothing to do and copy no row.
         for position in (0..self.messages.len()).rev() {
-            let Some(row) = self.row_at(position) else {
+            let Some(item) = self.messages.get(position) else {
                 continue;
             };
-
+            let row = item.borrow();
             if row.receipt == Receipt::Read {
                 break;
             }
-            if row.receipt != Receipt::Sent || row.id > last_read_id {
+            if !is_due(&row) {
                 continue;
             }
 
-            self.set_row(
-                position,
-                MessageRow {
-                    receipt: Receipt::Read,
-                    ..row
-                },
-            );
+            let read = MessageRow {
+                receipt: Receipt::Read,
+                ..row.clone()
+            };
+            drop(row);
+            self.set_row(position, read);
         }
     }
 
@@ -741,12 +740,12 @@ pub(super) enum AroundKind {
     Sync,
 }
 
-/// Latest index first, so inserting one run doesn't shift the next. `loaded` is ascending.
 /// A history that answered with no messages and has nothing more to load.
 pub(super) fn answered_empty(row_count: u32, is_loading: bool, has_more: bool) -> bool {
     row_count == 0 && !is_loading && !has_more
 }
 
+/// Latest index first, so inserting one run doesn't shift the next. `loaded` is ascending.
 pub(super) fn middle_runs(loaded: &[i64], middle: &[i64]) -> Vec<(usize, Vec<i64>)> {
     let mut runs: Vec<(usize, Vec<i64>)> = Vec::new();
 

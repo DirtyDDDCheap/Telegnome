@@ -16,14 +16,15 @@ use super::message_bubble::bubble_media::MediaContent;
 use super::message_bubble::stats::Stamp;
 use super::thumbnail::Thumbnail;
 use crate::features::media::{self, Media, MediaKind};
-use crate::modules::markup;
+use crate::modules::{markup, rich_text};
 
 /// The side of a small picture beside the text.
 const SIDE: i32 = 56;
 const MAX_WIDTH_CHARS: i32 = 46;
 const MIN_WIDTH_CHARS: i32 = 10;
 const TITLE_LINES: i32 = 3;
-const TEXT_LINES: i32 = 6;
+/// As in Telegram for macOS.
+const TEXT_LINES: usize = 10;
 
 /// What a row keeps of a link's preview.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,7 +87,11 @@ impl LinkCard {
                 preview.site_name.clone()
             },
             title: title.clone(),
-            text: preview.description.clone(),
+            text: rich_text::first_lines(
+                &preview.description,
+                TEXT_LINES,
+                MAX_WIDTH_CHARS as usize,
+            ),
             image,
             media,
             is_media_shown,
@@ -196,6 +201,8 @@ pub struct LinkCardView {
 struct Content {
     /// Keeps the texts from being wider than a picture below them.
     head: adw::Clamp,
+    /// The texts and the small picture in it.
+    texts: gtk::Box,
     site: gtk::Label,
     title: gtk::Label,
     text: gtk::Label,
@@ -243,17 +250,27 @@ impl LinkCardView {
                 MediaKind::Photo | MediaKind::Video | MediaKind::Animation | MediaKind::Embed
             )
         });
-        let width = framed.map_or(i32::MAX, |media| media::captioned_width(media.size.0));
+        let is_list = super::message_bubble::is_list_mode();
+        let width = match framed {
+            Some(media) => media::captioned_width(media.size.0),
+            // It gets no more than that, but would be measured with all the width there is: its
+            // lines would be longer and its height too small.
+            None if is_list => content.texts.measure(gtk::Orientation::Horizontal, -1).1,
+            None => i32::MAX,
+        };
         content.head.set_maximum_size(width);
         content.head.set_tightening_threshold(width);
+        content.head.set_halign(if framed.is_none() && is_list {
+            gtk::Align::Start
+        } else {
+            gtk::Align::Fill
+        });
         // Else the box would go on beside the picture, below a longer message.
-        self.root.set_halign(
-            if framed.is_some() || super::message_bubble::is_list_mode() {
-                gtk::Align::Start
-            } else {
-                gtk::Align::Fill
-            },
-        );
+        self.root.set_halign(if framed.is_some() || is_list {
+            gtk::Align::Start
+        } else {
+            gtk::Align::Fill
+        });
         let picture = &content.media.picture_box;
         if card.is_media_first {
             self.root.reorder_child_after(picture, None::<&gtk::Widget>);
@@ -279,7 +296,8 @@ impl Content {
     fn new(root: &gtk::Box) -> Self {
         let site = line("link-card-site", 1);
         let title = line("link-card-title", TITLE_LINES);
-        let text = line("link-card-text", TEXT_LINES);
+        let text = line("link-card-text", -1);
+        text.set_ellipsize(gtk::pango::EllipsizeMode::None);
         text.connect_activate_link(|label, uri| {
             let _ = label.activate_action("msg.link", Some(&uri.to_variant()));
             glib::Propagation::Stop
@@ -316,7 +334,7 @@ impl Content {
             }
         });
         head.add_controller(click);
-        let head = adw::Clamp::builder().child(&head).build();
+        let (texts, head) = (head.clone(), adw::Clamp::builder().child(&head).build());
 
         let label = gtk::Box::builder()
             .spacing(6)
@@ -335,6 +353,7 @@ impl Content {
         root.append(&instant_view);
         Self {
             head,
+            texts,
             site,
             title,
             text,

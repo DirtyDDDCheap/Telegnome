@@ -27,6 +27,7 @@ use crate::components::widgets::{confirm, icon_button, menu_button};
 use crate::libs::format::{format_day, format_time};
 use crate::libs::keyboard_layout::latin;
 use crate::libs::tdlib::{self, TdError, call};
+use crate::modules::rich_text;
 use film::Film;
 use flight::{Flight, Place};
 use gallery::{Located, Neighbours, fetch_located, locate_photo};
@@ -40,6 +41,8 @@ pub const SHOW_MESSAGE_ACTION: &str = "win.show-message";
 const SAVE_ACTION: &str = "save";
 const COPY_ACTION: &str = "copy";
 const BAR_HEIGHT: i32 = 56;
+const CAPTION_LINES: usize = 6;
+const CAPTION_CHARS: usize = 100;
 const BUTTON_ROOM: i32 = 72;
 /// Below it the buttons at the sides lie over the picture.
 const WIDE: i32 = 700;
@@ -288,8 +291,6 @@ impl Viewer {
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .justify(gtk::Justification::Center)
-            .lines(6)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["viewer-caption"])
             .halign(gtk::Align::Center)
             .valign(gtk::Align::End)
@@ -689,7 +690,9 @@ impl Viewer {
     }
 
     fn describe(&self, item: &Item, count: Option<String>) {
-        self.caption.set_label(&item.caption);
+        let caption = rich_text::plain(&item.caption);
+        let caption = rich_text::first_lines(&caption, CAPTION_LINES, CAPTION_CHARS);
+        self.caption.set_label(&caption.text);
         self.caption.set_visible(!item.caption.is_empty());
         let date = (item.date != 0).then(|| {
             gettext("{day} at {time}")

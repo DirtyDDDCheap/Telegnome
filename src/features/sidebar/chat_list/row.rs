@@ -1,11 +1,9 @@
-use std::cell::Cell;
 use std::cmp::Ordering;
-use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk;
-use relm4::gtk::{gdk, gio};
+use relm4::gtk::gio;
 use relm4::typed_view::list::RelmListItem;
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::types::Chat;
@@ -14,10 +12,11 @@ use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::custom_emoji;
 use crate::components::receipt;
+use crate::components::thumbnail::Thumbnail;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{MenuEntry, add_context_menu_with, fill_menu};
 use crate::features::chat_removal;
-use crate::features::media;
+use crate::features::media::{self, ListPicture};
 use crate::features::mute;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
@@ -34,8 +33,8 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) tile: ChatTileData,
     /// "You" or a group member's first name, or "Draft", highlighted on a line above the preview.
     pub(in crate::features::sidebar) preview_author: Option<String>,
-    /// Minithumbnail of the last message's picture, shown before the preview text.
-    pub(in crate::features::sidebar) thumbnail: Option<Vec<u8>>,
+    /// The last message's picture, shown before the preview text.
+    pub(in crate::features::sidebar) picture: Option<ListPicture>,
     pub(in crate::features::sidebar) is_typing: bool,
     pub(in crate::features::sidebar) is_draft: bool,
     /// What became of the last message, when the user sent it.
@@ -61,6 +60,7 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) menu: Option<Vec<MenuEntry>>,
 }
 
+#[derive(PartialEq)]
 pub(in crate::features::sidebar) struct TopicPart {
     pub(in crate::features::sidebar) mark: TopicMark,
     pub(in crate::features::sidebar) is_closed: bool,
@@ -99,9 +99,9 @@ impl ChatRow {
             .map(message_body::plain)
             .or(preview)
             .unwrap_or_default();
-        let thumbnail = last_message
+        let picture = last_message
             .filter(|_| draft.is_none() && !is_typing)
-            .and_then(|m| media::preview_thumbnail(&m.content));
+            .and_then(|m| media::list_picture(&m.content, THUMBNAIL_SIZE));
         Self {
             id: chat.id,
             order,
@@ -115,7 +115,7 @@ impl ChatRow {
             is_typing,
             is_draft: draft.is_some(),
             preview_author,
-            thumbnail,
+            picture,
             receipt,
             date,
             unread_count: chat.unread_count,
@@ -184,6 +184,47 @@ impl ChatRow {
         })
     }
 
+    /// Whether both have the same place in the list and the same look. `==` compares only the
+    /// chats, as the list needs it.
+    pub(super) fn is_drawn_as(&self, other: &Self) -> bool {
+        let Self {
+            id,
+            order,
+            tile,
+            preview_author,
+            picture,
+            is_typing,
+            is_draft,
+            receipt,
+            date,
+            unread_count,
+            is_muted,
+            is_pinned,
+            is_archived,
+            is_marked_unread,
+            removal,
+            has_mention,
+            has_reaction,
+            topic,
+            is_community,
+            menu,
+        } = self;
+        (*id, *order, *unread_count) == (other.id, other.order, other.unread_count)
+            && (*is_typing, *is_draft, *is_muted)
+                == (other.is_typing, other.is_draft, other.is_muted)
+            && (*is_pinned, *is_archived) == (other.is_pinned, other.is_archived)
+            && (*is_marked_unread, *is_community) == (other.is_marked_unread, other.is_community)
+            && (*has_mention, *has_reaction) == (other.has_mention, other.has_reaction)
+            && *receipt == other.receipt
+            && *date == other.date
+            && *tile == other.tile
+            && *preview_author == other.preview_author
+            && *picture == other.picture
+            && *removal == other.removal
+            && *topic == other.topic
+            && *menu == other.menu
+    }
+
     pub(in crate::features::sidebar) fn has_unread(&self) -> bool {
         self.unread_count > 0 || self.is_marked_unread
     }
@@ -235,10 +276,7 @@ pub struct ChatRowWidgets {
     receipt: gtk::Image,
     date: gtk::Label,
     preview_author: gtk::Label,
-    thumbnail: gtk::Picture,
-    /// Its size, whatever the picture's own is.
-    thumbnail_place: gtk::Overlay,
-    thumbnail_generation: Rc<Cell<u64>>,
+    thumbnail: Thumbnail,
     badge: Badge,
     mention: Badge,
     reaction: gtk::Image,
@@ -288,25 +326,11 @@ impl RelmListItem for ChatRow {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let thumbnail = gtk::Picture::builder()
-            .content_fit(gtk::ContentFit::Cover)
-            .can_shrink(true)
-            .css_classes(["preview-thumbnail"])
-            .build();
-        thumbnail.set_overflow(gtk::Overflow::Hidden);
-        let place = gtk::Box::builder()
-            .width_request(THUMBNAIL_SIZE)
-            .height_request(THUMBNAIL_SIZE)
-            .build();
-        let thumbnail_place = gtk::Overlay::builder()
-            .child(&place)
-            .valign(gtk::Align::Start)
-            .margin_top(2)
-            .margin_end(4)
-            .visible(false)
-            .build();
-        thumbnail_place.add_overlay(&thumbnail);
-        tile.add_subtitle_start(&thumbnail_place);
+        let thumbnail = Thumbnail::sized(THUMBNAIL_SIZE);
+        thumbnail.root.set_valign(gtk::Align::Start);
+        thumbnail.root.set_margin_top(2);
+        thumbnail.root.set_margin_end(4);
+        tile.add_subtitle_start(&thumbnail.root);
         tile.add_above_subtitle(&preview_author);
         let mention = Badge::default();
         mention.set_label("@");
@@ -349,8 +373,6 @@ impl RelmListItem for ChatRow {
                 date,
                 preview_author,
                 thumbnail,
-                thumbnail_place,
-                thumbnail_generation: Rc::default(),
                 badge,
                 mention,
                 reaction,
@@ -396,7 +418,7 @@ impl RelmListItem for ChatRow {
         } else {
             &["accent"]
         });
-        bind_thumbnail(widgets, self.thumbnail.as_deref());
+        widgets.thumbnail.show_list_picture(self.picture.as_ref());
         widgets.tile.subtitle.set_css_classes(if self.is_typing {
             &["accent"]
         } else {
@@ -443,30 +465,5 @@ impl ChatRow {
             })
             .set(&topic.mark);
         widgets.lock.set_visible(topic.is_closed);
-    }
-}
-
-fn bind_thumbnail(widgets: &ChatRowWidgets, bytes: Option<&[u8]>) {
-    let generation = widgets.thumbnail_generation.get() + 1;
-    widgets.thumbnail_generation.set(generation);
-    let picture = &widgets.thumbnail;
-    picture.set_paintable(gdk::Paintable::NONE);
-    widgets.thumbnail_place.set_visible(bytes.is_some());
-    let Some(bytes) = bytes else { return };
-
-    let show = {
-        let picture = picture.clone();
-        let bytes = bytes.to_vec();
-        let current = widgets.thumbnail_generation.clone();
-        move || {
-            if current.get() == generation {
-                picture.set_paintable(
-                    media::mini_texture(&bytes, (THUMBNAIL_SIZE, THUMBNAIL_SIZE), || {}).as_ref(),
-                );
-            }
-        }
-    };
-    if let Some(texture) = media::mini_texture(bytes, (THUMBNAIL_SIZE, THUMBNAIL_SIZE), show) {
-        picture.set_paintable(Some(&texture));
     }
 }

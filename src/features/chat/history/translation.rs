@@ -14,6 +14,8 @@ use crate::modules::preferences;
 
 /// Fewer messages say little about the language of a chat.
 const MIN_ROWS: u32 = 10;
+/// More would say no more about it.
+const MAX_ROWS: usize = 100;
 const MAX_REQUESTS: usize = 3;
 /// Translations kept for chats that are opened again.
 const MAX_KEPT: usize = 1000;
@@ -86,6 +88,7 @@ impl MessageHistory {
             .rev()
             .filter_map(|position| self.row_at(position))
             .filter(|row| !row.is_outgoing && row.card.is_none())
+            .take(MAX_ROWS)
             .map(|row| row.plain)
             .collect();
         self.translation.from = detect::main_language(texts.iter().map(String::as_str));

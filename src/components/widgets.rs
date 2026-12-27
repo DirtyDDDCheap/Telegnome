@@ -15,7 +15,7 @@ pub struct PlainAction<M> {
     pub msg: fn() -> M,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct MenuEntry {
     pub label: String,
     pub action: &'static str,

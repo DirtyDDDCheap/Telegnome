@@ -133,7 +133,3 @@ listview.navigation-sidebar.chat-list > row:selected {
 .unread-badge.reaction {
   -gtk-icon-size: 10px;
 }
-
-.preview-thumbnail {
-  border-radius: 4px;
-}

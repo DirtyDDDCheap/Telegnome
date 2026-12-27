@@ -19,6 +19,7 @@ use relm4::{
 };
 use tdlib_rs::enums::{AuthorizationState, Update};
 use tdlib_rs::types::{ForumTopic, Message, User};
+use tdlib_rs::{Answer, Received};
 
 use crate::bench;
 use crate::components::composer;
@@ -272,6 +273,8 @@ pub struct App {
 pub enum AppMsg {
     /// An update of the client with this id.
     From(i32, Box<Update>),
+    /// Waits its turn behind the updates before it: they bring the people and chats in it.
+    Answer(Answer),
     /// The state of the client that is shown from now on.
     Replay(i32, Vec<Update>),
     LoggedIn(u32, Box<User>),
@@ -615,8 +618,11 @@ impl Component for App {
         }
 
         let input = sender.input_sender().clone();
-        tdlib::spawn_receiver(move |client, update| {
-            input.emit(AppMsg::From(client, Box::new(update)));
+        tdlib::spawn_receiver(move |received| {
+            input.emit(match received {
+                Received::Update(update, client) => AppMsg::From(client, update),
+                Received::Answer(answer) => AppMsg::Answer(answer),
+            });
         });
         model.start_clients();
         let input = sender.input_sender().clone();
@@ -641,6 +647,7 @@ impl Component for App {
         }
         match msg {
             AppMsg::From(client, update) => self.receive(client, *update, root, &sender),
+            AppMsg::Answer(answer) => answer.deliver(),
             AppMsg::Replay(client, updates) => self.replay(client, updates, root, &sender),
             AppMsg::LoggedIn(id, user) => {
                 if let Some(session) = self.accounts.get(id) {

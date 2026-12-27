@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use relm4::gtk::glib;
-use tdlib_rs::enums::{OptionValue, Update};
-use tdlib_rs::functions;
+use tdlib_rs::enums::OptionValue;
+use tdlib_rs::{Received, functions};
 
 /// TDLib treats a mute longer than 366 days as "forever".
 pub const MUTE_FOREVER_S: i32 = i32::MAX;
@@ -170,13 +170,12 @@ fn known_clients() -> std::sync::MutexGuard<'static, Vec<i32>> {
     CLIENTS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Runs `tdlib_rs::receive` on its own thread. It also resolves pending request futures.
-/// `on_update` is told whose client an update is from.
-pub fn spawn_receiver(on_update: impl Fn(i32, Update) + Send + 'static) {
+/// Runs `tdlib_rs::receive` on its own thread. Requests wait until their answer is delivered.
+pub fn spawn_receiver(on_received: impl Fn(Received) + Send + 'static) {
     std::thread::spawn(move || {
         loop {
-            if let Some((update, id)) = tdlib_rs::receive() {
-                on_update(id, update);
+            if let Some(received) = tdlib_rs::receive() {
+                on_received(received);
             }
         }
     });

@@ -35,7 +35,8 @@ pub fn part(source: &FormattedText, start: usize, selected: &str) -> Option<(For
     Some((FormattedText { text, entities }, start))
 }
 
-/// The first `max_chars` characters on one line, for labels of a single line.
+/// The first `max_chars` characters on one line, for labels of a single line. More of them end
+/// with "…": a label only adds its own where it has too little room.
 pub fn one_line(source: &FormattedText, max_chars: usize) -> FormattedText {
     let mut text = String::new();
     // For each UTF-16 unit of the source, where it is in the line.
@@ -43,6 +44,7 @@ pub fn one_line(source: &FormattedText, max_chars: usize) -> FormattedText {
     let (mut place, mut count) = (0, 0);
     for c in source.text.chars() {
         if count == max_chars {
+            text.push('…');
             break;
         }
         places.extend(std::iter::repeat_n(place, c.len_utf16()));
@@ -60,6 +62,37 @@ pub fn one_line(source: &FormattedText, max_chars: usize) -> FormattedText {
         places.get(offset).copied().unwrap_or(place)
     });
     FormattedText { text, entities }
+}
+
+/// The start of a text that fills about `lines` lines of `chars` characters. A label can't do
+/// it: its `lines` count in every paragraph.
+pub fn first_lines(source: &FormattedText, lines: usize, chars: usize) -> FormattedText {
+    let shown = start_of_lines(&source.text, lines, chars);
+    if shown.len() == source.text.len() {
+        return source.clone();
+    }
+    let end = utf16_len(shown);
+    FormattedText {
+        text: format!("{shown}…"),
+        entities: move_entities(source, |offset| offset.min(end)),
+    }
+}
+
+fn start_of_lines(text: &str, lines: usize, chars: usize) -> &str {
+    let (mut left, mut end) = (lines * chars, 0);
+    for line in text.split_inclusive('\n') {
+        if left == 0 {
+            return text[..end].trim_end();
+        }
+        let length = line.trim_end().chars().count();
+        if length > left {
+            let cut = line.char_indices().nth(left - 1);
+            return text[..end + cut.map_or(0, |(at, _)| at)].trim_end();
+        }
+        left -= length.div_ceil(chars).max(1) * chars;
+        end += line.len();
+    }
+    text
 }
 
 /// Stands for hidden text in previews, as in Telegram's notifications.
@@ -115,7 +148,6 @@ pub fn join(texts: impl IntoIterator<Item = FormattedText>, separator: &str) -> 
     joined
 }
 
-/// Entities that become empty are dropped.
 /// The text with another one in place of a part of it, which is in UTF-16 units.
 pub fn replaced(source: &FormattedText, part: Range<i32>, with: &str) -> FormattedText {
     let (start, end) = (
@@ -139,6 +171,7 @@ pub fn replaced(source: &FormattedText, part: Range<i32>, with: &str) -> Formatt
     FormattedText { text, entities }
 }
 
+/// Entities that become empty are dropped.
 fn move_entities(source: &FormattedText, place: impl Fn(i32) -> i32) -> Vec<TextEntity> {
     let moved = source.entities.iter().map(|entity| {
         let start = place(entity.offset);
@@ -185,8 +218,24 @@ mod tests {
     fn one_line_moves_the_formatting_with_the_text() {
         let source = bold(TEXT, 11, 4);
         assert_eq!(one_line(&source, 100), bold("🚉 hello bold world", 9, 4));
-        assert_eq!(one_line(&source, 10), bold("🚉 hello bo", 9, 2));
-        assert_eq!(one_line(&source, 5), plain("🚉 hel"));
+        assert_eq!(one_line(&source, 10), bold("🚉 hello bo…", 9, 2));
+        assert_eq!(one_line(&source, 5), plain("🚉 hel…"));
+    }
+
+    #[test]
+    fn first_lines_count_through_all_paragraphs() {
+        assert_eq!(start_of_lines("one\ntwo", 2, 10), "one\ntwo");
+        assert_eq!(start_of_lines("one\n\n\ntwo", 3, 10), "one");
+        assert_eq!(
+            start_of_lines("a line of 20 letters\ntwo", 2, 10),
+            "a line of 20 letters"
+        );
+        assert_eq!(
+            start_of_lines("one\nтакий довгий рядок", 2, 10),
+            "one\nтакий дов"
+        );
+        let source = bold(TEXT, 3, 16);
+        assert_eq!(first_lines(&source, 1, 10), bold("🚉 hello…", 3, 5));
     }
 
     #[test]

@@ -6,41 +6,39 @@ pub mod beside;
 pub mod bubble_media;
 pub mod card;
 pub mod picking;
+mod quote;
 pub mod rich;
 pub mod sample;
+mod sender_photo;
 pub mod stats;
 pub mod text_selection;
 
 use self::aside::Aside;
 use gettextrs::gettext;
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, gio, glib, graphene};
+use relm4::gtk::{gio, glib, graphene};
 use relm4::typed_view::list::RelmListItem;
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{MessageContent, MessageSchedulingState, MessageSender};
 use tdlib_rs::types::{File, FormattedText, TextQuote};
 
-use crate::components::avatar;
-use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
+use crate::components::custom_emoji::{self, EmojiLabel, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::links;
 use crate::components::name_colors;
 use crate::components::spoiler::{self, Hidden};
 use crate::components::text_blocks;
-use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::forward;
-use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind, Preview};
-use crate::features::members::person_menu;
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
@@ -52,7 +50,9 @@ use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
 use picking::{PICK_ACTION, PickMark};
+use quote::ReplyQuote;
 use rich::{Rich, RichView};
+use sender_photo::{BUBBLE_AVATAR, SenderPhoto};
 use stats::{Meta, STATS_ACTION, SharedStats, Stamp, Stats};
 
 /// Messages from one sender closer together than this form one visual group.
@@ -62,9 +62,9 @@ const BUBBLE_FAR_MARGIN: i32 = 64;
 const BUBBLE_MAX_WIDTH: i32 = 520;
 /// Beside a bubble, for its tail (message_bubble.css).
 const BUBBLE_MARGIN: i32 = 8;
-/// Avatars, tails and times line up with the edges of the header's card.
 /// On the rows of messages that can be answered.
 pub const CAN_REPLY_CLASS: &str = "can-reply";
+/// Avatars, tails and times line up with the edges of the header's card.
 const EDGE_MARGIN: i32 = 16;
 const PRESS_DAY_ACTION: &str = "msg.press-day";
 /// Takes the id of the message and the seconds.
@@ -85,6 +85,8 @@ const LIST_SPACING: i32 = 14;
 /// The buttons under a message without a bubble that would give them a width.
 const LIST_KEYBOARD_WIDTH: i32 = 280;
 const LIST_AVATAR: i32 = 36;
+/// With bubbles: the space between a row's avatar and its bubble.
+const ROW_SPACING: i32 = 6;
 /// The widest list of bubbles, and the widest message without them.
 const COLUMN_WIDTH: i32 = 800;
 /// The rows of a message's text and of what belongs to it. A link's preview is over or under
@@ -605,6 +607,63 @@ impl MessageRow {
         self.has_author_line() || self.has_origin() || self.reply.is_some()
     }
 
+    fn bind_tail(&self, widgets: &MessageRowWidgets, side: gtk::Align) {
+        let is_shown = !widgets.is_list
+            && self.ends_group
+            && !self.has_no_bubble()
+            && !self.is_media_only()
+            && !self.ends_with_media();
+        if !is_shown {
+            if let Some(tail) = widgets.tail.get() {
+                tail.set_visible(false);
+            }
+            return;
+        }
+        let tail = widgets.tail.get_or_init(|| {
+            let tail = gtk::Image::builder()
+                .pixel_size(16)
+                .valign(gtk::Align::End)
+                .can_target(false)
+                .build();
+            widgets.bubble_overlay.add_overlay(&tail);
+            tail
+        });
+        let (icon, class) = if self.is_outgoing {
+            ("ggram-bubble-tail-out-symbolic", "outgoing")
+        } else {
+            ("ggram-bubble-tail-symbolic", "incoming")
+        };
+        tail.set_visible(true);
+        tail.set_icon_name(Some(icon));
+        tail.set_halign(side);
+        tail.set_css_classes(&["bubble-tail", class]);
+    }
+
+    /// The button of a message that Telegram didn't take.
+    fn bind_retry(&self, widgets: &MessageRowWidgets) {
+        if !self.is_failed() {
+            if let Some(retry) = widgets.retry.get() {
+                retry.set_visible(false);
+            }
+            return;
+        }
+        let retry = widgets.retry.get_or_init(|| {
+            let retry = gtk::Button::builder()
+                .label("!")
+                .tooltip_text(gettext("Retry"))
+                .css_classes(["circular", "destructive-action"])
+                .valign(gtk::Align::End)
+                .build();
+            retry.update_property(&[gtk::accessible::Property::Label(&gettext("Retry"))]);
+            retry.insert_before(&widgets.row, Some(&widgets.clamp));
+            retry
+        });
+        retry.set_visible(true);
+        // The target goes first: GtkActionable warns on a type mismatch otherwise.
+        retry.set_action_target_value(Some(&self.id.to_variant()));
+        retry.set_action_name(Some("msg.retry"));
+    }
+
     fn place_link(&self, widgets: &MessageRowWidgets) {
         let is_over = self.link.as_ref().is_some_and(|link| link.is_over_text);
         let is_under = self.link.is_some() && !is_over;
@@ -666,7 +725,7 @@ impl MessageRow {
     fn place_text(&self, widgets: &MessageRowWidgets) {
         let text = &widgets.text_row;
         let before: &gtk::Widget = if self.has_text_above() {
-            widgets.reply.upcast_ref()
+            widgets.reply.root.upcast_ref()
         } else {
             widgets.rich.root.upcast_ref()
         };
@@ -738,23 +797,18 @@ pub struct MessageRowWidgets {
     row: gtk::Box,
     clamp: adw::Clamp,
     mark: PickMark,
-    avatar: adw::Avatar,
-    avatar_file: Rc<Cell<i32>>,
+    photo: SenderPhoto,
     bubble: gtk::Box,
     bubble_overlay: gtk::Overlay,
     /// The bubble and what is as wide as it.
     block: gtk::Box,
     keyboard: InlineKeyboard,
-    tail: gtk::Image,
-    retry: gtk::Button,
+    /// This and the next are made for the first row that shows them.
+    tail: OnceCell<gtk::Image>,
+    retry: OnceCell<gtk::Button>,
     author: gtk::Label,
     forward: gtk::Label,
-    reply: gtk::Box,
-    reply_author: gtk::Label,
-    reply_text: gtk::Label,
-    reply_emoji: EmojiLabel,
-    reply_thumbnail: Thumbnail,
-    reply_quote_icon: gtk::Image,
+    reply: ReplyQuote,
     text_row: gtk::Grid,
     aside: Aside,
     text: gtk::Label,
@@ -772,12 +826,14 @@ pub struct MessageRowWidgets {
     /// The bound message, for the context menu.
     shown: Rc<RefCell<Option<MessageRow>>>,
     spring: Option<adw::SpringAnimation>,
-    light: Light,
-    stats: StatsView,
+    light: Rc<Light>,
+    stats: Rc<StatsView>,
+    /// Only held here, see [`weakly`].
+    _texts: Rc<(EmojiLabel, gtk::Label)>,
+    _picks: Rc<(PickMark, AlbumContent)>,
 }
 
 /// The parts of a row that show its stats.
-#[derive(Clone)]
 struct StatsView {
     date: Meta,
     media: MediaContent,
@@ -789,20 +845,19 @@ impl StatsView {
     fn show(&self, row: &MessageRow) {
         let (id, stats) = row.shown_stats();
         self.date.set_views(stats.views);
-        self.media.stamp.set_views(stats.views);
+        self.media.set_views(stats.views);
         self.album.set_views(stats.views);
         stats::bind_comments(&self.comments, id, stats.comments.as_ref());
     }
 }
 
 /// The parts of a row that can light up.
-#[derive(Clone)]
 struct Light {
     line: gtk::Overlay,
     album: AlbumContent,
     text: EmojiLabel,
     /// Gives the color.
-    author: gtk::Label,
+    reply: ReplyQuote,
     /// The text has a lit part, which stays until its attributes are reset.
     has_lit_text: Rc<Cell<bool>>,
 }
@@ -824,7 +879,7 @@ impl Light {
         self.has_lit_text.set(range.is_some());
         let mut attributes: Vec<gtk::pango::Attribute> = Vec::new();
         if let Some(range) = range {
-            let color = self.author.color();
+            let color = self.reply.color();
             let channel = |value: f32| (value * f32::from(u16::MAX)) as u16;
             let (red, green, blue) = (color.red(), color.green(), color.blue());
             let mut background =
@@ -885,20 +940,10 @@ impl RelmListItem for MessageRow {
         }
         let emoji_text = EmojiLabel::new(&text, custom_emoji::SIDE);
         let text_root = &emoji_text.root;
-        // Asks for no width: a bubble is as wide as its message or the name in the reply.
-        let reply_text = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .single_line_mode(true)
-            .max_width_chars(0)
-            .build();
-        let reply_emoji = EmojiLabel::new(&reply_text, PREVIEW_SIDE);
-        set_resting(&reply_emoji.root, true);
-        let reply_text_root = &reply_emoji.root;
-        let reply_thumbnail = Thumbnail::new();
-        let reply_picture = &reply_thumbnail.root;
         let date = Meta::new(&[beside::TIME_CLASS, "numeric"]);
         let is_list = IS_LIST.get();
+        let reply = ReplyQuote::new(is_list);
+        let reply_root = &reply.root;
         item.set_activatable(false);
         item.set_focusable(false);
 
@@ -921,29 +966,11 @@ impl RelmListItem for MessageRow {
                     #[wrap(Some)]
                     #[name = "row"]
                     set_child = &gtk::Box {
-                        set_spacing: 6,
+                        set_spacing: ROW_SPACING,
                         // An aligned widget that fills vertically is measured width-for-height,
                         // and a wrapping GtkLabel answers that with a binary search of Pango
                         // layouts (gtkwidget.c, gtklabel.c). Start keeps the plain width.
                         set_valign: gtk::Align::Start,
-
-                        #[name = "avatar"]
-                        adw::Avatar {
-                            set_size: 32,
-                            set_show_initials: true,
-                            set_valign: gtk::Align::End,
-                        },
-
-                        #[name = "retry"]
-                        gtk::Button {
-                            set_label: "!",
-                            set_tooltip_text: Some(&gettext("Retry")),
-                            update_property: &[gtk::accessible::Property::Label(&gettext("Retry"))],
-                            add_css_class: "circular",
-                            add_css_class: "destructive-action",
-                            set_valign: gtk::Align::End,
-                            set_visible: false,
-                        },
 
                         #[name = "clamp"]
                         // The only max-width tool GTK has: on wide windows a long text bubble
@@ -993,41 +1020,8 @@ impl RelmListItem for MessageRow {
                                         set_max_width_chars: 40,
                                     },
 
-                                    #[name = "reply"]
-                                    gtk::Box {
-                                        add_css_class: "reply-quote",
-                                        set_spacing: 8,
-
-                                        #[local_ref]
-                                        reply_picture -> gtk::Overlay {},
-
-                                        gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            set_valign: gtk::Align::Center,
-                                            set_hexpand: true,
-
-                                            #[name = "reply_author"]
-                                            gtk::Label {
-                                                add_css_class: "reply-author",
-                                                set_xalign: 0.0,
-                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
-                                                set_single_line_mode: true,
-                                                set_max_width_chars: 30,
-                                            },
-
-                                            #[local_ref]
-                                            reply_text_root -> gtk::Overlay {},
-                                        },
-
-                                        #[name = "reply_quote_icon"]
-                                        gtk::Image {
-                                            add_css_class: "reply-author",
-                                            set_icon_name: Some("ggram-quote-symbolic"),
-                                            set_pixel_size: 12,
-                                            set_valign: gtk::Align::Start,
-                                            set_tooltip_text: Some(&gettext("Quote")),
-                                        },
-                                    },
+                                    #[local_ref]
+                                    reply_root -> gtk::Box {},
 
                                     #[local_ref]
                                     picture_box -> gtk::Overlay {},
@@ -1081,14 +1075,6 @@ impl RelmListItem for MessageRow {
                                         set_visible: false,
                                     },
                                 },
-
-                                #[name = "tail"]
-                                add_overlay = &gtk::Image {
-                                    add_css_class: "bubble-tail",
-                                    set_pixel_size: 16,
-                                    set_valign: gtk::Align::End,
-                                    set_can_target: false,
-                                },
                             },
 
                             #[local_ref]
@@ -1106,8 +1092,6 @@ impl RelmListItem for MessageRow {
 
         if is_list {
             row.set_spacing(LIST_SPACING);
-            avatar.set_size(LIST_AVATAR);
-            avatar.set_valign(gtk::Align::Start);
             clamp.set_maximum_size(COLUMN_WIDTH);
             clamp.set_tightening_threshold(COLUMN_WIDTH);
             // An `adw::Clamp` centers its child in what it doesn't use.
@@ -1118,7 +1102,7 @@ impl RelmListItem for MessageRow {
             let starts: [&gtk::Widget; 9] = [
                 author.upcast_ref(),
                 forward.upcast_ref(),
-                reply.upcast_ref(),
+                reply_root.upcast_ref(),
                 picture_box.upcast_ref(),
                 album_root.upcast_ref(),
                 file_card.upcast_ref(),
@@ -1131,8 +1115,6 @@ impl RelmListItem for MessageRow {
             }
             text.set_max_width_chars(-1);
             link_root.set_halign(gtk::Align::Start);
-            // As wide as it needs, up to the times.
-            reply_text.set_max_width_chars(-1);
             date.align_in_column();
             date.root.set_valign(gtk::Align::Start);
             row.append(&date.root);
@@ -1152,12 +1134,13 @@ impl RelmListItem for MessageRow {
             }
             can_uncover
         });
+        let picks = Rc::new((PickMark::new(&line, &row), album.clone()));
         let open_menu = add_context_menu_with(
             &bubble,
             &menu,
             {
                 let (menu, shown) = (menu.clone(), shown.clone());
-                let (album, bubble) = (album.clone(), bubble.downgrade());
+                let (picks, bubble) = (Rc::downgrade(&picks), bubble.downgrade());
                 move |x, y| {
                     let Some(row) = shown.borrow().clone() else {
                         return;
@@ -1165,7 +1148,7 @@ impl RelmListItem for MessageRow {
                     let picture = bubble
                         .upgrade()
                         .and_then(|bubble| bubble.pick(x, y, gtk::PickFlags::DEFAULT))
-                        .and_then(|widget| album.message_at(&widget));
+                        .and_then(|widget| picks.upgrade()?.1.message_at(&widget));
                     fill_message_menu(&menu, &clicked(row, picture));
                 }
             },
@@ -1183,75 +1166,57 @@ impl RelmListItem for MessageRow {
                 }
             },
         );
-        let mark = PickMark::new(&line, &row);
-        for sender in [avatar.upcast_ref::<gtk::Widget>(), author.upcast_ref()] {
-            add_click(sender, message_id.clone(), "msg.profile");
-        }
+        let mark = picks.0.clone();
+        add_click(author.upcast_ref(), message_id.clone(), "msg.profile");
         add_day_click(&day, shown.clone());
-        add_person_menu(&avatar, &row, shown.clone());
-        add_click(reply.upcast_ref(), message_id.clone(), "msg.open-reply");
-        let light = Light {
+        let photo = SenderPhoto::new(&row, is_list, message_id.clone(), shown.clone());
+        add_click(
+            reply_root.upcast_ref(),
+            message_id.clone(),
+            "msg.open-reply",
+        );
+        let light = Rc::new(Light {
             line: line.clone(),
             album: album.clone(),
             text: emoji_text.clone(),
-            author: reply_author.clone(),
+            reply: reply.clone(),
             has_lit_text: Rc::default(),
-        };
-        let show_light = {
-            let (light, shown) = (light.clone(), shown.clone());
-            move || {
-                if let Some(row) = shown.borrow().as_ref() {
-                    light.show(row.highlight.borrow().as_ref());
-                }
-            }
-        };
-        let stats = StatsView {
+        });
+        let show_light = weakly(&light, &shown, |light, row| {
+            light.show(row.highlight.borrow().as_ref());
+        });
+        let stats = Rc::new(StatsView {
             date: date.clone(),
             media: media.clone(),
             album: album.clone(),
             comments,
-        };
-        let show_stats = {
-            let (stats, shown) = (stats.clone(), shown.clone());
-            move || {
-                if let Some(row) = shown.borrow().as_ref() {
-                    stats.show(row);
-                }
-            }
-        };
-        let show_text = {
-            let (emoji, text, shown) = (emoji_text.clone(), text.clone(), shown.clone());
-            move || {
-                if let Some(row) = shown.borrow().as_ref() {
-                    row.draw_text(&emoji, &text);
-                }
-            }
-        };
-        let folding = show_text.clone();
+        });
+        let show_stats = weakly(&stats, &shown, |stats, row| stats.show(row));
+        let texts = Rc::new((emoji_text.clone(), text.clone()));
+        let show_text = weakly(&texts, &shown, |(emoji, text), row| {
+            row.draw_text(emoji, text);
+        });
         let id = message_id.clone();
-        emoji_text.connect_fold(move || {
+        emoji_text.connect_fold(move |label| {
             if !picking::is_on() {
                 text_blocks::toggle(id.get());
-                folding();
+                let _ = label.activate_action(TEXT_ACTION, None);
             }
         });
-        let show_picks = {
-            let (mark, album) = (mark.clone(), album.clone());
-            move || {
-                mark.update();
-                album.show_picks();
-            }
-        };
+        let show_picks = weakly(&picks, &shown, |(mark, album), _| {
+            mark.update();
+            album.show_picks();
+        });
         add_row_actions(
             &root,
             &bubble,
             message_id.clone(),
             open_menu,
             [
-                (LIGHT_ACTION, Box::new(show_light)),
-                (STATS_ACTION, Box::new(show_stats)),
-                (PICK_ACTION, Box::new(show_picks)),
-                (TEXT_ACTION, Box::new(show_text)),
+                (LIGHT_ACTION, show_light),
+                (STATS_ACTION, show_stats),
+                (PICK_ACTION, show_picks),
+                (TEXT_ACTION, show_text),
             ],
         );
         (
@@ -1263,24 +1228,18 @@ impl RelmListItem for MessageRow {
                 row,
                 clamp,
                 mark,
-                avatar,
-                avatar_file: Rc::default(),
+                photo,
                 bubble,
                 bubble_overlay,
                 block,
                 keyboard,
-                tail,
-                retry,
+                tail: OnceCell::new(),
+                retry: OnceCell::new(),
                 author,
                 forward,
                 reply,
-                reply_author,
-                reply_text,
-                reply_emoji,
-                reply_thumbnail,
-                reply_quote_icon,
                 text_row,
-                aside: Aside::new(),
+                aside: Aside::default(),
                 text,
                 date,
                 media,
@@ -1296,6 +1255,8 @@ impl RelmListItem for MessageRow {
                 spring: None,
                 light,
                 stats,
+                _texts: texts,
+                _picks: picks,
             },
         )
     }
@@ -1315,10 +1276,18 @@ impl RelmListItem for MessageRow {
         }
 
         let is_list = widgets.is_list;
+        // The last bubble of a group has the photo, and in a list the first message: it is
+        // higher than a line of text.
+        let is_beside = self.shows_author && !self.is_outgoing;
+        let has_photo = if is_list {
+            self.starts_group
+        } else {
+            is_beside && self.ends_group
+        };
         let (align, start, end) = if is_list {
-            // The avatar's space, where a message has none.
+            // The photo's space, where a message has none.
             let indent = LIST_AVATAR + LIST_SPACING;
-            let start = EDGE_MARGIN + if self.starts_group { 0 } else { indent };
+            let start = EDGE_MARGIN + if has_photo { 0 } else { indent };
             (gtk::Align::Fill, start, EDGE_MARGIN)
         } else {
             let far = if self.has_aside() {
@@ -1329,7 +1298,9 @@ impl RelmListItem for MessageRow {
             if self.is_outgoing {
                 (gtk::Align::End, far, EDGE_MARGIN)
             } else {
-                (gtk::Align::Start, EDGE_MARGIN, far)
+                let has_space = is_beside && !has_photo;
+                let indent = i32::from(has_space) * (BUBBLE_AVATAR + ROW_SPACING);
+                (gtk::Align::Start, EDGE_MARGIN + indent, far)
             }
         };
         widgets.row.set_halign(align);
@@ -1378,46 +1349,8 @@ impl RelmListItem for MessageRow {
                 }
             });
         }
-        widgets.tail.set_visible(
-            !is_list
-                && self.ends_group
-                && !self.has_no_bubble()
-                && !self.is_media_only()
-                && !self.ends_with_media(),
-        );
-        widgets.tail.set_icon_name(Some(if self.is_outgoing {
-            "ggram-bubble-tail-out-symbolic"
-        } else {
-            "ggram-bubble-tail-symbolic"
-        }));
-        widgets.tail.set_halign(align);
-        widgets.tail.set_css_classes(&[
-            "bubble-tail",
-            if self.is_outgoing {
-                "outgoing"
-            } else {
-                "incoming"
-            },
-        ]);
-
-        // Every bubble of a group keeps the avatar's space, so they stay aligned.
-        // In a list only the first has one: it is higher than a line of text.
-        let is_beside = self.shows_author && !self.is_outgoing;
-        let has_avatar = if is_list {
-            self.starts_group
-        } else {
-            is_beside && self.ends_group
-        };
-        widgets
-            .avatar
-            .set_visible(has_avatar || (is_beside && !is_list));
-        widgets
-            .avatar
-            .set_opacity(if has_avatar { 1.0 } else { 0.0 });
-        widgets.avatar.set_can_target(has_avatar);
-        widgets.avatar.set_text(Some(&self.author));
-        let photo = self.photo.as_ref().filter(|_| has_avatar);
-        avatar::bind(&widgets.avatar, &widgets.avatar_file, photo);
+        self.bind_tail(widgets, align);
+        widgets.photo.bind(has_photo.then_some(self));
 
         widgets.author.set_label(&self.author);
         dress(&widgets.author, Some(self.accent));
@@ -1429,7 +1362,7 @@ impl RelmListItem for MessageRow {
             bubble: &widgets.bubble,
             author: &widgets.author,
             forward: &widgets.forward,
-            reply: &widgets.reply,
+            reply: &widgets.reply.root,
             picture: &widgets.media.picture_box,
             above_time: &widgets.rich.root,
             time: &widgets.text_row,
@@ -1441,24 +1374,8 @@ impl RelmListItem for MessageRow {
         widgets.forward.set_visible(origin.is_some());
         widgets.forward.set_markup(&origin.unwrap_or_default());
 
-        widgets.reply.set_visible(self.reply.is_some());
-        if let Some(reply) = &self.reply {
-            dress(&widgets.reply, reply.accent.filter(|_| has_name_colors));
-            widgets.reply_author.set_label(&reply.author);
-            widgets.reply_author.set_visible(!reply.author.is_empty());
-            widgets.reply_text.set_markup(&reply.markup);
-            widgets.reply_emoji.bind(reply.places.clone());
-            widgets.reply_thumbnail.show_preview(reply.image.as_ref());
-            widgets.reply_quote_icon.set_visible(reply.quote.is_some());
-        }
-
-        widgets.retry.set_visible(self.is_failed());
-        // The target goes first: GtkActionable warns on a type mismatch otherwise.
-        if self.is_failed() {
-            let target = glib::Variant::from(self.id);
-            widgets.retry.set_action_target_value(Some(&target));
-            widgets.retry.set_action_name(Some("msg.retry"));
-        }
+        widgets.reply.bind(self.reply.as_ref(), has_name_colors);
+        self.bind_retry(widgets);
 
         let is_rich = self.rich.is_some();
         self.draw_text(&widgets.light.text, &widgets.text);
@@ -1595,30 +1512,6 @@ fn add_day_click(day: &gtk::Label, shown: Rc<RefCell<Option<MessageRow>>>) {
     day.add_controller(click);
 }
 
-/// The menu hangs on the row: the photo lays out only itself.
-fn add_person_menu(avatar: &adw::Avatar, row: &gtk::Box, shown: Rc<RefCell<Option<MessageRow>>>) {
-    let click = gtk::GestureClick::builder()
-        .button(gdk::BUTTON_SECONDARY)
-        .build();
-    let row = row.downgrade();
-    click.connect_pressed(move |click, _, x, y| {
-        let (Some(avatar), Some(row)) = (click.widget(), row.upgrade()) else {
-            return;
-        };
-        let shown = shown.borrow();
-        let Some(message) = shown.as_ref().filter(|message| message.shows_author) else {
-            return;
-        };
-        let point = graphene::Point::new(x as f32, y as f32);
-        if let Some(place) = avatar.compute_point(&row, &point) {
-            click.set_state(gtk::EventSequenceState::Claimed);
-            let place = (f64::from(place.x()), f64::from(place.y()));
-            person_menu::popup(row.upcast_ref(), message.chat_id, &message.sender, place);
-        }
-    });
-    avatar.add_controller(click);
-}
-
 fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static str) {
     widget.set_cursor_from_name(Some("pointer"));
     let click = gtk::GestureClick::new();
@@ -1635,6 +1528,21 @@ type Redraw = Box<dyn Fn()>;
 
 /// The actions for clicks beside the bubble, see [`beside`], and those that draw a part of the
 /// row again.
+/// What redraws one part of a row. A widget reaches the actions of those around it, and keeps
+/// them even once it has left them: an action that held a part would keep all of the row.
+fn weakly<T: 'static>(
+    part: &Rc<T>,
+    shown: &Rc<RefCell<Option<MessageRow>>>,
+    draw: impl Fn(&T, &MessageRow) + 'static,
+) -> Redraw {
+    let (part, shown) = (Rc::downgrade(part), shown.clone());
+    Box::new(move || {
+        if let (Some(part), Some(row)) = (part.upgrade(), shown.borrow().as_ref()) {
+            draw(&part, row);
+        }
+    })
+}
+
 fn add_row_actions(
     root: &gtk::Box,
     bubble: &gtk::Box,

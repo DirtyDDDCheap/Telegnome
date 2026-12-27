@@ -280,7 +280,10 @@ fn start_of(text: &str, max_chars: usize) -> String {
             break;
         }
     }
-    line.chars().take(max_chars).collect()
+    match line.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    }
 }
 
 /// Stable id of a message author, a user or a chat (channel posts, anonymous admins).
