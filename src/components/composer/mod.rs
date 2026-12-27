@@ -134,6 +134,10 @@ pub enum ComposerMsg {
     ForwardElsewhere,
     /// Arrow up in the empty text: the user's last message.
     EditLast,
+    StepReply {
+        is_older: bool,
+    },
+    Record,
     TextChanged,
     /// The links in the text are settled, unless it changed since this generation.
     PreviewLink(u64),
@@ -180,6 +184,11 @@ pub enum ComposerOutput {
     CanWrite(bool),
     OpenChat(i64),
     EditLast,
+    StepReply {
+        from: Option<i64>,
+        is_older: bool,
+    },
+    OpenInfo,
     /// Another chat was picked for the messages.
     ForwardIn {
         chat_id: i64,
@@ -712,6 +721,23 @@ impl Component for Composer {
             ComposerMsg::ForwardElsewhere => self.forward_elsewhere(root, &sender),
             ComposerMsg::EditLast => {
                 let _ = sender.output(ComposerOutput::EditLast);
+            }
+            ComposerMsg::StepReply { is_older } => {
+                let from = match &self.state {
+                    ComposerState::Idle => None,
+                    ComposerState::Reply(target) if target.from_chat_id.is_none() => {
+                        Some(target.message_id)
+                    }
+                    _ => return,
+                };
+                let _ = sender.output(ComposerOutput::StepReply { from, is_older });
+            }
+            ComposerMsg::Record => {
+                let is_free = self.recorder.is_none() && !self.state.sends_alone();
+                if is_free && self.can_write && self.can_join().is_none() && !self.is_read_only() {
+                    self.start_recording(&sender);
+                    widgets.send_button.grab_focus();
+                }
             }
             ComposerMsg::Focus => {
                 widgets.composer_view.grab_focus();
@@ -1532,8 +1558,9 @@ fn draft_target(reply_to: &InputMessageReplyTo) -> Option<ComposeTarget> {
     })
 }
 
-/// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit. Arrow up in the
-/// empty text edits the last message.
+/// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit. In the empty text
+/// Arrow up edits the last message, with Ctrl it picks an older one to reply to (Arrow down a
+/// newer one), and Arrow right opens the chat's info.
 fn composer_key(
     sender: &ComponentSender<Composer>,
     is_composing: &Cell<bool>,
@@ -1550,6 +1577,19 @@ fn composer_key(
     let is_up = matches!(key, gdk::Key::Up | gdk::Key::KP_Up);
     if is_up && is_plain && is_empty && !is_composing.get() {
         sender.input(ComposerMsg::EditLast);
+        return glib::Propagation::Stop;
+    }
+
+    let is_control =
+        state & gtk::accelerator_get_default_mod_mask() == gdk::ModifierType::CONTROL_MASK;
+    let is_down = matches!(key, gdk::Key::Down | gdk::Key::KP_Down);
+    if is_empty && is_control && (is_up || is_down) {
+        sender.input(ComposerMsg::StepReply { is_older: is_up });
+        return glib::Propagation::Stop;
+    }
+    let is_right = matches!(key, gdk::Key::Right | gdk::Key::KP_Right);
+    if is_empty && is_plain && is_right {
+        let _ = sender.output(ComposerOutput::OpenInfo);
         return glib::Propagation::Stop;
     }
 

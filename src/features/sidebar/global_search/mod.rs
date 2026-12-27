@@ -1,15 +1,15 @@
-mod collect;
-mod row;
+pub mod collect;
+pub mod row;
 
 use gettextrs::gettext;
-use std::future::Future;
-use std::pin::Pin;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
-use tdlib_rs::enums::{self, ChatList, FoundMessages, SearchMessagesFilter};
+use tdlib_rs::enums::{
+    self, ChatList, FoundMessages, SearchMessagesChatTypeFilter, SearchMessagesFilter,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
@@ -17,11 +17,12 @@ use crate::components::chat_tile::skeleton_rows;
 use crate::libs::tdlib;
 use crate::libs::tdlib::call;
 use crate::modules::store::SharedStore;
-use collect::{Answers, Entries, Found};
+use collect::{Answers, Entries, Found, Kind, Section};
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const SEARCH_LIMIT: i32 = 50;
-const SEARCH_REQUESTS: u8 = 4;
+/// How many found chats the empty search offers.
+const RECENT_LIMIT: i32 = 20;
 
 pub struct GlobalSearch {
     store: SharedStore,
@@ -29,12 +30,13 @@ pub struct GlobalSearch {
     query: String,
     /// Bumped by every query, tab change and `Clear`: answers for an older id are dropped.
     search_id: u64,
-    pending: u8,
+    pending: usize,
     tab: SearchTab,
-    found_local: Vec<i64>,
-    found_server: Vec<i64>,
-    found_public: Vec<i64>,
-    found_contacts: Vec<i64>,
+    /// The kind of chats whose messages are searched.
+    chat_type: Option<SearchMessagesChatTypeFilter>,
+    answers: Answers,
+    /// Chats found before, shown while nothing is typed.
+    recent: Vec<i64>,
     /// Messages of a message tab, one per result row.
     hits: Vec<Message>,
     /// Offset of the next page of messages; empty once the last page is loaded.
@@ -51,17 +53,21 @@ pub enum SearchTab {
     Media,
     Links,
     Files,
+    Music,
     Voice,
+    Gifs,
 }
 
 impl SearchTab {
-    pub const ALL: [SearchTab; 6] = [
+    pub const ALL: [SearchTab; 8] = [
         SearchTab::Chats,
         SearchTab::Messages,
         SearchTab::Media,
         SearchTab::Links,
         SearchTab::Files,
+        SearchTab::Music,
         SearchTab::Voice,
+        SearchTab::Gifs,
     ];
 
     fn label(self) -> String {
@@ -71,7 +77,9 @@ impl SearchTab {
             SearchTab::Media => gettext("Media"),
             SearchTab::Links => gettext("Links"),
             SearchTab::Files => gettext("Files"),
+            SearchTab::Music => gettext("Music"),
             SearchTab::Voice => gettext("Voice"),
+            SearchTab::Gifs => gettext("GIFs"),
         }
     }
 
@@ -83,7 +91,9 @@ impl SearchTab {
             SearchTab::Media => Some(SearchMessagesFilter::PhotoAndVideo),
             SearchTab::Links => Some(SearchMessagesFilter::Url),
             SearchTab::Files => Some(SearchMessagesFilter::Document),
+            SearchTab::Music => Some(SearchMessagesFilter::Audio),
             SearchTab::Voice => Some(SearchMessagesFilter::VoiceNote),
+            SearchTab::Gifs => Some(SearchMessagesFilter::Animation),
         }
     }
 }
@@ -97,6 +107,12 @@ pub enum GlobalSearchMsg {
     Activate,
     FocusFirst,
     SetTab(SearchTab),
+    /// The position in the list of chat types.
+    SetChatType(u32),
+    /// The search was opened: load what it found before.
+    LoadRecent,
+    Recent(Vec<i64>),
+    ClearRecent,
     /// The results reached their end: the next page of messages, if any.
     LoadMore,
     Run(u64),
@@ -118,14 +134,6 @@ pub enum GlobalSearchMsg {
 }
 
 #[derive(Debug)]
-pub enum Kind {
-    Local,
-    Server,
-    Public,
-    Contacts,
-}
-
-#[derive(Debug)]
 pub enum GlobalSearchOutput {
     Open(i64),
     /// Open the chat and jump to the message.
@@ -133,6 +141,8 @@ pub enum GlobalSearchOutput {
         chat_id: i64,
         message_id: i64,
     },
+    /// Whether there is something to show while nothing is typed.
+    HasRecent(bool),
     Toast(String),
 }
 
@@ -151,6 +161,8 @@ impl SimpleComponent for GlobalSearch {
             gtk::ScrolledWindow {
                 set_vscrollbar_policy: gtk::PolicyType::Never,
                 set_hscrollbar_policy: gtk::PolicyType::External,
+                #[watch]
+                set_visible: !model.query.is_empty(),
 
                 #[local_ref]
                 tabs -> gtk::Box {
@@ -158,14 +170,40 @@ impl SimpleComponent for GlobalSearch {
                 },
             },
 
-            gtk::Label {
-                add_css_class: "caption-heading",
+            gtk::Box {
                 add_css_class: "search-heading",
-                set_xalign: 0.0,
+                set_spacing: 6,
                 #[watch]
-                set_label: &model.heading(),
-                #[watch]
-                set_visible: model.has_rows(),
+                set_visible: model.has_rows() || model.searches_messages(),
+
+                gtk::Label {
+                    add_css_class: "caption-heading",
+                    set_xalign: 0.0,
+                    set_hexpand: true,
+                    #[watch]
+                    set_label: &model.heading(),
+                },
+
+                gtk::DropDown::from_strings(&chat_types) {
+                    add_css_class: "search-chat-type",
+                    set_valign: gtk::Align::Center,
+                    set_tooltip_text: Some(&gettext("Where to Search")),
+                    #[watch]
+                    set_visible: model.searches_messages(),
+                    connect_selected_notify[sender] => move |list| {
+                        sender.input(GlobalSearchMsg::SetChatType(list.selected()));
+                    },
+                },
+
+                gtk::Button {
+                    add_css_class: "flat",
+                    add_css_class: "search-clear",
+                    set_valign: gtk::Align::Center,
+                    set_label: &gettext("Clear"),
+                    #[watch]
+                    set_visible: model.query.is_empty(),
+                    connect_clicked => GlobalSearchMsg::ClearRecent,
+                },
             },
 
             gtk::Overlay {
@@ -233,7 +271,7 @@ impl SimpleComponent for GlobalSearch {
 
         let results = gtk::ListBox::new();
         let entries = Entries::default();
-        row::set_headers(&results, &entries);
+        row::set_headers(&results, &entries, section_title);
 
         let model = GlobalSearch {
             store,
@@ -242,15 +280,16 @@ impl SimpleComponent for GlobalSearch {
             search_id: 0,
             pending: 0,
             tab: SearchTab::Chats,
-            found_local: Vec::new(),
-            found_server: Vec::new(),
-            found_public: Vec::new(),
-            found_contacts: Vec::new(),
+            chat_type: None,
+            answers: Answers::default(),
+            recent: Vec::new(),
             hits: Vec::new(),
             next_offset: String::new(),
             results: results.clone(),
             entries,
         };
+        let chat_types = CHAT_TYPES.map(|(label, _)| label());
+        let chat_types = chat_types.each_ref().map(String::as_str);
         let widgets = view_output!();
 
         ComponentParts { model, widgets }
@@ -263,6 +302,7 @@ impl SimpleComponent for GlobalSearch {
             GlobalSearchMsg::Clear => {
                 self.reset();
                 self.query.clear();
+                self.recent.clear();
             }
             GlobalSearchMsg::Activate => self.open_result(0, &sender),
             GlobalSearchMsg::FocusFirst => {
@@ -271,6 +311,30 @@ impl SimpleComponent for GlobalSearch {
                 }
             }
             GlobalSearchMsg::SetTab(tab) => self.set_tab(tab, &sender),
+            GlobalSearchMsg::SetChatType(position) => {
+                let picked = CHAT_TYPES.get(position as usize);
+                self.chat_type = picked.and_then(|(_, chat_type)| chat_type.clone());
+                self.search_again(&sender);
+            }
+            GlobalSearchMsg::LoadRecent => {
+                let sender = sender.clone();
+                relm4::spawn_local(async move {
+                    let found = functions::search_recently_found_chats(
+                        String::new(),
+                        None,
+                        RECENT_LIMIT,
+                        tdlib::client_id(),
+                    );
+                    if let Ok(enums::Chats::Chats(chats)) = found.await {
+                        sender.input(GlobalSearchMsg::Recent(chats.chat_ids));
+                    }
+                });
+            }
+            GlobalSearchMsg::Recent(ids) => self.show_recent(ids, &sender),
+            GlobalSearchMsg::ClearRecent => {
+                tdlib::fire(functions::clear_recently_found_chats(tdlib::client_id()));
+                self.show_recent(Vec::new(), &sender);
+            }
             GlobalSearchMsg::LoadMore => self.load_more(&sender),
             GlobalSearchMsg::Run(id) => self.run(id, &sender),
             GlobalSearchMsg::Found { id, kind, ids } => {
@@ -279,12 +343,7 @@ impl SimpleComponent for GlobalSearch {
                 }
 
                 self.pending = self.pending.saturating_sub(1);
-                match kind {
-                    Kind::Local => self.found_local = ids,
-                    Kind::Server => self.found_server = ids,
-                    Kind::Public => self.found_public = ids,
-                    Kind::Contacts => self.found_contacts = ids,
-                }
+                self.answers.put(kind, ids);
                 self.fill();
             }
             GlobalSearchMsg::Messages {
@@ -312,7 +371,37 @@ impl SimpleComponent for GlobalSearch {
     }
 }
 
+type ChatType = (fn() -> String, Option<SearchMessagesChatTypeFilter>);
+
+const CHAT_TYPES: [ChatType; 4] = [
+    (|| gettext("All Chats"), None),
+    (
+        || gettext("Private Chats"),
+        Some(SearchMessagesChatTypeFilter::Private),
+    ),
+    (
+        || gettext("Group Chats"),
+        Some(SearchMessagesChatTypeFilter::Group),
+    ),
+    (
+        || gettext("Channels"),
+        Some(SearchMessagesChatTypeFilter::Channel),
+    ),
+];
+
+fn section_title(section: Section) -> Option<String> {
+    match section {
+        Section::Chats => Some(gettext("Chats")),
+        Section::Global => Some(gettext("Global Search")),
+        Section::Recent | Section::Popular => None,
+    }
+}
+
 impl GlobalSearch {
+    fn searches_messages(&self) -> bool {
+        self.tab != SearchTab::Chats && !self.query.is_empty()
+    }
+
     fn has_rows(&self) -> bool {
         !self.entries.borrow().is_empty() || !self.hits.is_empty()
     }
@@ -322,6 +411,12 @@ impl GlobalSearch {
     }
 
     fn heading(&self) -> String {
+        if self.query.is_empty() {
+            return gettext("Recent");
+        }
+        if self.is_loading() {
+            return String::new();
+        }
         let (title, count) = if self.tab == SearchTab::Chats {
             (gettext("Chats · {count}"), self.entries.borrow().len())
         } else {
@@ -337,10 +432,7 @@ impl GlobalSearch {
     fn reset(&mut self) {
         self.search_id += 1;
         self.pending = 0;
-        self.found_local.clear();
-        self.found_server.clear();
-        self.found_public.clear();
-        self.found_contacts.clear();
+        self.answers = Answers::default();
         self.hits.clear();
         self.next_offset.clear();
         self.entries.borrow_mut().clear();
@@ -351,6 +443,7 @@ impl GlobalSearch {
         self.reset();
         self.query = query;
         if self.query.is_empty() {
+            self.fill();
             return;
         }
 
@@ -367,6 +460,10 @@ impl GlobalSearch {
         }
 
         self.tab = tab;
+        self.search_again(sender);
+    }
+
+    fn search_again(&mut self, sender: &ComponentSender<Self>) {
         self.reset();
         if self.query.is_empty() {
             return;
@@ -388,49 +485,15 @@ impl GlobalSearch {
     }
 
     fn run_chats(&mut self, id: u64, sender: &ComponentSender<Self>) {
-        self.pending = SEARCH_REQUESTS;
-        let query = self.query.clone();
-        let spawn_request = |kind: Kind, request: Pin<Box<dyn Future<Output = Vec<i64>>>>| {
+        self.pending = Kind::ALL.len();
+        for kind in Kind::ALL {
+            let query = self.query.clone();
             let sender = sender.clone();
             relm4::spawn_local(async move {
-                let ids = request.await;
+                let ids = collect::request(kind, query).await;
                 sender.input(GlobalSearchMsg::Found { id, kind, ids });
             });
-        };
-
-        let client_id = tdlib::client_id();
-        let q = query.clone();
-        spawn_request(
-            Kind::Local,
-            Box::pin(async move {
-                let chats = functions::search_chats(q, None, SEARCH_LIMIT, client_id).await;
-                chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
-            }),
-        );
-        let q = query.clone();
-        spawn_request(
-            Kind::Server,
-            Box::pin(async move {
-                let chats =
-                    functions::search_chats_on_server(q, None, SEARCH_LIMIT, client_id).await;
-                chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
-            }),
-        );
-        let q = query.clone();
-        spawn_request(
-            Kind::Public,
-            Box::pin(async move {
-                let chats = functions::search_public_chats(q, None, client_id).await;
-                chats.map_or_else(|_| Vec::new(), |enums::Chats::Chats(c)| c.chat_ids)
-            }),
-        );
-        spawn_request(
-            Kind::Contacts,
-            Box::pin(async move {
-                let users = functions::search_contacts(query, SEARCH_LIMIT, client_id).await;
-                users.map_or_else(|_| Vec::new(), |enums::Users::Users(u)| u.user_ids)
-            }),
-        );
+        }
     }
 
     /// One page of messages across all chats, from `next_offset`.
@@ -443,6 +506,7 @@ impl GlobalSearch {
         self.pending = 1;
         let query = self.query.clone();
         let offset = self.next_offset.clone();
+        let chat_type = self.chat_type.clone();
         let sender = sender.clone();
         relm4::spawn_local(async move {
             let found = call(functions::search_messages(
@@ -451,7 +515,7 @@ impl GlobalSearch {
                 offset,
                 SEARCH_LIMIT,
                 Some(filter),
-                None,
+                chat_type,
                 0,
                 0,
                 tdlib::client_id(),
@@ -498,22 +562,21 @@ impl GlobalSearch {
     }
 
     fn fill(&mut self) {
-        if self.tab != SearchTab::Chats {
-            return;
-        }
-
         let store = self.store.borrow();
-        let local = collect::local_matches(&store, &self.list, &self.query);
-        let found = collect::collect(
-            &Answers {
-                local: &local,
-                known: &self.found_local,
-                server: &self.found_server,
-                public: &self.found_public,
-                contacts: &self.found_contacts,
-            },
-            |id| store.chats.contains_key(&id),
-        );
+        let found = if self.query.is_empty() {
+            let recent = self.recent.iter().map(|&id| Found {
+                id,
+                is_user: false,
+                section: Section::Recent,
+            });
+            recent.collect()
+        } else if self.tab == SearchTab::Chats {
+            let lists = std::slice::from_ref(&self.list);
+            self.answers.local = collect::local_matches(&store, lists, &self.query);
+            self.answers.collect(&store)
+        } else {
+            return;
+        };
 
         self.results.remove_all();
         let mut entries = Vec::with_capacity(found.len());
@@ -527,7 +590,7 @@ impl GlobalSearch {
     }
 
     fn open_result(&self, index: usize, sender: &ComponentSender<Self>) {
-        if self.tab != SearchTab::Chats {
+        if self.searches_messages() {
             if let Some(message) = self.hits.get(index) {
                 let _ = sender.output(GlobalSearchOutput::OpenMessage {
                     chat_id: message.chat_id,
@@ -541,27 +604,36 @@ impl GlobalSearch {
             return;
         };
 
-        if !is_user {
-            let _ = sender.output(GlobalSearchOutput::Open(id));
-            return;
-        }
-
         let sender = sender.clone();
-        relm4::spawn(async move {
-            match call(functions::create_private_chat(
-                id,
-                false,
-                tdlib::client_id(),
-            ))
-            .await
-            {
-                Ok(enums::Chat::Chat(chat)) => {
-                    let _ = sender.output(GlobalSearchOutput::Open(chat.id));
+        relm4::spawn_local(async move {
+            let _ = sender.output(match open_found(id, is_user).await {
+                Ok(chat_id) => {
+                    tdlib::fire(functions::add_recently_found_chat(
+                        chat_id,
+                        tdlib::client_id(),
+                    ));
+                    GlobalSearchOutput::Open(chat_id)
                 }
-                Err(error) => {
-                    let _ = sender.output(GlobalSearchOutput::Toast(error.to_string()));
-                }
-            }
+                Err(error) => GlobalSearchOutput::Toast(error),
+            });
         });
     }
+
+    fn show_recent(&mut self, ids: Vec<i64>, sender: &ComponentSender<Self>) {
+        self.recent = ids;
+        if self.query.is_empty() {
+            self.fill();
+        }
+        let _ = sender.output(GlobalSearchOutput::HasRecent(!self.recent.is_empty()));
+    }
+}
+
+/// The id of the found chat; a contact without one gets it now.
+pub async fn open_found(id: i64, is_user: bool) -> Result<i64, String> {
+    if !is_user {
+        return Ok(id);
+    }
+    let chat = functions::create_private_chat(id, false, tdlib::client_id());
+    let enums::Chat::Chat(chat) = call(chat).await.map_err(|error| error.to_string())?;
+    Ok(chat.id)
 }

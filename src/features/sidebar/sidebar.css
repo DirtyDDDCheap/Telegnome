@@ -1,4 +1,4 @@
-/* Each tab is an icon in a 56 × 30 pill with its caption under it. */
+/* Each tab is an icon in a 56 × 30 box with its caption under it. */
 button.page-tab {
   min-width: 0;
   min-height: 62px;
@@ -12,9 +12,12 @@ button.page-tab:hover {
   background-color: var(--hover);
 }
 
+button.page-tab:checked {
+  background-color: var(--accent-tint);
+}
+
 .page-tab .page-tab-pill {
   color: var(--fg-dim);
-  border-radius: 999px;
 }
 
 .page-tab .page-tab-caption {
@@ -25,7 +28,6 @@ button.page-tab:hover {
 }
 
 .page-tab:checked .page-tab-pill {
-  background-color: var(--accent-tint);
   color: var(--accent);
 }
 

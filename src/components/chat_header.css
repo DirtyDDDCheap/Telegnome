@@ -64,6 +64,18 @@ toolbarview.chat-pane > .top-bar searchbar > revealer > box {
   padding: 0 6px;
 }
 
+/* The card is the field: a second one inside it would leave uneven edges. */
+toolbarview.chat-pane > .top-bar searchbar entry.search,
+toolbarview.chat-pane > .top-bar searchbar entry.search:focus-within {
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+toolbarview.chat-pane > .top-bar searchbar > revealer > box:focus-within {
+  box-shadow: 0 0 0 2px var(--accent-bg), var(--shadow-float);
+}
+
 /* Without focus libadwaita fades the whole bar, cards included; only the buttons should fade. */
 toolbarview.chat-pane > .top-bar:backdrop > windowhandle {
   filter: none;

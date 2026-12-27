@@ -154,6 +154,11 @@ pub enum HistoryMsg {
     ReplyElsewhere(i64),
     Edit(i64),
     EditLast,
+    /// Replies to the message next to `from`, or to the newest one.
+    StepReply {
+        from: Option<i64>,
+        is_older: bool,
+    },
     Forward(i64),
     ForwardTo {
         chat_id: i64,
@@ -574,6 +579,7 @@ impl Component for MessageHistory {
             HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
             HistoryMsg::EditLast => self.edit_last(&sender),
+            HistoryMsg::StepReply { from, is_older } => self.step_reply(from, is_older, &sender),
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
             }

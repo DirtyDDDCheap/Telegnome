@@ -111,7 +111,7 @@ impl PageButtons {
     }
 }
 
-/// A tab: an icon in a 56 × 30 pill with the caption under it. The badge sits on the pill.
+/// A tab: an icon in a 56 × 30 box with the caption under it. The badge sits on its corner.
 fn page_tab(page: Page) -> (gtk::ToggleButton, Badge) {
     let pill = gtk::Box::builder()
         .halign(gtk::Align::Center)

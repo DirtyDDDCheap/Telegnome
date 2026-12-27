@@ -4,7 +4,7 @@ use relm4::gtk::glib;
 use relm4::{RelmWidgetExt, gtk};
 use tdlib_rs::types::Message;
 
-use super::collect::{Entries, Found};
+use super::collect::{Entries, Found, Section};
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::libs::format;
 use crate::modules::message_body;
@@ -14,8 +14,8 @@ use crate::modules::store::Store;
 /// Characters kept before the first hit, so a hit deep in a long message still shows.
 const LEAD_CHARS: usize = 20;
 
-pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
-    let data = if found.is_user {
+pub fn tile_data(store: &Store, found: Found) -> Option<ChatTileData> {
+    Some(if found.is_user {
         let user = store.users.get(&found.id)?;
         let username = user
             .usernames
@@ -37,8 +37,11 @@ pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
             subtitle: message_body::snippet(&store.result_subtitle(chat)),
             ..ChatTileData::from_chat(store, chat, true)
         }
-    };
+    })
+}
 
+pub fn row(store: &Store, found: Found) -> Option<gtk::ListBoxRow> {
+    let data = tile_data(store, found)?;
     let tile = ChatTile::new(TileLayout {
         avatar_size: 40,
         row_spacing: 0,
@@ -145,7 +148,12 @@ fn find(chars: &[char], query: &str) -> Option<usize> {
     })
 }
 
-pub fn set_headers(results: &gtk::ListBox, entries: &Entries) {
+/// `title` names a section; one without a title gets no header.
+pub fn set_headers(
+    results: &gtk::ListBox,
+    entries: &Entries,
+    title: fn(Section) -> Option<String>,
+) {
     let entries = entries.clone();
     results.set_header_func(move |row, before| {
         let entries = entries.borrow();
@@ -153,15 +161,10 @@ pub fn set_headers(results: &gtk::ListBox, entries: &Entries) {
             usize::try_from(row.index())
                 .ok()
                 .and_then(|i| entries.get(i))
-                .map(|found| found.is_global)
+                .map(|found| found.section)
         };
-        let is_global = section(row);
-        if is_global.is_some() && is_global != before.and_then(section) {
-            let title = if is_global == Some(true) {
-                gettext("Global Search")
-            } else {
-                gettext("Chats")
-            };
+        let shown = section(row).filter(|_| section(row) != before.and_then(section));
+        if let Some(title) = shown.and_then(title) {
             let label = gtk::Label::new(Some(&title));
             label.add_css_class("heading");
             label.set_xalign(0.0);

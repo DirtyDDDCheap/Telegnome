@@ -2,6 +2,7 @@ mod chat_list;
 mod folders;
 mod global_search;
 mod nav;
+pub mod quick_switcher;
 mod row_actions;
 
 use gettextrs::gettext;
@@ -48,6 +49,10 @@ pub struct Sidebar {
     status: IdentityBadge,
     has_status: bool,
     search_entry: gtk::SearchEntry,
+    cancel_button: gtk::Button,
+    /// The search was opened; nothing may be typed yet.
+    is_searching: bool,
+    has_recent: bool,
     page: Page,
     is_collapsed: bool,
     has_sound: bool,
@@ -81,6 +86,10 @@ pub enum SidebarMsg {
     Clear,
     Connection(Option<String>),
     FocusSearch,
+    /// A click into the search field: what was found before shows under it.
+    BeginSearch,
+    EndSearch,
+    HasRecent(bool),
     Search(String),
     OpenFound(i64),
     OpenMessage {
@@ -216,7 +225,7 @@ impl SimpleComponent for Sidebar {
                             add_named[Some("results")] = &gtk::Box {},
 
                             #[watch]
-                            set_visible_child_name: if model.query.is_empty() { "chats" } else { "results" },
+                            set_visible_child_name: if model.shows_results() { "results" } else { "chats" },
                         },
                     },
 
@@ -296,6 +305,7 @@ impl SimpleComponent for Sidebar {
                     chat_id,
                     message_id,
                 },
+                GlobalSearchOutput::HasRecent(has_recent) => SidebarMsg::HasRecent(has_recent),
                 GlobalSearchOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
@@ -314,12 +324,19 @@ impl SimpleComponent for Sidebar {
             .css_classes(["flat", "heading"])
             .visible(false)
             .build();
-        let cleared = search_entry.clone();
-        cancel_button.connect_clicked(move |_| cleared.set_text(""));
+        let input = sender.input_sender().clone();
+        cancel_button.connect_clicked(move |_| input.emit(SidebarMsg::EndSearch));
+        let input = sender.input_sender().clone();
+        search_entry.connect_stop_search(move |_| input.emit(SidebarMsg::EndSearch));
+        // Not on focus: the window gives it to the field at the start.
+        let click = gtk::GestureClick::builder()
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let input = sender.input_sender().clone();
+        click.connect_pressed(move |_, _, _, _| input.emit(SidebarMsg::BeginSearch));
+        search_entry.add_controller(click);
         let changes = sender.input_sender().clone();
-        let cancel = cancel_button.clone();
         search_entry.connect_search_changed(move |entry| {
-            cancel.set_visible(!entry.text().is_empty());
             changes.emit(SidebarMsg::Search(entry.text().into()));
         });
         let activate = search.sender().clone();
@@ -352,6 +369,9 @@ impl SimpleComponent for Sidebar {
             status,
             has_status: false,
             search_entry,
+            cancel_button,
+            is_searching: false,
+            has_recent: false,
             page: Page::Chats,
             is_collapsed: false,
             has_sound: false,
@@ -372,7 +392,7 @@ impl SimpleComponent for Sidebar {
             .overlay
             .set_measure_overlay(&widgets.bottom_bar, true);
         widgets.search_box.append(&model.search_entry);
-        widgets.search_box.append(&cancel_button);
+        widgets.search_box.append(&model.cancel_button);
         widgets.chats_page.append(model.folders.widget());
         widgets.chats_page.append(model.chat_list.widget());
         widgets.results_page.append(model.search.widget());
@@ -402,7 +422,7 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::SelectFolder(position) => {
                 self.show_page(Page::Chats, &sender);
                 // Search results would hide the folder.
-                self.search_entry.set_text("");
+                self.end_search();
                 self.folders.emit(FoldersMsg::Select(position));
             }
             SidebarMsg::Restore(chat_id) => self.chat_list.emit(ChatListMsg::Restore(chat_id)),
@@ -430,7 +450,7 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::Clear => {
                 self.query.clear();
-                self.search_entry.set_text("");
+                self.end_search();
                 self.is_archive_shown = false;
                 self.list = TdChatList::Main;
                 self.folders.emit(FoldersMsg::ArchiveShown(false));
@@ -444,14 +464,24 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::Connection(text) => self.connection = text,
             SidebarMsg::FocusSearch => {
+                self.show_page(Page::Chats, &sender);
                 self.search_entry.grab_focus();
+                sender.input(SidebarMsg::BeginSearch);
             }
+            SidebarMsg::BeginSearch => {
+                self.is_searching = true;
+                self.search.emit(GlobalSearchMsg::LoadRecent);
+            }
+            SidebarMsg::EndSearch => self.end_search(),
+            SidebarMsg::HasRecent(has_recent) => self.has_recent = has_recent,
             SidebarMsg::Search(text) => {
                 self.query = text.trim().to_owned();
+                self.is_searching |= !self.query.is_empty();
                 self.search.emit(GlobalSearchMsg::Query(text));
             }
             SidebarMsg::OpenFound(chat_id) => {
                 self.show_page(Page::Chats, &sender);
+                self.is_searching &= !self.query.is_empty();
                 self.chat_list.emit(ChatListMsg::OpenChat(chat_id));
             }
             SidebarMsg::OpenMessage {
@@ -467,10 +497,20 @@ impl SimpleComponent for Sidebar {
                 let _ = sender.output(SidebarOutput::Toast(text));
             }
         }
+        self.cancel_button.set_visible(self.is_searching);
     }
 }
 
 impl Sidebar {
+    fn shows_results(&self) -> bool {
+        !self.query.is_empty() || (self.is_searching && self.has_recent)
+    }
+
+    fn end_search(&mut self) {
+        self.is_searching = false;
+        self.search_entry.set_text("");
+    }
+
     fn refresh_status(&mut self) {
         let identity = self.store.borrow().my_identity();
         self.has_status = identity.is_some();

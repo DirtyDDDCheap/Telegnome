@@ -91,6 +91,7 @@ src/features/sidebar/global_search/mod.rs
 src/features/sidebar/global_search/row.rs
 src/features/sidebar/mod.rs
 src/features/sidebar/nav.rs
+src/features/sidebar/quick_switcher.rs
 src/features/sidebar/row_actions/mod.rs
 src/libs/camera.rs
 src/libs/format.rs

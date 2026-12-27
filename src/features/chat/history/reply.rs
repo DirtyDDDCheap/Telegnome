@@ -29,6 +29,35 @@ impl MessageHistory {
         }
     }
 
+    pub(super) fn step_reply(
+        &mut self,
+        from: Option<i64>,
+        is_older: bool,
+        sender: &ComponentSender<Self>,
+    ) {
+        if self.selection.is_some() {
+            return;
+        }
+        let from = from
+            .and_then(|id| self.find_row(id))
+            .map(|(position, _)| self.album_run(position));
+        let count = self.messages.len();
+        let candidates: Vec<u32> = match (is_older, from) {
+            (true, from) => (0..from.map_or(count, |run| run.start)).rev().collect(),
+            (false, Some(run)) => (run.end..count).collect(),
+            (false, None) => return,
+        };
+        let next = candidates
+            .into_iter()
+            .find(|&position| self.row_at(position).is_some_and(|row| row.can_reply))
+            .and_then(|position| self.row_at(self.album_run(position).start));
+        if let Some(row) = next {
+            text_selection::clear();
+            self.start_reply(row.id, sender);
+            self.show_message(row.id.into(), sender);
+        }
+    }
+
     /// Asks TDLib first: it would send a reply that it doesn't allow as a plain message.
     pub(super) fn ask_reply_elsewhere(&self, message_id: i64, sender: &ComponentSender<Self>) {
         let (Some(chat_id), Some(target)) = (self.chat_id, self.reply_target(message_id)) else {

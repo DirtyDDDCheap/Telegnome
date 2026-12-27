@@ -3,6 +3,7 @@ pub mod camera;
 pub mod emoji;
 pub mod fonts;
 pub mod format;
+pub mod keyboard_layout;
 pub mod keyring;
 pub mod lottie;
 pub mod paths;

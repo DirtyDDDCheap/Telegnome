@@ -20,6 +20,11 @@ pub struct ChatSearch {
     store: SharedStore,
     chat_id: Option<i64>,
     is_active: bool,
+    query: String,
+    /// Goes up with every search: older answers are dropped.
+    run: u32,
+    /// Where the next page starts; `None` while it loads and after the last one.
+    next_from: Option<i64>,
     results: TypedListView<SearchResultRow, gtk::SingleSelection>,
     no_results: adw::StatusPage,
 }
@@ -34,8 +39,12 @@ pub struct ChatSearchInit {
 pub enum ChatSearchMsg {
     Open(i64),
     Activate(bool),
+    /// The bar is open already: back to typing.
+    Focus,
     BarChanged(bool),
     Search(String),
+    /// The results reached their end: the next page, if any.
+    LoadMore,
     ResultSelected,
 }
 
@@ -51,8 +60,10 @@ pub enum ChatSearchOutput {
 #[derive(Debug)]
 pub enum ChatSearchCmd {
     Found {
-        chat_id: i64,
+        run: u32,
+        is_first: bool,
         messages: Vec<Message>,
+        next_from: i64,
     },
     Failed(String),
 }
@@ -109,6 +120,12 @@ impl Component for ChatSearch {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .child(&results.view)
             .build();
+        let input = sender.input_sender().clone();
+        scrolled.connect_edge_reached(move |_, edge| {
+            if edge == gtk::PositionType::Bottom {
+                input.emit(ChatSearchMsg::LoadMore);
+            }
+        });
         let page = gtk::Overlay::builder()
             .child(&scrolled)
             .hexpand(true)
@@ -121,6 +138,9 @@ impl Component for ChatSearch {
             store: init.store,
             chat_id: None,
             is_active: false,
+            query: String::new(),
+            run: 0,
+            next_from: None,
             results,
             no_results,
         };
@@ -144,6 +164,14 @@ impl Component for ChatSearch {
                 if !is_active {
                     widgets.entry.set_text("");
                     self.clear(&sender);
+                }
+            }
+            ChatSearchMsg::Focus => {
+                widgets.entry.grab_focus();
+            }
+            ChatSearchMsg::LoadMore => {
+                if let Some(from) = self.next_from.take() {
+                    self.request(from, &sender);
                 }
             }
             ChatSearchMsg::BarChanged(is_active) => {
@@ -172,9 +200,15 @@ impl Component for ChatSearch {
         _root: &Self::Root,
     ) {
         match cmd {
-            ChatSearchCmd::Found { chat_id, messages } => {
-                if self.chat_id == Some(chat_id) && self.is_active {
-                    self.show(&messages, &sender);
+            ChatSearchCmd::Found {
+                run,
+                is_first,
+                messages,
+                next_from,
+            } => {
+                if self.run == run && self.is_active {
+                    self.show(&messages, is_first, &sender);
+                    self.next_from = (next_from != 0).then_some(next_from);
                 }
             }
             ChatSearchCmd::Failed(error) => {
@@ -186,27 +220,38 @@ impl Component for ChatSearch {
 
 impl ChatSearch {
     fn clear(&mut self, sender: &ComponentSender<Self>) {
+        self.run += 1;
+        self.next_from = None;
         self.results.clear();
         self.no_results.set_visible(true);
         let _ = sender.output(ChatSearchOutput::HasResults(false));
     }
 
     fn search(&mut self, query: String, sender: &ComponentSender<Self>) {
-        let Some(chat_id) = self.chat_id else {
-            return;
-        };
         if query.trim().is_empty() {
             self.clear(sender);
             return;
         }
 
+        self.run += 1;
+        self.next_from = None;
+        self.query = query;
+        self.request(0, sender);
+    }
+
+    /// One page of results from the message `from`, or from the newest one.
+    fn request(&self, from: i64, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let (run, query) = (self.run, self.query.clone());
         sender.oneshot_command(async move {
             let result = functions::search_chat_messages(
                 chat_id,
                 None,
                 query,
                 None,
-                0,
+                from,
                 0,
                 SEARCH_LIMIT,
                 None,
@@ -215,15 +260,17 @@ impl ChatSearch {
             .await;
             match result {
                 Ok(FoundChatMessages::FoundChatMessages(found)) => ChatSearchCmd::Found {
-                    chat_id,
+                    run,
+                    is_first: from == 0,
                     messages: found.messages,
+                    next_from: found.next_from_message_id,
                 },
                 Err(error) => ChatSearchCmd::Failed(error.message),
             }
         });
     }
 
-    fn show(&mut self, messages: &[Message], sender: &ComponentSender<Self>) {
+    fn show(&mut self, messages: &[Message], is_first: bool, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
         let rows: Vec<SearchResultRow> = messages
             .iter()
@@ -240,7 +287,9 @@ impl ChatSearch {
             .collect();
         drop(store);
 
-        self.results.clear();
+        if is_first {
+            self.results.clear();
+        }
         self.results.extend_from_iter(rows);
         self.no_results.set_visible(self.results.is_empty());
         let _ = sender.output(ChatSearchOutput::HasResults(true));

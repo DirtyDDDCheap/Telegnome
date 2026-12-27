@@ -19,3 +19,15 @@
   margin: 0 18px 4px;
   color: var(--fg-dim);
 }
+
+.search-chat-type > button {
+  min-height: 28px;
+  padding: 0 8px;
+  background: none;
+  box-shadow: none;
+}
+
+.search-clear {
+  min-height: 28px;
+  padding: 0 8px;
+}

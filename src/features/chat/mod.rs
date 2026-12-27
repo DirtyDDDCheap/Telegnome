@@ -129,6 +129,15 @@ pub enum ChatPageMsg {
     },
     DropFiles(Vec<PathBuf>),
     Toast(String),
+    /// Ctrl+F.
+    Search,
+    /// Ctrl+R.
+    Record,
+    /// Ctrl+Up and Ctrl+Down: replies to the message before or after this one.
+    StepReply {
+        from: Option<i64>,
+        is_older: bool,
+    },
     SearchToggled(bool),
     SearchClosed,
     SearchHasResults(bool),
@@ -263,6 +272,10 @@ impl Component for ChatPage {
                     ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
                     ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
                     ComposerOutput::EditLast => ChatPageMsg::EditLast,
+                    ComposerOutput::StepReply { from, is_older } => {
+                        ChatPageMsg::StepReply { from, is_older }
+                    }
+                    ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
                     ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
                     ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
                     ComposerOutput::ForwardIn { chat_id, forward } => {
@@ -472,6 +485,15 @@ impl Component for ChatPage {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
             }
             ChatPageMsg::EditLast => self.history.emit(HistoryMsg::EditLast),
+            ChatPageMsg::StepReply { from, is_older } => {
+                self.history.emit(HistoryMsg::StepReply { from, is_older });
+            }
+            ChatPageMsg::Search => self.search(&sender),
+            ChatPageMsg::Record => {
+                if self.chat_id.is_some() && self.person_id.is_none() {
+                    self.composer.emit(ComposerMsg::Record);
+                }
+            }
             ChatPageMsg::FlushDraft => {
                 self.history.emit(HistoryMsg::FlushDelete);
                 self.composer.emit(ComposerMsg::FlushDraft);
@@ -797,6 +819,21 @@ impl ChatPage {
         cancel.set_enabled(summary.is_some());
         copy.set_enabled(summary.is_some_and(|summary| summary.can_copy));
         delete.set_enabled(summary.is_some_and(|summary| summary.count > 0));
+    }
+
+    fn search(&mut self, sender: &ComponentSender<Self>) {
+        // Comments can't be searched, and another person's profile isn't this chat.
+        if self.thread.is_some() || self.person_id.is_some_and(|id| self.chat_id != Some(id)) {
+            return;
+        }
+        if self.person_id.is_some() {
+            self.back(sender);
+        }
+        if self.is_searching {
+            self.search.emit(ChatSearchMsg::Focus);
+        } else {
+            self.header.emit(HeaderMsg::SetSearching(true));
+        }
     }
 
     fn end_search(&mut self) {

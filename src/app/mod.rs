@@ -24,7 +24,9 @@ use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
 use crate::features::player;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
-use crate::features::sidebar::{Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput};
+use crate::features::sidebar::{
+    Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput, quick_switcher,
+};
 use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib};
 use crate::modules::preferences;
@@ -75,10 +77,34 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::LogOut,
     },
     WindowAction {
+        name: "quick-search",
+        title: || gettext("Quick Search"),
+        accels: &["<Control>k"],
+        msg: || AppMsg::QuickSearch,
+    },
+    WindowAction {
         name: "search",
-        title: || gettext("Search Chats"),
-        accels: &["<Control>f"],
+        title: || gettext("Global Search"),
+        accels: &["<Control><Shift>f"],
         msg: || AppMsg::Search,
+    },
+    WindowAction {
+        name: "search-messages",
+        title: || gettext("Search Messages"),
+        accels: &["<Control>f"],
+        msg: || AppMsg::SearchMessages,
+    },
+    WindowAction {
+        name: "record",
+        title: || gettext("Record Voice Message"),
+        accels: &["<Control>r"],
+        msg: || AppMsg::Record,
+    },
+    WindowAction {
+        name: "settings",
+        title: || gettext("Settings"),
+        accels: &["<Control>comma"],
+        msg: || AppMsg::ShowSettings,
     },
     WindowAction {
         name: "toggle-sidebar",
@@ -117,6 +143,19 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::CloseChat,
     },
 ];
+
+impl AppMsg {
+    fn is_shortcut(&self) -> bool {
+        matches!(
+            self,
+            AppMsg::Search
+                | AppMsg::SearchMessages
+                | AppMsg::QuickSearch
+                | AppMsg::Record
+                | AppMsg::ShowSettings
+        )
+    }
+}
 
 pub struct App {
     store: SharedStore,
@@ -172,6 +211,10 @@ pub enum AppMsg {
     /// Counts the folder tabs from 0, "All Chats" included.
     SelectFolder(i32),
     Search,
+    SearchMessages,
+    QuickSearch,
+    Record,
+    ShowSettings,
     ToggleSidebar,
     Toast(String),
     MessageStyleChanged,
@@ -391,6 +434,10 @@ impl Component for App {
         sender: ComponentSender<Self>,
         root: &Self::Root,
     ) {
+        // A dialog keeps the keys of the window behind it from working.
+        if msg.is_shortcut() && (!self.is_ready || root.visible_dialog().is_some()) {
+            return;
+        }
         match msg {
             AppMsg::Td(update) => self.route(*update, root, &sender),
             AppMsg::OpenChat(chat_id) => {
@@ -494,9 +541,28 @@ impl Component for App {
                 self.reveal_sidebar(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::SelectFolder(position));
             }
-            AppMsg::Search => {
+            AppMsg::Search => self.search(&widgets.split_view),
+            AppMsg::SearchMessages if self.is_chat_seen(&widgets.split_view) => {
+                self.chat_page.emit(ChatPageMsg::Search);
+            }
+            AppMsg::SearchMessages => self.search(&widgets.split_view),
+            AppMsg::QuickSearch => {
+                let input = sender.input_sender().clone();
+                let open_chat = self.open_chat;
+                quick_switcher::present(root, self.store.clone(), open_chat, move |chat| {
+                    input.emit(match chat {
+                        Ok(chat_id) => AppMsg::OpenChat(chat_id),
+                        Err(error) => AppMsg::Toast(error),
+                    });
+                });
+            }
+            AppMsg::Record if self.is_chat_seen(&widgets.split_view) => {
+                self.chat_page.emit(ChatPageMsg::Record);
+            }
+            AppMsg::Record => {}
+            AppMsg::ShowSettings => {
                 self.reveal_sidebar(&widgets.split_view);
-                self.sidebar.emit(SidebarMsg::FocusSearch);
+                self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings));
             }
             AppMsg::MessageStyleChanged => {
                 self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
@@ -552,6 +618,21 @@ impl App {
         } else {
             bench::start(window, sender.input_sender(), &chat_ids);
         }
+    }
+
+    /// A chat restored at the start shows beside the list only.
+    fn is_chat_seen(&self, split_view: &adw::OverlaySplitView) -> bool {
+        self.open_chat.is_some()
+            && self.content_name() == "chat"
+            && (self.shows_chat || !split_view.is_collapsed())
+    }
+
+    fn search(&mut self, split_view: &adw::OverlaySplitView) {
+        self.reveal_sidebar(split_view);
+        if split_view.is_collapsed() {
+            split_view.set_show_sidebar(true);
+        }
+        self.sidebar.emit(SidebarMsg::FocusSearch);
     }
 
     fn reveal_sidebar(&mut self, split_view: &adw::OverlaySplitView) {
@@ -743,7 +824,7 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
     let composer_section = adw::ShortcutsSection::new(Some(&gettext("Composer")));
 
     for action in ACTIONS.iter().filter(|a| !a.accels.is_empty()) {
-        let section = if matches!(action.name, "quit" | "shortcuts") {
+        let section = if matches!(action.name, "quit" | "shortcuts" | "settings") {
             &general
         } else {
             &chats
@@ -758,12 +839,17 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
         "<Control>1...9",
     ));
     chats.add(adw::ShortcutsItem::new(&gettext("Back"), "Escape"));
+    chats.add(adw::ShortcutsItem::new(&gettext("Open Info"), "Right"));
     composer_section.add(adw::ShortcutsItem::new(&gettext("Send Message"), "Return"));
     composer_section.add(adw::ShortcutsItem::new(
         &gettext("New Line"),
         "<Shift>Return",
     ));
     composer_section.add(adw::ShortcutsItem::new(&gettext("Edit Last Message"), "Up"));
+    composer_section.add(adw::ShortcutsItem::new(
+        &gettext("Select Message to Reply"),
+        "<Control>Up <Control>Down",
+    ));
     for (title, accel) in composer::format::shortcuts() {
         composer_section.add(adw::ShortcutsItem::new(&title, accel));
     }
