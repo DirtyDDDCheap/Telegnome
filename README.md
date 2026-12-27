@@ -51,24 +51,33 @@ dark style.
 
 ## What works
 
-- **Chats:** folders with an editor, archive, pinned and muted chats, drafts, search in one chat
-  (by person and date) or everywhere, a quick switcher
-- **Messages:** replies with quotes, editing, forwarding, reactions, formatting as you type,
-  polls, albums, comments, link previews, Instant View, rich text articles, spoilers, bots
-- **Sending:** photos with a crop tool, files, voice and round video messages, locations,
+- **Chats:** folders with an editor, archive, pinned and muted chats, drafts, clearing the
+  history, deleting or leaving with an Undo, search in one chat (by person and date) or everywhere,
+  a quick switcher
+- **Messages:** replies with quotes, editing, forwarding with or without the sender's name,
+  reactions, formatting as you type, polls, albums, comments, link previews, Instant View, rich text
+  articles, spoilers, bots with their buttons and commands
+- **Who saw it:** who reacted to a message and who read it, and buttons that jump to unread mentions
+  and new reactions
+- **Selecting and dragging:** a click on a message's time selects it, single pictures of an album can
+  be picked, and media can be dragged into another chat
+- **Sending:** photos with a crop tool, files, the camera, voice and round video messages, locations,
   contacts, scheduled and silent messages, reminders
 - **Media:** a photo and video viewer, a player for songs and voice messages that listens to the
-  media keys, animated stickers, custom emoji, voice messages as text
-- **Profiles:** profile photos and their history, shared media, editing your own profile and the
-  groups you manage, privacy settings, active sessions
-- **Groups and channels:** member lists, admin rights and permissions, invite links, join requests,
-  new channels, topics, communities
-- **Look and motion:** chat themes and wallpapers, reactions that burst, swipe gestures, GIFs that
-  play in the chat
-- **Account:** up to four accounts, a passcode lock, a two-step verification password, storage use,
-  proxies, translation of messages and whole chats
-- **Desktop:** light, dark and AMOLED themes, the system's accent color, notifications, layouts
-  from a phone's width up, English and Ukrainian
+  media keys, animated stickers, custom emoji, saved GIFs, voice messages as text
+- **Profiles:** profile photos and their history, shared media, blocking people and bots, editing
+  your own profile and the groups you manage
+- **Groups and channels:** new groups and channels, member lists, admin rights and permissions, invite
+  links, join requests, topics, communities
+- **Translation:** single messages or whole chats, with a list of languages to leave alone
+- **Keyboard:** chats, messages, folders and accounts without the mouse, with the keys of Telegram for
+  macOS
+- **Look and motion:** chat themes and wallpapers, chats with or without bubbles, reactions that
+  burst, swipe gestures, GIFs that play in the chat
+- **Account:** up to four accounts, privacy settings, active sessions, a passcode lock, a two-step
+  verification password, proxies, and limits for the space that files take
+- **Desktop:** light, dark and AMOLED themes, the system's accent color and fonts, notifications,
+  layouts from a phone's width up, English and Ukrainian
 
 Some of this has only been tried with made-up chats so far, not on Telegram's servers.
 
@@ -109,7 +118,9 @@ Some of this has only been tried with made-up chats so far, not on Telegram's se
 
 ## What's planned
 
-- Fuller profiles, configurable shortcuts, a Flatpak package
+- Configurable shortcuts and a Flatpak package
+- Live locations, automatic download settings and data usage
+- Fuller profiles, such as the groups you have in common
 - Maybe later: calls, secret chats, mini apps
 
 **Not planned:** stories, gifts and NFTs.
@@ -128,6 +139,8 @@ Cmd on macOS is Ctrl here. The most useful ones:
 | Ctrl+F | Search in the open chat |
 | Ctrl+Shift+F | Search everywhere |
 | Ctrl+1 … 9 | Switch folders |
+| Ctrl+0 | Saved Messages |
+| Ctrl+O | Attach a file |
 | Ctrl+R | Record a voice or round video message |
 | Ctrl+, | Settings |
 | Alt+1 … 4 | Switch accounts |
