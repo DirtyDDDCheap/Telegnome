@@ -1,8 +1,13 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gettextrs::{gettext, pgettext};
 use relm4::adw::prelude::*;
-use relm4::gtk;
+use relm4::gtk::{self, gio};
 
 use crate::components::badge::Badge;
+use crate::components::widgets::add_context_menu_with;
+use crate::features::lock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -58,6 +63,8 @@ pub struct PageButtons {
     buttons: Vec<(Page, gtk::ToggleButton)>,
     /// The Chats badge: the unread total of the main list.
     unread: Option<Badge>,
+    /// The names of the accounts, for the menu of Settings.
+    accounts: Rc<RefCell<Vec<String>>>,
 }
 
 impl PageButtons {
@@ -68,12 +75,16 @@ impl PageButtons {
             .css_classes(["page-buttons"])
             .build();
 
+        let accounts = Rc::<RefCell<Vec<String>>>::default();
         let mut unread = None;
         let mut buttons: Vec<(Page, gtk::ToggleButton)> = Vec::with_capacity(Page::ALL.len());
         for page in Page::ALL {
             let (button, badge) = page_tab(page);
             if page == Page::Chats {
                 unread = Some(badge);
+            }
+            if page == Page::Settings {
+                add_settings_menu(&button, accounts.clone());
             }
             button.set_group(buttons.first().map(|(_, first)| first));
             button.update_property(&[gtk::accessible::Property::Label(&page.label())]);
@@ -93,6 +104,7 @@ impl PageButtons {
             root,
             buttons,
             unread,
+            accounts,
         };
         nav.show(Page::Chats);
         nav
@@ -104,11 +116,40 @@ impl PageButtons {
         }
     }
 
+    pub fn set_accounts(&self, names: Vec<String>) {
+        self.accounts.replace(names);
+    }
+
     pub fn set_unread(&self, count: i32) {
         if let Some(badge) = &self.unread {
             badge.set_count(count);
         }
     }
+}
+
+/// The accounts and the lock, on a right click as in Telegram for macOS.
+fn add_settings_menu(button: &gtk::ToggleButton, accounts: Rc<RefCell<Vec<String>>>) {
+    let menu = gio::Menu::new();
+    let shown = menu.clone();
+    let fill = move |_, _| {
+        menu.remove_all();
+        for (position, name) in accounts.borrow().iter().enumerate() {
+            let label = if name.is_empty() {
+                gettext("Not logged in")
+            } else {
+                name.clone()
+            };
+            let item = gio::MenuItem::new(Some(&label), None);
+            let target = (position as u32).to_variant();
+            item.set_action_and_target_value(Some("win.account"), Some(&target));
+            menu.append_item(&item);
+        }
+        menu.append(Some(&gettext("Add Account")), Some("win.add-account"));
+        if lock::is_set() {
+            menu.append(Some(&gettext("Lock Telegnome")), Some("win.lock"));
+        }
+    };
+    let _ = add_context_menu_with(button, &shown, fill, |_| {});
 }
 
 /// A tab: an icon in a 56 × 30 box with the caption under it. The badge sits on its corner.

@@ -1412,8 +1412,9 @@ impl Composer {
         self.word_generation += 1;
         self.suggest(&[]);
         if let Some(change) = change {
+            let id = tdlib::client_id();
             relm4::spawn(async move {
-                let _ = drafts::store_draft(chat_id, topic, change).await;
+                let _ = drafts::store_draft(chat_id, topic, change, id).await;
             });
         }
         self.text.clear();
@@ -1445,10 +1446,10 @@ impl Composer {
             .chat_id
             .and_then(|chat_id| Some((chat_id, self.draft_change(chat_id)?)));
 
-        let topic = self.topic();
+        let (topic, id) = (self.topic(), tdlib::client_id());
         sender.oneshot_command(async move {
             if let Some((chat_id, draft)) = draft {
-                let _ = drafts::store_draft(chat_id, topic, draft).await;
+                let _ = drafts::store_draft(chat_id, topic, draft, id).await;
             }
             ComposerCmd::DraftSaved
         });

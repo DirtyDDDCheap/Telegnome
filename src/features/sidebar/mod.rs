@@ -77,6 +77,8 @@ pub struct Sidebar {
 
 #[derive(Debug)]
 pub enum SidebarMsg {
+    /// Their names, as they are listed in Settings.
+    Accounts(Vec<String>),
     Changed(i64),
     FoldersChanged,
     FolderLists(Vec<TdChatList>),
@@ -597,6 +599,7 @@ impl SimpleComponent for Sidebar {
                 self.contacts.emit(ContactsMsg::Clear);
                 self.show_page(Page::Chats, &sender);
             }
+            SidebarMsg::Accounts(names) => self.bottom_bar.set_accounts(names),
             SidebarMsg::Connection(text) => self.connection = text,
             SidebarMsg::FocusSearch => {
                 self.show_page(Page::Chats, &sender);

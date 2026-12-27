@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 04:37+0000\n"
+"POT-Creation-Date: 2026-12-27 05:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,147 +18,179 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/app/mod.rs:59
+#: src/app/mod.rs:63
 msgid "Quit"
 msgstr ""
 
-#: src/app/mod.rs:65 src/features/sidebar/mod.rs:743
+#: src/app/mod.rs:69 src/features/sidebar/mod.rs:746
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/app/mod.rs:71 src/features/sidebar/mod.rs:744
+#: src/app/mod.rs:75 src/features/sidebar/mod.rs:747
 msgid "About Telegnome"
 msgstr ""
 
-#: src/app/mod.rs:77 src/features/player/bar.rs:45
+#: src/app/mod.rs:81 src/features/player/bar.rs:45
 msgid "Show in Chat"
 msgstr ""
 
-#: src/app/mod.rs:83 src/features/settings/mod.rs:296
-#: src/features/sidebar/mod.rs:747
+#: src/app/mod.rs:87 src/features/settings/mod.rs:314
+#: src/features/sidebar/mod.rs:750
 msgid "Log Out"
 msgstr ""
 
-#: src/app/mod.rs:89 src/features/sidebar/quick_switcher.rs:98
+#: src/app/mod.rs:93 src/features/sidebar/quick_switcher.rs:98
 msgid "Quick Search"
 msgstr ""
 
-#: src/app/mod.rs:95 src/features/sidebar/global_search/mod.rs:437
+#: src/app/mod.rs:99 src/features/sidebar/global_search/mod.rs:437
 msgid "Global Search"
 msgstr ""
 
-#: src/app/mod.rs:101
+#: src/app/mod.rs:105
 msgid "Search Messages"
 msgstr ""
 
-#: src/app/mod.rs:107
+#: src/app/mod.rs:111
 msgid "Record Voice/Video Message"
 msgstr ""
 
-#: src/app/mod.rs:113 src/components/composer/poll_dialog.rs:92
-#: src/features/settings/mod.rs:69
+#: src/app/mod.rs:117 src/components/composer/poll_dialog.rs:92
+#: src/features/settings/mod.rs:77
 msgid "Settings"
 msgstr ""
 
-#: src/app/mod.rs:119 src/components/widgets.rs:351
-#: src/components/widgets.rs:357
+#: src/app/mod.rs:123 src/components/widgets.rs:355
+#: src/components/widgets.rs:361
 msgid "Toggle Chat List"
 msgstr ""
 
-#: src/app/mod.rs:125 src/app/mod.rs:1091 src/components/chat_header.rs:104
-#: src/components/chat_header.rs:105 src/features/media/viewer/mod.rs:216
+#: src/app/mod.rs:129 src/app/mod.rs:1202 src/components/chat_header.rs:104
+#: src/components/chat_header.rs:105 src/features/auth/mod.rs:175
+#: src/features/auth/mod.rs:176 src/features/media/viewer/mod.rs:216
 #: src/features/profile/mod.rs:109 src/features/profile/mod.rs:110
-#: src/features/settings/mod.rs:79 src/features/settings/mod.rs:80
-#: src/features/settings/mod.rs:227
+#: src/features/settings/mod.rs:87 src/features/settings/mod.rs:88
+#: src/features/settings/mod.rs:245
 msgid "Back"
 msgstr ""
 
-#: src/app/mod.rs:131
+#: src/app/mod.rs:135
 msgid "Next Chat"
 msgstr ""
 
-#: src/app/mod.rs:137
+#: src/app/mod.rs:141
 msgid "Previous Chat"
 msgstr ""
 
-#: src/app/mod.rs:143 src/features/contacts/mod.rs:137
+#: src/app/mod.rs:147 src/features/contacts/mod.rs:137
 #: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:143
-#: src/features/sidebar/mod.rs:740
+#: src/features/sidebar/mod.rs:743
 msgid "New Group"
 msgstr ""
 
-#: src/app/mod.rs:149 src/features/contacts/mod.rs:138
+#: src/app/mod.rs:153 src/features/contacts/mod.rs:138
 #: src/features/new_channel/mod.rs:52 src/features/new_channel/mod.rs:132
-#: src/features/sidebar/mod.rs:741
+#: src/features/sidebar/mod.rs:744
 msgid "New Channel"
 msgstr ""
 
-#: src/app/mod.rs:155 src/components/chat_header.rs:408
+#: src/app/mod.rs:159
+msgid "Lock"
+msgstr ""
+
+#: src/app/mod.rs:165 src/features/settings/accounts.rs:100
+#: src/features/sidebar/nav.rs:147
+msgid "Add Account"
+msgstr ""
+
+#: src/app/mod.rs:171 src/components/chat_header.rs:408
 msgid "Close Chat"
 msgstr ""
 
-#: src/app/mod.rs:327
+#: src/app/mod.rs:363
 msgid "Choose a Contact"
 msgstr ""
 
-#: src/app/mod.rs:328
+#: src/app/mod.rs:364
 msgid "Pick a contact to start a chat"
 msgstr ""
 
-#: src/app/mod.rs:838
+#: src/app/mod.rs:575
+msgid "Set a passcode in Settings → Privacy to lock the app"
+msgstr ""
+
+#: src/app/mod.rs:820 src/features/lock/mod.rs:187
+msgid "Log Out?"
+msgstr ""
+
+#: src/app/mod.rs:822
+msgid ""
+"Telegnome forgets this account on this computer. Your chats stay in the "
+"Telegram cloud."
+msgstr ""
+
+#: src/app/mod.rs:824 src/features/lock/mod.rs:194
+msgid "_Log Out"
+msgstr ""
+
+#: src/app/mod.rs:938
 msgid "Message deleted"
 msgstr ""
 
-#: src/app/mod.rs:839 src/app/mod.rs:865
+#: src/app/mod.rs:939 src/app/mod.rs:965
 msgid "Undo"
 msgstr ""
 
-#: src/app/mod.rs:1072
+#: src/app/mod.rs:1179
 msgid "General"
 msgstr ""
 
-#: src/app/mod.rs:1073 src/features/communities/edit.rs:270
-#: src/features/settings/privacy/mod.rs:62
+#: src/app/mod.rs:1180 src/features/communities/edit.rs:270
+#: src/features/settings/privacy/mod.rs:64
 #: src/features/sidebar/global_search/mod.rs:82
 #: src/features/sidebar/global_search/mod.rs:436
-#: src/features/sidebar/mod.rs:182 src/features/sidebar/mod.rs:184
-#: src/features/sidebar/nav.rs:29
+#: src/features/sidebar/mod.rs:184 src/features/sidebar/mod.rs:186
+#: src/features/sidebar/nav.rs:34
 msgid "Chats"
 msgstr ""
 
-#: src/app/mod.rs:1074
+#: src/app/mod.rs:1181
 msgid "Composer"
 msgstr ""
 
-#: src/app/mod.rs:1088
+#: src/app/mod.rs:1195
 msgid "Switch Folder"
 msgstr ""
 
-#: src/app/mod.rs:1092
+#: src/app/mod.rs:1199
+msgid "Switch Account"
+msgstr ""
+
+#: src/app/mod.rs:1203
 msgid "Open Info"
 msgstr ""
 
-#: src/app/mod.rs:1093 src/components/composer/record.rs:155
+#: src/app/mod.rs:1204 src/components/composer/record.rs:155
 msgid "Send Message"
 msgstr ""
 
-#: src/app/mod.rs:1095
+#: src/app/mod.rs:1206
 msgid "New Line"
 msgstr ""
 
-#: src/app/mod.rs:1098
+#: src/app/mod.rs:1209
 msgid "Edit Last Message"
 msgstr ""
 
-#: src/app/mod.rs:1100
+#: src/app/mod.rs:1211
 msgid "Select Message to Reply"
 msgstr ""
 
-#: src/app/mod.rs:1120
+#: src/app/mod.rs:1231
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr ""
 
-#: src/app/notifications.rs:41
+#: src/app/notifications.rs:73
 msgid "New message"
 msgstr ""
 
@@ -276,10 +308,11 @@ msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
 #: src/components/composer/attach.rs:172 src/components/composer/bots.rs:161
-#: src/components/widgets.rs:396 src/features/article/mod.rs:695
+#: src/components/widgets.rs:400 src/features/article/mod.rs:695
 #: src/features/bot/press.rs:121 src/features/bot/press.rs:203
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
-#: src/features/communities/mod.rs:115 src/features/telegram_link/mod.rs:140
+#: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
+#: src/features/proxy/mod.rs:70 src/features/telegram_link/mod.rs:144
 msgid "_Cancel"
 msgstr ""
 
@@ -365,7 +398,7 @@ msgid "Take Photo"
 msgstr ""
 
 #: src/components/composer/camera_dialog.rs:52
-#: src/components/composer/mod.rs:1786
+#: src/components/composer/mod.rs:1787
 msgid "Camera"
 msgstr ""
 
@@ -435,7 +468,7 @@ msgstr ""
 #: src/components/composer/format.rs:152 src/components/composer/mod.rs:369
 #: src/components/composer/mod.rs:370 src/components/composer/mod.rs:730
 #: src/features/chat/selection/mod.rs:76 src/features/chat/selection/mod.rs:77
-#: src/features/sidebar/mod.rs:365
+#: src/features/sidebar/mod.rs:367
 msgid "Cancel"
 msgstr ""
 
@@ -443,10 +476,11 @@ msgstr ""
 #: src/features/communities/admins.rs:185 src/features/invites/editor.rs:46
 #: src/features/members/admin.rs:66 src/features/members/permissions.rs:69
 #: src/features/members/restrict.rs:50 src/features/profile/edit.rs:146
+#: src/features/proxy/editor.rs:122
 msgid "Save"
 msgstr ""
 
-#: src/components/composer/join.rs:19 src/features/telegram_link/mod.rs:166
+#: src/components/composer/join.rs:19 src/features/telegram_link/mod.rs:170
 msgid "A bot of this chat decides who may join"
 msgstr ""
 
@@ -506,110 +540,110 @@ msgstr ""
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:1475 src/features/chat/history/menu.rs:76
+#: src/components/composer/mod.rs:1476 src/features/chat/history/menu.rs:77
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:1571 src/features/article/mod.rs:371
+#: src/components/composer/mod.rs:1572 src/features/article/mod.rs:371
 msgid "Edit Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:1573
+#: src/components/composer/mod.rs:1574
 msgid "Edit Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:1596
+#: src/components/composer/mod.rs:1597
 msgid "The file of this message can't be changed"
 msgstr ""
 
-#: src/components/composer/mod.rs:1669
+#: src/components/composer/mod.rs:1670
 msgid "Show Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:1671
+#: src/components/composer/mod.rs:1672
 msgid "Hide Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:1676
+#: src/components/composer/mod.rs:1677
 msgid "Show Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:1678
+#: src/components/composer/mod.rs:1679
 msgid "Hide Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:1683
+#: src/components/composer/mod.rs:1684
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:1693
+#: src/components/composer/mod.rs:1694
 msgid "Below the Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:1695
+#: src/components/composer/mod.rs:1696
 msgid "Above the Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:1700
+#: src/components/composer/mod.rs:1701
 msgid "Smaller Media"
 msgstr ""
 
-#: src/components/composer/mod.rs:1702
+#: src/components/composer/mod.rs:1703
 msgid "Larger Media"
 msgstr ""
 
-#: src/components/composer/mod.rs:1710
+#: src/components/composer/mod.rs:1711
 #, rust-format
 msgid "Preview {link}"
 msgstr ""
 
-#: src/components/composer/mod.rs:1722 src/features/chat/history/mod.rs:1305
+#: src/components/composer/mod.rs:1723 src/features/chat/history/mod.rs:1315
 msgid "Forward To"
 msgstr ""
 
-#: src/components/composer/mod.rs:1785 src/features/article/mod.rs:202
+#: src/components/composer/mod.rs:1786 src/features/article/mod.rs:202
 msgid "Photo or File"
 msgstr ""
 
-#: src/components/composer/mod.rs:1788
+#: src/components/composer/mod.rs:1789
 msgid "Poll"
 msgstr ""
 
-#: src/components/composer/mod.rs:1790 src/components/page/mod.rs:283
+#: src/components/composer/mod.rs:1791 src/components/page/mod.rs:283
 #: src/features/location/picker.rs:72 src/features/location/preview.rs:34
 #: src/modules/message_body.rs:176 src/modules/message_body.rs:189
 #: src/modules/rich_message.rs:165
 msgid "Location"
 msgstr ""
 
-#: src/components/composer/mod.rs:1791
+#: src/components/composer/mod.rs:1792
 #: src/features/sidebar/global_search/row.rs:26
 msgid "Contact"
 msgstr ""
 
-#: src/components/composer/mod.rs:1794 src/features/article/editor.rs:93
+#: src/components/composer/mod.rs:1795 src/features/article/editor.rs:93
 #: src/features/article/mod.rs:101
 msgid "Article"
 msgstr ""
 
-#: src/components/composer/mod.rs:1921
+#: src/components/composer/mod.rs:1922
 msgid "Sending video messages isn't allowed in this group."
 msgstr ""
 
-#: src/components/composer/mod.rs:1923
+#: src/components/composer/mod.rs:1924
 msgid "Sending voice messages isn't allowed in this group."
 msgstr ""
 
-#: src/components/composer/mod.rs:1954
+#: src/components/composer/mod.rs:1955
 #, rust-format
 msgid "{name} doesn't accept voice and video messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:1976
+#: src/components/composer/mod.rs:1977
 msgid "Could not stop recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:2064
+#: src/components/composer/mod.rs:2065
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
@@ -715,7 +749,7 @@ msgstr ""
 msgid "Free"
 msgstr ""
 
-#: src/components/crop/mod.rs:55
+#: src/components/crop/mod.rs:55 src/features/translate/mod.rs:122
 msgid "Original"
 msgstr ""
 
@@ -767,6 +801,8 @@ msgid "Crop Photo"
 msgstr ""
 
 #: src/components/filter_button.rs:43 src/features/chat_removal/mod.rs:198
+#: src/features/settings/data/storage.rs:140
+#: src/features/settings/data/storage.rs:262
 #: src/features/sidebar/global_search/mod.rs:216
 msgid "Clear"
 msgstr ""
@@ -846,7 +882,7 @@ msgid "Show Location on a Map"
 msgstr ""
 
 #: src/components/message_bubble/card.rs:359
-#: src/features/chat/history/menu.rs:100
+#: src/features/chat/history/menu.rs:101
 msgid "View Profile"
 msgstr ""
 
@@ -862,6 +898,7 @@ msgstr ""
 
 #: src/components/message_bubble/rich.rs:107 src/components/page/mod.rs:663
 #: src/components/page/mod.rs:676 src/features/invites/row.rs:208
+#: src/features/translate/mod.rs:212
 msgid "Show More"
 msgstr ""
 
@@ -1061,16 +1098,17 @@ msgid "Heading {size}"
 msgstr ""
 
 #: src/features/article/mod.rs:364 src/features/article/mod.rs:368
-#: src/features/chat/history/menu.rs:154 src/features/profile/edit.rs:114
+#: src/features/chat/history/menu.rs:159 src/features/profile/edit.rs:114
 #: src/features/profile/mod.rs:116 src/features/profile/mod.rs:117
+#: src/features/proxy/mod.rs:264
 msgid "Edit"
 msgstr ""
 
-#: src/features/article/mod.rs:375 src/features/chat/history/menu.rs:166
+#: src/features/article/mod.rs:375 src/features/chat/history/menu.rs:171
 #: src/features/chat/selection/mod.rs:93 src/features/chat/selection/mod.rs:94
 #: src/features/chat_removal/mod.rs:231 src/features/invites/row.rs:79
 #: src/features/media/viewer/mod.rs:1011 src/features/media/viewer/mod.rs:1070
-#: src/features/picker/mod.rs:484
+#: src/features/picker/mod.rs:484 src/features/proxy/mod.rs:265
 #: src/features/sidebar/chat_list/swipe_buttons.rs:89
 msgid "Delete"
 msgstr ""
@@ -1167,110 +1205,152 @@ msgstr ""
 msgid "Cell"
 msgstr ""
 
-#: src/features/auth/mod.rs:159 src/features/auth/mod.rs:161
-#: src/features/settings/mod.rs:272
+#: src/features/auth/mod.rs:186 src/features/auth/mod.rs:187
+#: src/features/proxy/mod.rs:164 src/features/proxy/mod.rs:205
+#: src/features/settings/data/mod.rs:27
+msgid "Proxy"
+msgstr ""
+
+#: src/features/auth/mod.rs:193 src/features/auth/mod.rs:195
+#: src/features/settings/mod.rs:290
 msgid "Language"
 msgstr ""
 
-#: src/features/auth/mod.rs:186
+#: src/features/auth/mod.rs:220
 msgid "QR code for logging in"
 msgstr ""
 
-#: src/features/auth/mod.rs:216 src/features/auth/mod.rs:456
+#: src/features/auth/mod.rs:250 src/features/auth/mod.rs:502
 msgid "Log In by QR Code"
 msgstr ""
 
-#: src/features/auth/mod.rs:234
+#: src/features/auth/mod.rs:268
 msgid "Open Telegram on your phone"
 msgstr ""
 
-#: src/features/auth/mod.rs:251
+#: src/features/auth/mod.rs:285
 msgid "Go to <b>Settings → Devices → Link Desktop Device</b>"
 msgstr ""
 
-#: src/features/auth/mod.rs:267
+#: src/features/auth/mod.rs:301
 msgid "Point the camera at this code"
 msgstr ""
 
-#: src/features/auth/mod.rs:285
+#: src/features/auth/mod.rs:319
 #, rust-format
 msgid "Code refreshes in {seconds} s"
 msgstr ""
 
-#: src/features/auth/mod.rs:290
+#: src/features/auth/mod.rs:324
 msgid "Log In by Phone Number"
 msgstr ""
 
-#: src/features/auth/mod.rs:373 src/features/auth/mod.rs:715
+#: src/features/auth/mod.rs:407 src/features/auth/mod.rs:768
+#: src/features/auth/mod.rs:785 src/features/settings/privacy/two_step.rs:322
 msgid "Code"
 msgstr ""
 
-#: src/features/auth/mod.rs:388
+#: src/features/auth/mod.rs:422
 msgid "Country"
 msgstr ""
 
-#: src/features/auth/mod.rs:410 src/features/auth/mod.rs:722
+#: src/features/auth/mod.rs:444 src/features/auth/mod.rs:777
 msgid "Password"
 msgstr ""
 
-#: src/features/auth/mod.rs:418 src/features/media/viewer/mod.rs:250
-#: src/features/new_channel/mod.rs:103 src/features/new_channel/mod.rs:183
-#: src/features/new_group/mod.rs:83 src/features/player/bar.rs:26
+#: src/features/auth/mod.rs:452 src/features/lock/settings.rs:41
+#: src/features/media/viewer/mod.rs:250 src/features/new_channel/mod.rs:103
+#: src/features/new_channel/mod.rs:183 src/features/new_group/mod.rs:83
+#: src/features/player/bar.rs:26 src/features/settings/privacy/two_step.rs:98
+#: src/features/settings/privacy/two_step.rs:263
+#: src/features/settings/privacy/two_step.rs:324
 msgid "Next"
 msgstr ""
 
-#: src/features/auth/mod.rs:432
+#: src/features/auth/mod.rs:466
 #, rust-format
 msgid "Send SMS in {time}"
 msgstr ""
 
-#: src/features/auth/mod.rs:438
+#: src/features/auth/mod.rs:472 src/features/settings/privacy/two_step.rs:291
 msgid "Resend Code"
 msgstr ""
 
-#: src/features/auth/mod.rs:455
+#: src/features/auth/mod.rs:484 src/features/settings/privacy/two_step.rs:99
+msgid "Forgot Password?"
+msgstr ""
+
+#: src/features/auth/mod.rs:501
 msgid "Change Number"
 msgstr ""
 
-#: src/features/auth/mod.rs:702
+#: src/features/auth/mod.rs:755
 msgid "Your Phone Number"
 msgstr ""
 
-#: src/features/auth/mod.rs:704
+#: src/features/auth/mod.rs:757
 msgid ""
 "Check the country code and enter the number your Telegram account is "
 "registered to"
 msgstr ""
 
-#: src/features/auth/mod.rs:706
+#: src/features/auth/mod.rs:759
 msgid "Phone number"
 msgstr ""
 
-#: src/features/auth/mod.rs:711
+#: src/features/auth/mod.rs:764
 msgid "We sent the code to the Telegram app on your other device"
 msgstr ""
 
-#: src/features/auth/mod.rs:713
+#: src/features/auth/mod.rs:766
 msgid "We sent a code to your phone"
 msgstr ""
 
-#: src/features/auth/mod.rs:718
+#: src/features/auth/mod.rs:771
 msgid "Enter Your Password"
 msgstr ""
 
-#: src/features/auth/mod.rs:720
+#: src/features/auth/mod.rs:773
 msgid "Your account is protected with an additional password"
 msgstr ""
 
-#: src/features/auth/mod.rs:725
+#: src/features/auth/mod.rs:775 src/features/settings/privacy/two_step.rs:104
+#, rust-format
+msgid "Hint: {hint}"
+msgstr ""
+
+#: src/features/auth/mod.rs:780
+msgid "Password Recovery"
+msgstr ""
+
+#: src/features/auth/mod.rs:782 src/features/settings/privacy/two_step.rs:325
+#, rust-format
+msgid "Please enter the code we've just emailed to {email}"
+msgstr ""
+
+#: src/features/auth/mod.rs:788
 msgid "Can't Log In Here Yet"
 msgstr ""
 
-#: src/features/auth/mod.rs:727
+#: src/features/auth/mod.rs:790
 msgid "Finish signing up in the official Telegram app, then try again"
 msgstr ""
 
-#: src/features/auth/mod.rs:889 src/features/settings/mod.rs:288
+#: src/features/auth/mod.rs:970
+msgid "No Recovery Email"
+msgstr ""
+
+#: src/features/auth/mod.rs:972
+msgid ""
+"You can reset the password on a device where you are logged in, in Settings "
+"→ Privacy → Two-Step Verification"
+msgstr ""
+
+#: src/features/auth/mod.rs:975 src/features/bot/press.rs:99
+msgid "_OK"
+msgstr ""
+
+#: src/features/auth/mod.rs:1001 src/features/settings/mod.rs:306
 msgid "Restart to apply"
 msgstr ""
 
@@ -1294,11 +1374,8 @@ msgstr ""
 msgid "The bot didn't answer in time"
 msgstr ""
 
-#: src/features/bot/press.rs:99
-msgid "_OK"
-msgstr ""
-
-#: src/features/bot/press.rs:113
+#: src/features/bot/press.rs:113 src/features/settings/privacy/mod.rs:185
+#: src/features/settings/privacy/two_step.rs:35
 msgid "Two-Step Verification"
 msgstr ""
 
@@ -1367,99 +1444,99 @@ msgstr ""
 msgid "This message isn't available"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:61
+#: src/features/chat/history/menu.rs:62
 msgid "Send Now"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:65
+#: src/features/chat/history/menu.rs:66
 msgid "Reschedule"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:74
+#: src/features/chat/history/menu.rs:75
 msgid "Quote and Reply"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:87
+#: src/features/chat/history/menu.rs:88
 msgid "Quote in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:89
+#: src/features/chat/history/menu.rs:90
 msgid "Reply in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:105
+#: src/features/chat/history/menu.rs:106
 msgid "Retract Vote"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:114
+#: src/features/chat/history/menu.rs:115
 msgid "Copy Selected Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:116
+#: src/features/chat/history/menu.rs:117
 msgid "Copy Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:126
+#: src/features/chat/history/menu.rs:127
 msgid "Copy Image"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:134 src/features/media/viewer/mod.rs:996
+#: src/features/chat/history/menu.rs:135 src/features/media/viewer/mod.rs:996
 msgid "Save As…"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:142
+#: src/features/chat/history/menu.rs:143
 msgid "Save GIF"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:172
+#: src/features/chat/history/menu.rs:177
 #, rust-format
 msgid "This message contains emoji from {count} set"
 msgid_plural "This message contains emoji from {count} sets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/chat/history/mod.rs:455 src/features/chat/history/mod.rs:456
+#: src/features/chat/history/mod.rs:458 src/features/chat/history/mod.rs:459
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:473 src/features/chat/history/mod.rs:474
+#: src/features/chat/history/mod.rs:476 src/features/chat/history/mod.rs:477
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:681 src/features/chat/history/mod.rs:1132
-#: src/features/chat/history/mod.rs:1352
+#: src/features/chat/history/mod.rs:685 src/features/chat/history/mod.rs:1136
+#: src/features/chat/history/mod.rs:1362
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:755
+#: src/features/chat/history/mod.rs:759
 msgid "GIF saved"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1250
+#: src/features/chat/history/mod.rs:1260
 msgid "No Scheduled Messages"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1254
+#: src/features/chat/history/mod.rs:1264
 msgid "What can this bot do?"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1257 src/features/chat/history/mod.rs:1259
+#: src/features/chat/history/mod.rs:1267 src/features/chat/history/mod.rs:1269
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1260
+#: src/features/chat/history/mod.rs:1270
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1360
+#: src/features/chat/history/mod.rs:1370
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1526
+#: src/features/chat/history/mod.rs:1542
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1620
+#: src/features/chat/history/mod.rs:1636
 msgid "Image copied"
 msgstr ""
 
@@ -1519,11 +1596,11 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: src/features/chat/mod.rs:269
+#: src/features/chat/mod.rs:271
 msgid "No Chat Selected"
 msgstr ""
 
-#: src/features/chat/mod.rs:270
+#: src/features/chat/mod.rs:272
 msgid "Select a chat to start messaging"
 msgstr ""
 
@@ -1705,27 +1782,27 @@ msgstr ""
 msgid "Also delete for {name}"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:301
+#: src/features/chat_removal/mod.rs:305
 msgid "Chat deleted for both sides"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:302
+#: src/features/chat_removal/mod.rs:306
 msgid "Deleted group"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:303
+#: src/features/chat_removal/mod.rs:307
 msgid "Left group"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:304
+#: src/features/chat_removal/mod.rs:308
 msgid "Deleted channel"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:305
+#: src/features/chat_removal/mod.rs:309
 msgid "Left channel"
 msgstr ""
 
-#: src/features/chat_removal/mod.rs:306
+#: src/features/chat_removal/mod.rs:310
 msgid "Chat deleted"
 msgstr ""
 
@@ -1966,7 +2043,7 @@ msgstr ""
 
 #: src/features/communities/edit.rs:334 src/features/folder_editor/links.rs:132
 #: src/features/folder_editor/mod.rs:76 src/features/invites/links.rs:247
-#: src/features/settings/privacy/mod.rs:308
+#: src/features/settings/privacy/mod.rs:342
 #: src/features/sidebar/topics/mod.rs:409 src/features/wallpaper/picker.rs:278
 msgid "_Delete"
 msgstr ""
@@ -2078,7 +2155,7 @@ msgid "You won't be able to change this later."
 msgstr ""
 
 #: src/features/contacts/mod.rs:91 src/features/folder_editor/draft.rs:34
-#: src/features/sidebar/nav.rs:30
+#: src/features/sidebar/nav.rs:35
 msgid "Contacts"
 msgstr ""
 
@@ -2112,7 +2189,7 @@ msgid "Not implemented yet"
 msgstr ""
 
 #: src/features/folder_editor/chat_picker.rs:104 src/features/forward/mod.rs:93
-#: src/features/sidebar/mod.rs:360
+#: src/features/sidebar/mod.rs:362
 msgid "Search chats"
 msgstr ""
 
@@ -2182,6 +2259,7 @@ msgstr[1] ""
 
 #: src/features/folder_editor/links.rs:117 src/features/invites/qr_dialog.rs:40
 #: src/features/invites/row.rs:50 src/features/invites/row.rs:82
+#: src/features/proxy/editor.rs:90 src/features/proxy/editor.rs:234
 #: src/features/sidebar/topics/menu.rs:112
 msgid "Copy Link"
 msgstr ""
@@ -2641,6 +2719,97 @@ msgstr ""
 msgid "Open in Google Maps"
 msgstr ""
 
+#: src/features/lock/mod.rs:91
+msgid "Enter your passcode"
+msgstr ""
+
+#: src/features/lock/mod.rs:100
+msgid "Unlock"
+msgstr ""
+
+#: src/features/lock/mod.rs:105
+msgid "Forgot the Passcode?"
+msgstr ""
+
+#: src/features/lock/mod.rs:125 src/features/lock/mod.rs:146
+msgid "Telegnome Is Locked"
+msgstr ""
+
+#: src/features/lock/mod.rs:173 src/features/lock/settings.rs:60
+msgid "Invalid passcode"
+msgstr ""
+
+#: src/features/lock/mod.rs:189
+msgid ""
+"Without the passcode the only way in is to log out of all accounts and to "
+"log in again. Your chats stay in the Telegram cloud."
+msgstr ""
+
+#: src/features/lock/settings.rs:26 src/features/lock/settings.rs:154
+msgid "Turn Passcode On"
+msgstr ""
+
+#: src/features/lock/settings.rs:40
+msgid "Enter your current passcode"
+msgstr ""
+
+#: src/features/lock/settings.rs:71
+msgid "Enter a passcode"
+msgstr ""
+
+#: src/features/lock/settings.rs:72
+msgid "Re-enter the passcode"
+msgstr ""
+
+#: src/features/lock/settings.rs:75
+msgid ""
+"Locks the app with Ctrl+L until the passcode is entered. If you forget it, "
+"you'll need to log out and log in again."
+msgstr ""
+
+#: src/features/lock/settings.rs:88
+msgid "Passcodes are different"
+msgstr ""
+
+#: src/features/lock/settings.rs:122
+msgid "Auto-Lock"
+msgstr ""
+
+#: src/features/lock/settings.rs:123
+msgid "When nobody uses the window"
+msgstr ""
+
+#: src/features/lock/settings.rs:140
+msgid ""
+"Press Ctrl+L to lock the app, or right-click Settings below the chat list"
+msgstr ""
+
+#: src/features/lock/settings.rs:144 src/features/lock/settings.rs:146
+msgid "Change Passcode"
+msgstr ""
+
+#: src/features/lock/settings.rs:147
+msgid "Turn Passcode Off"
+msgstr ""
+
+#: src/features/lock/settings.rs:162
+msgid "Disabled"
+msgstr ""
+
+#: src/features/lock/settings.rs:167
+#, rust-format
+msgid "If away for {count} minute"
+msgid_plural "If away for {count} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/lock/settings.rs:175
+#, rust-format
+msgid "If away for {count} hour"
+msgid_plural "If away for {count} hours"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/features/media/playback.rs:85
 #, rust-format
 msgid ""
@@ -2834,8 +3003,9 @@ msgstr ""
 msgid "Saved"
 msgstr ""
 
-#: src/features/members/permissions.rs:196
-#: src/features/settings/privacy/mod.rs:391
+#: src/features/members/permissions.rs:196 src/features/settings/data/mod.rs:63
+#: src/features/settings/privacy/mod.rs:424
+#: src/features/settings/privacy/mod.rs:429
 msgid "Off"
 msgstr ""
 
@@ -2862,6 +3032,7 @@ msgid "1 month"
 msgstr ""
 
 #: src/features/members/restrict.rs:90
+#: src/features/settings/data/storage.rs:377
 msgid "Forever"
 msgstr ""
 
@@ -3042,7 +3213,9 @@ msgstr ""
 msgid "Stickers"
 msgstr ""
 
-#: src/features/picker/mod.rs:90 src/features/sidebar/global_search/mod.rs:89
+#: src/features/picker/mod.rs:90 src/features/settings/data/mod.rs:72
+#: src/features/settings/data/storage.rs:82
+#: src/features/sidebar/global_search/mod.rs:89
 msgid "GIFs"
 msgstr ""
 
@@ -3271,6 +3444,7 @@ msgid "Members"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:95
+#: src/features/settings/data/storage.rs:83
 #: src/features/sidebar/global_search/mod.rs:86
 msgid "Files"
 msgstr ""
@@ -3281,6 +3455,7 @@ msgid "Links"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:97
+#: src/features/settings/data/storage.rs:84
 #: src/features/sidebar/global_search/mod.rs:87
 msgid "Music"
 msgstr ""
@@ -3288,6 +3463,107 @@ msgstr ""
 #: src/features/profile/shared_media.rs:98
 #: src/features/sidebar/global_search/mod.rs:88
 msgid "Voice"
+msgstr ""
+
+#: src/features/proxy/editor.rs:62
+msgid "Proxy Type"
+msgstr ""
+
+#: src/features/proxy/editor.rs:65
+msgid "Server"
+msgstr ""
+
+#: src/features/proxy/editor.rs:66
+msgid "Port"
+msgstr ""
+
+#: src/features/proxy/editor.rs:67
+msgid "Username (optional)"
+msgstr ""
+
+#: src/features/proxy/editor.rs:68
+msgid "Password (optional)"
+msgstr ""
+
+#: src/features/proxy/editor.rs:69
+msgid "Secret"
+msgstr ""
+
+#: src/features/proxy/editor.rs:73 src/features/proxy/editor.rs:214
+msgid "Paste Link From Clipboard"
+msgstr ""
+
+#: src/features/proxy/editor.rs:111
+msgid "Edit Proxy"
+msgstr ""
+
+#: src/features/proxy/editor.rs:113 src/features/proxy/mod.rs:192
+msgid "Add Proxy"
+msgstr ""
+
+#: src/features/proxy/editor.rs:167
+msgid "Enter the server"
+msgstr ""
+
+#: src/features/proxy/editor.rs:175
+msgid "Enter a port from 1 to 65535"
+msgstr ""
+
+#: src/features/proxy/editor.rs:189
+msgid "Enter the secret"
+msgstr ""
+
+#: src/features/proxy/editor.rs:212
+msgid "No Proxy Link in the Clipboard"
+msgstr ""
+
+#: src/features/proxy/editor.rs:228
+msgid "Link Copied"
+msgstr ""
+
+#: src/features/proxy/mod.rs:58
+#, rust-format
+msgid "Server: {server}"
+msgstr ""
+
+#: src/features/proxy/mod.rs:59
+#, rust-format
+msgid "Port: {port}"
+msgstr ""
+
+#: src/features/proxy/mod.rs:66
+msgid "Do you want to use this proxy?"
+msgstr ""
+
+#: src/features/proxy/mod.rs:71
+msgid "Connect"
+msgstr ""
+
+#: src/features/proxy/mod.rs:90
+msgid ""
+"The proxy may display a sponsored channel in your chat list. This doesn't "
+"reveal any of your Telegram traffic."
+msgstr ""
+
+#: src/features/proxy/mod.rs:170
+msgid "Use Proxy"
+msgstr ""
+
+#: src/features/proxy/mod.rs:187
+msgid "Reaches Telegram through another server, where the direct way is closed"
+msgstr ""
+
+#: src/features/proxy/mod.rs:260
+msgid "checking…"
+msgstr ""
+
+#: src/features/proxy/mod.rs:352
+#, rust-format
+msgid "available (ping: {ms} ms)"
+msgstr ""
+
+#: src/features/proxy/mod.rs:354
+msgid "unavailable"
 msgstr ""
 
 #: src/features/reactions/mod.rs:319
@@ -3394,6 +3670,10 @@ msgstr ""
 msgid "Scheduled for {date}"
 msgstr ""
 
+#: src/features/settings/accounts.rs:69 src/features/sidebar/nav.rs:138
+msgid "Not logged in"
+msgstr ""
+
 #: src/features/settings/appearance.rs:16
 #: src/features/settings/appearance.rs:30 src/modules/preferences.rs:114
 msgid "System"
@@ -3447,7 +3727,116 @@ msgstr ""
 msgid "Chat Wallpaper"
 msgstr ""
 
-#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:136
+#: src/features/settings/data/mod.rs:26
+msgid "Storage Usage"
+msgstr ""
+
+#: src/features/settings/data/mod.rs:62
+#: src/features/settings/privacy/mod.rs:424
+msgid "On"
+msgstr ""
+
+#: src/features/settings/data/mod.rs:81
+msgid "Autoplay Media"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:80
+msgid "Photos"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:81
+msgid "Videos"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:85
+msgid "Voice and Video Messages"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:86
+msgid "Stickers and Emoji"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:87
+msgid "Profile Photos and Other"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:136
+msgid "Calculating the size of the files…"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:186
+msgid "There are no media files on this computer"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:188
+#, rust-format
+msgid ""
+"Media files take {size}. They stay in the Telegram cloud and can be "
+"downloaded again."
+msgstr ""
+
+#: src/features/settings/data/storage.rs:260
+#, rust-format
+msgid "Clear {size}"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:270
+msgid "Clear the Files?"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:272
+msgid ""
+"They are deleted from this computer only. All media stay in the Telegram "
+"cloud and can be downloaded again."
+msgstr ""
+
+#: src/features/settings/data/storage.rs:274
+msgid "_Clear"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:283
+msgid "Deleting the files…"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:319
+msgid "Keep Media"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:321
+msgid "No Limit"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:324
+msgid "Maximum Cache Size"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:326
+msgid "Auto-Remove Cached Media"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:328
+msgid ""
+"Media that you have not opened for this long, and the oldest above the "
+"maximum size, are removed from this computer"
+msgstr ""
+
+#: src/features/settings/data/storage.rs:378
+#: src/features/settings/privacy/mod.rs:440
+#, rust-format
+msgid "{count} month"
+msgid_plural "{count} months"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/settings/data/storage.rs:379
+#: src/features/settings/privacy/mod.rs:436
+#, rust-format
+msgid "{count} day"
+msgid_plural "{count} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/settings/devices.rs:22 src/features/settings/mod.rs:152
 msgid "Devices"
 msgstr ""
 
@@ -3503,15 +3892,19 @@ msgstr ""
 msgid "All Chats"
 msgstr ""
 
-#: src/features/settings/mod.rs:126 src/features/settings/notifications.rs:31
+#: src/features/settings/mod.rs:137 src/features/settings/notifications.rs:31
 msgid "Notifications and Sounds"
 msgstr ""
 
-#: src/features/settings/mod.rs:131 src/features/settings/privacy/mod.rs:60
+#: src/features/settings/mod.rs:142 src/features/settings/privacy/mod.rs:62
 msgid "Privacy"
 msgstr ""
 
-#: src/features/settings/mod.rs:141
+#: src/features/settings/mod.rs:147
+msgid "Data and Storage"
+msgstr ""
+
+#: src/features/settings/mod.rs:157
 msgid "Chat Folders"
 msgstr ""
 
@@ -3545,7 +3938,7 @@ msgid "Blocked people can't message you or see your photo and last seen time"
 msgstr ""
 
 #: src/features/settings/privacy/lists.rs:61
-#: src/features/settings/privacy/mod.rs:143
+#: src/features/settings/privacy/mod.rs:147
 msgid "Blocked Users"
 msgstr ""
 
@@ -3554,7 +3947,7 @@ msgid "Websites where you signed in with Telegram"
 msgstr ""
 
 #: src/features/settings/privacy/lists.rs:158
-#: src/features/settings/privacy/mod.rs:81
+#: src/features/settings/privacy/mod.rs:83
 msgid "Connected Websites"
 msgstr ""
 
@@ -3578,91 +3971,81 @@ msgstr ""
 msgid "_Disconnect"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:59
+#: src/features/settings/privacy/mod.rs:61
 msgid "Security"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:61
+#: src/features/settings/privacy/mod.rs:63
 msgid "Delete My Account"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:65
+#: src/features/settings/privacy/mod.rs:67
 msgid ""
 "If you don't use Telegram for this long, your account and all its messages "
 "are deleted"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:169
+#: src/features/settings/privacy/mod.rs:172
+msgid "Passcode Lock"
+msgstr ""
+
+#: src/features/settings/privacy/mod.rs:203
 msgid "Auto-Delete Messages"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:170
+#: src/features/settings/privacy/mod.rs:204
 msgid "For everyone, in chats you start from now on"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:197
+#: src/features/settings/privacy/mod.rs:231
 msgid "If Away For"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:219
+#: src/features/settings/privacy/mod.rs:253
 msgid "Messages From Strangers"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:221
+#: src/features/settings/privacy/mod.rs:255
 msgid ""
 "When off, only your contacts and Premium subscribers can write to you first"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:235
+#: src/features/settings/privacy/mod.rs:269
 #: src/features/settings/privacy/rule_page.rs:131
 msgid "Only Telegram Premium subscribers can change this"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:241
+#: src/features/settings/privacy/mod.rs:275
 msgid "Strangers pay to write to you"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:260
+#: src/features/settings/privacy/mod.rs:294
 msgid "Suggest Frequent Contacts"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:262
+#: src/features/settings/privacy/mod.rs:296
 msgid "Turning this off deletes Telegram's data about who you message most"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:278
+#: src/features/settings/privacy/mod.rs:312
 msgid "Show 18+ Content"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:279
+#: src/features/settings/privacy/mod.rs:313
 msgid "Shows sensitive media in public channels"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:297
+#: src/features/settings/privacy/mod.rs:331
 msgid "Delete All Drafts"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:306
+#: src/features/settings/privacy/mod.rs:340
 msgid "Delete All Drafts?"
 msgstr ""
 
-#: src/features/settings/privacy/mod.rs:307
+#: src/features/settings/privacy/mod.rs:341
 msgid "Unsent messages will be deleted on all your devices"
 msgstr ""
-
-#: src/features/settings/privacy/mod.rs:398
-#, rust-format
-msgid "{count} day"
-msgid_plural "{count} days"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/features/settings/privacy/mod.rs:402
-#, rust-format
-msgid "{count} month"
-msgid_plural "{count} months"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/features/settings/privacy/rule_page.rs:33
 msgid "Phone Number"
@@ -3689,7 +4072,7 @@ msgid "Who can add you to groups and channels"
 msgstr ""
 
 #: src/features/settings/privacy/rule_page.rs:46
-#: src/features/sidebar/mod.rs:273 src/features/sidebar/nav.rs:31
+#: src/features/sidebar/mod.rs:275 src/features/sidebar/nav.rs:36
 msgid "Calls"
 msgstr ""
 
@@ -3815,6 +4198,159 @@ msgstr ""
 msgid "Nobody"
 msgstr ""
 
+#: src/features/settings/privacy/two_step.rs:97
+msgid "Enter your password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:101
+msgid ""
+"Your account is protected with an additional password, which a new login "
+"asks for"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:143
+#: src/features/settings/privacy/two_step.rs:192
+msgid "Change Password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:148
+msgid "Change Recovery Email"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:150
+msgid "Set Recovery Email"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:155
+msgid "Disable Password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:162
+msgid "Disable Password?"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:163
+msgid "A code will be enough to log in to your account"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:164
+msgid "_Disable"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:174
+msgid ""
+"You'll need the password you set up here to log in to your Telegram account"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:184
+msgid "Enter a password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:185
+msgid "Re-enter the password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:186
+msgid "Hint (optional)"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:187
+#: src/features/settings/privacy/two_step.rs:261
+msgid "Recovery email"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:190
+msgid "Set Additional Password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:196
+msgid ""
+"You can set a password that will be required when you log in on a new device "
+"in addition to the code"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:204
+#: src/features/settings/privacy/two_step.rs:265
+msgid "The email is the only way to recover a forgotten password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:221
+msgid "The passwords don't match"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:242
+msgid "No Recovery Email?"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:244
+msgid ""
+"If you forget your password, you will lose access to your Telegram account. "
+"There will be no way to restore it."
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:246
+msgid "_Skip"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:292
+msgid "Cancel Email Setup"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:352
+msgid "No Access to the Email?"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:372
+msgid "Reset Password?"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:374
+msgid ""
+"Without the recovery email you can either remember your password or wait 7 "
+"days until it is reset"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:376
+msgid "_Reset"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:386
+#, rust-format
+msgid "Unable to reset the password, try again {time}"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:398
+msgid "Reset Password"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:405
+#, rust-format
+msgid "You can reset your password in {time}."
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:407
+msgid "Cancel Reset"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:413
+msgid "Cancel Reset?"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:414
+msgid "If you want to reset it later, the 7 days start again"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:415
+msgid "Cancel _Reset"
+msgstr ""
+
+#: src/features/settings/privacy/two_step.rs:433
+#, rust-format
+msgid "{count} hour"
+msgid_plural "{count} hours"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/features/sidebar/chat_list/row.rs:77
 msgid "Draft"
 msgstr ""
@@ -3908,29 +4444,33 @@ msgstr ""
 msgid "Messages · {count}"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:184 src/features/sidebar/mod.rs:742
+#: src/features/sidebar/mod.rs:186 src/features/sidebar/mod.rs:745
 msgid "Archived Chats"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:195 src/features/sidebar/mod.rs:196
+#: src/features/sidebar/mod.rs:197 src/features/sidebar/mod.rs:198
 msgid "Change Emoji Status"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:203 src/features/sidebar/mod.rs:204
+#: src/features/sidebar/mod.rs:205 src/features/sidebar/mod.rs:206
 msgid "Main Menu"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:279
+#: src/features/sidebar/mod.rs:281
 msgid "No Calls"
 msgstr ""
 
-#: src/features/sidebar/mod.rs:280
+#: src/features/sidebar/mod.rs:282
 msgid "Calls aren't supported yet"
 msgstr ""
 
-#: src/features/sidebar/nav.rs:32
+#: src/features/sidebar/nav.rs:37
 msgctxt "Tab caption"
 msgid "Settings"
+msgstr ""
+
+#: src/features/sidebar/nav.rs:149
+msgid "Lock Telegnome"
 msgstr ""
 
 #: src/features/sidebar/quick_switcher.rs:83
@@ -4018,71 +4558,519 @@ msgstr ""
 msgid "Show “General”"
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:65
+#: src/features/telegram_link/mod.rs:66
 msgid "This message doesn't exist, or you can't see it"
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:133
+#: src/features/telegram_link/mod.rs:137
 msgid "New subscribers of this channel are approved by its admins."
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:135
+#: src/features/telegram_link/mod.rs:139
 msgid "New members of this group are approved by its admins."
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:142
+#: src/features/telegram_link/mod.rs:146
 msgid "Request to Join"
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:144
+#: src/features/telegram_link/mod.rs:148
 msgid "Join"
 msgstr ""
 
-#: src/features/telegram_link/mod.rs:164
+#: src/features/telegram_link/mod.rs:168
 msgid "Join request sent"
 msgstr ""
 
-#: src/features/transcript/mod.rs:86
+#: src/features/transcript/mod.rs:92
 #, rust-format
 msgid "You have used your {count} free transcription this week."
 msgid_plural "You have used all your {count} free transcriptions this week."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/transcript/mod.rs:96
+#: src/features/transcript/mod.rs:102
 #, rust-format
 msgid "Wait until {date} or subscribe to Telegram Premium."
 msgstr ""
 
-#: src/features/transcript/mod.rs:105
+#: src/features/transcript/mod.rs:111
 #, rust-format
 msgid "You have {count} free transcription left this week."
 msgid_plural "You have {count} free transcriptions left this week."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/transcript/mod.rs:121
+#: src/features/transcript/mod.rs:127
 msgid "No words were recognized"
 msgstr ""
 
-#: src/features/transcript/mod.rs:124
+#: src/features/transcript/mod.rs:130
 msgid "The message is too long to transcribe"
 msgstr ""
 
-#: src/features/transcript/mod.rs:127
+#: src/features/transcript/mod.rs:133
 msgid "Telegram couldn't transcribe it"
 msgstr ""
 
-#: src/features/transcript/mod.rs:134
+#: src/features/transcript/mod.rs:140
 msgid "Hide Transcription"
 msgstr ""
 
-#: src/features/transcript/mod.rs:136
+#: src/features/transcript/mod.rs:142
 msgid "Transcribe"
 msgstr ""
 
-#: src/features/transcript/mod.rs:150
+#: src/features/transcript/mod.rs:156
 msgid "Copy Transcription"
+msgstr ""
+
+#: src/features/translate/languages.rs:22
+msgid "Afrikaans"
+msgstr ""
+
+#: src/features/translate/languages.rs:23
+msgid "Albanian"
+msgstr ""
+
+#: src/features/translate/languages.rs:24
+msgid "Amharic"
+msgstr ""
+
+#: src/features/translate/languages.rs:25
+msgid "Arabic"
+msgstr ""
+
+#: src/features/translate/languages.rs:26
+msgid "Armenian"
+msgstr ""
+
+#: src/features/translate/languages.rs:27
+msgid "Azerbaijani"
+msgstr ""
+
+#: src/features/translate/languages.rs:28
+msgid "Basque"
+msgstr ""
+
+#: src/features/translate/languages.rs:29
+msgid "Belarusian"
+msgstr ""
+
+#: src/features/translate/languages.rs:30
+msgid "Bengali"
+msgstr ""
+
+#: src/features/translate/languages.rs:31
+msgid "Bosnian"
+msgstr ""
+
+#: src/features/translate/languages.rs:32
+msgid "Bulgarian"
+msgstr ""
+
+#: src/features/translate/languages.rs:33
+msgid "Myanmar (Burmese)"
+msgstr ""
+
+#: src/features/translate/languages.rs:34
+msgid "Catalan"
+msgstr ""
+
+#: src/features/translate/languages.rs:35
+msgid "Cebuano"
+msgstr ""
+
+#: src/features/translate/languages.rs:36
+msgid "Chinese (Simplified)"
+msgstr ""
+
+#: src/features/translate/languages.rs:37
+msgid "Chinese (Traditional)"
+msgstr ""
+
+#: src/features/translate/languages.rs:38
+msgid "Corsican"
+msgstr ""
+
+#: src/features/translate/languages.rs:39
+msgid "Croatian"
+msgstr ""
+
+#: src/features/translate/languages.rs:40
+msgid "Czech"
+msgstr ""
+
+#: src/features/translate/languages.rs:41
+msgid "Danish"
+msgstr ""
+
+#: src/features/translate/languages.rs:42
+msgid "Dutch"
+msgstr ""
+
+#: src/features/translate/languages.rs:43
+msgid "English"
+msgstr ""
+
+#: src/features/translate/languages.rs:44
+msgid "Esperanto"
+msgstr ""
+
+#: src/features/translate/languages.rs:45
+msgid "Estonian"
+msgstr ""
+
+#: src/features/translate/languages.rs:46
+msgid "Finnish"
+msgstr ""
+
+#: src/features/translate/languages.rs:47
+msgid "French"
+msgstr ""
+
+#: src/features/translate/languages.rs:48
+msgid "Frisian"
+msgstr ""
+
+#: src/features/translate/languages.rs:49
+msgid "Galician"
+msgstr ""
+
+#: src/features/translate/languages.rs:50
+msgid "Georgian"
+msgstr ""
+
+#: src/features/translate/languages.rs:51
+msgid "German"
+msgstr ""
+
+#: src/features/translate/languages.rs:52
+msgid "Greek"
+msgstr ""
+
+#: src/features/translate/languages.rs:53
+msgid "Gujarati"
+msgstr ""
+
+#: src/features/translate/languages.rs:54
+msgid "Haitian Creole"
+msgstr ""
+
+#: src/features/translate/languages.rs:55
+msgid "Hausa"
+msgstr ""
+
+#: src/features/translate/languages.rs:56
+msgid "Hawaiian"
+msgstr ""
+
+#: src/features/translate/languages.rs:57
+msgid "Hebrew"
+msgstr ""
+
+#: src/features/translate/languages.rs:58
+msgid "Hindi"
+msgstr ""
+
+#: src/features/translate/languages.rs:59
+msgid "Hmong"
+msgstr ""
+
+#: src/features/translate/languages.rs:60
+msgid "Hungarian"
+msgstr ""
+
+#: src/features/translate/languages.rs:61
+msgid "Icelandic"
+msgstr ""
+
+#: src/features/translate/languages.rs:62
+msgid "Igbo"
+msgstr ""
+
+#: src/features/translate/languages.rs:63
+msgid "Indonesian"
+msgstr ""
+
+#: src/features/translate/languages.rs:64
+msgid "Irish"
+msgstr ""
+
+#: src/features/translate/languages.rs:65
+msgid "Italian"
+msgstr ""
+
+#: src/features/translate/languages.rs:66
+msgid "Japanese"
+msgstr ""
+
+#: src/features/translate/languages.rs:67
+msgid "Javanese"
+msgstr ""
+
+#: src/features/translate/languages.rs:68
+msgid "Kannada"
+msgstr ""
+
+#: src/features/translate/languages.rs:69
+msgid "Kazakh"
+msgstr ""
+
+#: src/features/translate/languages.rs:70
+msgid "Khmer"
+msgstr ""
+
+#: src/features/translate/languages.rs:71
+msgid "Kinyarwanda"
+msgstr ""
+
+#: src/features/translate/languages.rs:72
+msgid "Korean"
+msgstr ""
+
+#: src/features/translate/languages.rs:73
+msgid "Kurdish"
+msgstr ""
+
+#: src/features/translate/languages.rs:74
+msgid "Kyrgyz"
+msgstr ""
+
+#: src/features/translate/languages.rs:75
+msgid "Lao"
+msgstr ""
+
+#: src/features/translate/languages.rs:76
+msgid "Latvian"
+msgstr ""
+
+#: src/features/translate/languages.rs:77
+msgid "Lithuanian"
+msgstr ""
+
+#: src/features/translate/languages.rs:78
+msgid "Luxembourgish"
+msgstr ""
+
+#: src/features/translate/languages.rs:79
+msgid "Macedonian"
+msgstr ""
+
+#: src/features/translate/languages.rs:80
+msgid "Malagasy"
+msgstr ""
+
+#: src/features/translate/languages.rs:81
+msgid "Malay"
+msgstr ""
+
+#: src/features/translate/languages.rs:82
+msgid "Malayalam"
+msgstr ""
+
+#: src/features/translate/languages.rs:83
+msgid "Maltese"
+msgstr ""
+
+#: src/features/translate/languages.rs:84
+msgid "Maori"
+msgstr ""
+
+#: src/features/translate/languages.rs:85
+msgid "Marathi"
+msgstr ""
+
+#: src/features/translate/languages.rs:86
+msgid "Mongolian"
+msgstr ""
+
+#: src/features/translate/languages.rs:87
+msgid "Nepali"
+msgstr ""
+
+#: src/features/translate/languages.rs:88
+msgid "Norwegian"
+msgstr ""
+
+#: src/features/translate/languages.rs:89
+msgid "Nyanja (Chichewa)"
+msgstr ""
+
+#: src/features/translate/languages.rs:90
+msgid "Odia (Oriya)"
+msgstr ""
+
+#: src/features/translate/languages.rs:91
+msgid "Pashto"
+msgstr ""
+
+#: src/features/translate/languages.rs:92
+msgid "Persian"
+msgstr ""
+
+#: src/features/translate/languages.rs:93
+msgid "Polish"
+msgstr ""
+
+#: src/features/translate/languages.rs:94
+msgid "Portuguese"
+msgstr ""
+
+#: src/features/translate/languages.rs:95
+msgid "Punjabi"
+msgstr ""
+
+#: src/features/translate/languages.rs:96
+msgid "Romanian"
+msgstr ""
+
+#: src/features/translate/languages.rs:97
+msgid "Russian"
+msgstr ""
+
+#: src/features/translate/languages.rs:98
+msgid "Samoan"
+msgstr ""
+
+#: src/features/translate/languages.rs:99
+msgid "Scots Gaelic"
+msgstr ""
+
+#: src/features/translate/languages.rs:100
+msgid "Serbian"
+msgstr ""
+
+#: src/features/translate/languages.rs:101
+msgid "Sesotho"
+msgstr ""
+
+#: src/features/translate/languages.rs:102
+msgid "Shona"
+msgstr ""
+
+#: src/features/translate/languages.rs:103
+msgid "Sindhi"
+msgstr ""
+
+#: src/features/translate/languages.rs:104
+msgid "Sinhala (Sinhalese)"
+msgstr ""
+
+#: src/features/translate/languages.rs:105
+msgid "Slovak"
+msgstr ""
+
+#: src/features/translate/languages.rs:106
+msgid "Slovenian"
+msgstr ""
+
+#: src/features/translate/languages.rs:107
+msgid "Somali"
+msgstr ""
+
+#: src/features/translate/languages.rs:108
+msgid "Spanish"
+msgstr ""
+
+#: src/features/translate/languages.rs:109
+msgid "Sundanese"
+msgstr ""
+
+#: src/features/translate/languages.rs:110
+msgid "Swahili"
+msgstr ""
+
+#: src/features/translate/languages.rs:111
+msgid "Swedish"
+msgstr ""
+
+#: src/features/translate/languages.rs:112
+msgid "Tagalog (Filipino)"
+msgstr ""
+
+#: src/features/translate/languages.rs:113
+msgid "Tajik"
+msgstr ""
+
+#: src/features/translate/languages.rs:114
+msgid "Tamil"
+msgstr ""
+
+#: src/features/translate/languages.rs:115
+msgid "Tatar"
+msgstr ""
+
+#: src/features/translate/languages.rs:116
+msgid "Telugu"
+msgstr ""
+
+#: src/features/translate/languages.rs:117
+msgid "Thai"
+msgstr ""
+
+#: src/features/translate/languages.rs:118
+msgid "Turkish"
+msgstr ""
+
+#: src/features/translate/languages.rs:119
+msgid "Turkmen"
+msgstr ""
+
+#: src/features/translate/languages.rs:120
+msgid "Ukrainian"
+msgstr ""
+
+#: src/features/translate/languages.rs:121
+msgid "Urdu"
+msgstr ""
+
+#: src/features/translate/languages.rs:122
+msgid "Uyghur"
+msgstr ""
+
+#: src/features/translate/languages.rs:123
+msgid "Uzbek"
+msgstr ""
+
+#: src/features/translate/languages.rs:124
+msgid "Vietnamese"
+msgstr ""
+
+#: src/features/translate/languages.rs:125
+msgid "Welsh"
+msgstr ""
+
+#: src/features/translate/languages.rs:126
+msgid "Xhosa"
+msgstr ""
+
+#: src/features/translate/languages.rs:127
+msgid "Yiddish"
+msgstr ""
+
+#: src/features/translate/languages.rs:128
+msgid "Yoruba"
+msgstr ""
+
+#: src/features/translate/languages.rs:129
+msgid "Zulu"
+msgstr ""
+
+#: src/features/translate/mod.rs:29 src/features/translate/mod.rs:138
+msgid "Translate"
+msgstr ""
+
+#: src/features/translate/mod.rs:68
+msgid "Translate to"
+msgstr ""
+
+#: src/features/translate/mod.rs:93
+msgid "Copy to Clipboard"
+msgstr ""
+
+#: src/features/translate/mod.rs:123
+msgid "Translation"
 msgstr ""
 
 #: src/features/wallpaper/picker.rs:139 src/features/wallpaper/picker.rs:319
@@ -4354,17 +5342,41 @@ msgstr ""
 msgid "No microphone found"
 msgstr ""
 
-#: src/libs/tdlib.rs:52
+#: src/libs/tdlib.rs:53
 msgid "Not found"
 msgstr ""
 
-#: src/libs/tdlib.rs:54
+#: src/libs/tdlib.rs:55
 #, rust-format
 msgid "Too many requests, try again in {seconds} s"
 msgstr ""
 
-#: src/libs/tdlib.rs:61
+#: src/libs/tdlib.rs:62
 msgid "Not authorized"
+msgstr ""
+
+#: src/libs/tdlib.rs:73
+msgid "Invalid password"
+msgstr ""
+
+#: src/libs/tdlib.rs:74
+msgid "Invalid code"
+msgstr ""
+
+#: src/libs/tdlib.rs:78
+msgid "The code has expired"
+msgstr ""
+
+#: src/libs/tdlib.rs:79
+msgid "Invalid email address"
+msgstr ""
+
+#: src/libs/tdlib.rs:80
+msgid "Invalid phone number"
+msgstr ""
+
+#: src/libs/tdlib.rs:82
+msgid "This device logged in too recently, try again later"
 msgstr ""
 
 #: src/libs/video_note.rs:197

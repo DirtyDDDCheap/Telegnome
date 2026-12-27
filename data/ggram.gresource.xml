@@ -63,6 +63,8 @@
     <file alias="ggram-pin-symbolic.svg">icons/ggram-pin-symbolic.svg</file>
     <file alias="ggram-play-symbolic.svg">icons/ggram-play-symbolic.svg</file>
     <file alias="ggram-eye-symbolic.svg">icons/ggram-eye-symbolic.svg</file>
+    <file alias="ggram-storage-symbolic.svg">icons/ggram-storage-symbolic.svg</file>
+    <file alias="ggram-proxy-symbolic.svg">icons/ggram-proxy-symbolic.svg</file>
     <file alias="ggram-zoom-in-symbolic.svg">icons/ggram-zoom-in-symbolic.svg</file>
     <file alias="ggram-zoom-out-symbolic.svg">icons/ggram-zoom-out-symbolic.svg</file>
     <file alias="ggram-quote-symbolic.svg">icons/ggram-quote-symbolic.svg</file>

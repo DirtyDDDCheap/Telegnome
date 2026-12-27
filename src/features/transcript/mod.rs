@@ -62,6 +62,12 @@ pub fn follow(update: &Update) {
     }
 }
 
+/// Another account.
+pub fn reset() {
+    IS_PREMIUM.set(false);
+    TRIAL.take();
+}
+
 /// Whether to offer it at all, as on macOS: a trial that is used up still counts.
 pub fn is_offered(row: &MessageRow) -> bool {
     let Some(media) = &row.media else {

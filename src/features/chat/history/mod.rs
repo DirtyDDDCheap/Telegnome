@@ -42,10 +42,12 @@ use crate::features::location;
 use crate::features::media::{self, Media, MediaKind, save, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
+use crate::features::proxy;
 use crate::features::reactions::{self, Pick};
 use crate::features::readers;
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
+use crate::features::translate;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
@@ -199,6 +201,7 @@ pub enum HistoryMsg {
     OpenContact(i64),
     OpenPlace(i64),
     Transcribe(i64),
+    Translate(i64),
     /// The request itself failed, so there is nothing to wait for.
     NotTranscribed(i64, TdError),
     CopyTranscript(i64),
@@ -669,6 +672,7 @@ impl Component for MessageHistory {
             HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
             HistoryMsg::OpenPlace(message_id) => self.open_place(message_id, root),
             HistoryMsg::Transcribe(message_id) => self.transcribe(message_id, &sender),
+            HistoryMsg::Translate(message_id) => self.translate(message_id, root),
             HistoryMsg::NotTranscribed(message_id, error) => {
                 self.update_row(message_id, |row| row.is_transcript_open = false);
                 let _ = sender.output(HistoryOutput::Toast(error.to_string()));
@@ -1200,6 +1204,12 @@ impl MessageHistory {
                 let (on_pick, on_error) = set_handlers(sender);
                 set_dialog::present(root, set_id, Some(on_pick), on_error);
             }
+            Destination::Proxy(found) => {
+                let sender = sender.clone();
+                proxy::ask_to_add(root, found, move |error| {
+                    let _ = sender.output(HistoryOutput::Toast(error.to_string()));
+                });
+            }
             Destination::Elsewhere => links::ask_to_open(root, uri),
         }
     }
@@ -1358,6 +1368,12 @@ impl MessageHistory {
 
         clipboard::copy(&root.clipboard(), row.shown_formatted());
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
+    }
+
+    fn translate(&self, message_id: i64, root: &gtk::Overlay) {
+        if let (Some(chat_id), Some(row)) = (self.chat_id, self.captioned(message_id)) {
+            translate::present(root, chat_id, row.id, &row.shown_formatted());
+        }
     }
 
     fn save_as(&self, message_id: i64, root: &gtk::Overlay, sender: &ComponentSender<Self>) {

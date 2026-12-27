@@ -59,6 +59,8 @@ const STYLES: &str = concat!(
     include_str!("features/media/viewer/viewer.css"),
     include_str!("components/swipe/swipe.css"),
     include_str!("features/location/location.css"),
+    include_str!("features/lock/lock.css"),
+    include_str!("features/translate/translate.css"),
     "\n",
     "\n",
     include_str!("features/profile/profile.css"),

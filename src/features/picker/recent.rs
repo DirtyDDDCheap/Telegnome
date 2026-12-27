@@ -1,7 +1,7 @@
 //! The emoji picked last, kept in ggram's data directory.
 
 use super::board::Item;
-use crate::libs::paths::data_file;
+use crate::libs::paths::account_file;
 
 const FILE: &str = "recent-emoji";
 /// Three rows.
@@ -14,7 +14,7 @@ const POPULAR: [&str; LIMIT] = [
 
 /// Always the same number, so the sections below keep their places.
 pub fn items(allows_custom: bool) -> Vec<Item> {
-    let text = std::fs::read_to_string(data_file(FILE)).unwrap_or_default();
+    let text = std::fs::read_to_string(account_file(FILE)).unwrap_or_default();
     fill_up(text.lines().map(parse), allows_custom)
 }
 
@@ -33,7 +33,7 @@ fn fill_up(picked: impl Iterator<Item = Item>, allows_custom: bool) -> Vec<Item>
 
 /// `item` is an emoji or a custom one's id.
 pub fn add(item: &Item) {
-    let old = std::fs::read_to_string(data_file(FILE)).unwrap_or_default();
+    let old = std::fs::read_to_string(account_file(FILE)).unwrap_or_default();
     let new = line(item);
     let others = old.lines().filter(|other| *other != new);
     let lines: Vec<&str> = [new.as_str()]
@@ -41,7 +41,7 @@ pub fn add(item: &Item) {
         .chain(others)
         .take(LIMIT)
         .collect();
-    if let Err(error) = std::fs::write(data_file(FILE), lines.join("\n")) {
+    if let Err(error) = std::fs::write(account_file(FILE), lines.join("\n")) {
         eprintln!("Can't save the recent emoji: {error}");
     }
 }

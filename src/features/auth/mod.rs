@@ -10,8 +10,9 @@ use tdlib_rs::enums::{self, AuthenticationCodeType, AuthorizationState, ResendCo
 use tdlib_rs::functions;
 use tdlib_rs::types::CountryInfo;
 
+use crate::features::proxy;
 use crate::libs::tdlib::TdError;
-use crate::libs::{keyring, qr, tdlib};
+use crate::libs::{qr, tdlib};
 use crate::modules::phone;
 use crate::modules::preferences::{self, Language};
 use countries::{country_label, digits};
@@ -25,6 +26,8 @@ enum Step {
     Phone,
     Code,
     Password,
+    /// The code of the recovery email instead of the password.
+    Recovery,
     Qr,
     Unsupported,
 }
@@ -107,14 +110,25 @@ pub struct AuthPage {
     code_length: usize,
     /// The first `WaitPhoneNumber` of a run is answered with a QR request instead of the phone form.
     asks_qr: bool,
+    /// There is another account to go back to.
+    can_cancel: bool,
+    password_hint: String,
+    /// Where a code can be sent for a forgotten password.
+    has_recovery_email: bool,
+    recovery_email: String,
 }
 
 #[derive(Debug)]
 pub enum AuthMsg {
+    /// The login starts over for another account.
+    Reset,
+    /// There is another account to go back to.
+    CanCancel(bool),
     State(AuthorizationState),
     Submit,
     SwitchMethod,
     ResendCode,
+    ForgotPassword,
     Tick,
     Countries(Vec<CountryInfo>),
     CountryPicked(u32),
@@ -131,6 +145,8 @@ pub enum AuthMsg {
 
 #[derive(Debug)]
 pub enum AuthOutput {
+    /// Back to an account that is logged in.
+    Cancel,
     Toast(String),
 }
 
@@ -153,6 +169,24 @@ impl Component for AuthPage {
                 add_top_bar = &adw::HeaderBar {
                     add_css_class: "flat",
                     set_show_title: false,
+
+                    pack_start = &gtk::Button {
+                        set_icon_name: "ggram-back-symbolic",
+                        set_tooltip_text: Some(&gettext("Back")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Back"))],
+                        #[watch]
+                        set_visible: model.can_cancel,
+                        connect_clicked[sender] => move |_| {
+                            let _ = sender.output(AuthOutput::Cancel);
+                        },
+                    },
+
+                    pack_end = &gtk::Button {
+                        set_icon_name: "ggram-proxy-symbolic",
+                        set_tooltip_text: Some(&gettext("Proxy")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Proxy"))],
+                        connect_clicked => |button| proxy::present(button, || ()),
+                    },
 
                     pack_end = &gtk::MenuButton {
                         set_icon_name: "ggram-globe-symbolic",
@@ -331,7 +365,7 @@ impl Component for AuthPage {
                                     #[watch]
                                     set_icon_name: Some(model.badge_icon()),
                                     #[watch]
-                                    set_visible: matches!(model.step, Step::Code | Step::Password),
+                                    set_visible: matches!(model.step, Step::Code | Step::Password | Step::Recovery),
                                 },
 
                                 gtk::Box {
@@ -447,6 +481,18 @@ impl Component for AuthPage {
                                 },
 
                                 gtk::Button {
+                                    set_label: &gettext("Forgot Password?"),
+                                    set_halign: gtk::Align::Center,
+                                    add_css_class: "flat",
+                                    add_css_class: "auth-link",
+                                    #[watch]
+                                    set_sensitive: !model.is_busy,
+                                    #[watch]
+                                    set_visible: model.step == Step::Password,
+                                    connect_clicked => AuthMsg::ForgotPassword,
+                                },
+
+                                gtk::Button {
                                     set_halign: gtk::Align::Center,
                                     add_css_class: "flat",
                                     add_css_class: "auth-link",
@@ -491,6 +537,10 @@ impl Component for AuthPage {
             code_next: false,
             code_length: 0,
             asks_qr: true,
+            can_cancel: false,
+            password_hint: String::new(),
+            has_recovery_email: false,
+            recovery_email: String::new(),
         };
         let widgets = view_output!();
 
@@ -514,15 +564,6 @@ impl Component for AuthPage {
         root.add_breakpoint(breakpoint);
         root.insert_action_group("auth", Some(&language_actions(&sender)));
 
-        let countries_sender = sender.clone();
-        relm4::spawn(async move {
-            if let Ok(enums::Countries::Countries(list)) =
-                functions::get_countries(tdlib::client_id()).await
-            {
-                countries_sender.input(AuthMsg::Countries(list.countries));
-            }
-        });
-
         ComponentParts { model, widgets }
     }
 
@@ -531,10 +572,20 @@ impl Component for AuthPage {
         widgets: &mut Self::Widgets,
         msg: AuthMsg,
         sender: ComponentSender<Self>,
-        _root: &Self::Root,
+        root: &Self::Root,
     ) {
         match msg {
+            AuthMsg::CanCancel(can_cancel) => self.can_cancel = can_cancel,
+            AuthMsg::Reset => {
+                self.asks_qr = true;
+                self.is_busy = false;
+                self.stop_countdown();
+                self.step = Step::Loading;
+            }
             AuthMsg::State(state) => {
+                if state == AuthorizationState::WaitPhoneNumber && self.countries.is_empty() {
+                    load_countries(&sender);
+                }
                 if let AuthorizationState::WaitOtherDeviceConfirmation(qr_state) = &state {
                     qr::show(&widgets.qr_area, &qr_state.link);
                 }
@@ -586,6 +637,8 @@ impl Component for AuthPage {
             }
             AuthMsg::SwitchMethod => self.switch_method(&sender),
             AuthMsg::ResendCode => self.resend_code(&sender),
+            AuthMsg::ForgotPassword if self.has_recovery_email => self.recover_password(&sender),
+            AuthMsg::ForgotPassword => tell_of_reset(root),
             AuthMsg::Tick => self.seconds_left = self.seconds_left.saturating_sub(1),
             AuthMsg::Countries(list) => {
                 self.countries = list
@@ -691,7 +744,7 @@ impl AuthPage {
 
     fn badge_icon(&self) -> &'static str {
         match self.step {
-            Step::Password => "ggram-lock-symbolic",
+            Step::Password | Step::Recovery => "ggram-lock-symbolic",
             _ => "ggram-phone-symbolic",
         }
     }
@@ -716,10 +769,20 @@ impl AuthPage {
             ),
             Step::Password => (
                 gettext("Enter Your Password"),
-                Some(gettext(
-                    "Your account is protected with an additional password",
-                )),
+                Some(if self.password_hint.is_empty() {
+                    gettext("Your account is protected with an additional password")
+                } else {
+                    gettext("Hint: {hint}").replace("{hint}", &self.password_hint)
+                }),
                 gettext("Password"),
+            ),
+            Step::Recovery => (
+                gettext("Password Recovery"),
+                Some(
+                    gettext("Please enter the code we've just emailed to {email}")
+                        .replace("{email}", &self.recovery_email),
+                ),
+                gettext("Code"),
             ),
             Step::Unsupported => (
                 gettext("Can't Log In Here Yet"),
@@ -740,10 +803,6 @@ impl AuthPage {
     fn show_state(&mut self, state: AuthorizationState, sender: &ComponentSender<Self>) {
         self.is_busy = false;
         self.step = match state {
-            AuthorizationState::WaitTdlibParameters => {
-                send_tdlib_parameters(sender);
-                Step::Loading
-            }
             AuthorizationState::WaitPhoneNumber if self.asks_qr => {
                 self.asks_qr = false;
                 request_qr(sender);
@@ -765,7 +824,17 @@ impl AuthPage {
                 self.start_countdown(u32::try_from(info.timeout).unwrap_or_default(), sender);
                 Step::Code
             }
-            AuthorizationState::WaitPassword(_) => Step::Password,
+            AuthorizationState::WaitPassword(state) => {
+                self.password_hint = state.password_hint;
+                self.has_recovery_email = state.has_recovery_email_address;
+                self.recovery_email = state.recovery_email_address_pattern;
+                // Known once the code is sent there.
+                if self.recovery_email.is_empty() {
+                    Step::Password
+                } else {
+                    Step::Recovery
+                }
+            }
             AuthorizationState::WaitOtherDeviceConfirmation(_) => {
                 self.start_countdown(QR_REFRESH_SECONDS, sender);
                 Step::Qr
@@ -817,6 +886,16 @@ impl AuthPage {
                 Step::Phone => functions::set_authentication_phone_number(text, None, id).await,
                 Step::Code => functions::check_authentication_code(text, id).await,
                 Step::Password => functions::check_authentication_password(text, id).await,
+                // Without a new password this removes the forgotten one.
+                Step::Recovery => {
+                    functions::recover_authentication_password(
+                        text,
+                        String::new(),
+                        String::new(),
+                        id,
+                    )
+                    .await
+                }
                 Step::Loading | Step::Qr | Step::Unsupported => Ok(()),
             };
             RequestDone(result.err().map(|e| TdError::from(e).to_string()))
@@ -831,6 +910,16 @@ impl AuthPage {
             let result =
                 functions::resend_authentication_code(Some(ResendCodeReason::UserRequest), id)
                     .await;
+            RequestDone(result.err().map(|e| TdError::from(e).to_string()))
+        });
+    }
+
+    /// The state that follows has the address.
+    fn recover_password(&mut self, sender: &ComponentSender<Self>) {
+        let id = tdlib::client_id();
+        self.is_busy = true;
+        sender.oneshot_command(async move {
+            let result = functions::request_authentication_password_recovery(id).await;
             RequestDone(result.err().map(|e| TdError::from(e).to_string()))
         });
     }
@@ -852,6 +941,18 @@ impl AuthPage {
 }
 
 /// On an error the page falls back to the phone step, so it never waits on a link that won't come.
+fn load_countries(sender: &ComponentSender<AuthPage>) {
+    let sender = sender.clone();
+    relm4::spawn(async move {
+        match tdlib::call(functions::get_countries(tdlib::client_id())).await {
+            Ok(enums::Countries::Countries(list)) => {
+                sender.input(AuthMsg::Countries(list.countries));
+            }
+            Err(error) => eprintln!("Can't load the countries: {error}"),
+        }
+    });
+}
+
 fn request_qr(sender: &ComponentSender<AuthPage>) {
     let id = tdlib::client_id();
     let input = sender.input_sender().clone();
@@ -862,6 +963,17 @@ fn request_qr(sender: &ComponentSender<AuthPage>) {
         }
         RequestDone(result.err().map(|e| TdError::from(e).to_string()))
     });
+}
+
+fn tell_of_reset(parent: &adw::BreakpointBin) {
+    let dialog = adw::AlertDialog::new(
+        Some(&gettext("No Recovery Email")),
+        Some(&gettext(
+            "You can reset the password on a device where you are logged in, in Settings → Privacy → Two-Step Verification",
+        )),
+    );
+    dialog.add_response("ok", &gettext("_OK"));
+    dialog.present(Some(parent));
 }
 
 fn language_menu() -> gio::Menu {
@@ -891,80 +1003,4 @@ fn language_actions(sender: &ComponentSender<AuthPage>) -> gio::SimpleActionGrou
     let group = gio::SimpleActionGroup::new();
     group.add_action(&action);
     group
-}
-
-const UNAUTHORIZED_CODE: i32 = 401;
-
-fn send_tdlib_parameters(sender: &ComponentSender<AuthPage>) {
-    let database = gtk::glib::user_data_dir().join("ggram");
-    let id = tdlib::client_id();
-
-    sender.oneshot_command(async move {
-        let directory = database.to_string_lossy().into_owned();
-        let stored_key = match keyring::database_key(&directory).await {
-            Ok(key) => key,
-            Err(error) => {
-                gtk::glib::g_warning!("ggram", "No Secret Service, database unencrypted: {error}");
-                let error = set_parameters(&directory, String::new(), id).await.err();
-                return RequestDone(error.map(|e| TdError::from(e).to_string()));
-            }
-        };
-        let result = set_parameters(&directory, stored_key.clone().unwrap_or_default(), id).await;
-        let error = match (result, stored_key) {
-            (Ok(()), Some(_)) => None,
-            (Ok(()), None) => encrypt_database(&directory, id).await,
-            (Err(error), Some(_)) if error.code == UNAUTHORIZED_CODE => {
-                keyring::delete_database_key(&directory).await;
-                functions::destroy(id).await.err()
-            }
-            (Err(error), _) => Some(error),
-        };
-        RequestDone(error.map(|e| TdError::from(e).to_string()))
-    });
-}
-
-async fn set_parameters(
-    directory: &str,
-    key: String,
-    id: i32,
-) -> Result<(), tdlib_rs::types::Error> {
-    functions::set_tdlib_parameters(
-        false,
-        directory.into(),
-        String::new(),
-        key,
-        true,
-        true,
-        true,
-        false,
-        // Baked in at build time from .env; TDLib reports a missing or wrong value as an error toast.
-        option_env!("API_ID")
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default(),
-        option_env!("API_HASH").unwrap_or_default().into(),
-        "en".into(),
-        "Desktop".into(),
-        String::new(),
-        env!("CARGO_PKG_VERSION").into(),
-        id,
-    )
-    .await
-}
-
-async fn encrypt_database(directory: &str, id: i32) -> Option<tdlib_rs::types::Error> {
-    let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut bytes))
-        .ok()?;
-    let key = gtk::glib::base64_encode(&bytes).to_string();
-    if let Err(error) = functions::set_database_encryption_key(key.clone(), id).await {
-        return Some(error);
-    }
-    // The database stays encrypted only while the keyring holds its key.
-    if keyring::store_database_key(directory, &key).await.is_err() {
-        return functions::set_database_encryption_key(String::new(), id)
-            .await
-            .err();
-    }
-    None
 }

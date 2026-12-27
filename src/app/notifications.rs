@@ -5,25 +5,29 @@ use relm4::gtk::{gio, glib};
 use tdlib_rs::types::{Chat, Message};
 
 use super::{App, AppMsg};
+use crate::features::lock;
 use crate::modules::message_body;
 use crate::modules::preferences;
-use crate::modules::store;
+use crate::modules::store::{self, Store};
 
 impl App {
-    /// One per chat: its id replaces the previous notification.
-    pub(super) fn notify(&self, message: &Message) {
-        let store = self.store.borrow();
-        let Some(chat) = store.chats.get(&message.chat_id) else {
+    /// A message for an account that isn't shown.
+    pub(super) fn notify_of(&mut self, account: u32, message: &Message) {
+        let Some(session) = self.accounts.get(account) else {
             return;
         };
-        let is_muted = store.is_muted(chat);
-
-        if message.is_outgoing || is_muted || store::main_list_order(chat) == 0 {
+        let Some((chat, title, author)) = to_tell(&session.store, message) else {
             return;
-        }
+        };
+        let title = format!("{title} → {}", session.name);
+        show(account, chat, &title, message, author);
+    }
 
-        let author = store::is_group(chat).then(|| store.sender_name(&message.sender_id));
-        self.show_notification(chat, &store.display_title(chat), message, author);
+    pub(super) fn notify(&self, message: &Message) {
+        let store = self.store.borrow();
+        if let Some((chat, title, author)) = to_tell(&store, message) {
+            self.show_notification(chat, &title, message, author);
+        }
     }
 
     pub(super) fn show_notification(
@@ -33,36 +37,65 @@ impl App {
         message: &Message,
         author: Option<String>,
     ) {
-        let preferences = preferences::load();
-        if !preferences.show_notifications {
-            return;
-        }
-        let body = if !preferences.show_preview {
-            gettext("New message")
-        } else {
-            let text = message_body::text_of(message);
-            let body = match author {
-                Some(author) => format!("{author}: {text}"),
-                None => text,
-            };
-            glib::markup_escape_text(&body).to_string()
-        };
-        let notification = gio::Notification::new(title);
-        notification.set_body(Some(&body));
-        notification
-            .set_default_action_and_target_value("app.open-chat", Some(&chat.id.to_variant()));
-        relm4::main_application().send_notification(Some(&chat.id.to_string()), &notification);
+        show(self.accounts.current(), chat, title, message, author);
+    }
+
+    pub(super) fn withdraw_notification(&self, chat_id: i64) {
+        let id = notification_id(self.accounts.current(), chat_id);
+        relm4::main_application().withdraw_notification(&id);
     }
 }
 
-pub(super) fn add_notification_action(sender: &ComponentSender<App>) {
-    let action = gio::SimpleAction::new("open-chat", Some(glib::VariantTy::INT64));
-    let input = sender.input_sender().clone();
-    action.connect_activate(move |_, chat_id| {
-        let Some(chat_id) = chat_id.and_then(|v| v.get::<i64>()) else {
-            return;
+/// The chat and the author of a message that the user wants to hear of.
+fn to_tell<'a>(store: &'a Store, message: &Message) -> Option<(&'a Chat, String, Option<String>)> {
+    let chat = store.chats.get(&message.chat_id)?;
+    if message.is_outgoing || store.is_muted(chat) || store::main_list_order(chat) == 0 {
+        return None;
+    }
+    let author = store::is_group(chat).then(|| store.sender_name(&message.sender_id));
+    Some((chat, store.display_title(chat), author))
+}
+
+/// One per chat: the next one replaces it.
+fn notification_id(account: u32, chat_id: i64) -> String {
+    format!("{account}:{chat_id}")
+}
+
+fn show(account: u32, chat: &Chat, title: &str, message: &Message, author: Option<String>) {
+    let preferences = preferences::load();
+    if !preferences.show_notifications {
+        return;
+    }
+    // Behind the lock nobody shall see who writes.
+    let is_hidden = lock::is_locked();
+    let title = if is_hidden { "Telegnome" } else { title };
+    let body = if is_hidden || !preferences.show_preview {
+        gettext("New message")
+    } else {
+        let text = message_body::text_of(message);
+        let body = match author {
+            Some(author) => format!("{author}: {text}"),
+            None => text,
         };
-        input.emit(AppMsg::ShowChat(chat_id));
+        glib::markup_escape_text(&body).to_string()
+    };
+    let notification = gio::Notification::new(title);
+    notification.set_body(Some(&body));
+    notification.set_default_action_and_target_value(
+        "app.open-chat",
+        Some(&(account, chat.id).to_variant()),
+    );
+    let id = notification_id(account, chat.id);
+    relm4::main_application().send_notification(Some(&id), &notification);
+}
+
+pub(super) fn add_notification_action(sender: &ComponentSender<App>) {
+    let action = gio::SimpleAction::new("open-chat", Some(&<(u32, i64)>::static_variant_type()));
+    let input = sender.input_sender().clone();
+    action.connect_activate(move |_, target| {
+        if let Some((account, chat_id)) = target.and_then(|it| it.get::<(u32, i64)>()) {
+            input.emit(AppMsg::ShowAccountChat(account, chat_id));
+        }
     });
     relm4::main_application().add_action(&action);
 }

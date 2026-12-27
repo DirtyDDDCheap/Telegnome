@@ -1,0 +1,18 @@
+/* What is behind the lock is hidden, so that nothing has to be dimmed. */
+dialog.lock-screen floating-sheet > dimming {
+  background: none;
+}
+
+dialog.lock-screen floating-sheet > sheet {
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.lock-icon {
+  min-width: 80px;
+  min-height: 80px;
+  border-radius: 9999px;
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}

@@ -86,7 +86,8 @@ fn typing_action(
 }
 
 fn send(chat_id: i64, topic: Option<MessageTopic>, action: Option<ChatAction>) {
+    let id = tdlib::client_id();
     relm4::spawn(async move {
-        let _ = functions::send_chat_action(chat_id, topic, action, tdlib::client_id()).await;
+        let _ = functions::send_chat_action(chat_id, topic, action, id).await;
     });
 }

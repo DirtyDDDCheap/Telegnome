@@ -1,12 +1,35 @@
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use relm4::gtk::glib;
 
 const STALE_AFTER: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// A file in ggram's data directory, next to the TDLib database.
+/// The account that is shown.
+static ACCOUNT: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_account(id: u32) {
+    ACCOUNT.store(id, Ordering::Relaxed);
+}
+
+/// Where an account's TDLib database is. The first account's holds what all of them share too.
+pub fn account_directory(id: u32) -> PathBuf {
+    let directory = glib::user_data_dir().join("ggram");
+    if id == 0 {
+        directory
+    } else {
+        directory.join("accounts").join(id.to_string())
+    }
+}
+
+/// A file of the shown account.
+pub fn account_file(name: &str) -> PathBuf {
+    account_directory(ACCOUNT.load(Ordering::Relaxed)).join(name)
+}
+
+/// A file in ggram's data directory, for all accounts.
 pub fn data_file(name: &str) -> PathBuf {
     glib::user_data_dir().join("ggram").join(name)
 }

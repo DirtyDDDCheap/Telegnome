@@ -608,8 +608,10 @@ dependencies = [
  "gstreamer",
  "libshumate",
  "oo7",
+ "pbkdf2",
  "qrcode",
  "relm4",
+ "sha2",
  "tdlib-rs",
 ]
 

@@ -202,7 +202,7 @@ fn ask_to_clear(
     ask(window, question, move |for_all| {
         let on_error = on_error.clone();
         relm4::spawn_local(async move {
-            if let Err(error) = delete_history(chat_id, false, for_all).await {
+            if let Err(error) = delete_history(chat_id, false, for_all, tdlib::client_id()).await {
                 on_error(error.to_string());
             }
         });
@@ -286,8 +286,12 @@ async fn next_owner(chat_id: i64) -> Option<String> {
     Some(crate::modules::store::user_name(&user)).filter(|name| !name.is_empty())
 }
 
-async fn delete_history(chat_id: i64, from_list: bool, for_all: bool) -> Result<(), TdError> {
-    let client_id = tdlib::client_id();
+async fn delete_history(
+    chat_id: i64,
+    from_list: bool,
+    for_all: bool,
+    client_id: i32,
+) -> Result<(), TdError> {
     call(functions::delete_chat_history(
         chat_id, from_list, for_all, client_id,
     ))
@@ -307,13 +311,12 @@ impl Removal {
         }
     }
 
-    pub async fn commit(self) -> Result<(), TdError> {
+    pub async fn commit(self, client_id: i32) -> Result<(), TdError> {
         let Self {
             chat_id,
             kind,
             with_extra,
         } = self;
-        let client_id = tdlib::client_id();
         match kind {
             Kind::BasicGroup | Kind::Group | Kind::Channel if with_extra => {
                 call(functions::delete_chat(chat_id, client_id)).await
@@ -321,7 +324,7 @@ impl Removal {
             Kind::Group | Kind::Channel => call(functions::leave_chat(chat_id, client_id)).await,
             Kind::BasicGroup => {
                 call(functions::leave_chat(chat_id, client_id)).await?;
-                delete_history(chat_id, true, false).await
+                delete_history(chat_id, true, false, client_id).await
             }
             Kind::Bot => {
                 if with_extra {
@@ -334,10 +337,12 @@ impl Removal {
                     ))
                     .await?;
                 }
-                delete_history(chat_id, true, false).await
+                delete_history(chat_id, true, false, client_id).await
             }
-            Kind::Person => delete_history(chat_id, true, with_extra).await,
-            Kind::SavedMessages | Kind::Left => delete_history(chat_id, true, false).await,
+            Kind::Person => delete_history(chat_id, true, with_extra, client_id).await,
+            Kind::SavedMessages | Kind::Left => {
+                delete_history(chat_id, true, false, client_id).await
+            }
         }
     }
 }

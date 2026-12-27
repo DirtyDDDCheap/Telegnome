@@ -31,6 +31,7 @@ pub enum Destination {
         info: Box<types::ChatInviteLinkInfo>,
     },
     Stickers(i64),
+    Proxy(types::Proxy),
     /// This app has nothing to show for it.
     Elsewhere,
 }
@@ -89,6 +90,9 @@ pub async fn resolve(link: String) -> Result<Destination, TdError> {
             ));
             let StickerSet::StickerSet(set) = set.await?;
             Destination::Stickers(set.id)
+        }
+        InternalLinkType::Proxy(types::InternalLinkTypeProxy { proxy: Some(proxy) }) => {
+            Destination::Proxy(proxy)
         }
         InternalLinkType::UserPhoneNumber(user) => {
             let user = functions::search_user_by_phone_number(user.phone_number, false, id);

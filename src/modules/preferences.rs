@@ -137,7 +137,7 @@ impl Language {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
     pub theme: Theme,
     pub accent: Accent,
@@ -159,6 +159,8 @@ pub struct Preferences {
     pub voice_rate: i32,
     pub volume: i32,
     pub autoplay_gifs: bool,
+    /// Where messages are translated to: a code of Telegram's, empty for the app's language.
+    pub translate_to: String,
 }
 
 impl Default for Preferences {
@@ -179,6 +181,7 @@ impl Default for Preferences {
             voice_rate: 100,
             volume: 100,
             autoplay_gifs: true,
+            translate_to: String::new(),
         }
     }
 }
@@ -236,6 +239,9 @@ pub fn load() -> Preferences {
         autoplay_gifs: file
             .boolean(DATA, "autoplay-gifs")
             .unwrap_or(defaults.autoplay_gifs),
+        translate_to: file
+            .string(DATA, "translate-to")
+            .map_or(defaults.translate_to, |code| code.to_string()),
     }
 }
 
@@ -264,5 +270,6 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(PLAYER, "voice-rate", preferences.voice_rate);
     file.set_integer(PLAYER, "volume", preferences.volume);
     file.set_boolean(DATA, "autoplay-gifs", preferences.autoplay_gifs);
+    file.set_string(DATA, "translate-to", &preferences.translate_to);
     let _ = file.save_to_file(path());
 }

@@ -88,6 +88,8 @@ src/features/location/map.rs
 src/features/location/mod.rs
 src/features/location/picker.rs
 src/features/location/preview.rs
+src/features/lock/mod.rs
+src/features/lock/settings.rs
 src/features/media/mod.rs
 src/features/media/playback.rs
 src/features/media/save.rs
@@ -114,10 +116,15 @@ src/features/profile/edit.rs
 src/features/profile/mod.rs
 src/features/profile/rows.rs
 src/features/profile/shared_media.rs
+src/features/proxy/editor.rs
+src/features/proxy/mod.rs
 src/features/reactions/mod.rs
 src/features/readers/mod.rs
 src/features/schedule/mod.rs
+src/features/settings/accounts.rs
 src/features/settings/appearance.rs
+src/features/settings/data/mod.rs
+src/features/settings/data/storage.rs
 src/features/settings/devices.rs
 src/features/settings/folders.rs
 src/features/settings/mod.rs
@@ -126,6 +133,7 @@ src/features/settings/privacy/lists.rs
 src/features/settings/privacy/mod.rs
 src/features/settings/privacy/rule_page.rs
 src/features/settings/privacy/rules.rs
+src/features/settings/privacy/two_step.rs
 src/features/settings/profile.rs
 src/features/sidebar/chat_list/row.rs
 src/features/sidebar/chat_list/swipe_buttons.rs
@@ -142,6 +150,8 @@ src/features/sidebar/topics/menu.rs
 src/features/sidebar/topics/mod.rs
 src/features/telegram_link/mod.rs
 src/features/transcript/mod.rs
+src/features/translate/languages.rs
+src/features/translate/mod.rs
 src/features/wallpaper/picker.rs
 src/features/wallpaper/themes.rs
 src/libs/camera.rs

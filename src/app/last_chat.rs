@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use crate::libs::paths::data_file;
+use crate::libs::paths::account_file;
 
 fn path() -> PathBuf {
-    data_file("last-chat")
+    account_file("last-chat")
 }
 
 pub fn load() -> Option<i64> {

@@ -54,6 +54,11 @@ thread_local! {
     static WAITING: RefCell<HashMap<i64, Vec<OnFound>>> = RefCell::default();
 }
 
+/// The files of the emoji belong to an account.
+pub fn clear() {
+    KNOWN.take();
+}
+
 /// The id of a sticker that is a custom emoji.
 pub fn id_of(sticker: &Sticker) -> Option<i64> {
     match &sticker.full_type {

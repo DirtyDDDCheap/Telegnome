@@ -1,3 +1,4 @@
+mod accounts;
 mod last_chat;
 mod notifications;
 mod router;
@@ -14,17 +15,18 @@ use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
 };
 use tdlib_rs::enums::{AuthorizationState, Update};
-use tdlib_rs::types::{ForumTopic, Message};
+use tdlib_rs::types::{ForumTopic, Message, User};
 
 use crate::bench;
 use crate::components::composer;
 use crate::components::crop;
 use crate::components::links;
-use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_style};
+use crate::components::widgets::{close_dialogs_on_outside_click, confirm, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::chat_removal::{self, Removal};
 use crate::features::communities;
+use crate::features::lock;
 use crate::features::media::{self, viewer};
 use crate::features::new_channel;
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
@@ -38,7 +40,9 @@ use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib, video_note};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
+use accounts::Accounts;
 use scheduled::Scheduled;
+use session::{Replay, Target};
 
 const COLLAPSED_SIDEBAR_MIN_WIDTH: f64 = 0.0;
 const COLLAPSED_SIDEBAR_MAX_WIDTH: f64 = 10_000.0;
@@ -151,6 +155,18 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::NewChannel,
     },
     WindowAction {
+        name: "lock",
+        title: || gettext("Lock"),
+        accels: &["<Control>l"],
+        msg: || AppMsg::Lock,
+    },
+    WindowAction {
+        name: "add-account",
+        title: || gettext("Add Account"),
+        accels: &[],
+        msg: || AppMsg::AddAccount,
+    },
+    WindowAction {
         name: "close-chat",
         title: || gettext("Close Chat"),
         accels: &["<Control>w"],
@@ -172,7 +188,16 @@ impl AppMsg {
 }
 
 pub struct App {
+    /// Of the shown account.
     store: SharedStore,
+    accounts: Accounts,
+    /// Set from leaving an account until the next one shows.
+    switching: Option<Target>,
+    replay: Option<Replay>,
+    /// A chat to open once its account shows.
+    pending_chat: Option<i64>,
+    /// The account and chat of a notification that was clicked while the app was locked.
+    after_unlock: Option<(u32, i64)>,
     auth: Controller<AuthPage>,
     sidebar: Controller<Sidebar>,
     chat_page: Controller<ChatPage>,
@@ -200,7 +225,18 @@ pub struct App {
 
 #[derive(Debug)]
 pub enum AppMsg {
-    Td(Box<Update>),
+    /// An update of the client with this id.
+    From(i32, Box<Update>),
+    /// The state of the client that is shown from now on.
+    Replay(i32, Vec<Update>),
+    LoggedIn(u32, Box<User>),
+    AddAccount,
+    Lock,
+    Unlock(lock::Event),
+    CancelLogin,
+    /// The accounts count from 0, as Settings lists them.
+    SwitchAccount(u32),
+    ShowAccountChat(u32, i64),
     OpenChat(i64),
     /// A group with topics, as one chat.
     OpenWhole(i64),
@@ -376,6 +412,7 @@ impl Component for App {
             .launch(())
             .forward(sender.input_sender(), |out| match out {
                 AuthOutput::Toast(error) => AppMsg::Toast(error),
+                AuthOutput::Cancel => AppMsg::CancelLogin,
             });
         let sidebar = Sidebar::builder().launch(store.clone()).forward(
             sender.input_sender(),
@@ -431,8 +468,13 @@ impl Component for App {
             },
         );
 
-        let model = App {
+        let mut model = App {
             store,
+            accounts: Accounts::load(),
+            switching: None,
+            replay: None,
+            pending_chat: None,
+            after_unlock: None,
             auth,
             sidebar,
             chat_page,
@@ -490,8 +532,15 @@ impl Component for App {
         }
 
         let input = sender.input_sender().clone();
-        tdlib::spawn_receiver(move |update| input.emit(AppMsg::Td(Box::new(update))));
-        tdlib::create_client();
+        tdlib::spawn_receiver(move |client, update| {
+            input.emit(AppMsg::From(client, Box::new(update)));
+        });
+        model.start_clients();
+        let input = sender.input_sender().clone();
+        lock::watch_presence(&root, move || input.emit(AppMsg::Lock));
+        if lock::is_set() {
+            sender.input(AppMsg::Lock);
+        }
 
         ComponentParts { model, widgets }
     }
@@ -508,7 +557,54 @@ impl Component for App {
             return;
         }
         match msg {
-            AppMsg::Td(update) => self.route(*update, root, &sender),
+            AppMsg::From(client, update) => self.receive(client, *update, root, &sender),
+            AppMsg::Replay(client, updates) => self.replay(client, updates, root, &sender),
+            AppMsg::LoggedIn(id, user) => {
+                if let Some(session) = self.accounts.get(id) {
+                    session.is_saved = true;
+                    session.set_user(&user);
+                    self.accounts.save();
+                    self.show_accounts();
+                }
+            }
+            AppMsg::Lock if lock::is_set() => {
+                let input = sender.input_sender().clone();
+                lock::lock(root, move |event| input.emit(AppMsg::Unlock(event)));
+            }
+            AppMsg::Lock => sender.input(AppMsg::Toast(gettext(
+                "Set a passcode in Settings → Privacy to lock the app",
+            ))),
+            AppMsg::Unlock(event) => {
+                if matches!(event, lock::Event::LogOut) {
+                    lock::forget_passcode();
+                    self.log_out_everywhere();
+                }
+                lock::unlock(root);
+                if let Some((id, chat_id)) = self.after_unlock.take() {
+                    sender.input(AppMsg::ShowAccountChat(id, chat_id));
+                }
+            }
+            AppMsg::ShowAccountChat(id, chat_id) if lock::is_locked() => {
+                root.present();
+                self.after_unlock = Some((id, chat_id));
+            }
+            AppMsg::AddAccount => self.add_account(&sender),
+            AppMsg::CancelLogin => self.cancel_login(root, &sender),
+            AppMsg::SwitchAccount(position) => {
+                if let Some(id) = self.accounts.at(position as usize) {
+                    self.switch_account(id, &sender);
+                }
+            }
+            AppMsg::ShowAccountChat(id, chat_id) if id == self.accounts.current() => {
+                sender.input(AppMsg::ShowChat(chat_id));
+            }
+            AppMsg::ShowAccountChat(id, chat_id) => {
+                root.present();
+                if self.accounts.get(id).is_some() {
+                    self.pending_chat = Some(chat_id);
+                    self.switch_account(id, &sender);
+                }
+            }
             AppMsg::OpenChat(chat_id) if self.store.borrow().shows_topics(chat_id) => {
                 self.open_topics(chat_id, &widgets.split_view);
             }
@@ -700,7 +796,7 @@ impl Component for App {
                     sender.input(AppMsg::Toast(error));
                 }
             }
-            AppMsg::DraftSaved => close_client(),
+            AppMsg::DraftSaved => self.on_draft_saved(root, &sender),
             AppMsg::ShowArchive(is_shown) => self.sidebar.emit(SidebarMsg::ShowArchive(is_shown)),
             AppMsg::NewGroup => {
                 self.new_group.emit(NewGroupMsg::Open);
@@ -718,7 +814,16 @@ impl Component for App {
             AppMsg::ShowShortcuts => shortcuts_dialog().present(Some(root)),
             AppMsg::ShowAbout => about_dialog().present(Some(root)),
             AppMsg::LogOut => {
-                fire(tdlib_rs::functions::log_out(tdlib::client_id()));
+                let client = tdlib::client_id();
+                confirm(
+                    root,
+                    &gettext("Log Out?"),
+                    &gettext(
+                        "Telegnome forgets this account on this computer. Your chats stay in the Telegram cloud.",
+                    ),
+                    &gettext("_Log Out"),
+                    move || fire(tdlib_rs::functions::log_out(client)),
+                );
             }
             AppMsg::Quit => self.quit(&sender),
         }
@@ -728,8 +833,8 @@ impl Component for App {
 }
 
 impl App {
-    /// Stores the open chat's draft, then closes the TDLib client (`DraftSaved`) and quits
-    /// on its `Closed` state. Exiting while the client runs makes TDLib's teardown race the
+    /// Stores the open chat's draft, then closes the TDLib clients (`DraftSaved`) and quits
+    /// once all are `Closed`. Exiting while the client runs makes TDLib's teardown race the
     /// receive thread (SIGSEGV on exit). The timeout quits anyway if TDLib hangs.
     fn quit(&mut self, sender: &ComponentSender<Self>) {
         if self.is_quitting {
@@ -737,12 +842,7 @@ impl App {
         }
 
         self.is_quitting = true;
-        player::stop();
-        let chat_ids: Vec<i64> = self.removals.iter().map(|(r, _)| r.chat_id).collect();
-        for chat_id in chat_ids {
-            self.finish_removal(chat_id, sender);
-        }
-        self.chat_page.emit(ChatPageMsg::FlushDraft);
+        self.leave_account(sender);
         glib::timeout_add_local_once(QUIT_TIMEOUT, || relm4::main_application().quit());
     }
 
@@ -822,7 +922,7 @@ impl App {
         self.open_chat = Some(chat_id);
         self.dismiss_delete_toast();
         last_chat::save(chat_id);
-        relm4::main_application().withdraw_notification(&chat_id.to_string());
+        self.withdraw_notification(chat_id);
     }
 
     fn content_name(&self) -> &'static str {
@@ -888,9 +988,9 @@ impl App {
         };
         let (removal, toast) = self.removals.remove(held);
         toast.dismiss();
-        let input = sender.input_sender().clone();
+        let (input, client) = (sender.input_sender().clone(), tdlib::client_id());
         relm4::spawn_local(async move {
-            let error = removal.commit().await.err();
+            let error = removal.commit(client).await.err();
             input.emit(AppMsg::Removed {
                 chat_id,
                 error: error.map(|error| error.to_string()),
@@ -918,13 +1018,13 @@ impl App {
     fn set_authorization_state(
         &mut self,
         auth_state: AuthorizationState,
-        window: &adw::ApplicationWindow,
         sender: &ComponentSender<Self>,
     ) {
         match auth_state {
             AuthorizationState::Ready => {
                 self.is_ready = true;
-                self.sidebar.emit(SidebarMsg::Restore(last_chat::load()));
+                let chat_id = last_chat::load().filter(|_| self.pending_chat.is_none());
+                self.sidebar.emit(SidebarMsg::Restore(chat_id));
                 load_main_chat_list(sender);
                 // The answer is only their ids: each comes as an update, which the router takes.
                 relm4::spawn_local(async {
@@ -933,17 +1033,9 @@ impl App {
                     }
                 });
             }
-            AuthorizationState::Closed if self.is_quitting => {
-                relm4::main_application().quit();
-            }
-            AuthorizationState::Closed => self.reset_session(window),
             auth_state => self.auth.emit(AuthMsg::State(auth_state)),
         }
     }
-}
-
-fn close_client() {
-    fire(tdlib_rs::functions::close(tdlib::client_id()));
 }
 
 fn load_main_chat_list(sender: &ComponentSender<App>) {
@@ -1043,6 +1135,21 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     });
     window.add_action(&archived);
 
+    let account = gio::SimpleAction::new("account", Some(glib::VariantTy::UINT32));
+    let input = sender.input_sender().clone();
+    account.connect_activate(move |_, position| {
+        if let Some(position) = position.and_then(|v| v.get::<u32>()) {
+            input.emit(AppMsg::SwitchAccount(position));
+        }
+    });
+    window.add_action(&account);
+    for position in 0..settings::ACCOUNT_LIMIT {
+        app.set_accels_for_action(
+            &format!("win.account(uint32 {position})"),
+            &[&format!("<Alt>{}", position + 1)],
+        );
+    }
+
     let folder = gio::SimpleAction::new("folder", Some(glib::VariantTy::INT32));
     let input = sender.input_sender().clone();
     folder.connect_activate(move |_, position| {
@@ -1074,7 +1181,7 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
     let composer_section = adw::ShortcutsSection::new(Some(&gettext("Composer")));
 
     for action in ACTIONS.iter().filter(|a| !a.accels.is_empty()) {
-        let section = if matches!(action.name, "quit" | "shortcuts" | "settings") {
+        let section = if matches!(action.name, "quit" | "shortcuts" | "settings" | "lock") {
             &general
         } else {
             &chats
@@ -1087,6 +1194,10 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
     chats.add(adw::ShortcutsItem::new(
         &gettext("Switch Folder"),
         "<Control>1...9",
+    ));
+    general.add(adw::ShortcutsItem::new(
+        &gettext("Switch Account"),
+        "<Alt>1...4",
     ));
     chats.add(adw::ShortcutsItem::new(&gettext("Back"), "Escape"));
     chats.add(adw::ShortcutsItem::new(&gettext("Open Info"), "Right"));

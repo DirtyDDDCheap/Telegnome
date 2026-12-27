@@ -1,4 +1,6 @@
+mod accounts;
 mod appearance;
+mod data;
 mod devices;
 mod folders;
 mod notifications;
@@ -17,19 +19,24 @@ use crate::features::player;
 use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
+use accounts::Accounts;
+use data::Data;
 use devices::Devices;
 use folders::Folders;
 use notifications::Notifications;
 use privacy::Privacy;
 use profile::Profile;
 
+pub use accounts::{AccountRow, LIMIT as ACCOUNT_LIMIT};
 pub use appearance::{apply as apply_appearance, follow_system_accent};
 
 pub struct Settings {
     is_collapsed: bool,
     profile: Profile,
+    accounts: Accounts,
     notifications: Notifications,
     privacy: Privacy,
+    data: Data,
     devices: Devices,
     folders: Folders,
 }
@@ -38,6 +45,7 @@ pub struct Settings {
 pub enum SettingsMsg {
     Load,
     FoldersChanged,
+    Accounts(Vec<AccountRow>),
     SetCollapsed(bool),
     Toast(String),
     MessageStyleChanged,
@@ -107,8 +115,10 @@ impl SimpleComponent for Settings {
         let model = Settings {
             is_collapsed: false,
             profile: Profile::new(store.clone(), toast.clone()),
+            accounts: Accounts::new(),
             notifications: Notifications::new(toast.clone()),
             privacy: Privacy::new(store.clone(), root.clone(), toast.clone()),
+            data: Data::new(&root, toast.clone()),
             devices: Devices::new(toast.clone()),
             folders: Folders::new(store.clone(), toast.clone()),
         };
@@ -116,6 +126,7 @@ impl SimpleComponent for Settings {
         let widgets = view_output!();
 
         widgets.page.add(model.profile.widget());
+        widgets.page.add(model.accounts.widget());
         widgets.page.add(&appearance::group(&store, &toast));
 
         let navigation = widgets.navigation.clone();
@@ -130,6 +141,11 @@ impl SimpleComponent for Settings {
                 "ggram-lock-symbolic",
                 gettext("Privacy"),
                 model.privacy.page().clone(),
+            ),
+            (
+                "ggram-storage-symbolic",
+                gettext("Data and Storage"),
+                model.data.page().clone(),
             ),
             (
                 "ggram-device-symbolic",
@@ -161,10 +177,12 @@ impl SimpleComponent for Settings {
                 self.profile.load();
                 self.notifications.load();
                 self.privacy.load();
+                self.data.load();
                 self.devices.load();
                 self.folders.load();
             }
             SettingsMsg::FoldersChanged => self.folders.rebuild(),
+            SettingsMsg::Accounts(rows) => self.accounts.show(rows),
             SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
             SettingsMsg::Toast(text) => {
                 let _ = sender.output(SettingsOutput::Toast(text));

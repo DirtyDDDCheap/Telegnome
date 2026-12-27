@@ -140,6 +140,8 @@ pub enum ChatPageMsg {
     Td(Box<Update>),
     /// Quitting: store the draft and finish a pending deletion, then answer with `DraftSaved`.
     FlushDraft,
+    /// Another account comes next: the same, and nothing of this one stays open.
+    Leave,
     /// Title, status, typing or read state of a chat changed in the store.
     ChatChanged(i64),
     History(Box<HistoryOutput>),
@@ -604,6 +606,11 @@ impl Component for ChatPage {
                 if self.chat_id.is_some() && self.person_id.is_none() {
                     self.composer.emit(ComposerMsg::Record);
                 }
+            }
+            ChatPageMsg::Leave => {
+                self.history.emit(HistoryMsg::FlushDelete);
+                self.leave_all();
+                self.composer.emit(ComposerMsg::FlushDraft);
             }
             ChatPageMsg::FlushDraft => {
                 self.history.emit(HistoryMsg::FlushDelete);

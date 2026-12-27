@@ -28,7 +28,7 @@ impl App {
         }
         match update {
             Update::AuthorizationState(u) => {
-                self.set_authorization_state(u.authorization_state, window, sender)
+                self.set_authorization_state(u.authorization_state, sender)
             }
             Update::ConnectionState(u) => self
                 .sidebar

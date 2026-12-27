@@ -1,5 +1,6 @@
 pub mod animation;
 pub mod camera;
+pub mod database;
 pub mod day_range;
 pub mod emoji;
 pub mod fonts;

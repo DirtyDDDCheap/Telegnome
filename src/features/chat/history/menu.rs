@@ -9,7 +9,7 @@ use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
 use crate::features::media::MediaKind;
-use crate::features::transcript;
+use crate::features::{transcript, translate};
 
 /// The message a menu opened on.
 pub struct Clicked {
@@ -34,6 +34,7 @@ const ENTRIES: &[EntryOf] = &[
     save_gif,
     transcribe,
     copy_transcript,
+    translate,
     pin,
     forward,
     profile,
@@ -144,6 +145,10 @@ fn save_gif(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
 
 fn transcribe(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     transcript::menu_entry(row)
+}
+
+fn translate(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    translate::menu_entry(row)
 }
 
 fn copy_transcript(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
@@ -265,6 +270,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "transcribe",
         msg: HistoryMsg::Transcribe,
+    },
+    IdAction {
+        name: "translate",
+        msg: HistoryMsg::Translate,
     },
     IdAction {
         name: "copy-transcript",

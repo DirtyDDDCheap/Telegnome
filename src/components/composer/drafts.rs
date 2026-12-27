@@ -2,8 +2,6 @@ use tdlib_rs::enums::{self, DraftMessageContent, InputMessageReplyTo, MessageTop
 use tdlib_rs::functions;
 use tdlib_rs::types::{DraftMessage, DraftMessageContentText, Error, FormattedText};
 
-use crate::libs::tdlib;
-
 pub enum DraftChange {
     Clear,
     Set {
@@ -76,8 +74,8 @@ pub async fn store_draft(
     chat_id: i64,
     topic: Option<MessageTopic>,
     change: DraftChange,
+    id: i32,
 ) -> Result<(), Error> {
-    let id = tdlib::client_id();
     let draft = match change {
         DraftChange::Clear => None,
         DraftChange::Set { text, reply_to } => Some(DraftMessage {

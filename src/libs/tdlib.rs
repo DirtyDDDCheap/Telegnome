@@ -2,6 +2,7 @@ use gettextrs::gettext;
 use std::fmt;
 use std::future::Future;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use relm4::gtk::glib;
 use tdlib_rs::enums::{OptionValue, Update};
@@ -59,9 +60,29 @@ impl fmt::Display for TdError {
                 )
             }
             TdError::Unauthorized => write!(f, "{}", gettext("Not authorized")),
-            TdError::Other { message, .. } => write!(f, "{message}"),
+            TdError::Other { message, .. } => {
+                write!(f, "{}", explain(message).unwrap_or_else(|| message.clone()))
+            }
         }
     }
+}
+
+/// Telegram's errors are names for developers; these are the ones that a user can cause.
+fn explain(message: &str) -> Option<String> {
+    Some(match message {
+        "PASSWORD_HASH_INVALID" => gettext("Invalid password"),
+        "CODE_INVALID" | "EMAIL_CODE_INVALID" | "PHONE_CODE_INVALID" => gettext("Invalid code"),
+        "CODE_EXPIRED"
+        | "EMAIL_HASH_EXPIRED"
+        | "PASSWORD_RECOVERY_EXPIRED"
+        | "PHONE_CODE_EXPIRED" => gettext("The code has expired"),
+        "EMAIL_INVALID" => gettext("Invalid email address"),
+        "PHONE_NUMBER_INVALID" => gettext("Invalid phone number"),
+        "PASSWORD_TOO_FRESH" | "SESSION_TOO_FRESH" => {
+            gettext("This device logged in too recently, try again later")
+        }
+        _ => return None,
+    })
 }
 
 pub async fn call<T>(
@@ -105,35 +126,51 @@ pub async fn option_integer(name: &str) -> Option<i64> {
     }
 }
 
+/// The clients of all accounts.
+static CLIENTS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
 static CLIENT_ID: AtomicI32 = AtomicI32::new(-1);
 
 pub fn client_id() -> i32 {
     CLIENT_ID.load(Ordering::Relaxed)
 }
 
-/// Creates a TDLib client and sends the first request, which starts its update stream.
-pub fn create_client() {
-    let id = tdlib_rs::create_client();
+/// The client whose account is shown: requests go to it.
+pub fn set_client(id: i32) {
     CLIENT_ID.store(id, Ordering::Relaxed);
+}
 
+/// Creates a TDLib client and sends the first request, which starts its update stream.
+pub fn create_client() -> i32 {
+    let id = tdlib_rs::create_client();
+    known_clients().push(id);
     relm4::spawn(async move {
         let _ = tdlib_rs::functions::set_log_verbosity_level(1, id).await;
     });
+    id
+}
+
+/// The client is closed.
+pub fn forget_client(id: i32) {
+    known_clients().retain(|known| *known != id);
+}
+
+pub fn clients() -> Vec<i32> {
+    known_clients().clone()
+}
+
+fn known_clients() -> std::sync::MutexGuard<'static, Vec<i32>> {
+    CLIENTS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Runs `tdlib_rs::receive` on its own thread. It also resolves pending request futures.
-pub fn spawn_receiver(on_update: impl Fn(Update) + Send + 'static) {
+/// `on_update` is told whose client an update is from.
+pub fn spawn_receiver(on_update: impl Fn(i32, Update) + Send + 'static) {
     std::thread::spawn(move || {
         loop {
-            let Some((update, id)) = tdlib_rs::receive() else {
-                continue;
-            };
-
-            if id != client_id() {
-                continue;
+            if let Some((update, id)) = tdlib_rs::receive() {
+                on_update(id, update);
             }
-
-            on_update(update);
         }
     });
 }

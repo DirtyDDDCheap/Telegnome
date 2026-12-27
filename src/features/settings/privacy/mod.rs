@@ -1,6 +1,7 @@
 mod lists;
 mod rule_page;
 mod rules;
+mod two_step;
 
 use std::future::Future;
 
@@ -15,8 +16,9 @@ use tdlib_rs::types::{
 
 use self::rule_page::Setting;
 use self::rules::Rules;
-use super::{RowGroup, SettingsMsg, toast_error};
+use super::{RowGroup, SettingsMsg, section_page, toast_error};
 use crate::components::widgets::confirm;
+use crate::features::lock;
 use crate::libs::tdlib::{self, TdError, call, option_bool};
 use crate::modules::store::SharedStore;
 
@@ -83,6 +85,8 @@ impl Privacy {
         websites.connect_activated(move |_| lists::open_websites(&opener));
         self.security.replace(vec![
             blocked.upcast(),
+            context.passcode_row().upcast(),
+            context.two_step_row().upcast(),
             context.auto_delete_row().upcast(),
             websites.upcast(),
         ]);
@@ -160,6 +164,36 @@ impl Context {
                 Ok(_) => {}
                 Err(error) => context.toast_error(&error),
             }
+        });
+        row
+    }
+
+    fn passcode_row(&self) -> adw::ActionRow {
+        let title = gettext("Passcode Lock");
+        let row = value_row(&title);
+        row.set_subtitle(&on_or_off(lock::is_set()));
+        let navigation = self.navigation.clone();
+        row.connect_activated(move |row| {
+            let row = row.clone();
+            let content = lock::settings_page(move || row.set_subtitle(&on_or_off(lock::is_set())));
+            navigation.push(&section_page(&title, &content));
+        });
+        row
+    }
+
+    fn two_step_row(&self) -> adw::ActionRow {
+        let row = value_row(&gettext("Two-Step Verification"));
+        let (context, loaded) = (self.clone(), row.clone());
+        relm4::spawn_local(async move {
+            match two_step::is_on().await {
+                Ok(is_on) => loaded.set_subtitle(&on_or_off(is_on)),
+                Err(error) => context.toast_error(&error),
+            }
+        });
+        let context = self.clone();
+        row.connect_activated(move |row| {
+            let row = row.clone();
+            two_step::open(&context, move |is_on| row.set_subtitle(&on_or_off(is_on)));
         });
         row
     }
@@ -384,6 +418,10 @@ fn value_row(title: &str) -> adw::ActionRow {
         .build();
     row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
     row
+}
+
+fn on_or_off(is_on: bool) -> String {
+    if is_on { gettext("On") } else { gettext("Off") }
 }
 
 fn auto_delete_label(days: i32) -> String {

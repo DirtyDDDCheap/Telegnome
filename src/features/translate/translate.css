@@ -1,0 +1,10 @@
+.translate-text {
+  padding: 12px;
+}
+
+.translate-more {
+  margin: 0 -6px -6px;
+  padding: 2px 6px;
+  min-height: 0;
+  color: var(--accent);
+}
