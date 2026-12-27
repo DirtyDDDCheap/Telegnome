@@ -42,7 +42,10 @@ impl Composer {
 
     /// Follows the message whose keyboard the chat shows.
     pub(super) fn check_markup(&mut self, sender: &ComponentSender<Self>) {
-        let Some(chat_id) = self.chat_id.filter(|_| self.thread.is_none()) else {
+        let Some(chat_id) = self
+            .chat_id
+            .filter(|_| self.thread.is_none() && !self.is_schedule)
+        else {
             return;
         };
         let message_id = {
@@ -120,6 +123,9 @@ impl Composer {
     }
 
     pub(super) fn placeholder(&self) -> String {
+        if self.is_schedule {
+            return gettext("Schedule a message");
+        }
         self.keyboard
             .as_ref()
             .map(|keyboard| keyboard.placeholder.clone())

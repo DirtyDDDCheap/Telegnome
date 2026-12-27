@@ -72,6 +72,10 @@ impl Store {
                 chat.positions = u.positions;
                 Some(u.chat_id)
             }
+            Update::ChatHasScheduledMessages(u) => {
+                self.chats.get_mut(&u.chat_id)?.has_scheduled_messages = u.has_scheduled_messages;
+                Some(u.chat_id)
+            }
             Update::ChatPosition(u) => {
                 let chat = self.chats.get_mut(&u.chat_id)?;
                 set_position(chat, u.position);
@@ -662,6 +666,18 @@ fn action_verb(action: &ChatAction) -> String {
     }
 }
 impl Store {
+    /// The person shares when exactly they are online.
+    pub fn knows_online(&self, chat: &Chat) -> bool {
+        let ChatType::Private(t) = &chat.r#type else {
+            return false;
+        };
+        !self.is_saved_messages(chat)
+            && self
+                .users
+                .get(&t.user_id)
+                .is_some_and(|u| matches!(u.status, UserStatus::Online(_) | UserStatus::Offline(_)))
+    }
+
     pub fn is_saved_messages(&self, chat: &Chat) -> bool {
         chat.id == self.my_id && self.my_id != 0
     }

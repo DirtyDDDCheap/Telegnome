@@ -25,6 +25,8 @@ impl HistorySource {
 pub(super) struct Feed {
     pub(super) chat_id: i64,
     pub(super) thread_id: Option<i64>,
+    /// The messages that wait for their time, which come all at once.
+    pub(super) is_schedule: bool,
 }
 
 /// Page from `from_message_id`; a negative `offset` reaches newer messages.
@@ -36,7 +38,15 @@ pub(super) fn request_history(
     only_local: bool,
     into_cmd: impl FnOnce(i64, Vec<Message>) -> HistoryCmd + Send + 'static,
 ) {
-    let Feed { chat_id, thread_id } = feed;
+    let Feed {
+        chat_id,
+        thread_id,
+        is_schedule,
+    } = feed;
+    if is_schedule && (from_message_id != 0 || bench::is_enabled()) {
+        sender.spawn_oneshot_command(move || into_cmd(chat_id, Vec::new()));
+        return;
+    }
     #[cfg(feature = "bench")]
     if HistorySource::current() == HistorySource::Synthetic {
         let page = bench::history_page(chat_id, from_message_id, offset, PAGE_SIZE);
@@ -56,6 +66,7 @@ pub(super) fn request_history(
                 )
                 .await
             }
+            None if is_schedule => functions::get_chat_scheduled_messages(chat_id, id).await,
             None => {
                 functions::get_chat_history(chat_id, from, offset, PAGE_SIZE, only_local, id).await
             }

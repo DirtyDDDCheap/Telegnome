@@ -23,6 +23,8 @@ pub struct Header {
     chat_id: Option<i64>,
     /// The header is that of a post's comments.
     thread: Option<Arc<Thread>>,
+    /// Or that of the messages which wait for their time.
+    is_schedule: bool,
     title: String,
     subtitle: String,
     /// The subtitle is a typing status: it ends with the animated dots.
@@ -41,6 +43,7 @@ pub struct Header {
 pub enum HeaderMsg {
     Open(i64),
     OpenThread(Arc<Thread>),
+    OpenSchedule(i64),
     Close,
     /// Title, status, typing or photo of the chat changed in the store.
     ChatChanged,
@@ -53,11 +56,15 @@ pub enum HeaderMsg {
     SearchToggled(bool),
     Menu,
     ToggleMute,
+    Schedule,
+    ClearSchedule,
 }
 
 #[derive(Debug)]
 pub enum HeaderOutput {
     Back,
+    Schedule,
+    ClearSchedule,
     /// The profile button: the page shows its side panel or the profile as a page.
     Profile,
     SearchToggled(bool),
@@ -189,7 +196,7 @@ impl Component for Header {
                 set_tooltip_text: Some(&gettext("Search in Chat")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Search in Chat"))],
                 #[watch]
-                set_visible: model.chat_id.is_some() && model.thread.is_none(),
+                set_visible: model.chat_id.is_some() && !model.is_part(),
                 #[watch]
                 set_active: model.is_searching,
                 connect_toggled[sender] => move |button| {
@@ -208,6 +215,7 @@ impl Component for Header {
             store,
             chat_id: None,
             thread: None,
+            is_schedule: false,
             title: String::new(),
             subtitle: String::new(),
             is_typing: false,
@@ -241,7 +249,13 @@ impl Component for Header {
                 self.thread = Some(thread);
                 self.refresh(&sender);
             }
+            HeaderMsg::OpenSchedule(chat_id) => {
+                self.chat_id = Some(chat_id);
+                self.is_schedule = true;
+                self.refresh(&sender);
+            }
             HeaderMsg::Close => {
+                self.is_schedule = false;
                 self.chat_id = None;
                 self.thread = None;
                 self.title.clear();
@@ -258,6 +272,12 @@ impl Component for Header {
             HeaderMsg::Profile => {
                 let _ = sender.output(HeaderOutput::Profile);
             }
+            HeaderMsg::Schedule => {
+                let _ = sender.output(HeaderOutput::Schedule);
+            }
+            HeaderMsg::ClearSchedule => {
+                let _ = sender.output(HeaderOutput::ClearSchedule);
+            }
             HeaderMsg::Back => {
                 let _ = sender.output(HeaderOutput::Back);
             }
@@ -272,6 +292,11 @@ impl Component for Header {
 }
 
 impl Header {
+    /// Only some of the chat's messages are shown.
+    fn is_part(&self) -> bool {
+        self.thread.is_some() || self.is_schedule
+    }
+
     fn refresh(&mut self, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
         let shown_id = self.thread.as_ref().map(|thread| thread.channel_id);
@@ -284,7 +309,7 @@ impl Header {
 
         self.title = store.display_title(chat);
         let identity = store.identity(chat, false);
-        self.badge.set(identity.filter(|_| self.thread.is_none()));
+        self.badge.set(identity.filter(|_| !self.is_part()));
         let activity = store.chat_activity(chat);
         self.is_typing = activity.is_some();
         self.is_accented = self.is_typing || store.is_online(chat);
@@ -292,6 +317,16 @@ impl Header {
         let sender = sender.clone();
         self.avatar = store::chat_photo(chat)
             .and_then(|file| avatar::get(file, move || sender.input(HeaderMsg::ChatChanged)));
+        if self.is_schedule {
+            self.is_typing = false;
+            self.is_accented = false;
+            self.subtitle = std::mem::take(&mut self.title);
+            self.title = if store.is_saved_messages(chat) {
+                gettext("Reminders")
+            } else {
+                gettext("Scheduled Messages")
+            };
+        }
         if let Some(thread) = &self.thread {
             self.is_typing = false;
             self.is_accented = false;
@@ -324,7 +359,14 @@ impl Header {
             entry(mute, "header.mute"),
             entry(gettext("Close Chat"), "win.close-chat"),
         ];
-        if self.thread.is_none() {
+        if chat.has_scheduled_messages && !self.is_part() {
+            let label = gettext("Scheduled Messages");
+            entries.insert(2, entry(label, "header.schedule"));
+        }
+        if self.is_schedule {
+            entries.push(entry(gettext("Clear All"), "header.delete"));
+        }
+        if !self.is_part() {
             entries.extend(chat_removal::menu_entries(&store, chat));
         }
         drop(store);
@@ -366,9 +408,9 @@ impl Header {
         });
     }
 
-    /// Comments show their channel's name below the title.
+    /// A part of a chat shows the chat's name below the title.
     fn avatar_name(&self) -> &str {
-        if self.thread.is_some() {
+        if self.is_part() {
             &self.subtitle
         } else {
             &self.title
@@ -403,5 +445,13 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     PlainAction {
         name: "mute",
         msg: || HeaderMsg::ToggleMute,
+    },
+    PlainAction {
+        name: "schedule",
+        msg: || HeaderMsg::Schedule,
+    },
+    PlainAction {
+        name: "delete",
+        msg: || HeaderMsg::ClearSchedule,
     },
 ];

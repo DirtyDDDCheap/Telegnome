@@ -54,6 +54,8 @@ pub struct ChatPage {
     chat_id: Option<i64>,
     /// The comments shown instead of all of the chat, which is their discussion group then.
     thread: Option<Arc<Thread>>,
+    /// Only the messages are shown that wait for their time.
+    is_schedule: bool,
     /// Whose profile covers the chat.
     person_id: Option<i64>,
     person: Controller<Profile>,
@@ -106,6 +108,8 @@ pub enum ChatPageMsg {
     Person(ProfileOutput),
     /// The header's profile button.
     OpenProfile,
+    OpenSchedule,
+    ClearSchedule,
     TogglePicker,
     CanWrite(bool),
     /// The window got too narrow for the picker's panel, or wide enough.
@@ -277,6 +281,7 @@ impl Component for ChatPage {
                     ComposerOutput::StepReply { from, is_older } => {
                         ChatPageMsg::StepReply { from, is_older }
                     }
+                    ComposerOutput::OpenSchedule => ChatPageMsg::OpenSchedule,
                     ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
                     ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
                     ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
@@ -303,6 +308,8 @@ impl Component for ChatPage {
                 .launch(store.clone())
                 .forward(sender.input_sender(), |output| match output {
                     HeaderOutput::Back => ChatPageMsg::Back,
+                    HeaderOutput::Schedule => ChatPageMsg::OpenSchedule,
+                    HeaderOutput::ClearSchedule => ChatPageMsg::ClearSchedule,
                     HeaderOutput::Profile => ChatPageMsg::OpenProfile,
                     HeaderOutput::SearchToggled(is_searching) => {
                         ChatPageMsg::SearchToggled(is_searching)
@@ -349,6 +356,7 @@ impl Component for ChatPage {
             store,
             chat_id: None,
             thread: None,
+            is_schedule: false,
             person_id: None,
             person,
             trail: Vec::new(),
@@ -469,6 +477,12 @@ impl Component for ChatPage {
                     self.visit(Place::Profile(chat_id), &sender);
                 }
             }
+            ChatPageMsg::OpenSchedule => {
+                if let Some(chat_id) = self.chat_id {
+                    self.visit(Place::Schedule(chat_id), &sender);
+                }
+            }
+            ChatPageMsg::ClearSchedule => self.history.emit(HistoryMsg::ClearSchedule),
             ChatPageMsg::TogglePicker => {
                 self.wants_picker = !self.panel.shows_sidebar();
                 let wants_picker = self.wants_picker;
@@ -611,6 +625,7 @@ impl ChatPage {
                 chat_id: thread.channel_id,
                 message_id: thread.post_id,
             }),
+            None if self.is_schedule => self.chat_id.map(Place::Schedule),
             None => self.chat_id.map(Place::Chat),
         }
     }
@@ -645,6 +660,12 @@ impl ChatPage {
             return;
         }
 
+        if let Place::Schedule(chat_id) = place {
+            self.visit = None;
+            self.open_schedule(chat_id, visit);
+            return;
+        }
+
         self.visit = Some(visit);
         match place {
             // The list has it open already and would not answer.
@@ -659,7 +680,7 @@ impl ChatPage {
                 let thread = Thread::load(chat_id, message_id).await;
                 ChatPageCmd::Thread(place, thread.map(Arc::new))
             }),
-            Place::Profile(_) => {}
+            Place::Schedule(_) | Place::Profile(_) => {}
         }
     }
 
@@ -671,7 +692,7 @@ impl ChatPage {
         self.person.emit(match chat_id {
             Some(chat_id) => ProfileMsg::Open {
                 chat_id,
-                can_search: self.chat_id == Some(chat_id) && self.thread.is_none(),
+                can_search: self.chat_id == Some(chat_id) && !self.is_part(),
             },
             None => ProfileMsg::Close,
         });
@@ -725,6 +746,23 @@ impl ChatPage {
         self.history.emit(HistoryMsg::OpenThread(thread));
     }
 
+    /// Only a part of the chat's messages is shown, without its search.
+    fn is_part(&self) -> bool {
+        self.thread.is_some() || self.is_schedule
+    }
+
+    fn open_schedule(&mut self, chat_id: i64, visit: Visit) {
+        self.show_person(None);
+        self.close();
+        self.trail = visit.trail;
+        self.chat_id = Some(chat_id);
+        self.is_schedule = true;
+        self.header.emit(HeaderMsg::OpenSchedule(chat_id));
+        self.composer.emit(ComposerMsg::OpenSchedule(chat_id));
+        tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
+        self.history.emit(HistoryMsg::OpenSchedule(chat_id));
+    }
+
     fn leave_all(&mut self) {
         self.close();
         self.show_person(None);
@@ -739,6 +777,7 @@ impl ChatPage {
         };
 
         self.thread = None;
+        self.is_schedule = false;
         self.composer.emit(ComposerMsg::Close);
         tdlib::fire(functions::close_chat(chat_id, tdlib::client_id()));
         self.pinned.emit(PinnedMsg::Close);
@@ -837,8 +876,8 @@ impl ChatPage {
     }
 
     fn search(&mut self, sender: &ComponentSender<Self>) {
-        // Comments can't be searched, and another person's profile isn't this chat.
-        if self.thread.is_some() || self.person_id.is_some_and(|id| self.chat_id != Some(id)) {
+        // Another person's profile isn't this chat.
+        if self.is_part() || self.person_id.is_some_and(|id| self.chat_id != Some(id)) {
             return;
         }
         if self.person_id.is_some() {

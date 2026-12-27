@@ -10,10 +10,12 @@ use relm4::{adw, gtk};
 use super::attach::{self, ALBUM_MAX, Attachments, is_photo};
 use super::caption::Caption;
 use super::paste;
+use super::send_menu::{self, Ways};
 use crate::components::crop::{self, Crop, Purpose};
 use crate::components::widgets::KEEP_OPEN_CLASS;
 use crate::features::media;
 use crate::libs::format::format_file_size;
+use crate::modules::delivery::Delivery;
 
 /// Twice the largest tile, so it stays sharp on HiDPI screens.
 const DECODE_MAX: (i32, i32) = (720, 560);
@@ -49,7 +51,8 @@ struct Item {
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     paths: Vec<PathBuf>,
-    on_send: impl Fn(Attachments) + 'static,
+    ways: Option<Ways>,
+    on_send: impl Fn(Attachments, Delivery) + 'static,
 ) {
     let vertical = |spacing| gtk::Box::new(gtk::Orientation::Vertical, spacing);
     let page = vertical(12);
@@ -154,10 +157,15 @@ pub fn present(
     dialog.add_controller(paste_shortcut(&preview));
 
     let sending = preview.clone();
-    send.connect_clicked(move |_| {
-        on_send(sending.attachments());
+    let on_send = Rc::new(move |delivery| {
+        on_send(sending.attachments(), delivery);
         sending.close();
     });
+    send_menu::install(&send, move || ways, {
+        let on_send = on_send.clone();
+        move |delivery| on_send(delivery)
+    });
+    send.connect_clicked(move |_| on_send(Delivery::Now));
 
     preview.add(paths);
     dialog.present(Some(parent));

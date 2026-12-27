@@ -14,6 +14,7 @@ pub mod player;
 pub mod profile;
 pub mod reactions;
 pub mod readers;
+pub mod schedule;
 pub mod settings;
 pub mod sidebar;
 pub mod telegram_link;

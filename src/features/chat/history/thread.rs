@@ -88,6 +88,7 @@ impl MessageHistory {
 
     pub(super) fn is_shown_here(&self, message: &Message) -> bool {
         self.chat_id == Some(message.chat_id)
+            && self.is_schedule == message.scheduling_state.is_some()
             && self
                 .thread
                 .as_ref()
@@ -123,7 +124,7 @@ impl MessageHistory {
     }
 
     pub(super) fn mark_read(&self, message_ids: Vec<i64>) {
-        let Some(chat_id) = self.chat_id else {
+        let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) else {
             return;
         };
         let source = self

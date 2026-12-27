@@ -75,6 +75,10 @@ Rules:
 | `src/features/bot/` | What bots add to a chat: the buttons under a message (`inline_keyboard.rs`, `press.rs` answers a press), the keyboard below the message box (`reply_keyboard.rs`), commands, and `Gate` (Start, Restart, Unblock in place of the message box) | — |
 | `src/features/telegram_link/` | Where a `t.me` or `tg:` link leads inside the app (`resolve`), and the question before joining by an invite link | — |
 | `src/components/composer/suggestions.rs`, `bots.rs` | The list above the message box while a /command or @name is typed; the message box's side of `features/bot` | — |
+| `src/features/schedule/`, `src/modules/delivery.rs` | When a message goes out: the dialog for the time, how a time reads in the chat, and `Delivery` (now, silent, later), which every send of the composer takes (`take_options`) | — |
+| `src/components/composer/send_menu.rs` | The menu of a send button (right click, long press, Menu key): without sound, later, when online | — |
+| `src/features/chat/history/schedule.rs` | The scheduled messages of a chat as a page of their own (`Place::Schedule`); `is_schedule` in the page, header, history and composer | — |
+| `src/app/scheduled.rs` | A notification when a scheduled message went out: Telegram only deletes it and sends the real one | — |
 | `src/components/spoiler.rs` | Grain over hidden texts (`EmojiLabel::hide`) and pictures (`bubble_media.rs`), and what the user uncovered in the open chat. Previews get `rich_text::without_spoilers` | — |
 | `src/features/chat_removal/` | Clear History, Delete Chat and Leave for any chat menu: `menu_entries`, the `removal.*` actions of the window with their questions, and `Removal`, which `App` holds until its Undo toast is gone | — |
 | `src/features/sidebar/quick_switcher.rs` | Ctrl+K: a dialog that opens a chat by a few letters of its name; the last opened and the most used chats while nothing is typed. Shares the search requests and rows of `global_search` | — |

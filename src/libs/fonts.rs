@@ -1,4 +1,4 @@
-//! The fonts chosen on the desktop.
+//! The fonts and the clock chosen on the desktop.
 
 use std::cell::RefCell;
 
@@ -7,6 +7,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{self, gdk, gio, glib, pango};
 
 use crate::STYLE_PRIORITY;
+use crate::libs::format;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -14,6 +15,7 @@ const SETTINGS_INTERFACE: &str = "org.freedesktop.portal.Settings";
 const NAMESPACE: &str = "org.gnome.desktop.interface";
 const INTERFACE_FONT: &str = "font-name";
 const MONOSPACE_FONT: &str = "monospace-font-name";
+const CLOCK_FORMAT: &str = "clock-format";
 const TIMEOUT_MS: i32 = 1000;
 
 thread_local! {
@@ -42,7 +44,7 @@ pub fn follow_desktop() {
         return;
     };
 
-    for key in [INTERFACE_FONT, MONOSPACE_FONT] {
+    for key in [INTERFACE_FONT, MONOSPACE_FONT, CLOCK_FORMAT] {
         let reply = portal.call_sync(
             "Read",
             Some(&(NAMESPACE, key).to_variant()),
@@ -51,37 +53,37 @@ pub fn follow_desktop() {
             gio::Cancellable::NONE,
         );
         if let Ok(reply) = reply {
-            use_font(key, reply.child_value(0));
+            use_setting(key, reply.child_value(0));
         }
     }
 
     portal.connect_g_signal(None, |_, _, signal, values| {
         if signal == "SettingChanged" && values.child_value(0).str() == Some(NAMESPACE) {
             let key = values.child_value(1);
-            use_font(key.str().unwrap_or_default(), values.child_value(2));
+            use_setting(key.str().unwrap_or_default(), values.child_value(2));
         }
     });
-    // The signal stops with the proxy, and the fonts are followed until the app quits.
+    // The signal stops with the proxy, and the settings are followed until the app quits.
     std::mem::forget(portal);
 }
 
 /// `Read` wraps the value in one variant more than the signal does.
-fn use_font(key: &str, mut value: glib::Variant) {
+fn use_setting(key: &str, mut value: glib::Variant) {
     while value.is_type(glib::VariantTy::VARIANT) {
         value = value.child_value(0);
     }
-    let Some(font) = value.str() else {
+    let Some(value) = value.str() else {
         return;
     };
 
     match key {
         INTERFACE_FONT => {
             if let Some(settings) = gtk::Settings::default() {
-                settings.set_gtk_font_name(Some(font));
+                settings.set_gtk_font_name(Some(value));
             }
         }
         MONOSPACE_FONT => {
-            let Some(family) = family_of(font) else {
+            let Some(family) = family_of(value) else {
                 return;
             };
             let name = family.replace(['"', '\\'], "");
@@ -92,6 +94,7 @@ fn use_font(key: &str, mut value: glib::Variant) {
             });
             MONOSPACE_FAMILY.set(Some(family));
         }
+        CLOCK_FORMAT => format::use_12_hours(value == "12h"),
         _ => {}
     }
 }

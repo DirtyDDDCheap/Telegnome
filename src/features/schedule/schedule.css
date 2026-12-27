@@ -1,0 +1,17 @@
+.schedule-form calendar {
+  border: none;
+  background: none;
+}
+
+.schedule-form calendar > header {
+  border: none;
+}
+
+/* Looks the same for both halves of the day: neither is "on". */
+.schedule-form button.half-day,
+.schedule-form button.half-day:checked {
+  min-width: 28px;
+  padding: 0 8px;
+  color: inherit;
+  background-color: var(--hover);
+}

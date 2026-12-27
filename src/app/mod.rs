@@ -1,6 +1,7 @@
 mod last_chat;
 mod notifications;
 mod router;
+mod scheduled;
 mod session;
 mod sidebar_resize;
 
@@ -13,6 +14,7 @@ use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
 };
 use tdlib_rs::enums::{AuthorizationState, Update};
+use tdlib_rs::types::Message;
 
 use crate::bench;
 use crate::components::composer;
@@ -33,6 +35,7 @@ use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
+use scheduled::Scheduled;
 
 const COLLAPSED_SIDEBAR_MIN_WIDTH: f64 = 0.0;
 const COLLAPSED_SIDEBAR_MAX_WIDTH: f64 = 10_000.0;
@@ -183,6 +186,7 @@ pub struct App {
     delete_toast: Option<adw::Toast>,
     /// The chats that go once their toasts are gone.
     removals: Vec<(Removal, adw::Toast)>,
+    scheduled: Scheduled,
 }
 
 #[derive(Debug)]
@@ -202,6 +206,8 @@ pub enum AppMsg {
     /// The startup chat: opened without leaving the list on narrow windows.
     RestoreChat(i64),
     ChatsLoaded,
+    /// The scheduled messages of a chat.
+    Scheduled(Vec<Message>),
     ShowChat(i64),
     /// A link that leads to something inside Telegram.
     TelegramLink(String),
@@ -403,6 +409,7 @@ impl Component for App {
             open_chat: None,
             delete_toast: None,
             removals: Vec::new(),
+            scheduled: Scheduled::new(),
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
@@ -585,6 +592,11 @@ impl Component for App {
                         Err(error) => AppMsg::Toast(error),
                     });
                 });
+            }
+            AppMsg::Scheduled(messages) => {
+                messages
+                    .iter()
+                    .for_each(|message| self.remember_scheduled(message));
             }
             AppMsg::Record if self.is_chat_seen(&widgets.split_view) => {
                 self.chat_page.emit(ChatPageMsg::Record);

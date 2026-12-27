@@ -6,6 +6,7 @@ use tdlib_rs::types::{MessageInteractionInfo, MessageReplyToMessage, UpdateMessa
 
 use super::paging::{group_rows, splice_rows};
 use super::*;
+use crate::features::schedule;
 use crate::modules::markup;
 use crate::modules::message_body::MessageBody;
 use crate::modules::permissions::is_channel;
@@ -55,6 +56,10 @@ impl MessageHistory {
 
     pub(super) fn append_message(&mut self, message: &Message, sender: &ComponentSender<Self>) {
         if !self.is_shown_here(message) {
+            return;
+        }
+        if self.is_schedule {
+            self.insert_scheduled(message, sender);
             return;
         }
         self.newest_comment_id = self.newest_comment_id.max(message.id);
@@ -259,6 +264,26 @@ impl MessageHistory {
         };
         let shows_author = chat.is_some_and(store::is_group) && !message.is_outgoing;
         let photo = store.sender_photo(&message.sender_id).cloned();
+        let scheduled = message.scheduling_state.clone();
+        let (date_unix, day, time) = match &scheduled {
+            Some(state) => (
+                schedule::send_date(state),
+                schedule::day_label(state),
+                schedule::time_label(state),
+            ),
+            None => (
+                message.date,
+                format::format_day(message.date),
+                format::format_time(message.date),
+            ),
+        };
+        let is_sent = scheduled.is_none();
+        let receipt = match chat {
+            Some(chat) if is_sent || message.sending_state.is_some() => {
+                message_body::receipt(chat, message)
+            }
+            _ => "",
+        };
 
         let mut row = MessageRow {
             id: message.id,
@@ -285,15 +310,16 @@ impl MessageHistory {
             album: None,
             is_hidden: false,
             formatted: None,
-            date_unix: message.date,
-            day: format::format_day(message.date),
-            time: format::format_time(message.date),
+            date_unix,
+            day,
+            time,
+            scheduled,
             is_edited: message.edit_date > 0,
             is_pinned: message.is_pinned,
-            can_pin: chat.is_some_and(|chat| store.can_pin(chat)),
-            can_reply: chat.is_some_and(|chat| !store.is_read_only(chat)),
-            can_forward: chat.is_some_and(|chat| !chat.has_protected_content),
-            receipt: chat.map_or("", |chat| message_body::receipt(chat, message)),
+            can_pin: is_sent && chat.is_some_and(|chat| store.can_pin(chat)),
+            can_reply: is_sent && chat.is_some_and(|chat| !store.is_read_only(chat)),
+            can_forward: is_sent && chat.is_some_and(|chat| !chat.has_protected_content),
+            receipt,
             starts_day: true,
             starts_group: true,
             ends_group: true,
@@ -305,7 +331,7 @@ impl MessageHistory {
                 self.stats_of(message.chat_id, message.interaction_info.as_ref()),
             )),
             buttons: inline_keyboard::rows_of(message.reply_markup.as_ref()),
-            can_react: chat.is_some_and(reactions::allowed_in),
+            can_react: is_sent && chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             highlight: Rc::default(),
         };
@@ -498,7 +524,7 @@ impl MessageHistory {
         let Some(chat_id) = chat_of(update) else {
             return;
         };
-        if self.chat_id == Some(chat_id) && self.thread.is_none() {
+        if self.chat_id == Some(chat_id) && self.thread.is_none() && !self.is_schedule {
             return;
         }
         let stats = match update {

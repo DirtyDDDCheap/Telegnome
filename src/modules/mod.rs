@@ -1,4 +1,5 @@
 pub mod chats;
+pub mod delivery;
 pub mod identity;
 pub mod markup;
 pub mod message_body;

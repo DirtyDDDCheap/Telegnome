@@ -15,6 +15,7 @@ pub mod paste;
 mod poll_dialog;
 mod record;
 pub mod rich_text;
+mod send_menu;
 mod state;
 mod suggestions;
 mod typing;
@@ -37,7 +38,7 @@ use tdlib_rs::enums::{
 use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote,
-    KeyboardButton, LinkPreviewOptions, Message,
+    KeyboardButton, LinkPreviewOptions, Message, MessageSendOptions,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -56,9 +57,11 @@ use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
+use crate::features::schedule::{self, Question};
 use crate::libs::recorder::{self, Clip, Recorder};
 use crate::libs::tdlib;
 use crate::modules::chats;
+use crate::modules::delivery::Delivery;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
 use crate::modules::permissions;
@@ -69,6 +72,7 @@ use edit::Edit;
 pub use edit::{EditTarget, MediaTarget};
 use record::{elapsed_label, send_icon, send_label, voice_content};
 use rich_text::RichText;
+use send_menu::Ways;
 use state::{ComposeTarget, ComposerState, Event};
 use suggestions::{Accept, Suggestion, Suggestions, Word};
 use typing::Typing;
@@ -103,6 +107,12 @@ pub struct Composer {
     can_write: bool,
     /// Set while everything goes to the comments of a post.
     thread: Option<Arc<Thread>>,
+    /// Set while everything waits for a time that the user picks.
+    is_schedule: bool,
+    /// How the message goes out that is sent right now.
+    delivery: Delivery,
+    /// Mirrors [`Composer::ways`] for the send button's menu, which must know it at once.
+    ways: Rc<Cell<Option<Ways>>>,
     text: RichText,
     state: ComposerState,
     thumbnail: Thumbnail,
@@ -142,6 +152,12 @@ pub struct Composer {
 pub enum ComposerMsg {
     Open(i64),
     OpenThread(Arc<Thread>),
+    OpenSchedule(i64),
+    /// The button for the messages that wait for their time.
+    ShowSchedule,
+    /// Sends what the inner message says in another way than usual.
+    Deliver(Delivery, Box<ComposerMsg>),
+    SendVoice(Clip),
     Close,
     ChatChanged,
     FlushDraft,
@@ -218,6 +234,7 @@ pub enum ComposerOutput {
     /// Whether the open chat takes messages.
     CanWrite(bool),
     OpenChat(i64),
+    OpenSchedule,
     EditLast,
     StepReply {
         from: Option<i64>,
@@ -551,9 +568,9 @@ impl Component for Composer {
                                 set_top_margin: 9,
                                 set_bottom_margin: 9,
                                 set_left_margin: 4,
-                                // Room for the emoji button inside the field.
+                                // Room for the buttons inside the field.
                                 #[watch]
-                                set_right_margin: if model.keyboard.is_some() { 68 } else { 36 },
+                                set_right_margin: model.buttons_width(),
                                 update_property: &[gtk::accessible::Property::Label(&gettext("Message"))],
                                 add_controller = gtk::EventControllerKey {
                                     connect_key_pressed[sender, is_composing = model.is_composing.clone(), buffer = model.text.buffer.clone()] => move |_, key, _, state| {
@@ -604,6 +621,26 @@ impl Component for Composer {
                             #[wrap(Some)]
                             set_child = &gtk::Image {
                                 set_icon_name: Some("ggram-keyboard-symbolic"),
+                                set_pixel_size: 20,
+                            },
+                        },
+                        add_overlay = &gtk::Button {
+                            set_tooltip_text: Some(&gettext("Scheduled Messages")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Scheduled Messages"))],
+                            set_halign: gtk::Align::End,
+                            set_valign: gtk::Align::End,
+                            set_margin_bottom: 4,
+                            #[watch]
+                            set_margin_end: if model.keyboard.is_some() { 76 } else { 40 },
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            #[watch]
+                            set_visible: model.has_schedule_button(),
+                            connect_clicked => ComposerMsg::ShowSchedule,
+
+                            #[wrap(Some)]
+                            set_child = &gtk::Image {
+                                set_icon_name: Some("ggram-calendar-symbolic"),
                                 set_pixel_size: 20,
                             },
                         },
@@ -714,6 +751,9 @@ impl Component for Composer {
             can_dock: true,
             can_write: true,
             thread: None,
+            is_schedule: false,
+            delivery: Delivery::Now,
+            ways: Rc::default(),
             text: RichText::new(),
             state: ComposerState::Idle,
             thumbnail: Thumbnail::new(),
@@ -746,6 +786,12 @@ impl Component for Composer {
         let target_text = &model.target_emoji.root;
         let widgets = view_output!();
         add_menu_actions(&root, &sender);
+        let (ways, input) = (model.ways.clone(), sender.input_sender().clone());
+        send_menu::install(
+            &widgets.send_button,
+            move || ways.get(),
+            move |delivery| input.emit(ComposerMsg::Deliver(delivery, Box::new(ComposerMsg::Send))),
+        );
         let input = sender.input_sender().clone();
         model.suggestions = Some(Suggestions::new(
             &widgets.field,
@@ -797,7 +843,32 @@ impl Component for Composer {
             }
         }
 
+        let mut opens_schedule = false;
+        let msg = match msg {
+            ComposerMsg::Deliver(delivery, msg) => {
+                opens_schedule = matches!(delivery, Delivery::Later(_)) && !self.is_schedule;
+                self.delivery = delivery;
+                *msg
+            }
+            msg if self.needs_time(&msg) => {
+                self.ask_time(msg, root, &sender);
+                self.update_view(widgets, sender);
+                return;
+            }
+            msg => msg,
+        };
+
         match msg {
+            ComposerMsg::Deliver(..) => {}
+            ComposerMsg::ShowSchedule => {
+                let _ = sender.output(ComposerOutput::OpenSchedule);
+            }
+            ComposerMsg::OpenSchedule(chat_id) => {
+                self.is_schedule = true;
+                self.open(chat_id, &sender);
+                widgets.composer_view.grab_focus();
+            }
+            ComposerMsg::SendVoice(clip) => self.send_voice(clip, &sender),
             ComposerMsg::TogglePicker if self.can_dock => {
                 let _ = sender.output(ComposerOutput::TogglePicker);
             }
@@ -920,8 +991,13 @@ impl Component for Composer {
             }
             ComposerMsg::Preview(paths) => {
                 let sender = sender.clone();
-                attach_preview::present(root, paths, move |attachments| {
-                    sender.input(ComposerMsg::SendFiles(attachments));
+                let ways = self.file_ways();
+                attach_preview::present(root, paths, ways, move |attachments, delivery| {
+                    let send = ComposerMsg::SendFiles(attachments);
+                    sender.input(match delivery {
+                        Delivery::Now => send,
+                        delivery => ComposerMsg::Deliver(delivery, Box::new(send)),
+                    });
                 });
             }
             ComposerMsg::SendFiles(attachments) => self.send_files(attachments, &sender),
@@ -970,8 +1046,13 @@ impl Component for Composer {
             }
         }
 
+        self.delivery = Delivery::Now;
+        if opens_schedule {
+            let _ = sender.output(ComposerOutput::OpenSchedule);
+        }
         self.check_link(&sender);
         self.mic = self.is_mic();
+        self.ways.set(self.ways());
         self.is_recording.set(self.recorder.is_some());
         self.check_markup(&sender);
         let can_write = self.takes_messages();
@@ -1051,11 +1132,81 @@ impl Composer {
         join::can_join(&store, self.chat_id)
     }
 
+    /// What the open chat allows for files; the scheduled ones ask for the time by themselves.
+    fn file_ways(&self) -> Option<Ways> {
+        if self.is_schedule {
+            return None;
+        }
+        let is_reminder = self.chat_is(|store, chat| store.is_saved_messages(chat));
+        Some(Ways {
+            is_silent: !is_reminder,
+            is_later: self.thread.is_none(),
+            is_when_online: self.chat_is(Store::knows_online),
+            is_reminder,
+        })
+    }
+
+    fn ways(&self) -> Option<Ways> {
+        let has_message = self.recorder.is_none() && !self.is_mic() && !self.state.is_editing();
+        self.file_ways().filter(|_| has_message)
+    }
+
+    /// Among the scheduled messages nothing goes out without a time.
+    fn needs_time(&self, msg: &ComposerMsg) -> bool {
+        self.is_schedule
+            && match msg {
+                ComposerMsg::Send | ComposerMsg::SendButton => {
+                    self.recorder.is_none() && !self.is_mic() && !self.state.is_editing()
+                }
+                ComposerMsg::Pick(Pick::Message(_))
+                | ComposerMsg::SendContent(_)
+                | ComposerMsg::SendFiles(_)
+                | ComposerMsg::SendVoice(_) => true,
+                _ => false,
+            }
+    }
+
+    fn ask_time(
+        &self,
+        msg: ComposerMsg,
+        root: &impl IsA<gtk::Widget>,
+        sender: &ComponentSender<Self>,
+    ) {
+        let question = Question {
+            is_reminder: self.chat_is(|store, chat| store.is_saved_messages(chat)),
+            can_wait_online: self.chat_is(Store::knows_online),
+            current: None,
+        };
+        let (msg, sender) = (RefCell::new(Some(msg)), sender.clone());
+        schedule::present(root, question, move |state| {
+            if let Some(msg) = msg.take() {
+                sender.input(ComposerMsg::Deliver(Delivery::Later(state), Box::new(msg)));
+            }
+        });
+    }
+
+    fn take_options(&mut self) -> Option<MessageSendOptions> {
+        std::mem::take(&mut self.delivery).options()
+    }
+
+    fn has_schedule_button(&self) -> bool {
+        !self.is_schedule && self.thread.is_none() && self.chat_is(|_, c| c.has_scheduled_messages)
+    }
+
+    /// Of those inside the text field.
+    fn buttons_width(&self) -> i32 {
+        let extra = i32::from(self.keyboard.is_some()) + i32::from(self.has_schedule_button());
+        36 * (1 + extra)
+    }
+
     fn topic(&self) -> Option<MessageTopic> {
         self.thread.as_ref().map(|thread| thread.topic())
     }
 
     fn stored_draft(&self, chat_id: i64) -> Option<DraftMessage> {
+        if self.is_schedule {
+            return None;
+        }
         if let Some(thread) = &self.thread {
             return thread.draft.clone();
         }
@@ -1153,7 +1304,7 @@ impl Composer {
         self.chat_id = Some(chat_id);
         self.open_chat.set(chat_id);
         self.restore_draft(chat_id, sender);
-        if self.chat_is(|store, chat| bot::is_bot(store, chat.id)) {
+        if !self.is_schedule && self.chat_is(|store, chat| bot::is_bot(store, chat.id)) {
             self.load_commands(sender);
         }
     }
@@ -1168,6 +1319,7 @@ impl Composer {
         let change = self.draft_change(chat_id);
         let topic = self.topic();
         self.thread = None;
+        self.is_schedule = false;
         self.draft = DraftState::None;
         self.start_parameter = None;
         self.markup_id = 0;
@@ -1186,6 +1338,10 @@ impl Composer {
     }
 
     fn draft_change(&self, chat_id: i64) -> Option<DraftChange> {
+        // The draft belongs to the chat itself.
+        if self.is_schedule {
+            return None;
+        }
         // One that another app wrote as an article stays: this box doesn't show it.
         let has_stored_draft = self
             .stored_draft(chat_id)
@@ -1309,7 +1465,7 @@ impl Composer {
     }
 
     fn notify_typing(&mut self) {
-        let Some(chat_id) = self.chat_id else {
+        let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) else {
             return;
         };
         let topic = self.topic();
@@ -1388,6 +1544,7 @@ impl Composer {
         self.set_state(Event::Sent);
         let topic = self.topic();
         let link_options = self.link.options();
+        let options = self.take_options();
 
         run(sender, async move {
             let id = tdlib::client_id();
@@ -1396,7 +1553,7 @@ impl Composer {
                 return edit.save(chat_id, target.message_id, text, id).await;
             }
             let content = text_content(parse_markdown(text, id).await, link_options);
-            functions::send_message(chat_id, topic, state.reply_to(), None, content, id)
+            functions::send_message(chat_id, topic, state.reply_to(), options, content, id)
                 .await
                 .map(drop)
         });
@@ -1499,18 +1656,20 @@ impl Composer {
         self.set_state(Event::Sent);
         let topic = self.topic();
         let link_options = self.link.options();
+        let options = self.take_options();
 
         sender.oneshot_command(async move {
             if !text.text.is_empty() {
                 let id = tdlib::client_id();
                 let content = text_content(parse_markdown(text, id).await, link_options);
+                let options = options.clone();
                 let sent =
-                    functions::send_message(chat_id, topic.clone(), None, None, content, id).await;
-                if let Err(error) = sent {
+                    functions::send_message(chat_id, topic.clone(), None, options, content, id);
+                if let Err(error) = sent.await {
                     return ComposerCmd::Failed(error.message);
                 }
             }
-            match forward_messages(forward, chat_id, topic).await {
+            match forward_messages(forward, chat_id, topic, options).await {
                 Ok(()) => ComposerCmd::Done,
                 Err(error) => ComposerCmd::Failed(error.to_string()),
             }
@@ -1546,7 +1705,10 @@ impl Composer {
             menu.append(Some(&gettext("Poll")), Some("attach.poll"));
         }
         menu.append(Some(&gettext("Contact")), Some("attach.contact"));
-        menu.append(Some(&gettext("Article")), Some("attach.article"));
+        // Its window sends by itself, without asking for a time.
+        if !self.is_schedule {
+            menu.append(Some(&gettext("Article")), Some("attach.article"));
+        }
         popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
     }
 
@@ -1558,9 +1720,9 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
-        let topic = self.topic();
+        let (topic, options) = (self.topic(), self.take_options());
         run(sender, async move {
-            functions::send_message(chat_id, topic, reply, None, content, tdlib::client_id())
+            functions::send_message(chat_id, topic, reply, options, content, tdlib::client_id())
                 .await
                 .map(drop)
         });
@@ -1608,7 +1770,7 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
-        let topic = self.topic();
+        let (topic, options) = (self.topic(), self.take_options());
         run(sender, async move {
             let id = tdlib::client_id();
             let caption = std::mem::take(&mut attachments.caption);
@@ -1619,12 +1781,12 @@ impl Composer {
             };
             // One after another, so they arrive in this order; only the first is a reply.
             for mut contents in attachments.into_messages(caption) {
-                let (topic, reply) = (topic.clone(), reply.take());
+                let (topic, reply, options) = (topic.clone(), reply.take(), options.clone());
                 if contents.len() > 1 {
-                    functions::send_message_album(chat_id, topic, reply, None, contents, id)
+                    functions::send_message_album(chat_id, topic, reply, options, contents, id)
                         .await?;
                 } else if let Some(content) = contents.pop() {
-                    functions::send_message(chat_id, topic, reply, None, content, id).await?;
+                    functions::send_message(chat_id, topic, reply, options, content, id).await?;
                 }
             }
             Ok(())
@@ -1681,7 +1843,7 @@ impl Composer {
             }
             recorder::Event::Done(clip) => {
                 self.recorder = None;
-                self.send_voice(clip, sender);
+                sender.input(ComposerMsg::SendVoice(clip));
             }
             recorder::Event::Failed(error) => {
                 self.discard_recording();
@@ -1700,13 +1862,13 @@ impl Composer {
         if reply.is_some() {
             self.set_state(Event::Sent);
         }
-        let topic = self.topic();
+        let (topic, options) = (self.topic(), self.take_options());
         run(sender, async move {
             functions::send_message(
                 chat_id,
                 topic,
                 reply,
-                None,
+                options,
                 voice_content(&clip),
                 tdlib::client_id(),
             )

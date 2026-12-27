@@ -1,5 +1,18 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gettextrs::{gettext, ngettext, pgettext};
 use relm4::gtk::glib;
+
+/// The desktop's clock has 12 hours.
+static HAS_12_HOURS: AtomicBool = AtomicBool::new(false);
+
+pub fn use_12_hours(has_12_hours: bool) {
+    HAS_12_HOURS.store(has_12_hours, Ordering::Relaxed);
+}
+
+pub fn has_12_hours() -> bool {
+    HAS_12_HOURS.load(Ordering::Relaxed)
+}
 
 /// "1 member", "1,234 members".
 pub fn members(count: i32) -> String {
@@ -110,6 +123,12 @@ pub fn format_day(unix_time: i32) -> String {
     }
 }
 
+pub fn is_today(unix_time: i32) -> bool {
+    let day = glib::DateTime::from_unix_local(unix_time.into()).map(|date| date.ymd());
+    let today = glib::DateTime::now_local().map(|now| now.ymd());
+    matches!((day, today), (Ok(day), Ok(today)) if day == today)
+}
+
 /// "14:05" today, "Fri" within the last six days, "12 Nov" before that.
 pub fn format_date(unix_time: i32) -> String {
     let Ok(date) = glib::DateTime::from_unix_local(unix_time.into()) else {
@@ -119,7 +138,7 @@ pub fn format_date(unix_time: i32) -> String {
         return String::new();
     };
     if date.ymd() == now.ymd() {
-        return format_local(unix_time, "%H:%M");
+        return clock(&date);
     }
 
     let days_ago = (now.to_unix() - date.to_unix()) / SECONDS_PER_DAY;
@@ -131,7 +150,32 @@ pub fn format_date(unix_time: i32) -> String {
 
 /// "14:05", whatever the day: message bubbles show the day in separators.
 pub fn format_time(unix_time: i32) -> String {
-    format_local(unix_time, "%H:%M")
+    glib::DateTime::from_unix_local(unix_time.into())
+        .map(|date| clock(&date))
+        .unwrap_or_default()
+}
+
+fn clock(date: &glib::DateTime) -> String {
+    clock_text(date.hour(), date.minute(), has_12_hours())
+}
+
+/// "14:05" or "2:05 PM". Telegram's own apps don't translate AM and PM either.
+fn clock_text(hour: i32, minute: i32, has_12_hours: bool) -> String {
+    if !has_12_hours {
+        return format!("{hour:02}:{minute:02}");
+    }
+    let (hour, is_pm) = to_12_hours(hour);
+    format!("{hour}:{minute:02} {}", if is_pm { "PM" } else { "AM" })
+}
+
+/// The hour on a clock face, and whether it is after noon.
+pub fn to_12_hours(hour: i32) -> (i32, bool) {
+    let on_face = hour % 12;
+    (if on_face == 0 { 12 } else { on_face }, hour >= 12)
+}
+
+pub fn from_12_hours(on_face: i32, is_pm: bool) -> i32 {
+    on_face % 12 + if is_pm { 12 } else { 0 }
 }
 
 /// "at 14:05" for today, "12 Nov" for older dates.
@@ -143,7 +187,7 @@ pub fn format_last_seen(unix_time: i32) -> String {
         return String::new();
     };
     if date.ymd() == now.ymd() {
-        return format_local(unix_time, &gettext("at %H:%M"));
+        return gettext("at {time}").replace("{time}", &clock(&date));
     }
     short_day_month(&date)
 }
@@ -212,14 +256,6 @@ pub fn weekday_abbreviation(day_of_week: i32) -> String {
     }
 }
 
-fn format_local(unix_time: i32, format: &str) -> String {
-    glib::DateTime::from_unix_local(unix_time.into())
-        .ok()
-        .and_then(|date| date.format(format).ok())
-        .map(|s| s.trim().to_owned())
-        .unwrap_or_default()
-}
-
 /// "0:05", "1:05", "1:02:03".
 pub fn format_duration(seconds: i32) -> String {
     let seconds = seconds.max(0);
@@ -251,6 +287,20 @@ pub fn format_file_size(bytes: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clock_with_12_hours_has_two_twelves() {
+        let times = [(0, 5), (9, 30), (12, 0), (23, 59)];
+        assert_eq!(
+            times.map(|(hour, minute)| clock_text(hour, minute, true)),
+            ["12:05 AM", "9:30 AM", "12:00 PM", "11:59 PM"]
+        );
+        assert_eq!(clock_text(9, 5, false), "09:05");
+        for hour in 0..24 {
+            let (on_face, is_pm) = to_12_hours(hour);
+            assert_eq!(from_12_hours(on_face, is_pm), hour);
+        }
+    }
 
     #[test]
     fn counts_get_shorter() {

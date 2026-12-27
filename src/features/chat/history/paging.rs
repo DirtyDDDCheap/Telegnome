@@ -60,6 +60,7 @@ impl MessageHistory {
         Feed {
             chat_id,
             thread_id: self.thread.as_ref().map(|thread| thread.id),
+            is_schedule: self.is_schedule,
         }
     }
 

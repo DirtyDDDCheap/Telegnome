@@ -2,7 +2,7 @@ use gettextrs::gettext;
 use relm4::ComponentSender;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
-use tdlib_rs::types::Message;
+use tdlib_rs::types::{Chat, Message};
 
 use super::{App, AppMsg};
 use crate::modules::message_body;
@@ -12,10 +12,6 @@ use crate::modules::store;
 impl App {
     /// One per chat: its id replaces the previous notification.
     pub(super) fn notify(&self, message: &Message) {
-        if !preferences::load().show_notifications {
-            return;
-        }
-
         let store = self.store.borrow();
         let Some(chat) = store.chats.get(&message.chat_id) else {
             return;
@@ -26,18 +22,32 @@ impl App {
             return;
         }
 
-        let body = if !preferences::load().show_preview {
+        let author = store::is_group(chat).then(|| store.sender_name(&message.sender_id));
+        self.show_notification(chat, &store.display_title(chat), message, author);
+    }
+
+    pub(super) fn show_notification(
+        &self,
+        chat: &Chat,
+        title: &str,
+        message: &Message,
+        author: Option<String>,
+    ) {
+        let preferences = preferences::load();
+        if !preferences.show_notifications {
+            return;
+        }
+        let body = if !preferences.show_preview {
             gettext("New message")
         } else {
             let text = message_body::text_of(message);
-            let body = if store::is_group(chat) {
-                format!("{}: {text}", store.sender_name(&message.sender_id))
-            } else {
-                text
+            let body = match author {
+                Some(author) => format!("{author}: {text}"),
+                None => text,
             };
             glib::markup_escape_text(&body).to_string()
         };
-        let notification = gio::Notification::new(&store.display_title(chat));
+        let notification = gio::Notification::new(title);
         notification.set_body(Some(&body));
         notification
             .set_default_action_and_target_value("app.open-chat", Some(&chat.id.to_variant()));

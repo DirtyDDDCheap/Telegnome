@@ -10,7 +10,10 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
-use tdlib_rs::enums::{self, InputMessageContent, MessageReplyTo, MessageSender, Messages, Update};
+use tdlib_rs::enums::{
+    self, InputMessageContent, MessageReplyTo, MessageSchedulingState, MessageSender, Messages,
+    Update,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::{FormattedText, InputMessageText, Message};
 
@@ -62,6 +65,7 @@ mod live;
 pub mod menu;
 mod paging;
 mod reply;
+mod schedule;
 mod source;
 pub mod thread;
 
@@ -82,6 +86,8 @@ pub struct MessageHistory {
     chat_id: Option<i64>,
     /// Set while only the comments of one post are shown, in their discussion group.
     thread: Option<Arc<Thread>>,
+    /// Set while only the messages are shown that wait for their time.
+    is_schedule: bool,
     newest_comment_id: i64,
     messages: TypedListView<MessageRow, gtk::NoSelection>,
     glide: Glide,
@@ -139,6 +145,14 @@ pub enum HistoryMsg {
     Open(i64),
     /// Shows the comments of a channel post.
     OpenThread(Arc<Thread>),
+    OpenSchedule(i64),
+    ClearSchedule,
+    SendNow(i64),
+    Reschedule(i64),
+    RescheduleTo {
+        message_id: i64,
+        state: MessageSchedulingState,
+    },
     /// After `Open`: goes back to where the chat was left.
     Return,
     Close,
@@ -333,6 +347,8 @@ pub enum HistoryCmd {
         target: Target,
     },
     DeleteChoice(DeleteChoice),
+    /// Scheduled messages of the chat got another time.
+    ScheduleChanged(i64),
     ReplyElsewhere(Box<ReplyTarget>),
     Edit {
         chat_id: i64,
@@ -429,7 +445,7 @@ impl Component for MessageHistory {
                 update_property: &[gtk::accessible::Property::Label(&gettext("Say Hello"))],
                 add_css_class: "pill",
                 #[watch]
-                set_visible: !model.is_bot_chat(),
+                set_visible: !model.is_bot_chat() && !model.is_schedule,
                 connect_clicked => HistoryMsg::SendGreeting,
             },
         },
@@ -477,6 +493,7 @@ impl Component for MessageHistory {
             store,
             chat_id: None,
             thread: None,
+            is_schedule: false,
             newest_comment_id: 0,
             messages: TypedListView::new(),
             glide: Glide::install(scroller),
@@ -582,6 +599,13 @@ impl Component for MessageHistory {
                 self.load_bot_about(chat_id, &sender);
             }
             HistoryMsg::OpenThread(thread) => self.open_thread(thread, &sender),
+            HistoryMsg::OpenSchedule(chat_id) => self.open_schedule(chat_id, &sender),
+            HistoryMsg::ClearSchedule => self.ask_clear_schedule(root, &sender),
+            HistoryMsg::SendNow(message_id) => self.send_now(message_id, &sender),
+            HistoryMsg::Reschedule(message_id) => self.ask_reschedule(message_id, root, &sender),
+            HistoryMsg::RescheduleTo { message_id, state } => {
+                self.reschedule(message_id, state, &sender)
+            }
             HistoryMsg::Return => self.return_to_place(&sender),
             HistoryMsg::Close => self.close(&sender),
             HistoryMsg::Reset => {
@@ -793,6 +817,7 @@ impl Component for MessageHistory {
             HistoryCmd::OpenMessage { chat_id, target } => {
                 self.open_message(chat_id, target, &sender)
             }
+            HistoryCmd::ScheduleChanged(chat_id) => self.reload_schedule(chat_id, &sender),
             HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
             HistoryCmd::Edit { chat_id, target } => {
                 if self.chat_id == Some(chat_id) {
@@ -847,7 +872,7 @@ impl MessageHistory {
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
-        if self.thread.take().is_some() {
+        if self.thread.take().is_some() || std::mem::take(&mut self.is_schedule) {
             self.reset_history();
             return;
         }
@@ -1144,6 +1169,9 @@ impl MessageHistory {
 
     /// The title and text of an empty chat.
     fn greeting(&self) -> (String, String) {
+        if self.is_schedule {
+            return (gettext("No Scheduled Messages"), String::new());
+        }
         match &self.bot_about {
             Some((bot_id, text)) if self.chat_id == Some(*bot_id) => (
                 gettext("What can this bot do?"),
@@ -1476,7 +1504,8 @@ impl MessageHistory {
                 .get(&id)
                 .is_some_and(store::is_private)
         });
-        is_private && paging::answered_empty(self.messages.len(), self.is_loading, self.has_more)
+        (is_private || self.is_schedule)
+            && paging::answered_empty(self.messages.len(), self.is_loading, self.has_more)
     }
 }
 

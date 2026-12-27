@@ -19,7 +19,7 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::typed_view::list::RelmListItem;
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{MessageContent, MessageSender};
+use tdlib_rs::enums::{MessageContent, MessageSchedulingState, MessageSender};
 use tdlib_rs::types::{File, FormattedText, TextQuote};
 
 use crate::components::avatar;
@@ -155,6 +155,8 @@ pub struct MessageRow {
     /// The text or caption with its formatting.
     pub formatted: Option<FormattedText>,
     pub date_unix: i32,
+    /// Set while the message waits for its time.
+    pub scheduled: Option<MessageSchedulingState>,
     /// Day separator text, also the sticky header while this row is at the top.
     pub day: String,
     pub time: String,

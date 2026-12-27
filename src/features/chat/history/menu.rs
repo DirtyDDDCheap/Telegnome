@@ -23,6 +23,8 @@ type EntryOf = fn(&Clicked) -> Option<MenuEntry>;
 
 /// The message context menu, top to bottom. A feature adds its item with one line here.
 const ENTRIES: &[EntryOf] = &[
+    send_now,
+    reschedule,
     reply,
     reply_elsewhere,
     copy,
@@ -49,6 +51,14 @@ fn item(label: String, action: &'static str, row: &MessageRow) -> Option<MenuEnt
         action,
         target: Some(row.id),
     })
+}
+
+fn send_now(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    item(gettext("Send Now"), "msg.send-now", row).filter(|_| row.scheduled.is_some())
+}
+
+fn reschedule(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    item(gettext("Reschedule"), "msg.reschedule", row).filter(|_| row.scheduled.is_some())
 }
 
 fn reply(
@@ -148,6 +158,14 @@ fn emoji_sets(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
 }
 
 pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
+    IdAction {
+        name: "send-now",
+        msg: HistoryMsg::SendNow,
+    },
+    IdAction {
+        name: "reschedule",
+        msg: HistoryMsg::Reschedule,
+    },
     IdAction {
         name: "reply",
         msg: HistoryMsg::Reply,

@@ -9,6 +9,8 @@ pub enum Place {
         chat_id: i64,
         message_id: i64,
     },
+    /// The messages of a chat that wait for their time.
+    Schedule(i64),
     Profile(i64),
 }
 

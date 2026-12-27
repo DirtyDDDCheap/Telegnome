@@ -14,6 +14,7 @@ impl App {
         self.is_ready = false;
         self.open_chat = None;
         *self.store.borrow_mut() = store::Store::default();
+        self.scheduled.clear();
         player::stop();
         avatar::clear();
         media::clear();

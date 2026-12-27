@@ -17,6 +17,7 @@ impl App {
         window: &adw::ApplicationWindow,
         sender: &ComponentSender<Self>,
     ) {
+        self.track_scheduled(&update, window.is_active(), sender);
         match update {
             Update::AuthorizationState(u) => {
                 self.set_authorization_state(u.authorization_state, window, sender)
@@ -25,7 +26,7 @@ impl App {
                 .sidebar
                 .emit(SidebarMsg::Connection(connection_text(&u.state))),
             Update::NewMessage(ref u) => {
-                if !window.is_active() {
+                if !window.is_active() && u.message.scheduling_state.is_none() {
                     self.notify(&u.message);
                 }
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));

@@ -3,6 +3,7 @@ use std::fmt;
 
 use tdlib_rs::enums::{MessageTopic, Messages};
 use tdlib_rs::functions;
+use tdlib_rs::types::MessageSendOptions;
 
 use super::Forward;
 use crate::libs::tdlib;
@@ -27,13 +28,14 @@ pub async fn forward_messages(
     forward: Forward,
     to_chat_id: i64,
     topic: Option<MessageTopic>,
+    options: Option<MessageSendOptions>,
 ) -> Result<(), ForwardError> {
     let sent = call(functions::forward_messages(
         to_chat_id,
         topic,
         forward.from_chat_id,
         forward.message_ids,
-        None,
+        options,
         forward.hides_sender,
         forward.hides_caption,
         tdlib::client_id(),
