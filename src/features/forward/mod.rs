@@ -105,6 +105,7 @@ pub fn present(
     search.append(&entry);
 
     list.view.add_css_class("navigation-sidebar");
+    list.view.add_css_class("compact-tiles");
     list.view.set_single_click_activate(true);
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)

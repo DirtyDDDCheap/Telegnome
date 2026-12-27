@@ -1,8 +1,7 @@
 /* The avatars stand in line with the chat list's. */
 .contact-actions > row,
 .contact-list > row {
-  padding-left: 12px;
-  padding-right: 12px;
+  padding: 4px 12px;
 }
 
 /* The design's New Group and Invite Friends rows: accent glyph in a tinted circle. */

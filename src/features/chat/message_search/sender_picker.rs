@@ -40,7 +40,7 @@ impl SenderPicker {
             .build();
         entry.connect_stop_search(leave_search);
         let list = gtk::ListBox::builder()
-            .css_classes(["navigation-sidebar"])
+            .css_classes(["navigation-sidebar", "compact-tiles"])
             .build();
         let status = gtk::Label::builder()
             .css_classes(["dim-label"])

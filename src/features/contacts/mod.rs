@@ -18,6 +18,8 @@ use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::SharedStore;
 use load::Fetched;
 
+const AVATAR_SIZE: i32 = 48;
+
 pub struct ContactRow {
     id: i64,
     tile: ChatTileData,
@@ -29,7 +31,7 @@ impl RelmListItem for ContactRow {
 
     fn setup(_item: &gtk::ListItem) -> (gtk::Box, ChatTile) {
         let tile = ChatTile::new(TileLayout {
-            avatar_size: 48,
+            avatar_size: AVATAR_SIZE,
             row_spacing: 4,
             has_subtitle: true,
             is_heading: true,
@@ -294,7 +296,7 @@ fn not_implemented() -> String {
 
 /// A design row above the contacts: an accent icon in a tinted circle and an accent label.
 fn action_row(icon: &str, label: &str) -> gtk::ListBoxRow {
-    let (content, _) = action_content(icon, label, 44);
+    let (content, _) = action_content(icon, label, AVATAR_SIZE);
     gtk::ListBoxRow::builder().child(&content).build()
 }
 

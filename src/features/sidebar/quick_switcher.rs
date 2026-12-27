@@ -58,7 +58,7 @@ pub fn present(
 
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Browse)
-        .css_classes(["navigation-sidebar"])
+        .css_classes(["navigation-sidebar", "compact-tiles"])
         .build();
     let viewport = gtk::Viewport::builder()
         .scroll_to_focus(false)

@@ -97,6 +97,7 @@ pub fn present(
         title.contains(filter_query.borrow().as_str())
     });
     list.view.add_css_class("navigation-sidebar");
+    list.view.add_css_class("compact-tiles");
     list.view.set_single_click_activate(true);
     let view = list.view.clone();
     let list = Rc::new(RefCell::new(list));
