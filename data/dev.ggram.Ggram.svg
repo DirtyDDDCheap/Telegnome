@@ -5,16 +5,16 @@
   </defs>
   <circle cx="256" cy="264" r="232" fill="#54236b"/>
   <circle cx="256" cy="250" r="232" fill="url(#d)"/>
-  <g transform="translate(-4.50 23.07) scale(0.9838)">
-  <path d="M329.9 181.4L178.0 301.0L197.3 370.4A7 7 0 0 0 210.9 369.9L221.0 322.0L346.7 189.6Z" fill="#9d94b8"/>
-  <path d="M282.7 162.5L73.3 246.0A7 7 0 0 0 73.3 259.0L178.0 301.0L329.9 181.4Z" fill="#ffffff"/>
-  <path d="M346.7 189.6L221.0 322.0L342.6 408.1A7 7 0 0 0 353.5 404.0L397.4 225.5Z" fill="#e9e5f0"/>
-  <clipPath id="hat"><path d="M423.8 118.2A7 7 0 0 0 414.4 110.0L260.5 171.4L297.5 206.9L319.9 217.8L392.8 244.1Z" fill="#e01b24"/></clipPath>
-  <path d="M423.8 118.2A7 7 0 0 0 414.4 110.0L260.5 171.4L297.5 206.9L319.9 217.8L392.8 244.1Z" fill="#e01b24"/>
-  <path clip-path="url(#hat)" d="M427.0 105.0L260.5 171.4L297.5 206.9Z" fill="#ff7b63"/>
-  <path clip-path="url(#hat)" d="M427.0 105.0L297.5 206.9L319.9 217.8Z" fill="#a01520"/>
-  <path d="M255.2 168.5Q290.6 218.1 398.1 246.9" fill="none" stroke="#c01c28" stroke-width="26" stroke-linecap="round"/>
-  <circle cx="298.9" cy="221.8" r="33" fill="url(#nose)"/>
+  <g transform="translate(-16.49 6.48) scale(0.9944)">
+  <path d="M324.3 176.8L185.2 300.8L199.4 370.5A7 7 0 0 0 213.0 371.1L226.5 325.4L340.5 186.4Z" fill="#9d94b8"/>
+  <path d="M279.1 154.2L83.2 237.0A7 7 0 0 0 82.8 249.7L185.2 300.8L324.3 176.8Z" fill="#ffffff"/>
+  <path d="M340.5 186.4L226.5 325.4L343.2 423.3A7 7 0 0 0 354.6 419.2L389.6 227.6Z" fill="#e9e5f0"/>
+  <clipPath id="hat"><path d="M411.0 110.3A7 7 0 0 0 401.4 102.6L258.5 163.0L294.7 203.2L316.2 216.0L385.9 247.6Z" fill="#e01b24"/></clipPath>
+  <path d="M411.0 110.3A7 7 0 0 0 401.4 102.6L258.5 163.0L294.7 203.2L316.2 216.0L385.9 247.6Z" fill="#e01b24"/>
+  <path clip-path="url(#hat)" d="M413.3 97.5L258.5 163.0L294.7 203.2Z" fill="#ff7b63"/>
+  <path clip-path="url(#hat)" d="M413.3 97.5L294.7 203.2L316.2 216.0Z" fill="#a01520"/>
+  <path d="M253.5 159.6Q287.8 215.5 390.9 250.9" fill="none" stroke="#c01c28" stroke-width="26" stroke-linecap="round"/>
+  <circle cx="295.9" cy="219.9" r="33" fill="url(#nose)"/>
   </g>
 
 </svg>
