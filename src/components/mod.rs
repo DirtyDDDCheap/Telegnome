@@ -11,6 +11,7 @@ pub mod composer;
 pub mod cover;
 pub mod crop;
 pub mod custom_emoji;
+pub mod faces;
 pub mod filter_button;
 pub mod form_page;
 pub mod glide;

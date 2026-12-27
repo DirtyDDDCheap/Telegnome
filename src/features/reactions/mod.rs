@@ -4,20 +4,29 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{AvailableReactions, ChatAvailableReactions, ReactionType};
+use tdlib_rs::enums::{
+    AvailableReactions, ChatAvailableReactions, ChatType, MessageSender, ReactionType,
+};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Chat, MessageInteractionInfo, ReactionTypeCustomEmoji, ReactionTypeEmoji};
+use tdlib_rs::types::{
+    Chat, MessageInteractionInfo, MessageReaction, MessageReactions, MessageSenderUser,
+    ReactionTypeCustomEmoji, ReactionTypeEmoji,
+};
 
 use crate::components::custom_emoji::CustomEmoji;
+use crate::components::faces::{self, Face, MAX_FACES};
 use crate::features::picker::reaction_chooser;
 use crate::libs::emoji::as_picture;
 use crate::libs::tdlib;
+use crate::modules::permissions::is_channel;
+use crate::modules::store::Store;
 pub use effect::play as play_effect;
 
 const QUICK_COUNT: usize = 6;
 const ROW_SIZE: i32 = 8;
 const TOGGLE_ACTION: &str = "reaction.toggle";
 const PILL_EMOJI: i32 = 18;
+const PILL_FACE: i32 = 20;
 const QUICK_EMOJI: i32 = 24;
 
 /// What a reaction looks like.
@@ -69,10 +78,16 @@ pub struct Reaction {
     pub symbol: Symbol,
     pub count: i32,
     pub is_chosen: bool,
+    /// Everybody behind the reaction, in place of the count; empty where the count shows.
+    pub faces: Vec<Face>,
 }
 
 /// Paid reactions have no pill.
-pub fn from_info(info: Option<&MessageInteractionInfo>) -> Vec<Reaction> {
+pub fn from_info(
+    info: Option<&MessageInteractionInfo>,
+    chat_id: i64,
+    store: &Store,
+) -> Vec<Reaction> {
     let Some(reactions) = info.and_then(|info| info.reactions.as_ref()) else {
         return Vec::new();
     };
@@ -85,9 +100,46 @@ pub fn from_info(info: Option<&MessageInteractionInfo>) -> Vec<Reaction> {
                 symbol: Symbol::of(&reaction.r#type)?,
                 count: reaction.total_count,
                 is_chosen: reaction.is_chosen,
+                faces: senders_of(reaction, reactions, store.chats.get(&chat_id), store)
+                    .iter()
+                    .map(|sender| Face::of(store, sender))
+                    .collect(),
             })
         })
         .collect()
+}
+
+/// As in Telegram for macOS: photos stand for a count while a message has few reactions and
+/// everybody is known. Channels never tell.
+fn senders_of(
+    reaction: &MessageReaction,
+    all: &MessageReactions,
+    chat: Option<&Chat>,
+    store: &Store,
+) -> Vec<MessageSender> {
+    let total: i32 = all.reactions.iter().map(|it| it.total_count).sum();
+    let Some(chat) = chat.filter(|chat| !is_channel(chat)) else {
+        return Vec::new();
+    };
+    if all.are_tags || total > MAX_FACES as i32 {
+        return Vec::new();
+    }
+
+    let senders = match &chat.r#type {
+        ChatType::Private(private) => {
+            let user = |user_id| MessageSender::User(MessageSenderUser { user_id });
+            let is_theirs = !reaction.is_chosen || reaction.total_count > 1;
+            let mine = reaction.is_chosen.then(|| user(store.my_id()));
+            let theirs = is_theirs.then(|| user(private.user_id));
+            mine.into_iter().chain(theirs).collect()
+        }
+        _ => reaction.recent_sender_ids.clone(),
+    };
+    let is_complete = senders.len() as i32 >= reaction.total_count
+        && senders
+            .iter()
+            .all(|sender| !store.sender_name(sender).is_empty());
+    if is_complete { senders } else { Vec::new() }
 }
 
 /// A chat whose reactions are an empty set shows no quick reactions.
@@ -163,6 +215,7 @@ struct Pill {
     button: gtk::Button,
     picture: CustomEmoji,
     label: gtk::Label,
+    faces: gtk::Box,
 }
 
 impl Pill {
@@ -172,6 +225,8 @@ impl Pill {
         let content = gtk::Box::builder().spacing(5).build();
         content.append(picture.root());
         content.append(&label);
+        let faces = faces::stack();
+        content.append(&faces);
         let button = gtk::Button::builder()
             .css_classes(["reaction-pill"])
             .child(&content)
@@ -180,6 +235,7 @@ impl Pill {
             button,
             picture,
             label,
+            faces,
         }
     }
 
@@ -191,16 +247,33 @@ impl Pill {
             return;
         };
 
+        let has_faces = !reaction.faces.is_empty();
+        let mut parts = Vec::new();
         match &reaction.symbol {
             Symbol::Emoji(emoji) => {
                 self.picture.clear();
-                self.label
-                    .set_label(&format!("{} {}", as_picture(emoji), reaction.count));
+                parts.push(as_picture(emoji));
             }
-            Symbol::Custom(id) => {
-                self.picture.show(*id);
-                self.label.set_label(&reaction.count.to_string());
-            }
+            Symbol::Custom(id) => self.picture.show(*id),
+        }
+        if !has_faces {
+            parts.push(reaction.count.to_string());
+        }
+        self.label.set_label(&parts.join(" "));
+        self.label.set_visible(!parts.is_empty());
+
+        faces::fill(&self.faces, &reaction.faces, PILL_FACE);
+        let names: Vec<_> = reaction.faces.iter().map(|it| it.name.as_str()).collect();
+        let names = names.join(", ");
+        self.button
+            .set_tooltip_text(has_faces.then_some(names.as_str()));
+        parts.push(names);
+        self.button
+            .update_property(&[gtk::accessible::Property::Label(&parts.join(" "))]);
+        if has_faces {
+            self.button.add_css_class("has-faces");
+        } else {
+            self.button.remove_css_class("has-faces");
         }
         self.button
             .set_widget_name(&effect::pill_name(message_id, &reaction.symbol));
@@ -381,5 +454,68 @@ mod tests {
         for symbol in [fire, Symbol::Custom(8)] {
             assert_eq!(Symbol::from_key(symbol.key()), symbol);
         }
+    }
+}
+
+#[cfg(all(test, feature = "bench"))]
+mod face_tests {
+    use tdlib_rs::enums::Update;
+    use tdlib_rs::types::{UpdateNewChat, UpdateUser};
+
+    use super::*;
+    use crate::bench::fixtures;
+
+    /// Who stands for the counts, by reaction: (count, is mine, the last people).
+    fn names(chat: Chat, reactions: &[(i32, bool, &[i64])]) -> Vec<Vec<String>> {
+        let mut store = Store::default();
+        for id in 1..5 {
+            let user = fixtures::user(id);
+            store.apply(Update::User(UpdateUser { user }));
+        }
+        let chat_id = chat.id;
+        store.apply(Update::NewChat(UpdateNewChat { chat }));
+        let user = |&user_id: &i64| MessageSender::User(MessageSenderUser { user_id });
+        let reactions = reactions
+            .iter()
+            .map(|(total_count, is_chosen, people)| MessageReaction {
+                r#type: Symbol::Emoji("🔥".into()).into_type(),
+                total_count: *total_count,
+                is_chosen: *is_chosen,
+                used_sender_id: None,
+                recent_sender_ids: people.iter().map(user).collect(),
+            })
+            .collect();
+        let info = MessageInteractionInfo {
+            reactions: Some(MessageReactions {
+                reactions,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        from_info(Some(&info), chat_id, &store)
+            .into_iter()
+            .map(|it| it.faces.into_iter().map(|face| face.name).collect())
+            .collect()
+    }
+
+    #[test]
+    fn faces_only_for_few_known_people() {
+        let group = || fixtures::basic_group_chat(9);
+        assert_eq!(
+            names(group(), &[(2, true, &[1, 2]), (1, false, &[3])]),
+            [vec!["Test User 1", "Test User 2"], vec!["Test User 3"]]
+        );
+        let none = Vec::<String>::new;
+        // Four reactions in all, somebody missing, somebody the store doesn't know.
+        assert_eq!(
+            names(group(), &[(3, true, &[1, 2, 3]), (1, false, &[4])]),
+            [none(), none()]
+        );
+        assert_eq!(names(group(), &[(2, false, &[1])]), [none()]);
+        assert_eq!(names(group(), &[(1, false, &[77])]), [none()]);
+        assert_eq!(
+            names(fixtures::private_chat(2), &[(1, false, &[])]),
+            [["Test User 2"]]
+        );
     }
 }

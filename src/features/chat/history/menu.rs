@@ -9,6 +9,7 @@ use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
 use crate::features::media::MediaKind;
+use crate::features::members::sender_of;
 use crate::features::{transcript, translate};
 
 /// The message a menu opened on.
@@ -228,8 +229,8 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         msg: HistoryMsg::ShowEmojiSets,
     },
     IdAction {
-        name: "readers",
-        msg: HistoryMsg::ShowReaders,
+        name: "person",
+        msg: |id| HistoryMsg::ShowPerson(sender_of(id)),
     },
     IdAction {
         name: "open-media",

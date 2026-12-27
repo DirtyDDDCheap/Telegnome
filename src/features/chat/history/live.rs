@@ -45,7 +45,7 @@ impl MessageHistory {
                 self.set_waiting(Attention::Mention, u.message_id, false, sender);
             }
             Update::MessageInteractionInfo(u) if self.chat_id == Some(u.chat_id) => {
-                let reactions = reactions::from_info(u.interaction_info.as_ref());
+                let reactions = self.reactions_of(u.chat_id, u.interaction_info.as_ref());
                 let stats = self.stats_of(u.chat_id, u.interaction_info.as_ref());
                 if self.set_stats(u.message_id, stats) {
                     self.redraw_row(u.message_id);
@@ -342,7 +342,7 @@ impl MessageHistory {
             photo,
             accent: store.sender_accent(&message.sender_id),
             arrived: is_new.then(Instant::now),
-            reactions: reactions::from_info(message.interaction_info.as_ref()),
+            reactions: self.reactions_of(message.chat_id, message.interaction_info.as_ref()),
             stats: Rc::new(RefCell::new(
                 self.stats_of(message.chat_id, message.interaction_info.as_ref()),
             )),
@@ -354,6 +354,10 @@ impl MessageHistory {
         };
         row.set_content(&message.content);
         row
+    }
+
+    fn reactions_of(&self, chat_id: i64, info: Option<&MessageInteractionInfo>) -> Vec<Reaction> {
+        reactions::from_info(info, chat_id, &self.store.borrow())
     }
 
     fn stats_of(&self, chat_id: i64, info: Option<&MessageInteractionInfo>) -> Stats {
@@ -544,11 +548,15 @@ impl MessageHistory {
         if self.chat_id == Some(chat_id) && self.thread.is_none() && !self.is_schedule {
             return;
         }
-        let stats = match update {
+        let (stats, reactions) = match update {
             Update::MessageInteractionInfo(u) => {
-                self.stats_of(chat_id, u.interaction_info.as_ref())
+                let info = u.interaction_info.as_ref();
+                (
+                    self.stats_of(chat_id, info),
+                    self.reactions_of(chat_id, info),
+                )
             }
-            _ => Stats::default(),
+            _ => Default::default(),
         };
         let Some(rows) = self.cache.rows_mut(chat_id) else {
             return;
@@ -572,7 +580,7 @@ impl MessageHistory {
             }
             Update::MessageInteractionInfo(u) => {
                 if let Some(row) = rows.iter_mut().find(|row| row.id == u.message_id) {
-                    row.reactions = reactions::from_info(u.interaction_info.as_ref());
+                    row.reactions = reactions;
                     row.stats.replace(stats);
                 }
             }

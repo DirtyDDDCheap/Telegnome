@@ -41,7 +41,8 @@ button.menu-item {
   font-weight: normal;
 }
 
-button.menu-item:hover {
+button.menu-item:hover,
+button.menu-item.open {
   background-color: var(--hover);
 }
 
@@ -51,6 +52,29 @@ button.menu-item.destructive {
 
 .menu-items > separator {
   margin: 6px 4px;
+}
+
+button.menu-person {
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+.person-reaction {
+  font-size: 20px;
+}
+
+/* Overlapping photos of people. */
+.faces > :not(:first-child) {
+  margin-left: -6px;
+}
+
+/* An edge in the color of what is behind them. */
+.faces > :not(:first-child) > avatar {
+  box-shadow: 0 0 0 1.5px var(--face-edge, transparent);
+}
+
+.menu-items {
+  --face-edge: var(--popover-bg);
 }
 
 button.reaction-more {

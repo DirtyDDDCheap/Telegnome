@@ -327,10 +327,6 @@ window.dark .bubble.outgoing .comments-button {
   color: var(--bubble-out-fg);
 }
 
-.commenters > avatar:not(:first-child) {
-  margin-left: -8px;
-}
-
 .comments-button .unread-dot {
   min-width: 8px;
   min-height: 8px;

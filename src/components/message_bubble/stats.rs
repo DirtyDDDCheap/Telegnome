@@ -5,19 +5,19 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gettextrs::gettext;
-use relm4::adw;
 use relm4::adw::prelude::*;
 use relm4::gtk::{self, glib};
-use tdlib_rs::types::{File, MessageInteractionInfo};
+use tdlib_rs::types::MessageInteractionInfo;
 
-use crate::components::{avatar, receipt};
+use crate::components::faces::{self, Face, MAX_FACES};
+use crate::components::receipt;
 use crate::libs::format;
 use crate::modules::message_body::Receipt;
 use crate::modules::store::Store;
 
 /// Shows the message's current stats.
 pub const STATS_ACTION: &str = "row.stats";
-const MAX_REPLIERS: usize = 3;
+const FACE: i32 = 22;
 
 pub type SharedStats = Rc<RefCell<Stats>>;
 
@@ -33,13 +33,7 @@ pub struct Stats {
 pub struct Comments {
     pub count: i32,
     pub has_unread: bool,
-    pub repliers: Vec<Replier>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Replier {
-    pub name: String,
-    pub photo: Option<File>,
+    pub repliers: Vec<Face>,
 }
 
 impl Stats {
@@ -58,11 +52,8 @@ impl Stats {
                 repliers: replies
                     .recent_replier_ids
                     .iter()
-                    .take(MAX_REPLIERS)
-                    .map(|id| Replier {
-                        name: store.sender_name(id),
-                        photo: store.sender_photo(id).cloned(),
-                    })
+                    .take(MAX_FACES)
+                    .map(|id| Face::of(store, id))
                     .collect(),
             }),
         }
@@ -186,16 +177,8 @@ pub fn bind_comments(slot: &gtk::Box, message_id: i64, comments: Option<&Comment
     };
 
     let content = gtk::Box::builder().spacing(8).build();
-    let avatars = gtk::Box::builder()
-        .css_classes(["commenters"])
-        .valign(gtk::Align::Center)
-        .visible(!comments.repliers.is_empty())
-        .build();
-    for replier in &comments.repliers {
-        let picture = adw::Avatar::new(22, Some(&replier.name), true);
-        avatar::bind(&picture, &Rc::new(Cell::new(0)), replier.photo.as_ref());
-        avatars.append(&picture);
-    }
+    let avatars = faces::stack();
+    faces::fill(&avatars, &comments.repliers, FACE);
     let text = if comments.count > 0 {
         format::comments(comments.count)
     } else {

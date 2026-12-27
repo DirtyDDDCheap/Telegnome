@@ -43,8 +43,7 @@ use crate::features::media::{self, Media, MediaKind, save, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::proxy;
-use crate::features::reactions::{self, Pick};
-use crate::features::readers;
+use crate::features::reactions::{self, Pick, Reaction};
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
 use crate::features::translate::{self, bar};
@@ -252,7 +251,6 @@ pub enum HistoryMsg {
     /// The sets of the custom emoji in the text.
     ShowEmojiSets(i64),
     /// Who reacted to the message and who saw it.
-    ShowReaders(i64),
     ShowPerson(MessageSender),
     Delete(i64),
     ConfirmDelete {
@@ -821,20 +819,6 @@ impl Component for MessageHistory {
                     let sets = custom_emoji::sets_in(&row.shown_formatted());
                     let (on_pick, on_error) = set_handlers(&sender);
                     set_dialog::present_all(root, sets, on_pick, on_error);
-                }
-            }
-            HistoryMsg::ShowReaders(message_id) => {
-                if let Some(chat_id) = self.chat_id {
-                    let (open, fail) = (sender.clone(), sender.clone());
-                    readers::present(
-                        root,
-                        self.store.clone(),
-                        (chat_id, message_id),
-                        Rc::new(move |person| open.input(HistoryMsg::ShowPerson(person))),
-                        move |error| {
-                            let _ = fail.output(HistoryOutput::Toast(error));
-                        },
-                    );
                 }
             }
             HistoryMsg::ShowPerson(person) => self.show_person(person, &sender),

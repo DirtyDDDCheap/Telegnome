@@ -1027,7 +1027,7 @@ impl Viewer {
             });
             actions.add_action(&action);
             let action = format!("viewer.{name}");
-            let (button, _) = menu_button(&popover, &label, Some(icon), &action, None);
+            let button = menu_button(&popover, &label, Some(icon), &action, None);
             list.append(&button);
         }
         self.root.insert_action_group("viewer", Some(&actions));

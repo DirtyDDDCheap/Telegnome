@@ -1,32 +1,22 @@
-//! Who reacted to a message and who saw it: a line in the message menu, and the people it lists.
+//! Who reacted to a message and who saw it: a line in the message menu, and beside it the
+//! people.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
-use std::rc::Rc;
+mod people;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
+use relm4::gtk;
 use relm4::gtk::glib;
-use relm4::{adw, gtk};
-use tdlib_rs::enums::{self, MessageContent, MessageSender};
+use tdlib_rs::enums::{self, MessageContent};
 use tdlib_rs::functions;
-use tdlib_rs::types::{AddedReactions, File, MessageSenderUser, MessageViewer};
 
-use crate::components::avatar;
-use crate::components::custom_emoji::CustomEmoji;
-use crate::components::widgets::menu_button;
-use crate::features::reactions::Symbol;
-use crate::libs::emoji::as_picture;
+use crate::components::faces;
+use crate::components::widgets::menu_item;
 use crate::libs::format;
-use crate::libs::tdlib::{TdError, call, client_id};
-use crate::modules::store::{self, SharedStore};
+use crate::libs::tdlib::client_id;
+use people::People;
 
-const WIDTH: i32 = 380;
-const HEIGHT: i32 = 480;
-const AVATAR: i32 = 36;
-const EMOJI: i32 = 24;
-/// TDLib's largest page.
-const PAGE: i32 = 100;
+const FACE: i32 = 20;
 
 /// What TDLib tells about a message.
 #[derive(Clone, Copy)]
@@ -39,8 +29,8 @@ struct Known {
 }
 
 /// Fills in the menu's last line once TDLib has answered; nothing shows if there is nothing to tell.
-pub fn add_menu_line(popover: &gtk::Popover, items: &gtk::Box, (chat_id, message_id): (i64, i64)) {
-    let (popover, items) = (popover.downgrade(), items.downgrade());
+pub fn add_menu_line(menu: &gtk::Popover, items: &gtk::Box, (chat_id, message_id): (i64, i64)) {
+    let (menu, items) = (menu.downgrade(), items.downgrade());
     glib::spawn_future_local(async move {
         let Some(known) = known(chat_id, message_id).await else {
             return;
@@ -49,42 +39,55 @@ pub fn add_menu_line(popover: &gtk::Popover, items: &gtk::Box, (chat_id, message
         if !known.has_viewers && reacted == 0 {
             return;
         }
-        let (Some(popover), Some(items)) = (popover.upgrade(), items.upgrade()) else {
-            return;
-        };
 
         let icon = if reacted > 0 {
             "ggram-emoji-symbolic"
         } else {
             "ggram-eye-symbolic"
         };
-        let (button, label) = menu_button(
-            &popover,
-            &line(reacted, None, known.is_played),
-            Some(icon),
-            "msg.readers",
-            Some(&message_id.to_variant()),
-        );
-        items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        items.append(&button);
-        if !known.has_viewers {
+        // The menu is open already, so the line is there while the server is asked.
+        let (button, label) = menu_item(&line(reacted, None, known.is_played), Some(icon));
+        button.set_sensitive(false);
+        {
+            let Some(items) = items.upgrade() else {
+                return;
+            };
+            items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            // The people hang on it: a button would take the clicks on what hangs on itself.
+            let holder = gtk::Box::default();
+            button.set_hexpand(true);
+            holder.append(&button);
+            items.append(&holder);
+        }
+
+        let (people, first) = People::load(chat_id, message_id, known).await;
+        let (Some(menu), Some(items)) = (menu.upgrade(), items.upgrade()) else {
+            return;
+        };
+        let viewed = people.viewer_count();
+        let text = match first.as_slice() {
+            [person] if reacted == 0 => person.face.name.clone(),
+            _ => line(reacted, viewed, known.is_played),
+        };
+        label.set_label(&text);
+        if first.is_empty() {
             return;
         }
 
-        // The menu is open already, so the line is there while the server is asked.
-        let is_empty = match viewers(chat_id, message_id).await {
-            Ok(viewers) => {
-                let count = viewers.len() as i32;
-                label.set_label(&line(reacted, Some(count), known.is_played));
-                reacted == 0 && count == 0
-            }
-            Err(_) => reacted == 0,
-        };
-        // An action's button takes its sensitivity from the action.
-        if is_empty {
-            button.set_action_name(None);
-            button.set_sensitive(false);
+        label.set_hexpand(true);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let photos = faces::stack();
+        faces::fill(&photos, &people::faces_of(&first), FACE);
+        let arrow = gtk::Image::builder()
+            .icon_name("ggram-forward-arrow-symbolic")
+            .pixel_size(14)
+            .build();
+        if let Some(content) = label.parent().and_downcast::<gtk::Box>() {
+            content.append(&photos);
+            content.append(&arrow);
         }
+        button.set_sensitive(true);
+        people.attach(&button, &menu, &items, first);
     });
 }
 
@@ -129,255 +132,6 @@ async fn known(chat_id: i64, message_id: i64) -> Option<Known> {
     })
 }
 
-async fn viewers(chat_id: i64, message_id: i64) -> Result<Vec<MessageViewer>, TdError> {
-    let request = functions::get_message_viewers(chat_id, message_id, client_id());
-    let enums::MessageViewers::MessageViewers(viewers) = call(request).await?;
-    Ok(viewers.viewers)
-}
-
-async fn added_reactions(
-    chat_id: i64,
-    message_id: i64,
-    offset: String,
-) -> Result<AddedReactions, TdError> {
-    let request = functions::get_message_added_reactions(
-        chat_id,
-        message_id,
-        None,
-        offset,
-        PAGE,
-        client_id(),
-    );
-    let enums::AddedReactions::AddedReactions(page) = call(request).await?;
-    Ok(page)
-}
-
-pub type OnPerson = Rc<dyn Fn(MessageSender)>;
-
-/// The people with a reaction come first, then those who only saw the message.
-struct People {
-    store: SharedStore,
-    chat_id: i64,
-    message_id: i64,
-    known: Known,
-    dialog: glib::WeakRef<adw::Dialog>,
-    stack: gtk::Stack,
-    list: gtk::ListBox,
-    on_person: OnPerson,
-    /// Where the next page of reactions starts; `None` once everybody is listed.
-    next: RefCell<Option<String>>,
-    is_loading: Cell<bool>,
-    reacted: RefCell<HashSet<i64>>,
-}
-
-pub fn present(
-    parent: &impl IsA<gtk::Widget>,
-    store: SharedStore,
-    (chat_id, message_id): (i64, i64),
-    on_person: OnPerson,
-    on_error: impl Fn(String) + 'static,
-) {
-    let parent = parent.clone().upcast::<gtk::Widget>();
-    glib::spawn_future_local(async move {
-        let Some(known) = known(chat_id, message_id).await else {
-            return;
-        };
-
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .valign(gtk::Align::Start)
-            .margin_top(6)
-            .margin_bottom(12)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&list)
-            .build();
-        let stack = gtk::Stack::new();
-        stack.add_named(&adw::Spinner::new(), Some("loading"));
-        stack.add_named(&scrolled, Some("people"));
-
-        let view = adw::ToolbarView::new();
-        view.add_top_bar(&adw::HeaderBar::new());
-        view.set_content(Some(&stack));
-        let title = match (known.reactions.unwrap_or_default(), known.is_played) {
-            (1.., _) => gettext("Reactions"),
-            (_, true) => gettext("Played by"),
-            (_, false) => gettext("Viewed by"),
-        };
-        let dialog = adw::Dialog::builder()
-            .title(title)
-            .content_width(WIDTH)
-            .content_height(HEIGHT)
-            .child(&view)
-            .build();
-
-        let people = Rc::new(People {
-            store,
-            chat_id,
-            message_id,
-            known,
-            dialog: dialog.downgrade(),
-            stack,
-            list,
-            on_person,
-            next: RefCell::new(Some(String::new())),
-            is_loading: Cell::default(),
-            reacted: RefCell::default(),
-        });
-        let on_error = Rc::new(on_error);
-        scrolled.connect_edge_reached({
-            let (people, on_error) = (Rc::downgrade(&people), on_error.clone());
-            move |_, edge| {
-                if edge == gtk::PositionType::Bottom
-                    && let Some(people) = people.upgrade()
-                {
-                    glib::spawn_future_local(load(people, on_error.clone()));
-                }
-            }
-        });
-        // Alive as long as the dialog.
-        let owned = people.clone();
-        dialog.connect_closed(move |_| {
-            let _ = &owned;
-        });
-        dialog.present(Some(&parent));
-        load(people, on_error).await;
-    });
-}
-
-async fn load(people: Rc<People>, on_error: Rc<impl Fn(String)>) {
-    if people.is_loading.replace(true) {
-        return;
-    }
-    if let Err(error) = people.load_page().await {
-        on_error(error.to_string());
-        if let Some(dialog) = people.dialog.upgrade() {
-            dialog.close();
-        }
-    }
-    people.is_loading.set(false);
-}
-
-impl People {
-    async fn load_page(&self) -> Result<(), TdError> {
-        let Some(offset) = self.next.take() else {
-            return Ok(());
-        };
-
-        if self.known.reactions.is_some_and(|count| count > 0) {
-            let page = added_reactions(self.chat_id, self.message_id, offset).await?;
-            for reaction in page.reactions {
-                self.reacted.borrow_mut().insert(id_of(&reaction.sender_id));
-                let symbol = Symbol::of(&reaction.r#type);
-                self.add(reaction.sender_id, reaction.date, symbol).await;
-            }
-            if !page.next_offset.is_empty() {
-                self.stack.set_visible_child_name("people");
-                self.next.replace(Some(page.next_offset));
-                return Ok(());
-            }
-        }
-
-        if self.known.has_viewers {
-            for viewer in viewers(self.chat_id, self.message_id).await? {
-                if !self.reacted.borrow().contains(&viewer.user_id) {
-                    let user_id = viewer.user_id;
-                    let sender = MessageSender::User(MessageSenderUser { user_id });
-                    self.add(sender, viewer.view_date, None).await;
-                }
-            }
-        }
-        self.stack.set_visible_child_name("people");
-        Ok(())
-    }
-
-    async fn add(&self, sender: MessageSender, date: i32, symbol: Option<Symbol>) {
-        let (name, photo) = self.person(&sender).await;
-        let row = adw::ActionRow::builder()
-            .title(&name)
-            .use_markup(false)
-            .title_lines(1)
-            .subtitle(format!(
-                "{}, {}",
-                format::format_day(date),
-                format::format_time(date)
-            ))
-            .activatable(true)
-            .build();
-        let picture = adw::Avatar::new(AVATAR, Some(&name), true);
-        avatar::bind(&picture, &Rc::default(), photo.as_ref());
-        row.add_prefix(&picture);
-        match symbol {
-            Some(Symbol::Emoji(emoji)) => row.add_suffix(
-                &gtk::Label::builder()
-                    .label(as_picture(&emoji))
-                    .css_classes(["title-3"])
-                    .build(),
-            ),
-            Some(Symbol::Custom(id)) => {
-                let emoji = CustomEmoji::new(EMOJI);
-                emoji.show(id);
-                row.add_suffix(emoji.root());
-                // The picture's downloads go with the row.
-                row.connect_destroy(move |_| emoji.clear());
-            }
-            None => {}
-        }
-
-        let (dialog, on_person) = (self.dialog.clone(), self.on_person.clone());
-        row.connect_activated(move |_| {
-            on_person(sender.clone());
-            if let Some(dialog) = dialog.upgrade() {
-                dialog.close();
-            }
-        });
-        self.list.append(&row);
-    }
-
-    /// The update with a new person can still be on its way to the store.
-    async fn person(&self, sender: &MessageSender) -> (String, Option<File>) {
-        {
-            let store = self.store.borrow();
-            let name = store.sender_name(sender);
-            if !name.is_empty() {
-                return (name, store.sender_photo(sender).cloned());
-            }
-        }
-        match sender {
-            MessageSender::User(user) => {
-                match functions::get_user(user.user_id, client_id()).await {
-                    Ok(enums::User::User(user)) => (
-                        store::user_name(&user),
-                        user.profile_photo.map(|photo| photo.small),
-                    ),
-                    Err(_) => Default::default(),
-                }
-            }
-            MessageSender::Chat(chat) => {
-                match functions::get_chat(chat.chat_id, client_id()).await {
-                    Ok(enums::Chat::Chat(chat)) => {
-                        let photo = store::chat_photo(&chat).cloned();
-                        (chat.title, photo)
-                    }
-                    Err(_) => Default::default(),
-                }
-            }
-        }
-    }
-}
-
-/// Chats have negative ids, so they never meet a user's.
-fn id_of(sender: &MessageSender) -> i64 {
-    match sender {
-        MessageSender::User(user) => user.user_id,
-        MessageSender::Chat(chat) => chat.chat_id,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,7 +140,7 @@ mod tests {
     fn menu_line() {
         assert_eq!(line(0, Some(0), false), "Nobody viewed it");
         assert_eq!(line(0, Some(3), false), "3 views");
-        assert_eq!(line(0, Some(1), true), "1 play");
+        assert_eq!(line(0, Some(2), true), "2 plays");
         assert_eq!(line(2, Some(5), false), "2/5 reacted");
         assert_eq!(line(2, None, false), "2 reactions");
         // One person can leave several reactions.

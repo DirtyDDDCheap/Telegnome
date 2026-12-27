@@ -20,7 +20,7 @@ use crate::modules::store::{SharedStore, Store};
 pub use add::contacts;
 pub use frame::Frame;
 pub use list::{MemberList, MemberListInit, MemberListMsg, MemberListOutput};
-pub use load::{Filter, details, know_person, sender_of, tile};
+pub use load::{Filter, details, id_of, know_person, sender_of, tile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {

@@ -804,6 +804,10 @@ impl Store {
     }
 
     /// The user's own badge; only Premium users have one.
+    pub fn my_id(&self) -> i64 {
+        self.my_id
+    }
+
     pub fn my_identity(&self) -> Option<Identity> {
         let me = self.users.get(&self.my_id).filter(|me| me.is_premium)?;
         identity_of_user(me)

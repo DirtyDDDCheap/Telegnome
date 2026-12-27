@@ -302,7 +302,13 @@ pub fn popup_menu(
             items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
         let icon = menu_icon(&action);
-        items.append(&menu_button(&popover, &label, icon, &action, target.as_ref()).0);
+        items.append(&menu_button(
+            &popover,
+            &label,
+            icon,
+            &action,
+            target.as_ref(),
+        ));
     }
     let parts = MenuParts {
         popover,
@@ -318,25 +324,14 @@ fn is_destructive(action: &str) -> bool {
     action.ends_with(".delete")
 }
 
-/// A menu's item, and its label.
 pub fn menu_button(
     popover: &gtk::Popover,
     label: &str,
     icon_name: Option<&str>,
     action: &str,
     target: Option<&glib::Variant>,
-) -> (gtk::Button, gtk::Label) {
-    let icon = gtk::Image::builder().pixel_size(16).build();
-    icon.set_icon_name(icon_name);
-    let label = gtk::Label::builder().label(label).xalign(0.0).build();
-    let content = gtk::Box::builder().spacing(12).build();
-    content.append(&icon);
-    content.append(&label);
-
-    let button = gtk::Button::builder()
-        .child(&content)
-        .css_classes(["flat", "menu-item"])
-        .build();
+) -> gtk::Button {
+    let (button, _) = menu_item(label, icon_name);
     if is_destructive(action) {
         button.add_css_class("destructive");
     }
@@ -349,6 +344,21 @@ pub fn menu_button(
             popover.popdown();
         }
     });
+    button
+}
+
+/// A menu's item without an action, and its label.
+pub fn menu_item(label: &str, icon_name: Option<&str>) -> (gtk::Button, gtk::Label) {
+    let icon = gtk::Image::builder().pixel_size(16).build();
+    icon.set_icon_name(icon_name);
+    let label = gtk::Label::builder().label(label).xalign(0.0).build();
+    let content = gtk::Box::builder().spacing(12).build();
+    content.append(&icon);
+    content.append(&label);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .css_classes(["flat", "menu-item"])
+        .build();
     (button, label)
 }
 

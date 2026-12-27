@@ -4,6 +4,7 @@
   padding: 0 10px;
   border-radius: 14px;
   background-color: var(--bubble-in);
+  --face-edge: var(--bubble-in);
   color: var(--fg);
   font-size: 13px;
   font-weight: bold;
@@ -11,7 +12,13 @@
 
 .reaction-pill.chosen {
   background-color: var(--accent-bg);
+  --face-edge: var(--accent-bg);
   color: var(--accent-on);
+}
+
+/* The photos keep the same distance to the pill's end as to its top. */
+.reaction-pill.has-faces {
+  padding-right: 4px;
 }
 
 .reaction-quick {

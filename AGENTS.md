@@ -69,6 +69,8 @@ Rules:
 | `src/features/translate/` | The Translate window of a message (`translateMessageText`) and the languages; whole chats: `detect.rs` finds a chat's language on this computer, `bar.rs` the card above the chat, `choice.rs` picks languages. `history/translation.rs` asks for the messages on the screen, a few at a time | — |
 | `src/features/chat/history/attention.rs` | Mentions of the user and reactions to their messages that they haven't seen: the round buttons above the jump button, seen once on the screen. Telegram forgets them with any message reported as viewed, so `without` keeps them out of the report for a loaded page | — |
 | `src/components/receipt.rs` | The ticks of an own message | — |
+| `src/features/readers/` | The last line of the message menu (who reacted, who viewed or played it) and, beside it, the people as a submenu (`people.rs`): a popover without a grab, so the menu around it closes both | — |
+| `src/components/faces.rs` | Small overlapping photos of people: commenters, the readers line, and reactions while a message has at most three (`reactions::senders_of`, the rule of Telegram for macOS) | — |
 | `src/features/profile/block.rs` | Block and unblock in a profile, for people and bots | — |
 | `src/features/settings/data/`, `src/features/settings/privacy/two_step.rs` | Storage used by the files and its limits (TDLib's storage optimizer options); the additional password, its recovery email and resetting it | — |
 | `src/components/form_page.rs` | `FormPage`: a settings page that asks one thing after the other (passcode, password) | — |
