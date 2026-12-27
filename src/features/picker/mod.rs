@@ -132,23 +132,81 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
             popover.popdown();
         }
     };
-    let picker = create(chat_id, on_pick, on_sent, false);
+    let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
+    let picker = create(chat_id, on_pick.clone(), send_with(on_pick), on_sent, false);
+    fill_popover(&popover, &picker);
+    popover
+}
+
+/// A sticker or an emoji to put on a picture.
+pub enum Decoration {
+    Emoji(String),
+    Sticker(Rc<Sticker>),
+}
+
+/// Stickers first, and no GIFs.
+pub fn decoration_popover(on_pick: impl Fn(Decoration) + 'static) -> gtk::Popover {
+    let popover = gtk::Popover::builder()
+        .css_classes(["picker"])
+        .position(gtk::PositionType::Top)
+        .build();
+    let weak = popover.downgrade();
+    let on_pick = Rc::new(move |picked| {
+        if let Some(popover) = weak.upgrade() {
+            popover.popdown();
+        }
+        on_pick(picked);
+    });
+    let picked = on_pick.clone();
+    let on_emoji: Rc<dyn Fn(Pick)> = Rc::new(move |pick| match pick {
+        Pick::Emoji(text) => picked(Decoration::Emoji(text)),
+        Pick::CustomEmoji(_, id) => {
+            let picked = picked.clone();
+            custom_emoji::find(id, move |sticker| {
+                picked(Decoration::Sticker(Rc::new(sticker.clone())));
+            });
+        }
+        Pick::Message(_) => {}
+    });
+    let on_item = move |item: &Item| {
+        if let Item::Sticker(sticker) = item {
+            on_pick(Decoration::Sticker(sticker.clone()));
+        }
+    };
+    let picker = create(Rc::default(), on_emoji, on_item, || {}, false);
+    fill_popover(&popover, &picker);
+    picker.tabs.set_active(1);
+    if let Some(gifs) = picker.tabs.toggle(2) {
+        picker.tabs.remove(&gifs);
+    }
+    popover
+}
+
+fn fill_popover(popover: &gtk::Popover, picker: &Picker) {
     picker.content.append(&picker.stack);
     picker.content.prepend(&picker.search);
     picker.content.append(&picker.tabs);
     picker.content.set_height_request(HEIGHT);
     popover.set_child(Some(&picker.content));
-    popover
+}
+
+/// Stickers and GIFs go to the chat at once.
+fn send_with(on_pick: Rc<dyn Fn(Pick)>) -> impl Fn(&Item) + 'static {
+    move |item| {
+        if let Some(content) = content_of(item) {
+            on_pick(Pick::Message(Box::new(content)));
+        }
+    }
 }
 
 fn create(
     chat_id: Rc<Cell<i64>>,
-    on_pick: impl Fn(Pick) + 'static,
+    on_pick: Rc<dyn Fn(Pick)>,
+    on_item: impl Fn(&Item) + 'static,
     on_sent: impl Fn() + Clone + 'static,
     is_docked: bool,
 ) -> Rc<Picker> {
-    let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
-
+    let on_item = Rc::new(on_item);
     let this = Rc::new_cyclic(|this: &std::rc::Weak<Picker>| {
         let (weak, picked) = (this.clone(), on_pick.clone());
         let pick: Rc<dyn Fn(&Item)> = Rc::new(move |item| {
@@ -166,9 +224,7 @@ fn create(
         );
         let weak = this.clone();
         let send = move |item: &Item, _: &gtk::Widget| {
-            if let Some(content) = content_of(item) {
-                on_pick(Pick::Message(Box::new(content)));
-            }
+            on_item(item);
             if let Some(this) = weak.upgrade() {
                 this.is_stale.set(true);
             }

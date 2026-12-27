@@ -118,6 +118,10 @@ src/features/members/rights.rs
 src/features/mute/mod.rs
 src/features/new_channel/mod.rs
 src/features/new_group/mod.rs
+src/features/photo_editor/canvas.rs
+src/features/photo_editor/dials.rs
+src/features/photo_editor/mod.rs
+src/features/photo_editor/tools.rs
 src/features/picker/dock.rs
 src/features/picker/load.rs
 src/features/picker/mod.rs
@@ -141,6 +145,7 @@ src/features/report/mod.rs
 src/features/schedule/mod.rs
 src/features/settings/accounts.rs
 src/features/settings/appearance.rs
+src/features/settings/data/auto_download.rs
 src/features/settings/data/mod.rs
 src/features/settings/data/storage.rs
 src/features/settings/devices.rs

@@ -128,6 +128,12 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.select" => "ggram-select-symbolic",
         "msg.edit" => "ggram-edit-symbolic",
         "msg.delete" => "ggram-delete-symbolic",
+        "mark.edit" => "ggram-edit-symbolic",
+        "mark.style" => "ggram-fill-symbolic",
+        "mark.flip" => "ggram-swap-symbolic",
+        "mark.duplicate" => "ggram-copy-symbolic",
+        "mark.raise" => "ggram-up-symbolic",
+        "mark.delete" => "ggram-delete-symbolic",
         "forward.sender" => "ggram-person-symbolic",
         "forward.caption" => "ggram-chats-symbolic",
         "forward.recipient" => "ggram-forward-symbolic",
@@ -561,24 +567,33 @@ fn dialog_beside(window: &adw::ApplicationWindow, x: f64, y: f64) -> Option<adw:
     (!is_inside).then_some(dialog)
 }
 
-/// Keeps the window's `dark` class, which the colours in `base.css` go by, up to date.
-pub fn track_dark_style(window: &impl IsA<gtk::Window>) {
-    let sync = |window: &gtk::Window, is_dark: bool| {
-        if is_dark {
-            window.add_css_class("dark");
-        } else {
-            window.remove_css_class("dark");
+/// Keeps the `dark` class of every window, which the colours in `base.css` go by, up to date.
+/// That includes windows GTK makes, such as the one for picking a color.
+pub fn track_dark_style() {
+    let sync = |windows: &gio::ListModel| {
+        let is_dark = adw::StyleManager::default().is_dark();
+        for window in windows.iter::<gtk::Widget>().flatten() {
+            if is_dark {
+                window.add_css_class("dark");
+            } else {
+                window.remove_css_class("dark");
+            }
         }
     };
-    let manager = adw::StyleManager::default();
-    let window = window.upcast_ref::<gtk::Window>();
-    sync(window, manager.is_dark());
-    let weak = window.downgrade();
-    manager.connect_dark_notify(move |manager| {
-        if let Some(window) = weak.upgrade() {
-            sync(&window, manager.is_dark());
+    let windows = gtk::Window::toplevels();
+    sync(&windows);
+    windows.connect_items_changed(move |windows, _, _, added| {
+        if added == 0 {
+            return;
         }
+        // A window joins the list before it is built, and setting its classes would undo this.
+        let windows = windows.clone();
+        glib::idle_add_local_full(glib::Priority::HIGH, move || {
+            sync(&windows);
+            glib::ControlFlow::Break
+        });
     });
+    adw::StyleManager::default().connect_dark_notify(move |_| sync(&windows));
 }
 
 /// Off when the desktop asks for reduced motion (`gtk-enable-animations`).

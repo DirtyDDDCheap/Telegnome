@@ -14,9 +14,10 @@ use tdlib_rs::types::WebPageInstantView;
 use crate::components::links;
 use crate::components::page::text::{self, Target};
 use crate::components::page::{self, Builder, Shown};
-use crate::components::widgets::{icon_button, track_dark_style};
+use crate::components::widgets::icon_button;
 use crate::features::media::viewer;
 use crate::libs::format::views;
+use crate::libs::keyboard_layout::latin;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::rich_message;
 
@@ -43,7 +44,6 @@ pub fn present(origin: &impl IsA<gtk::Widget>, url: &str) {
     if let Some(parent) = origin.root().and_downcast::<gtk::Window>() {
         window.set_application(parent.application().as_ref());
     }
-    track_dark_style(&window);
 
     let reader = Rc::new(Reader {
         origin: origin.clone().upcast(),
@@ -71,12 +71,12 @@ pub fn present(origin: &impl IsA<gtk::Widget>, url: &str) {
 fn add_keys(window: &adw::Window, navigation: &adw::NavigationView) {
     let keys = gtk::EventControllerKey::new();
     let (target, navigation) = (window.downgrade(), navigation.downgrade());
-    keys.connect_key_pressed(move |_, key, _, state| {
+    keys.connect_key_pressed(move |_, key, keycode, state| {
         let is_ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
         let (Some(window), Some(navigation)) = (target.upgrade(), navigation.upgrade()) else {
             return glib::Propagation::Proceed;
         };
-        match key {
+        match latin(key, keycode) {
             gdk::Key::Escape if !navigation.pop() => window.close(),
             gdk::Key::Escape => {}
             gdk::Key::w if is_ctrl => window.close(),

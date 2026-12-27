@@ -3,6 +3,7 @@
 //! thumbnail swapped for the real image never changes a row's size.
 
 pub mod animation;
+pub mod automatic;
 pub mod cut;
 pub mod downloads;
 pub mod photos;
@@ -10,8 +11,6 @@ pub mod playback;
 pub mod save;
 mod sizes;
 pub mod viewer;
-
-use std::cell::Cell;
 
 use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
@@ -31,17 +30,9 @@ use crate::libs::textures::{self, TextureCache};
 use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
 pub use sizes::VIDEO_NOTE_SIZE;
-pub use sizes::fit_box;
 pub use sizes::photo_size_for;
 use sizes::{STICKER_MAX, media_size, natural_size};
-
-thread_local! {
-    static AUTOPLAYS_GIFS: Cell<bool> = const { Cell::new(true) };
-}
-
-const VOICE_AUTO_DOWNLOAD: i64 = 512 * 1024;
-/// Bigger GIFs wait for a click, unless they are here already.
-const GIF_AUTO_DOWNLOAD: i64 = 10 * 1024 * 1024;
+pub use sizes::{captioned_width, fit_box};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaKind {
@@ -85,7 +76,7 @@ pub struct Media {
     pub artist: String,
     pub detail: String,
     pub waveform: Vec<u8>,
-    /// How `file` plays in place of `image`: animated stickers.
+    /// How `file` plays in place of `image`.
     pub motion: Option<Format>,
     /// The set of a sticker, or 0.
     pub sticker_set: i64,
@@ -193,6 +184,7 @@ pub fn video_media(video: &Video) -> Media {
         duration: video.duration,
         title: video.file_name.clone(),
         detail: format_file_size(video.video.size),
+        motion: (video.mime_type == "video/mp4").then_some(Format::Mp4),
         ..base(
             MediaKind::Video,
             media_size(video.width, video.height),
@@ -394,23 +386,6 @@ pub fn preview_thumbnail(content: &MessageContent) -> Option<Vec<u8>> {
 fn mini(thumbnail: Option<&tdlib_rs::types::Minithumbnail>) -> Option<Vec<u8>> {
     let bytes = glib::base64_decode(&thumbnail?.data);
     (!bytes.is_empty()).then_some(bytes)
-}
-
-/// What plays in place of the picture without being asked to.
-pub fn autoplay_of(media: &Media, file: &File) -> Option<Format> {
-    let is_welcome = media.kind != MediaKind::Animation
-        || (AUTOPLAYS_GIFS.get()
-            && (file.local.is_downloading_completed || file.size <= GIF_AUTO_DOWNLOAD));
-    media.motion.filter(|_| is_welcome)
-}
-
-/// For the messages shown from now on.
-pub fn set_autoplay_gifs(is_on: bool) {
-    AUTOPLAYS_GIFS.set(is_on);
-}
-
-pub fn auto_downloads(media: &Media) -> bool {
-    media.kind == MediaKind::VoiceNote && media.file.size <= VOICE_AUTO_DOWNLOAD
 }
 
 /// A voice note's waveform: base64 text of 5-bit samples, 0 to 31.

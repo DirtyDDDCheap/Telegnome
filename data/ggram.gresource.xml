@@ -32,6 +32,15 @@
     <file alias="ggram-double-check-symbolic.svg">icons/ggram-double-check-symbolic.svg</file>
     <file alias="ggram-down-symbolic.svg">icons/ggram-down-symbolic.svg</file>
     <file alias="ggram-download-symbolic.svg">icons/ggram-download-symbolic.svg</file>
+    <file alias="ggram-blur-symbolic.svg">icons/ggram-blur-symbolic.svg</file>
+    <file alias="ggram-eraser-symbolic.svg">icons/ggram-eraser-symbolic.svg</file>
+    <file alias="ggram-fill-symbolic.svg">icons/ggram-fill-symbolic.svg</file>
+    <file alias="ggram-marker-symbolic.svg">icons/ggram-marker-symbolic.svg</file>
+    <file alias="ggram-neon-symbolic.svg">icons/ggram-neon-symbolic.svg</file>
+    <file alias="ggram-pen-symbolic.svg">icons/ggram-pen-symbolic.svg</file>
+    <file alias="ggram-pen-arrow-symbolic.svg">icons/ggram-pen-arrow-symbolic.svg</file>
+    <file alias="ggram-shapes-symbolic.svg">icons/ggram-shapes-symbolic.svg</file>
+    <file alias="ggram-text-box-symbolic.svg">icons/ggram-text-box-symbolic.svg</file>
     <file alias="ggram-crop-symbolic.svg">icons/ggram-crop-symbolic.svg</file>
     <file alias="ggram-drag-symbolic.svg">icons/ggram-drag-symbolic.svg</file>
     <file alias="ggram-edit-symbolic.svg">icons/ggram-edit-symbolic.svg</file>

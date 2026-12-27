@@ -10,9 +10,11 @@ use relm4::{Sender, adw, gtk};
 
 use super::AppMsg;
 use crate::components::glide::Step;
+use crate::components::message_bubble::text_selection;
 use crate::features::chat::{ChatPageMsg, Shown};
 use crate::features::lock;
 use crate::features::sidebar::{RowKey, SelectDirection, SidebarMsg, recent_switcher};
+use crate::libs::keyboard_layout::latin;
 
 pub struct Keys {
     pub split_view: adw::OverlaySplitView,
@@ -47,7 +49,8 @@ pub fn install(window: &adw::ApplicationWindow, keys: Keys) {
         }
     });
     let weak = window.downgrade();
-    controller.connect_key_pressed(move |_, key, _, state| {
+    controller.connect_key_pressed(move |_, key, keycode, state| {
+        let key = latin_shortcut(key, keycode, state);
         let is_taken = weak.upgrade().is_some_and(|window| {
             !lock::is_locked()
                 && window.visible_dialog().is_none()
@@ -95,6 +98,10 @@ impl Keys {
         state: gdk::ModifierType,
     ) -> bool {
         let focus = gtk::prelude::GtkWindowExt::focus(window);
+        // First: the message field has the focus while a part of a message is selected.
+        if is_copy(key, state) && self.chat_page.is_mapped() {
+            return text_selection::copy(focus.as_ref());
+        }
         if focus.as_ref().is_some_and(|focus| needs(focus, key)) {
             return false;
         }
@@ -150,12 +157,25 @@ impl Keys {
     }
 }
 
+/// Only with Ctrl: a letter alone is typed into the message.
+fn latin_shortcut(key: gdk::Key, keycode: u32, state: gdk::ModifierType) -> gdk::Key {
+    if state.contains(gdk::ModifierType::CONTROL_MASK) {
+        latin(key, keycode)
+    } else {
+        key
+    }
+}
+
+fn is_copy(key: gdk::Key, state: gdk::ModifierType) -> bool {
+    match state {
+        gdk::ModifierType::CONTROL_MASK => matches!(key.to_lower(), gdk::Key::c | gdk::Key::Insert),
+        _ => false,
+    }
+}
+
 fn is_paste(key: gdk::Key, state: gdk::ModifierType) -> bool {
     match state {
-        // The same key in a Cyrillic layout.
-        gdk::ModifierType::CONTROL_MASK => {
-            matches!(key.to_lower(), gdk::Key::v | gdk::Key::Cyrillic_em)
-        }
+        gdk::ModifierType::CONTROL_MASK => key.to_lower() == gdk::Key::v,
         gdk::ModifierType::SHIFT_MASK => key == gdk::Key::Insert,
         _ => false,
     }

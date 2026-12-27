@@ -7,7 +7,7 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{adw, gtk};
 
-use super::{Pick, Picker, create};
+use super::{Pick, Picker, create, send_with};
 use crate::components::pane_resize::{MIN_CHAT_WIDTH, PaneResize};
 use crate::features::media::animation::set_resting;
 use crate::modules::preferences::{self, PICKER_WIDTH};
@@ -65,7 +65,9 @@ impl Dock {
         if self.picker.get().is_some() {
             return;
         }
-        let picker = create(self.chat_id.clone(), on_pick, || {}, true);
+        let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
+        let send = send_with(on_pick.clone());
+        let picker = create(self.chat_id.clone(), on_pick, send, || {}, true);
         let header = adw::HeaderBar::builder()
             .title_widget(&picker.search)
             .build();

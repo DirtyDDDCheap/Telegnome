@@ -30,6 +30,7 @@ use crate::components::composer::attach::{is_photo, pick_files};
 use crate::components::composer::paste;
 use crate::components::widgets::{ask_before_closing, icon_button, popup_menu};
 use crate::features::picker::{self, Pick};
+use crate::libs::keyboard_layout::latin;
 use crate::libs::tdlib::{option_bool, option_integer};
 use crate::modules::rich_message;
 use crate::modules::rich_text::utf16_len;
@@ -496,10 +497,10 @@ impl Article {
             .propagation_phase(gtk::PropagationPhase::Capture)
             .build();
         let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, state| {
+        keys.connect_key_pressed(move |_, key, keycode, state| {
             let is_handled = weak
                 .upgrade()
-                .is_some_and(|article| article.press(key, state));
+                .is_some_and(|article| article.press(latin(key, keycode), state));
             is_handled.into()
         });
         self.editor.view.add_controller(keys);

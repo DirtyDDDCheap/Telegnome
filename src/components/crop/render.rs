@@ -40,9 +40,8 @@ pub fn shown(path: &Path) -> Option<gdk::Texture> {
     Some(textures::texture_from_pixbuf(&fitted))
 }
 
-/// The cropped picture as a new file. A profile photo is a JPEG, the only format TDLib takes;
-/// other pictures keep their transparency.
-pub fn save(path: &Path, crop: Crop, is_profile: bool) -> Option<PathBuf> {
+/// The profile photo as a new file: a JPEG, the only format TDLib takes.
+pub fn save(path: &Path, crop: Crop) -> Option<PathBuf> {
     let turn = match crop.turns % 4 {
         1 => PixbufRotation::Clockwise,
         2 => PixbufRotation::Upsidedown,
@@ -60,21 +59,15 @@ pub fn save(path: &Path, crop: Crop, is_profile: bool) -> Option<PathBuf> {
     let y = (frame.y.round() as i32).clamp(0, max_height - 1);
     let width = (frame.width.round() as i32).clamp(1, max_width - x);
     let height = (frame.height.round() as i32).clamp(1, max_height - y);
-    let mut cropped = picture.new_subpixbuf(x, y, width, height);
-    if is_profile {
-        cropped = cropped.scale_simple(PROFILE_SIDE, PROFILE_SIDE, InterpType::Bilinear)?;
-        if cropped.has_alpha() {
-            cropped = on_white(&cropped)?;
-        }
+    let cropped = picture.new_subpixbuf(x, y, width, height);
+    let mut cropped = cropped.scale_simple(PROFILE_SIDE, PROFILE_SIDE, InterpType::Bilinear)?;
+    if cropped.has_alpha() {
+        cropped = on_white(&cropped)?;
     }
-
-    let (kind, extension, options): (_, _, &[(&str, &str)]) = if cropped.has_alpha() {
-        ("png", "png", &[])
-    } else {
-        ("jpeg", "jpg", &[("quality", JPEG_QUALITY)])
-    };
-    let path = paths::new_cache_file(DIRECTORY, extension).ok()?;
-    cropped.savev(&path, kind, options).ok()?;
+    let path = paths::new_cache_file(DIRECTORY, "jpg").ok()?;
+    cropped
+        .savev(&path, "jpeg", &[("quality", JPEG_QUALITY)])
+        .ok()?;
     Some(path)
 }
 
@@ -111,12 +104,11 @@ mod tests {
         path
     }
 
-    fn saved(source: &Path, crop: Crop, is_profile: bool) -> (Pixbuf, String) {
-        let path = save(source, crop, is_profile).unwrap();
+    fn saved(source: &Path, crop: Crop) -> Pixbuf {
+        let path = save(source, crop).unwrap();
         let picture = Pixbuf::from_file(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
-        let extension = path.extension().unwrap().to_string_lossy().into_owned();
-        (picture, extension)
+        picture
     }
 
     #[test]
@@ -133,19 +125,17 @@ mod tests {
                 height: 0.5,
             },
         };
-        let (picture, extension) = saved(&source, crop, false);
-        assert_eq!((picture.width(), picture.height()), (20, 20));
-        assert_eq!(picture.read_pixel_bytes()[..4], [255, 0, 0, 255]);
-        assert_eq!(extension, "png");
+        let red = saved(&source, crop).read_pixel_bytes();
+        assert!(red[0] > 250 && red[1] < 5);
 
         crop.is_mirrored = false;
-        let (picture, _) = saved(&source, crop, false);
-        assert_eq!(picture.read_pixel_bytes()[3], 0);
+        let white = saved(&source, crop).read_pixel_bytes();
+        assert!(white[0] > 250 && white[1] > 250);
         std::fs::remove_file(source).unwrap();
     }
 
     #[test]
-    fn a_profile_photo_is_a_jpeg_without_transparency() {
+    fn a_profile_photo_has_no_transparency() {
         let source = quarters("ggram-quarters-profile.png");
         let crop = Crop {
             frame: Frame {
@@ -156,11 +146,10 @@ mod tests {
             },
             ..Crop::default()
         };
-        let (picture, extension) = saved(&source, crop, true);
+        let picture = saved(&source, crop);
         std::fs::remove_file(source).unwrap();
         let side = (picture.width(), picture.height());
         assert_eq!(side, (PROFILE_SIDE, PROFILE_SIDE));
-        assert_eq!(extension, "jpg");
         assert!(picture.read_pixel_bytes()[0] > 250);
     }
 
@@ -176,7 +165,7 @@ mod tests {
             },
             ..Crop::default()
         };
-        let (picture, _) = saved(&source, crop, true);
+        let picture = saved(&source, crop);
         std::fs::remove_file(source).unwrap();
         let pixels = picture.read_pixel_bytes();
         assert!(pixels[0] > 250 && pixels[1] < 5 && pixels[2] < 5);

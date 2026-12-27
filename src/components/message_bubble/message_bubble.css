@@ -49,6 +49,9 @@
   line-height: 21px;
 }
 
+/* The color of the bars and boxes. */
+.text-blocks { color: var(--accent); }
+
 /* caption: 12/16. */
 .message-meta {
   font-size: 12px;
@@ -352,4 +355,14 @@ window.dark .bubble.outgoing .comments-button {
   min-height: 8px;
   border-radius: 9999px;
   background-color: var(--accent-bg);
+}
+
+/* The small picture that stands for the photo until it is here, stretched: a blur for free. */
+.media-backdrop {
+  background-color: var(--service-bg, black);
+  filter: brightness(0.7);
+}
+
+.message-text selection {
+  background-color: color-mix(in srgb, var(--accent) 38%, transparent);
 }

@@ -14,7 +14,7 @@ use super::stats::{SharedStats, Stamp};
 use super::{MessageRow, SharedTranslation};
 use crate::features::media::{Media, MediaKind};
 
-const WIDTH: i32 = 400;
+pub const WIDTH: i32 = 400;
 pub const GAP: i32 = 3;
 const MIN_ROW_HEIGHT: f64 = 90.0;
 const MAX_ROW_HEIGHT: f64 = 300.0;

@@ -15,7 +15,7 @@ use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
-use crate::features::media::{Media, MediaKind, MediaState, viewer};
+use crate::features::media::{Media, MediaKind, MediaState, automatic, viewer};
 use crate::features::player::{self, screen};
 use crate::features::transcript::Transcript;
 use crate::libs::format;
@@ -28,6 +28,9 @@ type Uncover = Box<dyn FnOnce()>;
 pub struct MediaContent {
     pub picture_box: gtk::Overlay,
     picture: gtk::Picture,
+    /// Fills the sides of a narrow picture that has a text.
+    backdrop: gtk::Picture,
+    has_caption: Rc<Cell<bool>>,
     /// Over a picture that is hidden until a click.
     cover: gtk::DrawingArea,
     /// Shows the picture; only there while it is covered.
@@ -76,11 +79,20 @@ impl MediaContent {
                 // Rounds the corners: GTK clips to the border radius.
                 set_overflow: gtk::Overflow::Hidden,
 
-                #[name = "picture"]
+                #[name = "backdrop"]
                 gtk::Picture {
+                    add_css_class: "media-backdrop",
+                    set_can_shrink: true,
+                    set_content_fit: gtk::ContentFit::Cover,
+                    set_can_target: false,
+                    set_visible: false,
+                },
+
+                add_overlay: picture = &gtk::Picture {
                     set_can_shrink: true,
                     set_content_fit: gtk::ContentFit::Cover,
                 },
+                set_measure_overlay: (&picture, true),
 
                 add_overlay: grain,
 
@@ -173,6 +185,8 @@ impl MediaContent {
         let content = MediaContent {
             picture_box,
             picture,
+            backdrop,
+            has_caption: Rc::default(),
             cover,
             uncover: Rc::default(),
             button,
@@ -204,6 +218,11 @@ impl MediaContent {
         screen::leave(&self.picture);
         self.media.take();
         self.uncover.take();
+    }
+
+    /// Before `bind`: a picture's place is wide enough for a text under it then.
+    pub fn set_captioned(&self, has_caption: bool) {
+        self.has_caption.set(has_caption);
     }
 
     /// Shows the message's media, or hides the media widgets. Returns whether the time is on
@@ -272,8 +291,8 @@ impl MediaContent {
         self.watch.borrow_mut().push(watch);
 
         let file = downloads::latest(&media.file);
-        if media::auto_downloads(media) && media::media_state(&file) == MediaState::Download {
-            downloads::download(&media.file);
+        if automatic::downloads(media) && media::media_state(&file) == MediaState::Download {
+            downloads::prefetch(&media.file);
         }
         has_stamp
     }
@@ -339,9 +358,61 @@ impl MediaContent {
 
     fn autoplay(&self, media: &Media, file: &File) {
         let is_new = !self.is_covered() && self.playback.borrow().is_none();
-        if let Some(motion) = media::autoplay_of(media, file).filter(|_| is_new) {
+        if let Some(motion) = automatic::plays(media, file).filter(|_| is_new) {
             let playback = animation::play(&self.picture, &media.file, motion, media.size);
             self.playback.replace(Some(playback));
+        }
+    }
+
+    /// Downloads a photo that waited for a click. `false` when there is none.
+    fn fetch_photo(&self) -> bool {
+        let media = self.media.borrow().clone();
+        let Some(media) = media.filter(|media| !self.is_covered() && automatic::waits(media))
+        else {
+            return false;
+        };
+        if let Some(image) = &media.image {
+            downloads::download(image);
+        }
+        self.bind_picture(self.message_id.get(), &media);
+        refresh_media(self, &media, &downloads::latest(&media.file));
+        true
+    }
+
+    fn widen(&self, media: &Media) {
+        let (width, height) = media.size;
+        let place = media::captioned_width(width);
+        let is_framed = matches!(
+            media.kind,
+            MediaKind::Photo | MediaKind::Video | MediaKind::Animation
+        );
+        let is_wider = self.has_caption.get() && is_framed && place > width;
+        self.backdrop.set_visible(is_wider);
+        self.backdrop.set_paintable(None::<&gdk::Paintable>);
+        if !is_wider {
+            self.picture.set_halign(gtk::Align::Fill);
+            self.picture.set_size_request(-1, -1);
+            return;
+        }
+        self.picture.set_halign(gtk::Align::Center);
+        self.picture.set_size_request(width, height);
+        self.backdrop.set_size_request(place, height);
+        let Some(bytes) = media.mini.clone() else {
+            return;
+        };
+        let (backdrop, current, id) = (
+            self.backdrop.clone(),
+            self.message_id.clone(),
+            self.message_id.get(),
+        );
+        let size = media.size;
+        let ready = media::mini_texture(&bytes.clone(), size, move || {
+            if current.get() == id {
+                backdrop.set_paintable(media::mini_texture(&bytes, size, || {}).as_ref());
+            }
+        });
+        if ready.is_some() {
+            self.backdrop.set_paintable(ready.as_ref());
         }
     }
 
@@ -366,7 +437,8 @@ impl MediaContent {
         let size = media.size;
         // The shown picture is another file than the one the viewer opens: interest in it
         // too, so a row scrolled past cancels its pending download.
-        let image = media.image.clone().filter(|_| !self.is_covered());
+        let is_unseen = self.is_covered() || automatic::waits(media);
+        let image = media.image.clone().filter(|_| !is_unseen);
         if let Some(image) = &image {
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
@@ -375,6 +447,7 @@ impl MediaContent {
             .set_widget_name(&viewer::picture_name(message_id));
         self.picture_box.set_visible(true);
         self.picture_box.set_size_request(-1, size.1);
+        self.widen(media);
         self.picture_box.set_css_classes(match media.kind {
             MediaKind::VideoNote => &["media", "circle"],
             MediaKind::Sticker => &["media", "sticker"],
@@ -463,16 +536,17 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     if media.kind == MediaKind::VideoNote {
         widgets.show_circle(media, file);
     }
-    if media.kind == MediaKind::Animation {
+    if matches!(media.kind, MediaKind::Animation | MediaKind::Video) {
         widgets.autoplay(media, file);
     }
     if media.kind.is_visual() {
         let plays = widgets.playback.borrow().is_some();
         let icon = match (media.kind, state) {
-            (MediaKind::Animation, MediaState::Open) if plays => None,
+            (MediaKind::Animation | MediaKind::Video, MediaState::Open) if plays => None,
             (MediaKind::VideoNote, MediaState::Open) => {
                 (player::is_open(file) && !is_playing).then_some("ggram-play-symbolic")
             }
+            (MediaKind::Photo, _) if automatic::waits(media) => Some("ggram-download-symbolic"),
             (MediaKind::Photo | MediaKind::Sticker, _) => None,
             (MediaKind::Embed, _) => Some("ggram-play-symbolic"),
             (_, MediaState::Active) => Some("ggram-stop-symbolic"),
@@ -524,9 +598,14 @@ fn connect_media(widgets: &MediaContent) {
         .button(gdk::BUTTON_PRIMARY)
         .build();
     let (id, uncover) = (widgets.message_id.clone(), widgets.uncover.clone());
+    let view = widgets.clone();
     click.connect_released(move |gesture, _, _, _| {
         if let Some(widget) = gesture.widget() {
-            let covered = uncover.borrow_mut().take_if(|_| !picking::is_on());
+            let is_picking = picking::is_on();
+            if !is_picking && view.fetch_photo() {
+                return;
+            }
+            let covered = uncover.borrow_mut().take_if(|_| !is_picking);
             let action = if covered.is_some() {
                 "msg.media-uncovered"
             } else {

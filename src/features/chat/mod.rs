@@ -17,11 +17,11 @@ use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::glide::Step;
 use crate::components::media_drag::{self, DropCard};
-use crate::components::message_bubble::text_selection;
 use crate::components::swipe;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
 use crate::features::invites::{self, bar::RequestBar};
+use crate::features::media::automatic;
 use crate::features::members::{self, Group};
 use crate::features::picker::dock::Dock;
 use crate::features::player;
@@ -30,8 +30,9 @@ use crate::features::strangers::StrangerBar;
 use crate::features::translate::bar::{self, TranslateBar};
 use crate::features::wallpaper::{self, Backdrop};
 use crate::libs::tdlib;
-use crate::modules::preferences;
-use crate::modules::store::SharedStore;
+use crate::modules::permissions::is_channel;
+use crate::modules::store::{self, SharedStore};
+use crate::modules::{auto_download, preferences};
 use history::jump::Target;
 use history::thread::{Kind, Thread};
 use history::{HistoryMsg, HistoryOutput, MessageHistory};
@@ -513,8 +514,6 @@ impl Component for ChatPage {
             ));
         }
         root.insert_action_group("selection", Some(&actions));
-        // First, so that Ctrl+C copies a selected part of a text.
-        text_selection::install_copy_key(&root);
         root.add_controller(keys);
 
         let back = gtk::GestureClick::builder()
@@ -1006,6 +1005,7 @@ impl ChatPage {
         }
 
         self.chat_id = Some(chat_id);
+        self.enter(chat_id);
         self.header.emit(HeaderMsg::Open(chat_id));
         self.search.emit(ChatSearchMsg::Open(chat_id, None));
         self.composer.emit(ComposerMsg::Open(chat_id));
@@ -1023,12 +1023,23 @@ impl ChatPage {
         }
     }
 
+    /// Before the first message shows: what it may download depends on the chat.
+    fn enter(&self, chat_id: i64) {
+        let store = self.store.borrow();
+        automatic::enter(match store.chats.get(&chat_id) {
+            Some(chat) if is_channel(chat) => auto_download::Place::Channels,
+            Some(chat) if store::is_group(chat) => auto_download::Place::Groups,
+            _ => auto_download::Place::PrivateChats,
+        });
+    }
+
     fn open_thread(&mut self, thread: Arc<Thread>, visit: Visit) {
         self.show_person(None);
         self.close();
         let chat_id = thread.chat_id;
         self.trail = visit.trail;
         self.chat_id = Some(chat_id);
+        self.enter(chat_id);
         self.thread = Some(thread.clone());
         self.header.emit(HeaderMsg::OpenThread(thread.clone()));
         self.composer.emit(ComposerMsg::OpenThread(thread.clone()));

@@ -1,4 +1,5 @@
-//! Crops, turns and mirrors a picture before it is sent or becomes a profile photo.
+//! The frame that crops, turns and mirrors a picture or a video, and the window that makes a
+//! profile photo with it.
 
 mod geometry;
 mod render;
@@ -16,19 +17,6 @@ use relm4::{adw, gtk};
 
 pub use render::{Crop, DIRECTORY};
 pub use view::CropView;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    /// A square with a circle in it, as Telegram shows it.
-    ProfilePhoto,
-    Picture,
-}
-
-/// A cropped picture. `crop` is `None` and `path` the original when nothing was changed.
-pub struct Cropped {
-    pub path: PathBuf,
-    pub crop: Option<Crop>,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ratio {
@@ -88,30 +76,20 @@ pub fn pick_profile_photo(
     let anchor = anchor.clone();
     dialog.open(window.as_ref(), gio::Cancellable::NONE, move |result| {
         if let Some(path) = result.ok().and_then(|file| file.path()) {
-            present(&anchor, path, Purpose::ProfilePhoto, None, move |cropped| {
-                on_done(cropped.map(|cropped| cropped.path));
-            });
+            present(&anchor, path, on_done);
         }
     });
 }
 
-/// `last` is an earlier crop of the same picture. `on_done` gets `None` when the picture can't
-/// be read or saved; it isn't called when the dialog is cancelled.
-pub fn present(
+/// `on_done` gets `None` when the picture can't be read or saved; it isn't called when the dialog
+/// is cancelled.
+fn present(
     parent: &impl IsA<gtk::Widget>,
     source: PathBuf,
-    purpose: Purpose,
-    last: Option<Crop>,
-    on_done: impl Fn(Option<Cropped>) + 'static,
+    on_done: impl Fn(Option<PathBuf>) + 'static,
 ) {
-    let is_profile = purpose == Purpose::ProfilePhoto;
-    let view = CropView::new(is_profile);
-    view.update_property(&[
-        gtk::accessible::Property::Label(&gettext("Crop Frame")),
-        gtk::accessible::Property::Description(&gettext(
-            "The arrow keys move the frame, with Shift they resize it",
-        )),
-    ]);
+    let view = CropView::new(true);
+    describe(&view);
 
     let done = gtk::Button::builder()
         .label(gettext("Done"))
@@ -121,7 +99,7 @@ pub fn present(
     let header = adw::HeaderBar::new();
     header.pack_end(&done);
 
-    let tools = tools(&view, !is_profile, || {});
+    let tools = tools(&view, false, || {});
     tools.set_sensitive(false);
 
     let toolbar = adw::ToolbarView::new();
@@ -151,22 +129,12 @@ pub fn present(
         button.set_sensitive(false);
         let (path, finish, closing) = (path.clone(), finish.clone(), closing.clone());
         let crop = cropped.crop();
-        let is_untouched = !is_profile && cropped.is_untouched();
         relm4::spawn_local(async move {
-            let result = if is_untouched {
-                Some(Cropped { path, crop: None })
-            } else {
-                let saved = gio::spawn_blocking(move || render::save(&path, crop, is_profile));
-                let saved = saved.await.ok().flatten();
-                saved.map(|path| Cropped {
-                    path,
-                    crop: Some(crop),
-                })
-            };
+            let saved = gio::spawn_blocking(move || render::save(&path, crop)).await;
             if let Some(dialog) = closing.upgrade() {
                 dialog.force_close();
             }
-            finish(result);
+            finish(saved.ok().flatten());
         });
     });
 
@@ -179,7 +147,7 @@ pub fn present(
         };
         match texture.ok().flatten() {
             Some(texture) => {
-                view.show(&texture, (texture.width(), texture.height()), last);
+                view.show(&texture, (texture.width(), texture.height()), None);
                 shown_first.set(Some(view.crop()));
                 tools.set_sensitive(true);
                 done.set_sensitive(true);
@@ -191,6 +159,15 @@ pub fn present(
         }
     });
     dialog.present(Some(parent));
+}
+
+pub fn describe(view: &CropView) {
+    view.update_property(&[
+        gtk::accessible::Property::Label(&gettext("Crop Frame")),
+        gtk::accessible::Property::Description(&gettext(
+            "The arrow keys move the frame, with Shift they resize it",
+        )),
+    ]);
 }
 
 /// The buttons that turn and mirror the picture, the frame's proportions, and Reset.

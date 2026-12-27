@@ -102,6 +102,22 @@ pub fn watch(file: &File, on_change: impl Fn(&File) + 'static) -> Watch {
     }
 }
 
+pub fn is_requested(file: &File) -> bool {
+    REQUESTED.with_borrow(|requested| requested.contains(&file.id))
+}
+
+/// Without being asked to: it ends with the interest in the file.
+pub fn prefetch(file: &File) {
+    fire(functions::download_file(
+        file.id,
+        PRIORITY_PREFETCH,
+        0,
+        0,
+        false,
+        tdlib::client_id(),
+    ));
+}
+
 pub fn download(file: &File) {
     let id = file.id;
     REQUESTED.with_borrow_mut(|requested| requested.insert(id));

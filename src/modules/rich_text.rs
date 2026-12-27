@@ -1,7 +1,11 @@
 //! Cutting and joining Telegram's formatted texts, whose entities count UTF-16 units.
 
+use std::ops::Range;
+
 use tdlib_rs::enums::TextEntityType;
 use tdlib_rs::types::{FormattedText, TextEntity};
+
+use crate::components::custom_emoji::byte_at;
 
 pub fn plain(text: &str) -> FormattedText {
     FormattedText {
@@ -112,6 +116,29 @@ pub fn join(texts: impl IntoIterator<Item = FormattedText>, separator: &str) -> 
 }
 
 /// Entities that become empty are dropped.
+/// The text with another one in place of a part of it, which is in UTF-16 units.
+pub fn replaced(source: &FormattedText, part: Range<i32>, with: &str) -> FormattedText {
+    let (start, end) = (
+        byte_at(&source.text, part.start),
+        byte_at(&source.text, part.end),
+    );
+    let text = [
+        &source.text[..start as usize],
+        with,
+        &source.text[end as usize..],
+    ]
+    .concat();
+    let after = part.start + utf16_len(with);
+    let entities = move_entities(source, |offset| {
+        if offset >= part.end {
+            offset - part.end + after
+        } else {
+            offset.min(part.start)
+        }
+    });
+    FormattedText { text, entities }
+}
+
 fn move_entities(source: &FormattedText, place: impl Fn(i32) -> i32) -> Vec<TextEntity> {
     let moved = source.entities.iter().map(|entity| {
         let start = place(entity.offset);

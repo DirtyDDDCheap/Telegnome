@@ -61,7 +61,8 @@ dark style.
   mentions and new reactions
 - **Selecting and dragging:** a click on a message's time selects it, single pictures of an album
   can be picked, and media can be dragged into another chat
-- **Sending:** photos with a crop tool, videos that can be trimmed, cropped, compressed,
+- **Sending:** photos that can be cropped, drawn and written on, decorated with stickers and
+  adjusted in light and color, videos that can be trimmed, cropped, compressed,
   silenced or sent as GIFs, dragged into any order, with the text above or below them, files, the
   camera, voice and round video messages, locations, contacts, scheduled and silent messages, reminders
 - **Media:** a photo viewer, videos with playback speed and picture-in-picture, times in texts that
@@ -121,7 +122,7 @@ Some of this has only been tried with made-up chats so far, not on Telegram's se
 ## What's planned
 
 - Configurable shortcuts and a Flatpak package
-- Live locations, automatic download settings and data usage
+- Live locations and data usage
 - Fuller profiles, such as the groups you have in common
 - Maybe later: calls, secret chats, mini apps
 

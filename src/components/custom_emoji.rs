@@ -14,6 +14,7 @@ use tdlib_rs::types::{FormattedText, Sticker};
 
 use crate::components::spoiler;
 use crate::components::sticker_view::{StickerView, has_picture};
+use crate::components::text_blocks::{self, Block, Fold};
 use crate::features::media::animation::after_layout;
 use crate::libs::tdlib::{call, client_id};
 
@@ -218,6 +219,8 @@ struct Parts {
     spots: RefCell<Vec<Spot>>,
     /// Such as a highlight.
     extra: RefCell<Vec<pango::Attribute>>,
+    /// The bytes of quotes and code.
+    boxed: RefCell<Vec<Range<u32>>>,
     /// The bytes that are covered until a click.
     hidden: RefCell<Vec<Range<u32>>>,
 }
@@ -240,7 +243,11 @@ pub struct EmojiLabel {
     parts: Rc<Parts>,
     /// The grain over the hidden parts.
     cover: Rc<RefCell<Option<gtk::DrawingArea>>>,
+    /// The boxes of quotes and code.
+    boxes: Rc<RefCell<Option<Boxes>>>,
 }
+
+type Boxes = (gtk::DrawingArea, Vec<Block>);
 
 impl EmojiLabel {
     pub fn new(label: &gtk::Label, side: i32) -> Self {
@@ -275,9 +282,107 @@ impl EmojiLabel {
             side,
             parts,
             cover: Rc::default(),
+            boxes: Rc::default(),
         };
+        let boxes = this.boxes.clone();
+        this.root.connect_get_child_position(move |root, child| {
+            let boxes = boxes.borrow();
+            let (area, _) = boxes.as_ref()?;
+            let (across, down) = text_blocks::REACH;
+            let (width, height) = (root.width() + 2 * across, root.height() + 2 * down);
+            (area.upcast_ref::<gtk::Widget>() == child)
+                .then(|| gdk::Rectangle::new(-across, -down, width, height))
+        });
         this.style();
         this
+    }
+
+    /// Goes with the label's new text.
+    pub fn set_blocks(&self, blocks: Vec<Block>) {
+        let is_same = match &*self.boxes.borrow() {
+            Some((area, old)) if *old == blocks => {
+                // Another text can have them in other lines.
+                area.queue_draw();
+                true
+            }
+            old => old.is_none() && blocks.is_empty(),
+        };
+        if is_same {
+            return;
+        }
+        if let Some((old, _)) = self.boxes.take() {
+            self.root.remove_overlay(&old);
+        }
+        let ranges = blocks.iter().map(|block| block.range.clone());
+        self.parts.boxed.replace(ranges.collect());
+        self.style();
+        if blocks.is_empty() {
+            return;
+        }
+        let area = gtk::DrawingArea::builder()
+            .can_target(false)
+            .css_classes(["text-blocks"])
+            .build();
+        let (label, drawn) = (self.label.downgrade(), blocks.clone());
+        area.set_draw_func(move |area, cr, width, _| {
+            if let Some(label) = label.upgrade() {
+                text_blocks::draw(&label, &drawn, area, cr, width);
+            }
+        });
+        self.root.add_overlay(&area);
+        self.boxes.replace(Some((area, blocks)));
+    }
+
+    /// Calls `on_click` at a click on a quote that can be folded, unless it selected something
+    /// or was on a link.
+    pub fn connect_fold(&self, on_click: impl Fn() + 'static) {
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_PRIMARY)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let (label, boxes) = (self.label.downgrade(), Rc::downgrade(&self.boxes));
+        // In the label, and in the window as the release has it.
+        let pressed = Rc::new(Cell::new(None));
+        let start = pressed.clone();
+        click.connect_pressed(move |click, presses, x, y| {
+            let place = click.current_event().and_then(|event| event.position());
+            start.set(place.filter(|_| presses == 1).map(|place| ((x, y), place)));
+        });
+        // The label takes the presses for its selection, and gestures learn of no release then.
+        let release = gtk::EventControllerLegacy::builder()
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let on_release = move |event: &gdk::Event| {
+            let (Some(label), Some(boxes)) = (label.upgrade(), boxes.upgrade()) else {
+                return;
+            };
+            let (Some(((x, y), from)), Some(to)) = (pressed.take(), event.position()) else {
+                return;
+            };
+            let is_click = (from.0 - to.0).hypot(from.1 - to.1) < 4.0;
+            if !is_click || label.current_uri().is_some() {
+                return;
+            }
+            let foldable: Vec<Range<u32>> = match &*boxes.borrow() {
+                Some((_, blocks)) => blocks
+                    .iter()
+                    .filter(|block| block.fold != Fold::Never)
+                    .map(|block| block.range.clone())
+                    .collect(),
+                None => return,
+            };
+            if spoiler::is_over(&label, &foldable, x, y) {
+                on_click();
+            }
+        };
+        release.connect_event(move |_, event| {
+            if event.event_type() == gdk::EventType::ButtonRelease {
+                on_release(event);
+            }
+            glib::Propagation::Proceed
+        });
+        self.root.add_controller(click);
+        self.root.add_controller(release);
     }
 
     pub fn set_extra_attributes(&self, extra: Vec<pango::Attribute>) {
@@ -441,6 +546,12 @@ fn style(label: &gtk::Label, parts: &Parts) {
     for attribute in parts.extra.borrow().iter() {
         attributes.insert(attribute.clone());
     }
+    for range in parts.boxed.borrow().iter() {
+        let mut taller = pango::AttrFloat::new_line_height(text_blocks::LINE_HEIGHT);
+        taller.set_start_index(range.start);
+        taller.set_end_index(range.end);
+        attributes.insert(taller);
+    }
     // The "…" looks like the first thing it hides, which must not be transparent.
     let is_replaced = |spot: &&Spot| !spot.is_cut_off.get() && has_picture(spot.picture.root());
     let (spots, hidden) = (parts.spots.borrow(), parts.hidden.borrow());
@@ -474,7 +585,7 @@ pub fn places_in(text: &FormattedText) -> Places {
     }
 }
 
-pub(super) fn byte_at(text: &str, offset: i32) -> u32 {
+pub fn byte_at(text: &str, offset: i32) -> u32 {
     let mut units = 0;
     let found = text.char_indices().find(|(_, c)| {
         let is_there = units >= offset;

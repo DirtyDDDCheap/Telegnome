@@ -5,6 +5,8 @@ use crate::libs::textures;
 /// Photos, videos and animations never grow past this, like Unigram's `TelegramMediaMax*`.
 const MEDIA_MAX: i32 = 432;
 const MEDIA_MIN: i32 = 96;
+/// As in Telegram for macOS: a text under a narrower picture would be hard to read.
+const CAPTION_MIN: i32 = 320;
 pub(super) const STICKER_MAX: i32 = 224;
 pub const VIDEO_NOTE_SIZE: i32 = 224;
 const FALLBACK_SIZE: (i32, i32) = (320, 200);
@@ -25,6 +27,11 @@ pub fn media_size(width: i32, height: i32) -> (i32, i32) {
 
     let min = f64::from(MEDIA_MIN);
     (w.max(min).round() as i32, h.max(min).round() as i32)
+}
+
+/// How wide a picture's place is with a text under it. The picture keeps its size.
+pub fn captioned_width(picture: i32) -> i32 {
+    picture.max(CAPTION_MIN)
 }
 
 /// The real size of a photo. A copy that an app sent without saying its size has none, but

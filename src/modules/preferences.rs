@@ -4,6 +4,7 @@ use gettextrs::gettext;
 use relm4::gtk::glib::{KeyFile, KeyFileFlags};
 
 use crate::libs::paths::data_file;
+use crate::modules::auto_download::{self, AutoDownload};
 
 const APPEARANCE: &str = "appearance";
 const NOTIFICATIONS: &str = "notifications";
@@ -160,6 +161,8 @@ pub struct Preferences {
     pub video_rate: i32,
     pub volume: i32,
     pub autoplay_gifs: bool,
+    pub autoplay_videos: bool,
+    pub auto_download: AutoDownload,
     /// Where messages are translated to: a code of Telegram's, empty for the app's language.
     pub translate_to: String,
     /// The languages that need no translation; `None` until the user picks them.
@@ -187,6 +190,8 @@ impl Default for Preferences {
             video_rate: 100,
             volume: 100,
             autoplay_gifs: true,
+            autoplay_videos: true,
+            auto_download: AutoDownload::default(),
             translate_to: String::new(),
             kept_languages: None,
             translated_chats: Vec::new(),
@@ -196,6 +201,27 @@ impl Default for Preferences {
 
 fn listed(text: &str) -> impl Iterator<Item = &str> {
     text.split(',').filter(|part| !part.is_empty())
+}
+
+/// In the order of `auto_download::Place`.
+const DOWNLOAD_KEYS: [&str; 3] = [
+    "auto-download-private-chats",
+    "auto-download-groups",
+    "auto-download-channels",
+];
+
+fn load_auto_download(file: &KeyFile) -> AutoDownload {
+    let mut settings = AutoDownload::default();
+    if let Ok(is_on) = file.boolean(DATA, "auto-download") {
+        settings.is_on = is_on;
+    }
+    for (key, rules) in DOWNLOAD_KEYS.iter().zip(&mut settings.rules) {
+        let saved = file.string(DATA, key).ok();
+        if let Some(saved) = saved.and_then(|text| auto_download::from_text(&text)) {
+            *rules = saved;
+        }
+    }
+    settings
 }
 
 fn path() -> PathBuf {
@@ -254,6 +280,10 @@ pub fn load() -> Preferences {
         autoplay_gifs: file
             .boolean(DATA, "autoplay-gifs")
             .unwrap_or(defaults.autoplay_gifs),
+        autoplay_videos: file
+            .boolean(DATA, "autoplay-videos")
+            .unwrap_or(defaults.autoplay_videos),
+        auto_download: load_auto_download(&file),
         translate_to: file
             .string(DATA, "translate-to")
             .map_or(defaults.translate_to, |code| code.to_string()),
@@ -295,6 +325,11 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(PLAYER, "video-rate", preferences.video_rate);
     file.set_integer(PLAYER, "volume", preferences.volume);
     file.set_boolean(DATA, "autoplay-gifs", preferences.autoplay_gifs);
+    file.set_boolean(DATA, "autoplay-videos", preferences.autoplay_videos);
+    file.set_boolean(DATA, "auto-download", preferences.auto_download.is_on);
+    for (key, rules) in DOWNLOAD_KEYS.iter().zip(&preferences.auto_download.rules) {
+        file.set_string(DATA, key, &auto_download::to_text(rules));
+    }
     file.set_string(DATA, "translate-to", &preferences.translate_to);
     if let Some(kept) = &preferences.kept_languages {
         file.set_string(DATA, "kept-languages", &kept.join(","));

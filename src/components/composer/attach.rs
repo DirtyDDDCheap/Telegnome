@@ -29,6 +29,8 @@ pub struct Medium {
     pub path: PathBuf,
     /// A video that plays silently in a loop, without controls.
     pub is_gif: bool,
+    /// The files of the stickers on a photo: Telegram offers their sets to who sees it.
+    pub stickers: Vec<i32>,
 }
 
 /// The picked files, as the preview sends them.
@@ -60,7 +62,12 @@ impl Attachments {
         // An album can't hold them.
         let mut gifs = Vec::new();
         let is_album = self.is_grouped && self.media.len() > 1;
-        for Medium { path, is_gif } in self.media {
+        for medium in self.media {
+            let Medium {
+                path,
+                is_gif,
+                stickers,
+            } = medium;
             if !self.as_media {
                 contents.push(document(&path, is_album));
                 continue;
@@ -68,7 +75,7 @@ impl Attachments {
             let content = if is_gif {
                 gif_content(&path)
             } else {
-                media_content(&path)
+                media_content(&path, &stickers)
             };
             let Some(content) = content else {
                 files.push(path);
@@ -126,7 +133,7 @@ pub fn file_content(
     is_text_above: bool,
     as_media: bool,
 ) -> InputMessageContent {
-    let media = as_media.then(|| media_content(path)).flatten();
+    let media = as_media.then(|| media_content(path, &[])).flatten();
     let mut content = media.unwrap_or_else(|| document(path, false));
     set_caption(&mut content, caption);
     put_text_above(&mut content, is_text_above);
@@ -169,7 +176,7 @@ fn document(path: &Path, is_album: bool) -> InputMessageContent {
     })
 }
 
-fn media_content(path: &Path) -> Option<InputMessageContent> {
+fn media_content(path: &Path, stickers: &[i32]) -> Option<InputMessageContent> {
     if is_video(path) {
         return video_content(path);
     }
@@ -181,7 +188,7 @@ fn media_content(path: &Path) -> Option<InputMessageContent> {
             photo: local(path),
             thumbnail: None,
             video: None,
-            added_sticker_file_ids: Vec::new(),
+            added_sticker_file_ids: stickers.to_vec(),
             width,
             height,
         },

@@ -25,6 +25,7 @@ use super::downloads::{self, Watch};
 use super::{self as media, Media, MediaKind, MediaState, playback, save};
 use crate::components::widgets::{confirm, icon_button, menu_button};
 use crate::libs::format::{format_day, format_time};
+use crate::libs::keyboard_layout::latin;
 use crate::libs::tdlib::{self, TdError, call};
 use film::Film;
 use flight::{Flight, Place};
@@ -930,7 +931,7 @@ impl Viewer {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let viewer = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, state| {
+        keys.connect_key_pressed(move |_, key, keycode, state| {
             let Some(viewer) = viewer.upgrade() else {
                 return glib::Propagation::Proceed;
             };
@@ -944,7 +945,7 @@ impl Viewer {
                 return glib::Propagation::Proceed;
             }
             if state.contains(gdk::ModifierType::CONTROL_MASK) {
-                match key {
+                match latin(key, keycode) {
                     gdk::Key::s if viewer.save_action.is_enabled() => viewer.save(),
                     gdk::Key::c if viewer.copy_action.is_enabled() => viewer.copy(),
                     gdk::Key::r => viewer.turn(),

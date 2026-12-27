@@ -123,7 +123,7 @@ impl Video {
         gst::init().ok()?;
         let description = format!(
             "filesrc name=source ! {decoder} \
-             ! aspectratiocrop aspect-ratio={}/{} ! videoconvertscale \
+             ! videoflip video-direction=auto ! aspectratiocrop aspect-ratio={}/{} ! videoconvertscale \
              ! video/x-raw,format=BGRA,width={},height={},pixel-aspect-ratio=1/1 \
              ! appsink name=sink sync=false max-buffers=2",
             size.0, size.1, size.0, size.1

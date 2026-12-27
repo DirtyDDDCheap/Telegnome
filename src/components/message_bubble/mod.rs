@@ -30,6 +30,7 @@ use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::links;
 use crate::components::spoiler::{self, Hidden};
+use crate::components::text_blocks;
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
@@ -56,6 +57,8 @@ const GROUP_GAP_SECONDS: i32 = 300;
 /// Space kept free on the far side of a bubble, so it never spans the whole column.
 const BUBBLE_FAR_MARGIN: i32 = 64;
 const BUBBLE_MAX_WIDTH: i32 = 520;
+/// Beside a bubble, for its tail (message_bubble.css).
+const BUBBLE_MARGIN: i32 = 8;
 /// Avatars, tails and times line up with the edges of the header's card.
 /// On the rows of messages that can be answered.
 pub const CAN_REPLY_CLASS: &str = "can-reply";
@@ -74,7 +77,8 @@ const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 /// A sent bubble starts this far left of its place and springs into it.
 const SEND_SPRING_OFFSET: i32 = 48;
 /// Without bubbles: the space between a row's avatar, text and time.
-const LIST_SPACING: i32 = 10;
+/// A quote's box reaches into it.
+const LIST_SPACING: i32 = 14;
 /// The buttons under a message without a bubble that would give them a width.
 const LIST_KEYBOARD_WIDTH: i32 = 280;
 const LIST_AVATAR: i32 = 36;
@@ -380,6 +384,12 @@ impl MessageRow {
         translation.unwrap_or_else(|| self.shown_formatted())
     }
 
+    /// The same as its label has it, without the rest of folded quotes.
+    pub fn folded_formatted(&self) -> FormattedText {
+        let text = self.drawn_formatted();
+        text_blocks::folded(&text, self.id).unwrap_or(text)
+    }
+
     pub fn is_translated(&self) -> bool {
         self.shown_translation().borrow().is_some()
     }
@@ -405,7 +415,9 @@ impl MessageRow {
 
     fn draw_text(&self, emoji: &EmojiLabel, label: &gtk::Label) {
         let translation = self.shown_translation().borrow();
-        let (markup, length, formatted) = match &*translation {
+        let whole = translation.as_ref().or(self.shown_formatted_ref());
+        let folded = whole.and_then(|text| text_blocks::folded(text, self.id));
+        let (markup, length, formatted) = match folded.as_ref().or(translation.as_ref()) {
             _ if self.rich.is_some() => ("".into(), 0, None),
             Some(text) => (
                 markup::formatted(text).into(),
@@ -423,6 +435,7 @@ impl MessageRow {
         if spoiler::is_uncovered(Hidden::Text, self.id) {
             places.hidden.clear();
         }
+        emoji.set_blocks(formatted.map(text_blocks::of).unwrap_or_default());
         emoji.bind(places);
         // The minimum is for wrapping only: it would leave a gap after a short text.
         let is_short = length < 2 * MIN_WIDTH_CHARS as usize;
@@ -526,14 +539,25 @@ impl MessageRow {
         if let Some(link) = place(root.upcast_ref()) {
             link.set_row(if is_over { LINK_ROW_OVER } else { LINK_ROW });
         }
+        // Beside the last line it would touch the box, and the bubble's tail would cover a corner.
+        let is_time_under = is_under || self.ends_with_box();
         if let Some(text) = place(widgets.light.text.root.upcast_ref()) {
-            text.set_column_span(if is_under { 2 } else { 1 });
+            text.set_column_span(if is_time_under { 2 } else { 1 });
         }
         if !widgets.is_list
             && let Some(time) = place(widgets.date.root.upcast_ref())
         {
-            time.set_row(if is_under { TIME_ROW_UNDER } else { TEXT_ROW });
+            time.set_row(if is_time_under {
+                TIME_ROW_UNDER
+            } else {
+                TEXT_ROW
+            });
         }
+    }
+
+    /// The last line is one of a quote or of code.
+    fn ends_with_box(&self) -> bool {
+        text_blocks::is_last(&self.folded_formatted())
     }
 
     fn is_captioned_media(&self) -> bool {
@@ -571,6 +595,33 @@ impl MessageRow {
         }
     }
 
+    /// A text with a picture is no wider than the picture.
+    fn limit_width(&self, widgets: &MessageRowWidgets, has_text: bool) {
+        let is_framed = |media: &&Media| {
+            matches!(
+                media.kind,
+                MediaKind::Photo | MediaKind::Video | MediaKind::Animation
+            )
+        };
+        let picture = match (&self.album, &self.media) {
+            (Some(_), _) => Some(album::WIDTH),
+            (None, media) => media
+                .as_ref()
+                .filter(is_framed)
+                .map(|media| media::captioned_width(media.size.0)),
+        };
+        let width = match picture.filter(|_| has_text) {
+            Some(width) if widgets.is_list => width,
+            Some(width) => width + BUBBLE_MARGIN,
+            None if widgets.is_list => COLUMN_WIDTH,
+            None => BUBBLE_MAX_WIDTH,
+        };
+        if widgets.clamp.maximum_size() != width {
+            widgets.clamp.set_maximum_size(width);
+            widgets.clamp.set_tightening_threshold(width);
+        }
+    }
+
     /// The message whose comments the row opens, with its stats: in an album the one that
     /// carries the comments.
     fn shown_stats(&self) -> (i64, Stats) {
@@ -603,6 +654,7 @@ pub struct MessageRowWidgets {
     is_list: bool,
     line: gtk::Overlay,
     row: gtk::Box,
+    clamp: adw::Clamp,
     mark: PickMark,
     avatar: adw::Avatar,
     avatar_file: Rc<Cell<i32>>,
@@ -1092,6 +1144,14 @@ impl RelmListItem for MessageRow {
                 }
             }
         };
+        let folding = show_text.clone();
+        let id = message_id.clone();
+        emoji_text.connect_fold(move || {
+            if !picking::is_on() {
+                text_blocks::toggle(id.get());
+                folding();
+            }
+        });
         let show_picks = {
             let (mark, album) = (mark.clone(), album.clone());
             move || {
@@ -1118,6 +1178,7 @@ impl RelmListItem for MessageRow {
                 is_list,
                 line,
                 row,
+                clamp,
                 mark,
                 avatar,
                 avatar_file: Rc::default(),
@@ -1327,6 +1388,8 @@ impl RelmListItem for MessageRow {
         let date = self.stamp();
         widgets.date.set_date(&date);
         let own_media = self.media.as_ref().filter(|_| self.album.is_none());
+        widgets.media.set_captioned(has_text);
+        self.limit_width(widgets, has_text);
         let has_stamp = widgets.media.bind(
             self.id,
             own_media,
@@ -1351,6 +1414,7 @@ impl RelmListItem for MessageRow {
             || is_rich
             || self.reply.is_some()
             || self.link.is_some()
+            || self.ends_with_box()
             || self.is_captioned_media()
             || !has_text
             || has_comments;

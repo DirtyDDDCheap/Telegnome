@@ -1,0 +1,29 @@
+.photo-editor-typing,
+.photo-editor-typing text {
+  background: none;
+}
+
+.color-swatch {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.color-swatch:checked {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--accent-bg);
+}
+
+.custom-color > button {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 4px;
+  border-radius: 9999px;
+}
+
+.custom-color colorswatch,
+.custom-color colorswatch > overlay {
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 9999px;
+}

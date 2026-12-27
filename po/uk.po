@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 14:00+0000\n"
+"POT-Creation-Date: 2026-12-27 14:24+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -62,7 +62,7 @@ msgstr "Показати або сховати список чатів"
 
 #: src/app/mod.rs:133 src/app/mod.rs:1405 src/components/chat_header.rs:108
 #: src/components/chat_header.rs:109 src/features/auth/mod.rs:175
-#: src/features/auth/mod.rs:176 src/features/media/viewer/mod.rs:261
+#: src/features/auth/mod.rs:176 src/features/media/viewer/mod.rs:262
 #: src/features/profile/mod.rs:114 src/features/profile/mod.rs:115
 #: src/features/settings/mod.rs:91 src/features/settings/mod.rs:92
 #: src/features/settings/mod.rs:256
@@ -157,7 +157,7 @@ msgstr "_Вийти"
 msgid "Message deleted"
 msgstr "Повідомлення видалено"
 
-#: src/app/mod.rs:1100 src/app/mod.rs:1126
+#: src/app/mod.rs:1100 src/app/mod.rs:1126 src/features/photo_editor/mod.rs:315
 msgid "Undo"
 msgstr "Скасувати"
 
@@ -317,6 +317,8 @@ msgid "Translate"
 msgstr "Перекласти"
 
 #: src/components/chat_header.rs:443 src/features/chat/history/schedule.rs:111
+#: src/features/photo_editor/tools.rs:101
+#: src/features/photo_editor/tools.rs:223
 msgid "Clear All"
 msgstr "Очистити все"
 
@@ -328,30 +330,30 @@ msgstr "ШАХРАЙ"
 msgid "FAKE"
 msgstr "ФЕЙК"
 
-#: src/components/composer/attach.rs:108
-#: src/components/composer/attach_preview.rs:124
+#: src/components/composer/attach.rs:115
+#: src/components/composer/attach_preview.rs:172
 msgid "Add Files"
 msgstr "Додати файли"
 
-#: src/components/composer/attach.rs:150
+#: src/components/composer/attach.rs:157
 msgid "Can't read the files"
 msgstr "Не вдалося прочитати файли"
 
-#: src/components/composer/attach.rs:290
+#: src/components/composer/attach.rs:297
 msgid "Send Contact"
 msgstr "Надіслати контакт"
 
-#: src/components/composer/attach.rs:304
+#: src/components/composer/attach.rs:311
 msgid "Send Contact?"
 msgstr "Надіслати контакт?"
 
-#: src/components/composer/attach.rs:306
+#: src/components/composer/attach.rs:313
 #, rust-format
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr "Ім'я та номер телефону контакту {name} буде надіслано в цей чат"
 
-#: src/components/composer/attach.rs:310 src/components/composer/bots.rs:161
-#: src/components/widgets.rs:445 src/features/article/mod.rs:683
+#: src/components/composer/attach.rs:317 src/components/composer/bots.rs:161
+#: src/components/widgets.rs:445 src/features/article/mod.rs:684
 #: src/features/bot/press.rs:121 src/features/bot/press.rs:203
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
 #: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
@@ -360,41 +362,73 @@ msgstr "Ім'я та номер телефону контакту {name} буд�
 msgid "_Cancel"
 msgstr "_Скасувати"
 
-#: src/components/composer/attach.rs:310
+#: src/components/composer/attach.rs:317
 msgid "_Send"
 msgstr "_Надіслати"
 
-#: src/components/composer/attach_preview.rs:93
+#: src/components/composer/attach_preview.rs:68
+#: src/components/composer/attach_preview.rs:71
+msgid "Options"
+msgstr "Параметри"
+
+#: src/components/composer/attach_preview.rs:105
+msgid "Compress Image"
+msgid_plural "Compress Images"
+msgstr[0] "Стиснути зображення"
+msgstr[1] "Стиснути зображення"
+msgstr[2] "Стиснути зображення"
+
+#: src/components/composer/attach_preview.rs:107
+msgid "Send as Video"
+msgid_plural "Send as Videos"
+msgstr[0] "Надіслати як відео"
+msgstr[1] "Надіслати як відео"
+msgstr[2] "Надіслати як відео"
+
+#: src/components/composer/attach_preview.rs:109
+msgid "Send as Photos and Videos"
+msgstr "Надіслати як фото й відео"
+
+#: src/components/composer/attach_preview.rs:112
+msgid "Group Images"
+msgstr "Групувати зображення"
+
+#: src/components/composer/attach_preview.rs:114
+msgid "Group Media"
+msgstr "Групувати медіа"
+
+#: src/components/composer/attach_preview.rs:120
 msgid "Hide with Spoiler"
 msgstr "Приховати під спойлер"
 
-#: src/components/composer/attach_preview.rs:96
+#: src/components/composer/attach_preview.rs:121
 #: src/components/composer/mod.rs:396 src/components/composer/mod.rs:397
 msgid "Text Above Media"
 msgstr "Підпис зверху"
 
-#: src/components/composer/attach_preview.rs:105
-#: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:86
+#: src/components/composer/attach_preview.rs:163
+#: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:87
 msgid "Send"
 msgstr "Надіслати"
 
-#: src/components/composer/attach_preview.rs:283
-#: src/components/composer/attach_preview.rs:371
+#: src/components/composer/attach_preview.rs:317
+#: src/components/composer/attach_preview.rs:405
 #: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:392
 #: src/features/members/list.rs:522
 msgid "Remove"
 msgstr "Вилучити"
 
-#: src/components/composer/attach_preview.rs:287
+#: src/components/composer/attach_preview.rs:321
 #: src/features/media/cut/mod.rs:314
 msgid "Edit Video"
 msgstr "Редагувати відео"
 
-#: src/components/composer/attach_preview.rs:289
-msgid "Crop"
-msgstr "Обрізати"
+#: src/components/composer/attach_preview.rs:323
+#: src/features/photo_editor/mod.rs:184
+msgid "Edit Photo"
+msgstr "Редагувати фото"
 
-#: src/components/composer/attach_preview.rs:488
+#: src/components/composer/attach_preview.rs:521
 #, rust-format
 msgid "Discard Image?"
 msgid_plural "Discard {count} Images?"
@@ -402,7 +436,7 @@ msgstr[0] "Відкинути {count} зображення?"
 msgstr[1] "Відкинути {count} зображення?"
 msgstr[2] "Відкинути {count} зображень?"
 
-#: src/components/composer/attach_preview.rs:490
+#: src/components/composer/attach_preview.rs:523
 #, rust-format
 msgid "Discard File?"
 msgid_plural "Discard {count} Files?"
@@ -410,40 +444,14 @@ msgstr[0] "Відкинути {count} файл?"
 msgstr[1] "Відкинути {count} файли?"
 msgstr[2] "Відкинути {count} файлів?"
 
-#: src/components/composer/attach_preview.rs:492
+#: src/components/composer/attach_preview.rs:525
 msgid "It won't be sent."
 msgid_plural "They won't be sent."
 msgstr[0] "Воно не буде надіслано."
 msgstr[1] "Вони не будуть надіслані."
 msgstr[2] "Вони не будуть надіслані."
 
-#: src/components/composer/attach_preview.rs:582
-msgid "Compress Image"
-msgid_plural "Compress Images"
-msgstr[0] "Стиснути зображення"
-msgstr[1] "Стиснути зображення"
-msgstr[2] "Стиснути зображення"
-
-#: src/components/composer/attach_preview.rs:584
-msgid "Send as Video"
-msgid_plural "Send as Videos"
-msgstr[0] "Надіслати як відео"
-msgstr[1] "Надіслати як відео"
-msgstr[2] "Надіслати як відео"
-
-#: src/components/composer/attach_preview.rs:586
-msgid "Send as Photos and Videos"
-msgstr "Надіслати як фото й відео"
-
-#: src/components/composer/attach_preview.rs:589
-msgid "Group Images"
-msgstr "Групувати зображення"
-
-#: src/components/composer/attach_preview.rs:591
-msgid "Group Media"
-msgstr "Групувати медіа"
-
-#: src/components/composer/attach_preview.rs:598
+#: src/components/composer/attach_preview.rs:631
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
@@ -451,7 +459,7 @@ msgstr[0] "{count} зображення"
 msgstr[1] "{count} зображення"
 msgstr[2] "{count} зображень"
 
-#: src/components/composer/attach_preview.rs:600
+#: src/components/composer/attach_preview.rs:633
 #, rust-format
 msgid "{count} Video"
 msgid_plural "{count} Videos"
@@ -459,12 +467,12 @@ msgstr[0] "{count} відео"
 msgstr[1] "{count} відео"
 msgstr[2] "{count} відео"
 
-#: src/components/composer/attach_preview.rs:602
+#: src/components/composer/attach_preview.rs:635
 #, rust-format
 msgid "{count} Photos and Videos"
 msgstr "{count} фото й відео"
 
-#: src/components/composer/attach_preview.rs:604
+#: src/components/composer/attach_preview.rs:637
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
@@ -472,8 +480,8 @@ msgstr[0] "{count} файл"
 msgstr[1] "{count} файли"
 msgstr[2] "{count} файлів"
 
-#: src/components/composer/attach_preview.rs:681
-#: src/components/message_bubble/bubble_media.rs:489
+#: src/components/composer/attach_preview.rs:719
+#: src/components/message_bubble/bubble_media.rs:563
 #: src/features/media/cut/mod.rs:125 src/modules/message_body.rs:72
 #: src/modules/rich_message.rs:157
 msgid "GIF"
@@ -542,7 +550,7 @@ msgstr "Підкреслений"
 msgid "Strikethrough"
 msgstr "Закреслений"
 
-#: src/components/composer/format.rs:45 src/features/article/mod.rs:262
+#: src/components/composer/format.rs:45 src/features/article/mod.rs:263
 msgid "Quote"
 msgstr "Цитата"
 
@@ -562,15 +570,16 @@ msgstr "Посилання…"
 msgid "Clear Formatting"
 msgstr "Очистити форматування"
 
-#: src/components/composer/format.rs:111 src/features/article/mod.rs:166
+#: src/components/composer/format.rs:111 src/features/article/mod.rs:167
 msgid "Formatting"
 msgstr "Форматування"
 
 #: src/components/composer/format.rs:124
+#: src/features/photo_editor/canvas.rs:227 src/features/photo_editor/mod.rs:75
 msgid "Text"
 msgstr "Текст"
 
-#: src/components/composer/format.rs:129 src/features/article/mod.rs:169
+#: src/components/composer/format.rs:129 src/features/article/mod.rs:170
 msgid "Link"
 msgstr "Посилання"
 
@@ -590,7 +599,7 @@ msgstr "Створити посилання"
 msgid "Cancel"
 msgstr "Скасувати"
 
-#: src/components/composer/format.rs:157 src/features/article/mod.rs:84
+#: src/components/composer/format.rs:157 src/features/article/mod.rs:85
 #: src/features/communities/admins.rs:185 src/features/invites/editor.rs:46
 #: src/features/members/admin.rs:66 src/features/members/permissions.rs:69
 #: src/features/members/restrict.rs:50 src/features/profile/edit.rs:146
@@ -650,7 +659,7 @@ msgstr "Клавіатура бота"
 msgid "Release outside of circle to cancel"
 msgstr "Відпустіть поза колом, щоб скасувати"
 
-#: src/components/composer/mod.rs:1133 src/features/picker/dock.rs:114
+#: src/components/composer/mod.rs:1133 src/features/picker/dock.rs:116
 msgid "Nothing can be sent here"
 msgstr "Тут нічого не можна надіслати"
 
@@ -662,7 +671,7 @@ msgstr "У цього каналу немає особистих повідом�
 msgid "Reply"
 msgstr "Відповісти"
 
-#: src/components/composer/mod.rs:1678 src/features/article/mod.rs:369
+#: src/components/composer/mod.rs:1678 src/features/article/mod.rs:370
 msgid "Edit Caption"
 msgstr "Змінити опис"
 
@@ -715,11 +724,11 @@ msgstr "Збільшити медіа"
 msgid "Preview {link}"
 msgstr "Передогляд {link}"
 
-#: src/components/composer/mod.rs:1831 src/features/chat/history/mod.rs:1503
+#: src/components/composer/mod.rs:1831 src/features/chat/history/mod.rs:1505
 msgid "Forward To"
 msgstr "Переслати до"
 
-#: src/components/composer/mod.rs:1894 src/features/article/mod.rs:200
+#: src/components/composer/mod.rs:1894 src/features/article/mod.rs:201
 msgid "Photo or File"
 msgstr "Фото або файл"
 
@@ -740,7 +749,7 @@ msgid "Contact"
 msgstr "Контакт"
 
 #: src/components/composer/mod.rs:1903 src/features/article/editor.rs:93
-#: src/features/article/mod.rs:101
+#: src/features/article/mod.rs:102
 msgid "Article"
 msgstr "Стаття"
 
@@ -824,7 +833,7 @@ msgstr "Правильна відповідь"
 msgid "Answer {number}"
 msgstr "Відповідь {number}"
 
-#: src/components/composer/record.rs:156 src/features/media/mod.rs:260
+#: src/components/composer/record.rs:156 src/features/media/mod.rs:252
 #: src/features/player/mod.rs:89 src/modules/message_body.rs:74
 #: src/modules/rich_message.rs:163
 msgid "Voice message"
@@ -868,59 +877,60 @@ msgstr "Діє повільний режим. Ви зможете написат
 msgid "New image"
 msgstr "Нове зображення"
 
-#: src/components/crop/mod.rs:55
+#: src/components/crop/mod.rs:43
 msgid "Free"
 msgstr "Довільно"
 
-#: src/components/crop/mod.rs:56 src/features/media/cut/quality.rs:113
+#: src/components/crop/mod.rs:44 src/features/media/cut/quality.rs:113
 #: src/features/translate/mod.rs:160
 msgid "Original"
 msgstr "Оригінал"
 
-#: src/components/crop/mod.rs:57
+#: src/components/crop/mod.rs:45
 msgid "Square"
 msgstr "Квадрат"
 
-#: src/components/crop/mod.rs:78 src/features/wallpaper/picker.rs:314
+#: src/components/crop/mod.rs:66 src/features/wallpaper/picker.rs:314
 msgid "Images"
 msgstr "Зображення"
 
-#: src/components/crop/mod.rs:83 src/features/communities/edit.rs:118
+#: src/components/crop/mod.rs:71 src/features/communities/edit.rs:118
 #: src/features/profile/edit.rs:262
 msgid "Change Photo"
 msgstr "Змінити фото"
 
-#: src/components/crop/mod.rs:110
-msgid "Crop Frame"
-msgstr "Рамка обрізання"
-
-#: src/components/crop/mod.rs:112
-msgid "The arrow keys move the frame, with Shift they resize it"
-msgstr "Стрілки пересувають рамку, а з Shift змінюють її розмір"
-
-#: src/components/crop/mod.rs:117 src/features/contacts/picker.rs:59
+#: src/components/crop/mod.rs:95 src/features/contacts/picker.rs:59
 #: src/features/folder_editor/chat_picker.rs:133
-#: src/features/media/cut/mod.rs:255 src/features/sidebar/topics/editor.rs:42
+#: src/features/media/cut/mod.rs:255 src/features/photo_editor/mod.rs:160
+#: src/features/sidebar/topics/editor.rs:42
 msgid "Done"
 msgstr "Готово"
 
-#: src/components/crop/mod.rs:132
+#: src/components/crop/mod.rs:110
 msgid "Crop Photo"
 msgstr "Обрізати фото"
 
-#: src/components/crop/mod.rs:204 src/features/media/viewer/mod.rs:272
+#: src/components/crop/mod.rs:166
+msgid "Crop Frame"
+msgstr "Рамка обрізання"
+
+#: src/components/crop/mod.rs:168
+msgid "The arrow keys move the frame, with Shift they resize it"
+msgstr "Стрілки пересувають рамку, а з Shift змінюють її розмір"
+
+#: src/components/crop/mod.rs:181 src/features/media/viewer/mod.rs:273
 msgid "Rotate"
 msgstr "Повернути"
 
-#: src/components/crop/mod.rs:205
+#: src/components/crop/mod.rs:182
 msgid "Mirror"
 msgstr "Віддзеркалити"
 
-#: src/components/crop/mod.rs:206
+#: src/components/crop/mod.rs:183 src/features/photo_editor/dials.rs:62
 msgid "Reset"
 msgstr "Скинути"
 
-#: src/components/crop/mod.rs:210 src/components/crop/mod.rs:211
+#: src/components/crop/mod.rs:187 src/components/crop/mod.rs:188
 msgid "Proportions"
 msgstr "Пропорції"
 
@@ -931,8 +941,8 @@ msgstr "Пропорції"
 msgid "Clear"
 msgstr "Очистити"
 
-#: src/components/link_card.rs:306 src/features/instant_view/mod.rs:36
-#: src/features/instant_view/mod.rs:100 src/features/instant_view/mod.rs:109
+#: src/components/link_card.rs:306 src/features/instant_view/mod.rs:37
+#: src/features/instant_view/mod.rs:101 src/features/instant_view/mod.rs:110
 msgid "Instant View"
 msgstr "Миттєвий перегляд"
 
@@ -1006,7 +1016,7 @@ msgstr "Показати місце на карті"
 msgid "View Profile"
 msgstr "Переглянути профіль"
 
-#: src/components/message_bubble/mod.rs:1294
+#: src/components/message_bubble/mod.rs:1361
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
@@ -1030,13 +1040,13 @@ msgstr "Коментувати"
 msgid "New comments"
 msgstr "Нові коментарі"
 
-#: src/components/page/mod.rs:197 src/features/article/mod.rs:657
+#: src/components/page/mod.rs:197 src/features/article/mod.rs:658
 #: src/modules/message_body.rs:249
 msgid "Unsupported message"
 msgstr "Непідтримуване повідомлення"
 
-#: src/components/page/mod.rs:213 src/features/instant_view/mod.rs:101
-#: src/features/instant_view/mod.rs:267
+#: src/components/page/mod.rs:213 src/features/instant_view/mod.rs:102
+#: src/features/instant_view/mod.rs:268
 msgid "Open in Browser"
 msgstr "Відкрити у браузері"
 
@@ -1144,7 +1154,7 @@ msgstr "У вас забагато публічних груп і каналів
 msgid "You can't have public groups."
 msgstr "Ви не можете мати публічних груп."
 
-#: src/components/widgets.rs:504 src/features/article/mod.rs:577
+#: src/components/widgets.rs:504 src/features/article/mod.rs:578
 #: src/features/folder_editor/mod.rs:218
 msgid "Discard Changes?"
 msgstr "Відкинути зміни?"
@@ -1177,7 +1187,7 @@ msgstr "Верхній індекс"
 msgid "On a Separate Line"
 msgstr "Окремим рядком"
 
-#: src/features/article/formula.rs:51 src/features/article/mod.rs:202
+#: src/features/article/formula.rs:51 src/features/article/mod.rs:203
 msgid "Formula"
 msgstr "Формула"
 
@@ -1189,116 +1199,118 @@ msgstr "Формула зʼявиться тут"
 msgid "Invalid formula"
 msgstr "Некоректна формула"
 
-#: src/features/article/mod.rs:167
+#: src/features/article/mod.rs:168
 msgid "Lists"
 msgstr "Списки"
 
-#: src/features/article/mod.rs:168
+#: src/features/article/mod.rs:169
 msgid "Insert"
 msgstr "Вставити"
 
-#: src/features/article/mod.rs:170 src/features/picker/mod.rs:88
+#: src/features/article/mod.rs:171 src/features/picker/mod.rs:88
 msgid "Emoji"
 msgstr "Емоджі"
 
-#: src/features/article/mod.rs:188
+#: src/features/article/mod.rs:189
 msgid "Bullet List"
 msgstr "Маркований список"
 
-#: src/features/article/mod.rs:189
+#: src/features/article/mod.rs:190
 msgid "Numbered List"
 msgstr "Нумерований список"
 
-#: src/features/article/mod.rs:190 src/modules/message_body.rs:200
+#: src/features/article/mod.rs:191 src/modules/message_body.rs:200
 msgid "Checklist"
 msgstr "Список завдань"
 
-#: src/features/article/mod.rs:191
+#: src/features/article/mod.rs:192
 msgid "Increase Indent"
 msgstr "Збільшити відступ"
 
-#: src/features/article/mod.rs:192
+#: src/features/article/mod.rs:193
 msgid "Decrease Indent"
 msgstr "Зменшити відступ"
 
-#: src/features/article/mod.rs:201 src/features/article/table.rs:153
+#: src/features/article/mod.rs:202 src/features/article/table.rs:153
 msgid "Table"
 msgstr "Таблиця"
 
-#: src/features/article/mod.rs:203
+#: src/features/article/mod.rs:204
 msgid "Divider"
 msgstr "Розділювач"
 
-#: src/features/article/mod.rs:252
+#: src/features/article/mod.rs:253
 msgid "Stickers and GIFs can't be added to an article"
 msgstr "Стікери та GIF не можна додати до статті"
 
-#: src/features/article/mod.rs:261
+#: src/features/article/mod.rs:262
 msgid "Body"
 msgstr "Текст"
 
-#: src/features/article/mod.rs:263
+#: src/features/article/mod.rs:264
 msgid "Collapsed Quote"
 msgstr "Згорнута цитата"
 
-#: src/features/article/mod.rs:264
+#: src/features/article/mod.rs:265
 msgid "Pull Quote"
 msgstr "Витяг"
 
-#: src/features/article/mod.rs:265
+#: src/features/article/mod.rs:266
 msgid "Code Block"
 msgstr "Код"
 
-#: src/features/article/mod.rs:266
+#: src/features/article/mod.rs:267
 msgid "Footer"
 msgstr "Примітка"
 
-#: src/features/article/mod.rs:290
+#: src/features/article/mod.rs:291
 #, rust-format
 msgid "Heading {size}"
 msgstr "Заголовок {size}"
 
-#: src/features/article/mod.rs:362 src/features/article/mod.rs:366
-#: src/features/chat/history/menu.rs:179 src/features/profile/edit.rs:114
+#: src/features/article/mod.rs:363 src/features/article/mod.rs:367
+#: src/features/chat/history/menu.rs:179
+#: src/features/photo_editor/canvas.rs:914 src/features/profile/edit.rs:114
 #: src/features/profile/mod.rs:121 src/features/profile/mod.rs:122
 #: src/features/proxy/mod.rs:265
 msgid "Edit"
 msgstr "Редагувати"
 
-#: src/features/article/mod.rs:373 src/features/chat/history/menu.rs:191
+#: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:191
 #: src/features/chat/selection/mod.rs:93 src/features/chat/selection/mod.rs:94
 #: src/features/chat_removal/mod.rs:231 src/features/invites/row.rs:79
-#: src/features/media/viewer/mod.rs:1132 src/features/media/viewer/mod.rs:1213
-#: src/features/picker/mod.rs:485 src/features/proxy/mod.rs:266
+#: src/features/media/viewer/mod.rs:1133 src/features/media/viewer/mod.rs:1214
+#: src/features/photo_editor/canvas.rs:927 src/features/picker/mod.rs:541
+#: src/features/proxy/mod.rs:266
 #: src/features/sidebar/chat_list/swipe_buttons.rs:89
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/features/article/mod.rs:578
+#: src/features/article/mod.rs:579
 msgid "What you wrote will be lost"
 msgstr "Написане буде втрачено"
 
-#: src/features/article/mod.rs:590 src/features/article/mod.rs:630
+#: src/features/article/mod.rs:591 src/features/article/mod.rs:631
 msgid "You can't send an empty message."
 msgstr "Не можна надіслати порожнє повідомлення."
 
-#: src/features/article/mod.rs:627 src/features/article/mod.rs:654
+#: src/features/article/mod.rs:628 src/features/article/mod.rs:655
 msgid "The message is too long"
 msgstr "Повідомлення задовге"
 
-#: src/features/article/mod.rs:672
+#: src/features/article/mod.rs:673
 msgid "Edit Without Formatting?"
 msgstr "Змінити без форматування?"
 
-#: src/features/article/mod.rs:674
+#: src/features/article/mod.rs:675
 msgid "Send Without Formatting?"
 msgstr "Надіслати без форматування?"
 
-#: src/features/article/mod.rs:679
+#: src/features/article/mod.rs:680
 msgid "This message uses rich formatting, which requires Telegram Premium."
 msgstr "Таке форматування доступне тільки з Telegram Premium."
 
-#: src/features/article/mod.rs:684
+#: src/features/article/mod.rs:685
 msgid "Remove Formatting"
 msgstr "Прибрати форматування"
 
@@ -1364,7 +1376,7 @@ msgstr "Клітинка"
 
 #: src/features/auth/mod.rs:186 src/features/auth/mod.rs:187
 #: src/features/proxy/mod.rs:166 src/features/proxy/mod.rs:208
-#: src/features/settings/data/mod.rs:27
+#: src/features/settings/data/mod.rs:29
 msgid "Proxy"
 msgstr "Проксі"
 
@@ -1416,7 +1428,7 @@ msgid "Password"
 msgstr "Пароль"
 
 #: src/features/auth/mod.rs:452 src/features/lock/settings.rs:41
-#: src/features/media/viewer/mod.rs:297 src/features/new_channel/mod.rs:110
+#: src/features/media/viewer/mod.rs:298 src/features/new_channel/mod.rs:110
 #: src/features/new_channel/mod.rs:190 src/features/new_group/mod.rs:83
 #: src/features/player/bar.rs:27 src/features/settings/privacy/two_step.rs:98
 #: src/features/settings/privacy/two_step.rs:263
@@ -1699,7 +1711,7 @@ msgstr "Відповісти в іншому чаті"
 msgid "Retract Vote"
 msgstr "Скасувати голос"
 
-#: src/features/chat/history/menu.rs:117 src/features/chat/history/mod.rs:1555
+#: src/features/chat/history/menu.rs:117 src/features/chat/history/mod.rs:1557
 msgid "Stop Poll"
 msgstr "Закрити опитування"
 
@@ -1720,11 +1732,11 @@ msgstr "Копіювати виділене"
 msgid "Copy Text"
 msgstr "Копіювати текст"
 
-#: src/features/chat/history/menu.rs:147 src/features/media/viewer/mod.rs:1110
+#: src/features/chat/history/menu.rs:147 src/features/media/viewer/mod.rs:1111
 msgid "Copy Image"
 msgstr "Копіювати зображення"
 
-#: src/features/chat/history/menu.rs:155 src/features/media/viewer/mod.rs:1116
+#: src/features/chat/history/menu.rs:155 src/features/media/viewer/mod.rs:1117
 msgid "Save As…"
 msgstr "Зберегти як…"
 
@@ -1740,24 +1752,24 @@ msgstr[0] "Це повідомлення містить емоджі з {count} 
 msgstr[1] "Це повідомлення містить емоджі з {count} наборів"
 msgstr[2] "Це повідомлення містить емоджі з {count} наборів"
 
-#: src/features/chat/history/mod.rs:522 src/features/chat/history/mod.rs:523
+#: src/features/chat/history/mod.rs:523 src/features/chat/history/mod.rs:524
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:572 src/features/chat/history/mod.rs:573
+#: src/features/chat/history/mod.rs:573 src/features/chat/history/mod.rs:574
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:861 src/features/chat/history/mod.rs:1324
-#: src/features/chat/history/mod.rs:1601
+#: src/features/chat/history/mod.rs:862 src/features/chat/history/mod.rs:1326
+#: src/features/chat/history/mod.rs:1603
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
-#: src/features/chat/history/mod.rs:922
+#: src/features/chat/history/mod.rs:923
 msgid "GIF saved"
 msgstr "GIF збережено"
 
-#: src/features/chat/history/mod.rs:1045
+#: src/features/chat/history/mod.rs:1046
 #: src/features/folder_editor/links.rs:121
 #: src/features/folder_editor/links.rs:212 src/features/invites/details.rs:106
 #: src/features/invites/qr_dialog.rs:52 src/features/invites/row.rs:54
@@ -1766,31 +1778,31 @@ msgstr "GIF збережено"
 msgid "Link copied"
 msgstr "Посилання скопійовано"
 
-#: src/features/chat/history/mod.rs:1448
+#: src/features/chat/history/mod.rs:1450
 msgid "No Scheduled Messages"
 msgstr "Немає запланованих повідомлень"
 
-#: src/features/chat/history/mod.rs:1452
+#: src/features/chat/history/mod.rs:1454
 msgid "What can this bot do?"
 msgstr "Що вміє цей бот?"
 
-#: src/features/chat/history/mod.rs:1455 src/features/chat/history/mod.rs:1457
+#: src/features/chat/history/mod.rs:1457 src/features/chat/history/mod.rs:1459
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:1458
+#: src/features/chat/history/mod.rs:1460
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:1523
+#: src/features/chat/history/mod.rs:1525
 msgid "Forwarded to Saved Messages"
 msgstr "Переслано в «Збережене»"
 
-#: src/features/chat/history/mod.rs:1551
+#: src/features/chat/history/mod.rs:1553
 msgid "Stop Poll?"
 msgstr "Закрити опитування?"
 
-#: src/features/chat/history/mod.rs:1553
+#: src/features/chat/history/mod.rs:1555
 msgid ""
 "If you stop this poll now, nobody will be able to vote in it anymore. This "
 "action cannot be undone."
@@ -1798,15 +1810,15 @@ msgstr ""
 "Якщо закрити опитування, більше ніхто не зможе проголосувати. Його не можна "
 "буде відкрити знову."
 
-#: src/features/chat/history/mod.rs:1609
+#: src/features/chat/history/mod.rs:1611
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1781
+#: src/features/chat/history/mod.rs:1783
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:1875 src/features/media/viewer/mod.rs:1173
+#: src/features/chat/history/mod.rs:1877 src/features/media/viewer/mod.rs:1174
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 
@@ -1864,11 +1876,11 @@ msgstr "Пошук учасників"
 msgid "Loading…"
 msgstr "Завантаження…"
 
-#: src/features/chat/mod.rs:303
+#: src/features/chat/mod.rs:304
 msgid "No Chat Selected"
 msgstr "Чат не обрано"
 
-#: src/features/chat/mod.rs:304
+#: src/features/chat/mod.rs:305
 msgid "Select a chat to start messaging"
 msgstr "Оберіть чат, щоб почати спілкування"
 
@@ -2484,11 +2496,13 @@ msgid "Non-Contacts"
 msgstr "Неконтакти"
 
 #: src/features/folder_editor/draft.rs:36
+#: src/features/settings/data/auto_download.rs:14
 #: src/features/settings/notifications.rs:18
 msgid "Groups"
 msgstr "Групи"
 
 #: src/features/folder_editor/draft.rs:37
+#: src/features/settings/data/auto_download.rs:15
 #: src/features/settings/notifications.rs:19
 #: src/features/sidebar/global_search/mod.rs:426
 msgid "Channels"
@@ -2673,7 +2687,7 @@ msgstr "Більше…"
 msgid "No chats to forward to"
 msgstr "Немає чатів для пересилання"
 
-#: src/features/instant_view/mod.rs:275
+#: src/features/instant_view/mod.rs:276
 msgid "This Page Can’t Be Shown"
 msgstr "Неможливо показати цю сторінку"
 
@@ -2938,7 +2952,7 @@ msgstr "Додати до групи"
 msgid "Dismiss"
 msgstr "Відхилити"
 
-#: src/features/invites/row.rs:63 src/features/media/viewer/mod.rs:265
+#: src/features/invites/row.rs:63 src/features/media/viewer/mod.rs:266
 msgid "More"
 msgstr "Більше"
 
@@ -2982,11 +2996,12 @@ msgstr "_Відкликати"
 msgid "Link sent"
 msgstr "Посилання надіслано"
 
-#: src/features/location/map.rs:52 src/features/media/viewer/mod.rs:271
+#: src/features/location/map.rs:52 src/features/media/viewer/mod.rs:272
 msgid "Zoom In"
 msgstr "Збільшити"
 
-#: src/features/location/map.rs:53 src/features/media/viewer/mod.rs:270
+#: src/features/location/map.rs:53 src/features/media/viewer/mod.rs:271
+#: src/features/photo_editor/mod.rs:285
 msgid "Zoom Out"
 msgstr "Зменшити"
 
@@ -3209,35 +3224,35 @@ msgstr "Не вдалося зберегти «{name}»"
 msgid "Playing a video"
 msgstr "Відтворюється відео"
 
-#: src/features/media/viewer/mod.rs:176 src/features/media/viewer/mod.rs:318
+#: src/features/media/viewer/mod.rs:177 src/features/media/viewer/mod.rs:319
 #: src/features/profile/shared_media.rs:94
 #: src/features/sidebar/global_search/mod.rs:85
 msgid "Media"
 msgstr "Медіа"
 
-#: src/features/media/viewer/mod.rs:278
+#: src/features/media/viewer/mod.rs:279
 msgid "Set as Main Photo"
 msgstr "Зробити основним"
 
-#: src/features/media/viewer/mod.rs:295 src/features/player/bar.rs:20
+#: src/features/media/viewer/mod.rs:296 src/features/player/bar.rs:20
 msgid "Previous"
 msgstr "Попередній"
 
-#: src/features/media/viewer/mod.rs:664
+#: src/features/media/viewer/mod.rs:665
 #, rust-format
 msgid "{day} at {time}"
 msgstr "{day} о {time}"
 
-#: src/features/media/viewer/mod.rs:706
+#: src/features/media/viewer/mod.rs:707
 #, rust-format
 msgid "{position} of {total}"
 msgstr "{position} з {total}"
 
-#: src/features/media/viewer/mod.rs:1124
+#: src/features/media/viewer/mod.rs:1125
 msgid "Show Message"
 msgstr "Показати повідомлення"
 
-#: src/features/media/viewer/mod.rs:1211
+#: src/features/media/viewer/mod.rs:1212
 msgid "Delete this photo?"
 msgstr "Видалити це фото?"
 
@@ -3393,7 +3408,9 @@ msgstr "Нові учасники бачать повідомлення, над�
 msgid "Saved"
 msgstr "Збережено"
 
-#: src/features/members/permissions.rs:196 src/features/settings/data/mod.rs:63
+#: src/features/members/permissions.rs:196
+#: src/features/settings/data/auto_download.rs:41
+#: src/features/settings/data/mod.rs:66
 #: src/features/settings/privacy/mod.rs:424
 #: src/features/settings/privacy/mod.rs:429
 msgid "Off"
@@ -3607,15 +3624,236 @@ msgstr ""
 msgid "Group Name"
 msgstr "Назва групи"
 
-#: src/features/picker/dock.rs:116
+#: src/features/photo_editor/canvas.rs:112 src/modules/message_body.rs:66
+#: src/modules/rich_message.rs:155
+msgid "Photo"
+msgstr "Фото"
+
+#: src/features/photo_editor/canvas.rs:114
+msgid ""
+"Page Up and Page Down select what lies on the photo, the arrow keys move it, "
+"with Shift they resize it and with Alt they turn it"
+msgstr "Page Up і Page Down вибирають те, що лежить на фото, стрілки пересувають його, із Shift змінюють розмір, а з Alt повертають"
+
+#: src/features/photo_editor/canvas.rs:915
+#: src/features/photo_editor/canvas.rs:919
+#: src/features/photo_editor/tools.rs:92
+msgid "Change Style"
+msgstr "Змінити стиль"
+
+#: src/features/photo_editor/canvas.rs:917
+msgid "Show as Outline"
+msgstr "Перемкнути на контур"
+
+#: src/features/photo_editor/canvas.rs:918
+msgid "Fill"
+msgstr "Перемкнути на заливку"
+
+#: src/features/photo_editor/canvas.rs:923
+msgid "Flip"
+msgstr "Віддзеркалити"
+
+#: src/features/photo_editor/canvas.rs:925
+msgid "Duplicate"
+msgstr "Дублювати"
+
+#: src/features/photo_editor/canvas.rs:926
+msgid "Move Forward"
+msgstr "Поставити вище"
+
+#: src/features/photo_editor/dials.rs:99
+msgid "Enhance"
+msgstr "Покращити"
+
+#: src/features/photo_editor/dials.rs:100
+msgid "Brightness"
+msgstr "Яскравість"
+
+#: src/features/photo_editor/dials.rs:101
+msgid "Contrast"
+msgstr "Контраст"
+
+#: src/features/photo_editor/dials.rs:102
+msgid "Saturation"
+msgstr "Насиченість"
+
+#: src/features/photo_editor/dials.rs:103
+msgid "Warmth"
+msgstr "Теплота"
+
+#: src/features/photo_editor/dials.rs:104
+msgid "Fade"
+msgstr "Вицвітання"
+
+#: src/features/photo_editor/dials.rs:105
+msgid "Highlights"
+msgstr "Світло"
+
+#: src/features/photo_editor/dials.rs:106
+msgid "Shadows"
+msgstr "Тіні"
+
+#: src/features/photo_editor/dials.rs:107
+msgid "Vignette"
+msgstr "Віньєтування"
+
+#: src/features/photo_editor/dials.rs:108
+msgid "Grain"
+msgstr "Зернистість"
+
+#: src/features/photo_editor/dials.rs:109
+msgid "Sharpen"
+msgstr "Різкість"
+
+#: src/features/photo_editor/mod.rs:73
+msgid "Crop"
+msgstr "Обрізати"
+
+#: src/features/photo_editor/mod.rs:74
+msgid "Draw"
+msgstr "Малюнок"
+
+#: src/features/photo_editor/mod.rs:76 src/features/picker/mod.rs:89
+msgid "Stickers"
+msgstr "Наліпки"
+
+#: src/features/photo_editor/mod.rs:77
+msgid "Adjust"
+msgstr "Корекція"
+
+#: src/features/photo_editor/mod.rs:226
+msgid "Couldn't save the edited photo. Your changes are still here, try again"
+msgstr "Не вдалося зберегти відредаговане зображення. Ваші зміни не втрачено, спробуйте ще раз"
+
+#: src/features/photo_editor/mod.rs:316
+msgid "Redo"
+msgstr "Повторити"
+
+#: src/features/photo_editor/tools.rs:45
+msgid "Font"
+msgstr "Шрифт"
+
+#: src/features/photo_editor/tools.rs:50
+msgid "Another Color"
+msgstr "Інший колір"
+
+#: src/features/photo_editor/tools.rs:55
+msgid "Pick a Color from the Photo"
+msgstr "Вибрати колір із зображення"
+
+#: src/features/photo_editor/tools.rs:59 src/features/photo_editor/tools.rs:60
+msgid "Size"
+msgstr "Розмір"
+
+#: src/features/photo_editor/tools.rs:62
+msgid "Add Text"
+msgstr "Додати текст"
+
+#: src/features/photo_editor/tools.rs:68
+msgid "Shapes"
+msgstr "Фігури"
+
+#: src/features/photo_editor/tools.rs:86
+msgid "Text Alignment"
+msgstr "Вирівнювання тексту"
+
+#: src/features/photo_editor/tools.rs:88
+msgid "Add Sticker or Emoji"
+msgstr "Додати наліпку чи емоджі"
+
+#: src/features/photo_editor/tools.rs:133
+msgid "Rectangle"
+msgstr "Прямокутник"
+
+#: src/features/photo_editor/tools.rs:134
+msgid "Ellipse"
+msgstr "Еліпс"
+
+#: src/features/photo_editor/tools.rs:135
+msgid "Bubble"
+msgstr "Бульбашка"
+
+#: src/features/photo_editor/tools.rs:136
+msgid "Star"
+msgstr "Зірка"
+
+#: src/features/photo_editor/tools.rs:137
+#: src/features/photo_editor/tools.rs:349
+msgid "Arrow"
+msgstr "Стрілка"
+
+#: src/features/photo_editor/tools.rs:221
+msgid "Clear All?"
+msgstr "Очистити все?"
+
+#: src/features/photo_editor/tools.rs:222
+msgid "All drawings, texts and stickers will be removed."
+msgstr "Усі малюнки, текст і наліпки буде прибрано."
+
+#: src/features/photo_editor/tools.rs:293
+msgid "Red"
+msgstr "Червоний"
+
+#: src/features/photo_editor/tools.rs:294
+#: src/features/settings/appearance.rs:29
+msgid "Orange"
+msgstr "Помаранчевий"
+
+#: src/features/photo_editor/tools.rs:295
+msgid "Yellow"
+msgstr "Жовтий"
+
+#: src/features/photo_editor/tools.rs:296
+msgid "Green"
+msgstr "Зелений"
+
+#: src/features/photo_editor/tools.rs:297
+msgid "Mint"
+msgstr "М’ятний"
+
+#: src/features/photo_editor/tools.rs:298
+#: src/features/settings/appearance.rs:25
+msgid "Blue"
+msgstr "Синій"
+
+#: src/features/photo_editor/tools.rs:299
+#: src/features/settings/appearance.rs:27
+msgid "Purple"
+msgstr "Фіолетовий"
+
+#: src/features/photo_editor/tools.rs:300
+msgid "White"
+msgstr "Білий"
+
+#: src/features/photo_editor/tools.rs:348
+msgid "Pen"
+msgstr "Ручка"
+
+#: src/features/photo_editor/tools.rs:350
+msgid "Marker"
+msgstr "Маркер"
+
+#: src/features/photo_editor/tools.rs:351
+msgid "Neon"
+msgstr "Неон"
+
+#: src/features/photo_editor/tools.rs:352
+msgid "Blur"
+msgstr "Розмиття"
+
+#: src/features/photo_editor/tools.rs:353
+msgid "Eraser"
+msgstr "Гумка"
+
+#: src/features/picker/dock.rs:118
 msgid "Hide Panel"
 msgstr "Приховати панель"
 
-#: src/features/picker/dock.rs:193
+#: src/features/picker/dock.rs:195
 msgid "Panel width"
 msgstr "Ширина панелі"
 
-#: src/features/picker/load.rs:33 src/features/picker/mod.rs:347
+#: src/features/picker/load.rs:33 src/features/picker/mod.rs:403
 #: src/features/sidebar/global_search/mod.rs:454
 #: src/features/sidebar/quick_switcher.rs:130
 msgid "Recent"
@@ -3629,21 +3867,17 @@ msgstr "Улюблені"
 msgid "Results"
 msgstr "Результати"
 
-#: src/features/picker/mod.rs:89
-msgid "Stickers"
-msgstr "Наліпки"
-
-#: src/features/picker/mod.rs:90 src/features/settings/data/mod.rs:72
+#: src/features/picker/mod.rs:90 src/features/settings/data/mod.rs:118
 #: src/features/settings/data/storage.rs:82
 #: src/features/sidebar/global_search/mod.rs:90
 msgid "GIFs"
 msgstr "GIF"
 
-#: src/features/picker/mod.rs:163 src/features/picker/status_chooser.rs:39
+#: src/features/picker/mod.rs:221 src/features/picker/status_chooser.rs:39
 msgid "No Emoji Found"
 msgstr "Емоджі не знайдено"
 
-#: src/features/picker/mod.rs:180
+#: src/features/picker/mod.rs:236
 msgid ""
 "No Stickers\n"
 "Click a sticker in a chat to add its set."
@@ -3651,7 +3885,7 @@ msgstr ""
 "Немає наліпок\n"
 "Натисніть на наліпку в чаті, щоб додати її набір."
 
-#: src/features/picker/mod.rs:186
+#: src/features/picker/mod.rs:242
 msgid ""
 "No Saved GIFs\n"
 "Right-click a GIF in a chat to save it."
@@ -3659,47 +3893,47 @@ msgstr ""
 "Ви не маєте збережених GIF\n"
 "Натисніть GIF у чаті правою кнопкою, щоб зберегти."
 
-#: src/features/picker/mod.rs:371
+#: src/features/picker/mod.rs:427
 msgid "Smileys & Emotions"
 msgstr "Смайлики й емоції"
 
-#: src/features/picker/mod.rs:372
+#: src/features/picker/mod.rs:428
 msgid "People"
 msgstr "Люди"
 
-#: src/features/picker/mod.rs:373
+#: src/features/picker/mod.rs:429
 msgid "Animals & Nature"
 msgstr "Тварини й природа"
 
-#: src/features/picker/mod.rs:374
+#: src/features/picker/mod.rs:430
 msgid "Food & Drink"
 msgstr "Їжа та напої"
 
-#: src/features/picker/mod.rs:375
+#: src/features/picker/mod.rs:431
 msgid "Travel & Places"
 msgstr "Подорожі та місця"
 
-#: src/features/picker/mod.rs:376
+#: src/features/picker/mod.rs:432
 msgid "Activities"
 msgstr "Заняття"
 
-#: src/features/picker/mod.rs:377
+#: src/features/picker/mod.rs:433
 msgid "Objects"
 msgstr "Предмети"
 
-#: src/features/picker/mod.rs:378
+#: src/features/picker/mod.rs:434
 msgid "Symbols"
 msgstr "Символи"
 
-#: src/features/picker/mod.rs:379
+#: src/features/picker/mod.rs:435
 msgid "Flags"
 msgstr "Прапори"
 
-#: src/features/picker/mod.rs:474
+#: src/features/picker/mod.rs:530
 msgid "Remove from Favorites"
 msgstr "Вилучити з улюблених"
 
-#: src/features/picker/mod.rs:477
+#: src/features/picker/mod.rs:533
 msgid "Add to Favorites"
 msgstr "Додати до улюблених"
 
@@ -3868,6 +4102,7 @@ msgid "Members"
 msgstr "Учасники"
 
 #: src/features/profile/shared_media.rs:95
+#: src/features/settings/data/auto_download.rs:23
 #: src/features/settings/data/storage.rs:83
 #: src/features/sidebar/global_search/mod.rs:87
 msgid "Files"
@@ -4143,7 +4378,7 @@ msgid "Not logged in"
 msgstr "Вхід не виконано"
 
 #: src/features/settings/appearance.rs:16
-#: src/features/settings/appearance.rs:30 src/modules/preferences.rs:114
+#: src/features/settings/appearance.rs:30 src/modules/preferences.rs:115
 msgid "System"
 msgstr "Системна"
 
@@ -4155,25 +4390,13 @@ msgstr "Світла"
 msgid "Dark"
 msgstr "Темна"
 
-#: src/features/settings/appearance.rs:25
-msgid "Blue"
-msgstr "Синій"
-
 #: src/features/settings/appearance.rs:26
 msgid "Teal"
 msgstr "Бірюзовий"
 
-#: src/features/settings/appearance.rs:27
-msgid "Purple"
-msgstr "Фіолетовий"
-
 #: src/features/settings/appearance.rs:28
 msgid "Pink"
 msgstr "Рожевий"
-
-#: src/features/settings/appearance.rs:29
-msgid "Orange"
-msgstr "Помаранчевий"
 
 #: src/features/settings/appearance.rs:53
 msgid "Appearance"
@@ -4195,26 +4418,60 @@ msgstr "Режим «бульбашок»"
 msgid "Chat Wallpaper"
 msgstr "Шпалери чату"
 
-#: src/features/settings/data/mod.rs:26
-msgid "Storage Usage"
-msgstr "Використання сховища"
+#: src/features/settings/data/auto_download.rs:13
+#: src/features/settings/notifications.rs:16
+#: src/features/sidebar/global_search/mod.rs:418
+msgid "Private Chats"
+msgstr "Особисті"
 
-#: src/features/settings/data/mod.rs:62
-#: src/features/settings/privacy/mod.rs:424
-msgid "On"
-msgstr "Увімкнено"
-
-#: src/features/settings/data/mod.rs:81
-msgid "Autoplay Media"
-msgstr "Автовідтворення медіа"
-
+#: src/features/settings/data/auto_download.rs:21
 #: src/features/settings/data/storage.rs:80
 msgid "Photos"
 msgstr "Фото"
 
+#: src/features/settings/data/auto_download.rs:22
+#: src/features/settings/data/mod.rs:123
 #: src/features/settings/data/storage.rs:81
 msgid "Videos"
 msgstr "Відео"
+
+#: src/features/settings/data/auto_download.rs:34
+#, rust-format
+msgid "{files} up to {size}"
+msgstr "{files} до {size}"
+
+#: src/features/settings/data/auto_download.rs:50
+msgid "Unlimited"
+msgstr "Без обмежень"
+
+#: src/features/settings/data/auto_download.rs:79
+msgid "Also GIFs and video messages"
+msgstr "А також GIF і відеоповідомлення"
+
+#: src/features/settings/data/auto_download.rs:104
+msgid "Limit by Size"
+msgstr "Обмеження за розміром"
+
+#: src/features/settings/data/mod.rs:28
+msgid "Storage Usage"
+msgstr "Використання сховища"
+
+#: src/features/settings/data/mod.rs:65
+#: src/features/settings/privacy/mod.rs:424
+msgid "On"
+msgstr "Увімкнено"
+
+#: src/features/settings/data/mod.rs:76
+msgid "Auto-Download"
+msgstr "Автозавантаження"
+
+#: src/features/settings/data/mod.rs:79
+msgid "Auto-Download Media"
+msgstr "Автозавантаження медіа"
+
+#: src/features/settings/data/mod.rs:129
+msgid "Autoplay Media"
+msgstr "Автовідтворення медіа"
 
 #: src/features/settings/data/storage.rs:85
 msgid "Voice and Video Messages"
@@ -4389,11 +4646,6 @@ msgstr "Папки чатів"
 #: src/features/settings/mod.rs:325 src/features/translate/choice.rs:47
 msgid "Do Not Translate"
 msgstr "Не перекладати"
-
-#: src/features/settings/notifications.rs:16
-#: src/features/sidebar/global_search/mod.rs:418
-msgid "Private Chats"
-msgstr "Особисті"
 
 #: src/features/settings/notifications.rs:33
 msgid "Show Notifications"
@@ -5982,10 +6234,6 @@ msgstr "Видалений акаунт"
 #: src/modules/markup.rs:155
 msgid "Click to copy"
 msgstr "Натисніть, щоб скопіювати"
-
-#: src/modules/message_body.rs:66 src/modules/rich_message.rs:155
-msgid "Photo"
-msgstr "Фото"
 
 #: src/modules/message_body.rs:67 src/modules/rich_message.rs:156
 msgid "Video"

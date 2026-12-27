@@ -29,6 +29,7 @@ pub mod sticker_view;
 pub mod submenu;
 pub mod swipe;
 pub mod text_area_row;
+pub mod text_blocks;
 pub mod thumbnail;
 pub mod topic_icon;
 pub mod transition;

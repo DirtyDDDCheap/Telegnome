@@ -1,3 +1,4 @@
+pub mod auto_download;
 pub mod chats;
 pub mod communities;
 pub mod delivery;

@@ -31,6 +31,7 @@ use crate::components::message_bubble::picking::{self, PICK_ACTION, Spot};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
 use crate::components::spoiler;
+use crate::components::text_blocks;
 use crate::components::transition::Transition;
 use crate::components::widgets::{confirm, id_actions, plain_actions};
 use crate::features::bot::press::{self, Outcome, Pressed};
@@ -1086,6 +1087,7 @@ impl MessageHistory {
         self.end_selection();
         self.transition.cancel();
         spoiler::cover_all();
+        text_blocks::fold_all();
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };

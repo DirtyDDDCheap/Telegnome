@@ -58,6 +58,7 @@ const STYLES: &str = concat!(
     include_str!("features/picker/picker.css"),
     include_str!("features/player/player.css"),
     include_str!("features/media/cut/cut.css"),
+    include_str!("features/photo_editor/photo_editor.css"),
     include_str!("features/media/viewer/viewer.css"),
     include_str!("components/swipe/swipe.css"),
     include_str!("features/location/location.css"),

@@ -13,10 +13,10 @@ use super::caption::Caption;
 use super::paste;
 use super::send_menu::{self, Ways};
 use super::tray::{Entry, Tray};
-use crate::components::crop::{self, Crop, Purpose};
 use crate::components::widgets::{ask_before_closing, refit};
 use crate::features::media;
 use crate::features::media::cut::{self, Cut};
+use crate::features::photo_editor::{self, Edit};
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::video_clip::VideoClip;
 use crate::modules::delivery::Delivery;
@@ -33,8 +33,6 @@ const WIDTH_STEP: usize = 16;
 const MIN_PICTURE_HEIGHT: i32 = 140;
 /// What stays free of the window around the dialog.
 const AROUND: i32 = 48;
-/// The options take two columns above it, where each title has room for one line.
-const TWO_COLUMNS: f64 = 640.0;
 const MARGIN: i32 = 16;
 const CHIP_CLASS: &str = "media-chip";
 
@@ -45,21 +43,96 @@ struct Preview {
     items: RefCell<Vec<Item>>,
     tray: Tray,
     /// Everything but the pictures and files.
-    others: [gtk::Widget; 3],
-    options: gtk::Box,
-    compress: adw::SwitchRow,
-    group: adw::SwitchRow,
-    hide: adw::SwitchRow,
-    text_above: adw::SwitchRow,
+    others: [gtk::Widget; 2],
+    options: Options,
     caption: Caption,
     caption_group: adw::PreferencesGroup,
 }
 
+/// How pictures and videos go: the lines of the header's menu.
+struct Options {
+    button: gtk::MenuButton,
+    menu: gio::Menu,
+    compress: gio::SimpleAction,
+    group: gio::SimpleAction,
+    hide: gio::SimpleAction,
+    text_above: gio::SimpleAction,
+}
+
+impl Options {
+    const GROUP: &str = "attachments";
+
+    fn new() -> Self {
+        let button = gtk::MenuButton::builder()
+            .icon_name("ggram-more-symbolic")
+            .tooltip_text(gettext("Options"))
+            .css_classes(["circular", "send-options"])
+            .build();
+        button.update_property(&[gtk::accessible::Property::Label(&gettext("Options"))]);
+        let menu = gio::Menu::new();
+        button.set_menu_model(Some(&menu));
+        let option =
+            |name, is_on: bool| gio::SimpleAction::new_stateful(name, None, &is_on.to_variant());
+        let actions = gio::SimpleActionGroup::new();
+        let options = Self {
+            button,
+            menu,
+            compress: option("compress", true),
+            group: option("group", true),
+            hide: option("hide", false),
+            text_above: option("text-above", false),
+        };
+        for action in [
+            &options.compress,
+            &options.group,
+            &options.hide,
+            &options.text_above,
+        ] {
+            actions.add_action(action);
+        }
+        options
+            .button
+            .insert_action_group(Self::GROUP, Some(&actions));
+        options
+    }
+
+    fn is_on(action: &gio::SimpleAction) -> bool {
+        action.state().and_then(|state| state.get()) == Some(true)
+    }
+
+    fn name(&self, images: u32, videos: u32) {
+        let compress = if videos == 0 {
+            ngettext("Compress Image", "Compress Images", images)
+        } else if videos == images {
+            ngettext("Send as Video", "Send as Videos", images)
+        } else {
+            gettext("Send as Photos and Videos")
+        };
+        let group = if videos == 0 {
+            gettext("Group Images")
+        } else {
+            gettext("Group Media")
+        };
+        self.menu.remove_all();
+        for (label, action) in [
+            (compress, &self.compress),
+            (group, &self.group),
+            (gettext("Hide with Spoiler"), &self.hide),
+            (gettext("Text Above Media"), &self.text_above),
+        ] {
+            let action = format!("{}.{}", Self::GROUP, action.name());
+            self.menu.append(Some(&label), Some(&action));
+        }
+        self.group.set_enabled(images > 1);
+        self.button.set_visible(images > 0);
+    }
+}
+
 struct Item {
-    /// The file to send: the picked one, or a cropped copy.
+    /// The file to send: the picked one, or an edited copy.
     path: PathBuf,
     source: PathBuf,
-    crop: Option<Crop>,
+    edit: Option<Edit>,
     cut: Option<Cut>,
     /// Set for images and videos.
     picture: Option<gtk::Picture>,
@@ -87,21 +160,6 @@ pub fn present(
     page.set_margin_start(MARGIN);
     page.set_margin_end(MARGIN);
 
-    let compress = adw::SwitchRow::builder().active(true).build();
-    let group = adw::SwitchRow::builder().active(true).build();
-    let hide = adw::SwitchRow::builder()
-        .title(gettext("Hide with Spoiler"))
-        .build();
-    let text_above = adw::SwitchRow::builder()
-        .title(gettext("Text Above Media"))
-        .build();
-    // Files have neither.
-    for row in [&hide, &text_above] {
-        compress
-            .bind_property("active", row, "sensitive")
-            .sync_create()
-            .build();
-    }
     let send = icon_button("ggram-send-symbolic", &gettext("Send"));
     send.add_css_class("send-button");
     let enter = send.downgrade();
@@ -110,21 +168,12 @@ pub fn present(
             send.emit_clicked();
         }
     });
-    let options = gtk::Box::builder().spacing(12).homogeneous(true).build();
-    for rows in [[&compress, &group], [&hide, &text_above]] {
-        let column = adw::PreferencesGroup::builder()
-            .valign(gtk::Align::Start)
-            .build();
-        for row in rows {
-            column.add(row);
-        }
-        options.append(&column);
-    }
-
+    let options = Options::new();
     let add = icon_button("list-add-symbolic", &gettext("Add Files"));
     let header = adw::HeaderBar::new();
     header.pack_end(&send);
     header.pack_end(&add);
+    header.pack_end(&options.button);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
@@ -152,17 +201,6 @@ pub fn present(
         .default_widget(&send)
         .focus_widget(&caption.view)
         .build();
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        TWO_COLUMNS,
-        adw::LengthUnit::Sp,
-    ));
-    narrow.add_setter(
-        &options,
-        "orientation",
-        Some(&gtk::Orientation::Vertical.to_value()),
-    );
-    dialog.add_breakpoint(narrow);
     caption.text.set(text);
     caption.take_typing_of(&dialog);
 
@@ -178,35 +216,31 @@ pub fn present(
             parent: parent.upcast_ref::<gtk::Widget>().downgrade(),
             items: RefCell::default(),
             tray,
-            others: [
-                header.upcast(),
-                options.clone().upcast(),
-                caption_group.clone().upcast(),
-            ],
+            others: [header.upcast(), caption_group.clone().upcast()],
             options,
-            compress,
-            group,
-            hide,
-            text_above,
             caption,
             caption_group,
         }
     });
     page.append(&preview.tray);
-    page.append(&preview.options);
 
-    for row in [&preview.compress, &preview.text_above] {
+    let options = &preview.options;
+    for action in [&options.compress, &options.group, &options.text_above] {
         let weak = Rc::downgrade(&preview);
-        row.connect_active_notify(move |_| {
+        action.connect_state_notify(move |_| {
             if let Some(preview) = weak.upgrade() {
-                preview.place_caption();
+                preview.arrange();
             }
         });
     }
-    let weak = Rc::downgrade(&preview);
-    preview.group.connect_active_notify(move |_| {
-        if let Some(preview) = weak.upgrade() {
-            preview.arrange();
+    // The menu takes the focus from the text.
+    let typing = preview.caption.view.downgrade();
+    options.button.connect_active_notify(move |button| {
+        if let Some(caption) = typing.upgrade().filter(|_| !button.is_active()) {
+            // The popover gives the focus to its button first.
+            glib::idle_add_local_once(move || {
+                caption.grab_focus();
+            });
         }
     });
     let weak = Rc::downgrade(&preview);
@@ -286,9 +320,9 @@ impl Preview {
             let edit_label = if is_video {
                 gettext("Edit Video")
             } else {
-                gettext("Crop")
+                gettext("Edit Photo")
             };
-            let edit = icon_button("ggram-crop-symbolic", &edit_label);
+            let edit = icon_button("ggram-settings-symbolic", &edit_label);
             let widget = match &picture {
                 Some(picture) => image_tile(picture, &edit, &remove),
                 None => file_row(&path, &remove),
@@ -296,7 +330,7 @@ impl Preview {
             if let Some(picture) = &picture {
                 let weak = Rc::downgrade(self);
                 picture.connect_paintable_notify(move |_| {
-                    // Cropping still holds the items while it sets the new picture.
+                    // The editor still holds the items while it sets the new picture.
                     let weak = weak.clone();
                     glib::idle_add_local_once(move || {
                         if let Some(preview) = weak.upgrade() {
@@ -318,12 +352,12 @@ impl Preview {
             let (weak, target) = (Rc::downgrade(self), widget.downgrade());
             edit.connect_clicked(move |_| {
                 if let (Some(preview), Some(target)) = (weak.upgrade(), target.upgrade()) {
-                    preview.crop(&target);
+                    preview.edit(&target);
                 }
             });
             self.items.borrow_mut().push(Item {
                 source: path.clone(),
-                crop: None,
+                edit: None,
                 cut: None,
                 path,
                 picture,
@@ -385,8 +419,8 @@ impl Preview {
         self.arrange();
     }
 
-    /// Cropping again starts from the picked file, so nothing is lost.
-    fn crop(self: &Rc<Self>, widget: &gtk::Widget) {
+    /// Editing again starts from the picked file, so nothing is lost.
+    fn edit(self: &Rc<Self>, widget: &gtk::Widget) {
         let items = self.items.borrow();
         let Some(item) = items.iter().find(|item| item.widget == *widget) else {
             return;
@@ -395,29 +429,28 @@ impl Preview {
             return self.cut(item, widget);
         }
         let (weak, target) = (Rc::downgrade(self), widget.downgrade());
-        crop::present(
+        photo_editor::present(
             widget,
             item.source.clone(),
-            Purpose::Picture,
-            item.crop,
-            move |cropped| {
+            item.edit.clone(),
+            move |edited| {
                 let (Some(preview), Some(target)) = (weak.upgrade(), target.upgrade()) else {
                     return;
                 };
-                let Some(cropped) = cropped else {
+                let Some(edited) = edited else {
                     target.error_bell();
                     return;
                 };
                 let mut items = preview.items.borrow_mut();
                 let item = items.iter_mut().find(|item| item.widget == target);
                 if let Some(item) = item {
-                    (item.path, item.crop) = (cropped.path, cropped.crop);
+                    (item.path, item.edit) = (edited.path, edited.edit);
                     if let Some(picture) = &item.picture {
                         load_picture(picture, &item.path, item.decoded.unwrap_or(DECODE_SMALL));
                     }
                 }
                 drop(items);
-                // Enter sends right after cropping.
+                // Enter sends right after editing.
                 preview.caption.view.grab_focus();
             },
         );
@@ -512,7 +545,10 @@ impl Preview {
     }
 
     fn is_text_above(&self) -> bool {
-        self.options.is_visible() && self.compress.is_active() && self.text_above.is_active()
+        let options = &self.options;
+        options.button.is_visible()
+            && Options::is_on(&options.compress)
+            && Options::is_on(&options.text_above)
     }
 
     /// Makes the dialog as large as the pictures need and the window allows.
@@ -571,7 +607,11 @@ impl Preview {
         let items = self.items.borrow();
         let (images, files): (Vec<_>, Vec<_>) =
             items.iter().partition(|item| item.picture.is_some());
-        let album = if self.group.is_active() { ALBUM_MAX } else { 1 };
+        let album = if Options::is_on(&self.options.group) {
+            ALBUM_MAX
+        } else {
+            1
+        };
         let entries = images.iter().chain(&files).map(|item| Entry {
             widget: item.widget.clone(),
             shape: item.picture.as_ref().map(shape_of),
@@ -580,20 +620,11 @@ impl Preview {
 
         let count = images.len() as u32;
         let videos = images.iter().filter(|item| item.is_video).count();
-        self.compress.set_title(&if videos == 0 {
-            ngettext("Compress Image", "Compress Images", count)
-        } else if videos == images.len() {
-            ngettext("Send as Video", "Send as Videos", count)
-        } else {
-            gettext("Send as Photos and Videos")
-        });
-        self.group.set_title(&if videos == 0 {
-            gettext("Group Images")
-        } else {
-            gettext("Group Media")
-        });
-        self.group.set_sensitive(images.len() > 1);
-        self.options.set_visible(!images.is_empty());
+        self.options.name(count, videos as u32);
+        // Files have neither.
+        let is_media = Options::is_on(&self.options.compress);
+        self.options.hide.set_enabled(is_media);
+        self.options.text_above.set_enabled(is_media);
         if let Some(dialog) = self.dialog.upgrade() {
             let count = items.len();
             let title = if files.is_empty() && videos == 0 {
@@ -619,14 +650,19 @@ impl Preview {
         let medium = |item: &Item| Medium {
             path: item.path.clone(),
             is_gif: item.cut.is_some_and(|cut| cut.is_gif),
+            stickers: item
+                .edit
+                .as_ref()
+                .map(Edit::sticker_files)
+                .unwrap_or_default(),
         };
         Attachments {
             media: images.into_iter().map(medium).collect(),
             files: files.into_iter().map(|item| item.path.clone()).collect(),
             caption: self.caption.text.get(),
-            as_media: self.compress.is_active(),
-            is_grouped: self.group.is_active(),
-            is_hidden: self.hide.is_active(),
+            as_media: Options::is_on(&self.options.compress),
+            is_grouped: Options::is_on(&self.options.group),
+            is_hidden: Options::is_on(&self.options.hide),
             is_text_above: self.is_text_above(),
         }
     }

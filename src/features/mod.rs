@@ -16,6 +16,7 @@ pub mod members;
 pub mod mute;
 pub mod new_channel;
 pub mod new_group;
+pub mod photo_editor;
 pub mod picker;
 pub mod player;
 pub mod profile;

@@ -451,7 +451,7 @@ impl Component for App {
         // Before the pages: the history is laid out for bubbles or without them.
         let preferences = preferences::load();
         settings::apply_appearance(&preferences);
-        media::set_autoplay_gifs(preferences.autoplay_gifs);
+        media::automatic::apply(&preferences);
         for directory in [
             recorder::DIRECTORY,
             video_note::DIRECTORY,
@@ -556,7 +556,7 @@ impl Component for App {
         close_dialogs_on_outside_click(&root);
 
         settings::follow_system_accent();
-        track_dark_style(&root);
+        track_dark_style();
         // The last matching breakpoint wins: the narrow one goes after the panel's.
         let panel_breakpoint = dock::add_breakpoint(&root, model.chat_page.widget());
         dock::install_resize(model.chat_page.widget(), panel_breakpoint.clone());
