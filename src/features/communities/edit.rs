@@ -39,7 +39,7 @@ struct Editor {
 
 pub fn present(parent: &impl IsA<gtk::Widget>, store: &SharedStore, community_id: i64) {
     let title = gettext("Edit Community");
-    let (frame, dialog) = Frame::in_dialog(store, community_id, &title, true);
+    let (frame, dialog) = Frame::in_dialog(store, community_id, &title);
     let editor = Rc::new(Editor {
         powers: frame.powers(),
         frame,

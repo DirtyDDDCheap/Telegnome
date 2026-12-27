@@ -8,7 +8,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::User;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::components::widgets::leave_search;
+use crate::components::widgets::{ask_before_discarding, leave_search};
 use crate::features::contacts::load::{self, Fetched};
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::{SharedStore, user_name};
@@ -68,7 +68,6 @@ impl Component for NewGroup {
 
     view! {
         adw::Dialog {
-            add_css_class: crate::components::widgets::KEEP_OPEN_CLASS,
             set_content_width: DIALOG_WIDTH,
             set_content_height: DIALOG_HEIGHT,
 
@@ -131,6 +130,12 @@ impl Component for NewGroup {
                                 set_child = &gtk::ListBox {
                                     set_selection_mode: gtk::SelectionMode::None,
                                     add_css_class: "boxed-list",
+                                    // Enter and Space on a row; the mouse meets the check button.
+                                    connect_row_activated => |_, row| {
+                                        if let Some(check) = row.child().and_downcast::<gtk::CheckButton>() {
+                                            check.set_active(!check.is_active());
+                                        }
+                                    },
                                     set_margin_start: 12,
                                     set_margin_end: 12,
                                     set_margin_bottom: 12,
@@ -186,6 +191,10 @@ impl Component for NewGroup {
             is_creating: false,
         };
         let widgets = view_output!();
+        let (chips, title) = (widgets.chips.clone(), widgets.title_row.clone());
+        ask_before_discarding(&root, move || {
+            chips.first_child().is_some() || !title.text().is_empty()
+        });
 
         ComponentParts { model, widgets }
     }
@@ -197,6 +206,7 @@ impl Component for NewGroup {
         sender: ComponentSender<Self>,
         root: &Self::Root,
     ) {
+        let view_sender = sender.clone();
         match msg {
             NewGroupMsg::Open => {
                 widgets.navigation.pop();
@@ -270,7 +280,7 @@ impl Component for NewGroup {
             }
             NewGroupMsg::Created(Ok(chat_id)) => {
                 self.is_creating = false;
-                root.close();
+                root.force_close();
                 let _ = sender.output(NewGroupOutput::Created(chat_id));
             }
             NewGroupMsg::Created(Err(error)) => {
@@ -278,6 +288,7 @@ impl Component for NewGroup {
                 let _ = sender.output(NewGroupOutput::Toast(error.to_string()));
             }
         }
+        self.update_view(widgets, view_sender);
     }
 }
 

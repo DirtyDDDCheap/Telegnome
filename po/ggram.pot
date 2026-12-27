@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 06:32+0000\n"
+"POT-Creation-Date: 2026-12-27 10:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -55,7 +55,7 @@ msgstr ""
 msgid "Record Voice/Video Message"
 msgstr ""
 
-#: src/app/mod.rs:121 src/components/composer/poll_dialog.rs:92
+#: src/app/mod.rs:121 src/components/composer/poll_dialog.rs:90
 #: src/features/settings/mod.rs:81
 msgid "Settings"
 msgstr ""
@@ -104,13 +104,13 @@ msgid "Accounts"
 msgstr ""
 
 #: src/app/mod.rs:181 src/features/contacts/mod.rs:139
-#: src/features/new_group/mod.rs:79 src/features/new_group/mod.rs:145
+#: src/features/new_group/mod.rs:78 src/features/new_group/mod.rs:144
 #: src/features/sidebar/mod.rs:802
 msgid "New Group"
 msgstr ""
 
 #: src/app/mod.rs:187 src/features/contacts/mod.rs:140
-#: src/features/new_channel/mod.rs:52 src/features/new_channel/mod.rs:132
+#: src/features/new_channel/mod.rs:52 src/features/new_channel/mod.rs:139
 #: src/features/sidebar/mod.rs:803
 msgid "New Channel"
 msgstr ""
@@ -328,7 +328,7 @@ msgid "FAKE"
 msgstr ""
 
 #: src/components/composer/attach.rs:71
-#: src/components/composer/attach_preview.rs:86
+#: src/components/composer/attach_preview.rs:90
 msgid "Add Files"
 msgstr ""
 
@@ -346,7 +346,7 @@ msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
 #: src/components/composer/attach.rs:176 src/components/composer/bots.rs:161
-#: src/components/widgets.rs:404 src/features/article/mod.rs:695
+#: src/components/widgets.rs:404 src/features/article/mod.rs:683
 #: src/features/bot/press.rs:121 src/features/bot/press.rs:203
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
 #: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
@@ -358,43 +358,63 @@ msgstr ""
 msgid "_Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:66
+#: src/components/composer/attach_preview.rs:70
 msgid "Group Images"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:70
+#: src/components/composer/attach_preview.rs:74
 msgid "Hide with Spoiler"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:77
-#: src/components/composer/poll_dialog.rs:55 src/features/article/mod.rs:86
+#: src/components/composer/attach_preview.rs:81
+#: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:86
 msgid "Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:214
+#: src/components/composer/attach_preview.rs:224
 #: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:392
 #: src/features/members/list.rs:522
 msgid "Remove"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:220
+#: src/components/composer/attach_preview.rs:230
 msgid "Crop"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:344
+#: src/components/composer/attach_preview.rs:317
+#, rust-format
+msgid "Discard Image?"
+msgid_plural "Discard {count} Images?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/components/composer/attach_preview.rs:319
+#, rust-format
+msgid "Discard File?"
+msgid_plural "Discard {count} Files?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/components/composer/attach_preview.rs:321
+msgid "It won't be sent."
+msgid_plural "They won't be sent."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/components/composer/attach_preview.rs:375
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:353
+#: src/components/composer/attach_preview.rs:384
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:355
+#: src/components/composer/attach_preview.rs:386
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
@@ -426,16 +446,16 @@ msgstr ""
 msgid "_Share"
 msgstr ""
 
-#: src/components/composer/camera_dialog.rs:29
+#: src/components/composer/camera_dialog.rs:28
 msgid "No Picture"
 msgstr ""
 
-#: src/components/composer/camera_dialog.rs:38
-#: src/components/composer/camera_dialog.rs:45
+#: src/components/composer/camera_dialog.rs:37
+#: src/components/composer/camera_dialog.rs:44
 msgid "Take Photo"
 msgstr ""
 
-#: src/components/composer/camera_dialog.rs:52
+#: src/components/composer/camera_dialog.rs:51
 #: src/components/composer/mod.rs:1808
 msgid "Camera"
 msgstr ""
@@ -462,7 +482,7 @@ msgstr ""
 msgid "Strikethrough"
 msgstr ""
 
-#: src/components/composer/format.rs:45 src/features/article/mod.rs:264
+#: src/components/composer/format.rs:45 src/features/article/mod.rs:262
 msgid "Quote"
 msgstr ""
 
@@ -482,7 +502,7 @@ msgstr ""
 msgid "Clear Formatting"
 msgstr ""
 
-#: src/components/composer/format.rs:111 src/features/article/mod.rs:168
+#: src/components/composer/format.rs:111 src/features/article/mod.rs:166
 msgid "Formatting"
 msgstr ""
 
@@ -490,7 +510,7 @@ msgstr ""
 msgid "Text"
 msgstr ""
 
-#: src/components/composer/format.rs:129 src/features/article/mod.rs:171
+#: src/components/composer/format.rs:129 src/features/article/mod.rs:169
 msgid "Link"
 msgstr ""
 
@@ -582,7 +602,7 @@ msgstr ""
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:1593 src/features/article/mod.rs:371
+#: src/components/composer/mod.rs:1593 src/features/article/mod.rs:369
 msgid "Edit Caption"
 msgstr ""
 
@@ -639,7 +659,7 @@ msgstr ""
 msgid "Forward To"
 msgstr ""
 
-#: src/components/composer/mod.rs:1807 src/features/article/mod.rs:202
+#: src/components/composer/mod.rs:1807 src/features/article/mod.rs:200
 msgid "Photo or File"
 msgstr ""
 
@@ -690,56 +710,56 @@ msgstr ""
 msgid "Could not paste the image"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:63
+#: src/components/composer/poll_dialog.rs:62
 msgid "New Poll"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:71
+#: src/components/composer/poll_dialog.rs:69
 msgid "Ask a Question"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:75
+#: src/components/composer/poll_dialog.rs:73
 msgid "Answers"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:77
+#: src/components/composer/poll_dialog.rs:75
 msgid "Anonymous Voting"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:78
+#: src/components/composer/poll_dialog.rs:76
 msgid "Multiple Answers"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:79
+#: src/components/composer/poll_dialog.rs:77
 msgid "Quiz Mode"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:81
+#: src/components/composer/poll_dialog.rs:79
 msgid "Explanation (Optional)"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:97
+#: src/components/composer/poll_dialog.rs:95
 msgid "One answer is right, and votes can't be changed"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:176
+#: src/components/composer/poll_dialog.rs:174
 msgid "Discard Poll?"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:177
+#: src/components/composer/poll_dialog.rs:175
 msgid "What you typed will be lost"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:178 src/features/article/mod.rs:588
+#: src/components/composer/poll_dialog.rs:176 src/components/widgets.rs:427
 #: src/features/folder_editor/mod.rs:220
 msgid "_Discard"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:192
+#: src/components/composer/poll_dialog.rs:190
 msgid "Right Answer"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:197
+#: src/components/composer/poll_dialog.rs:195
 #, rust-format
 msgid "Answer {number}"
 msgstr ""
@@ -783,58 +803,58 @@ msgstr ""
 msgid "New image"
 msgstr ""
 
-#: src/components/crop/mod.rs:54
+#: src/components/crop/mod.rs:55
 msgid "Free"
 msgstr ""
 
-#: src/components/crop/mod.rs:55 src/features/translate/mod.rs:160
+#: src/components/crop/mod.rs:56 src/features/translate/mod.rs:160
 msgid "Original"
 msgstr ""
 
-#: src/components/crop/mod.rs:56
+#: src/components/crop/mod.rs:57
 msgid "Square"
 msgstr ""
 
-#: src/components/crop/mod.rs:77 src/features/wallpaper/picker.rs:314
+#: src/components/crop/mod.rs:78 src/features/wallpaper/picker.rs:314
 msgid "Images"
 msgstr ""
 
-#: src/components/crop/mod.rs:82 src/features/communities/edit.rs:118
-#: src/features/profile/edit.rs:263
+#: src/components/crop/mod.rs:83 src/features/communities/edit.rs:118
+#: src/features/profile/edit.rs:262
 msgid "Change Photo"
 msgstr ""
 
-#: src/components/crop/mod.rs:109
+#: src/components/crop/mod.rs:110
 msgid "Crop Frame"
 msgstr ""
 
-#: src/components/crop/mod.rs:111
+#: src/components/crop/mod.rs:112
 msgid "The arrow keys move the frame, with Shift they resize it"
 msgstr ""
 
-#: src/components/crop/mod.rs:116 src/features/contacts/picker.rs:59
+#: src/components/crop/mod.rs:117 src/features/contacts/picker.rs:59
 #: src/features/folder_editor/chat_picker.rs:132
 #: src/features/sidebar/topics/editor.rs:42
 msgid "Done"
 msgstr ""
 
-#: src/components/crop/mod.rs:130
+#: src/components/crop/mod.rs:131
 msgid "Rotate"
 msgstr ""
 
-#: src/components/crop/mod.rs:131
+#: src/components/crop/mod.rs:132
 msgid "Mirror"
 msgstr ""
 
-#: src/components/crop/mod.rs:132
+#: src/components/crop/mod.rs:133
 msgid "Reset"
 msgstr ""
 
-#: src/components/crop/mod.rs:136 src/components/crop/mod.rs:137
+#: src/components/crop/mod.rs:137 src/components/crop/mod.rs:138
 msgid "Proportions"
 msgstr ""
 
-#: src/components/crop/mod.rs:153
+#: src/components/crop/mod.rs:154
 msgid "Crop Photo"
 msgstr ""
 
@@ -948,7 +968,7 @@ msgstr ""
 msgid "New comments"
 msgstr ""
 
-#: src/components/page/mod.rs:197 src/features/article/mod.rs:669
+#: src/components/page/mod.rs:197 src/features/article/mod.rs:657
 #: src/modules/message_body.rs:239
 msgid "Unsupported message"
 msgstr ""
@@ -1046,7 +1066,16 @@ msgstr ""
 msgid "You can't have public groups."
 msgstr ""
 
-#: src/features/article/cell.rs:84 src/features/wallpaper/picker.rs:417
+#: src/components/widgets.rs:440 src/features/article/mod.rs:577
+#: src/features/folder_editor/mod.rs:218
+msgid "Discard Changes?"
+msgstr ""
+
+#: src/components/widgets.rs:441 src/features/folder_editor/mod.rs:219
+msgid "Are you sure you want to discard all changes?"
+msgstr ""
+
+#: src/features/article/cell.rs:85 src/features/wallpaper/picker.rs:417
 msgid "Apply"
 msgstr ""
 
@@ -1066,99 +1095,99 @@ msgstr ""
 msgid "Superscript"
 msgstr ""
 
-#: src/features/article/formula.rs:24
+#: src/features/article/formula.rs:25
 msgid "On a Separate Line"
 msgstr ""
 
-#: src/features/article/formula.rs:50 src/features/article/mod.rs:204
+#: src/features/article/formula.rs:51 src/features/article/mod.rs:202
 msgid "Formula"
 msgstr ""
 
-#: src/features/article/formula.rs:61
+#: src/features/article/formula.rs:62
 msgid "Preview will appear here"
 msgstr ""
 
-#: src/features/article/formula.rs:63
+#: src/features/article/formula.rs:64
 msgid "Invalid formula"
 msgstr ""
 
-#: src/features/article/mod.rs:169
+#: src/features/article/mod.rs:167
 msgid "Lists"
 msgstr ""
 
-#: src/features/article/mod.rs:170
+#: src/features/article/mod.rs:168
 msgid "Insert"
 msgstr ""
 
-#: src/features/article/mod.rs:172 src/features/picker/mod.rs:88
+#: src/features/article/mod.rs:170 src/features/picker/mod.rs:88
 msgid "Emoji"
 msgstr ""
 
-#: src/features/article/mod.rs:190
+#: src/features/article/mod.rs:188
 msgid "Bullet List"
 msgstr ""
 
-#: src/features/article/mod.rs:191
+#: src/features/article/mod.rs:189
 msgid "Numbered List"
 msgstr ""
 
-#: src/features/article/mod.rs:192 src/modules/message_body.rs:190
+#: src/features/article/mod.rs:190 src/modules/message_body.rs:190
 msgid "Checklist"
 msgstr ""
 
-#: src/features/article/mod.rs:193
+#: src/features/article/mod.rs:191
 msgid "Increase Indent"
 msgstr ""
 
-#: src/features/article/mod.rs:194
+#: src/features/article/mod.rs:192
 msgid "Decrease Indent"
 msgstr ""
 
-#: src/features/article/mod.rs:203 src/features/article/table.rs:142
+#: src/features/article/mod.rs:201 src/features/article/table.rs:153
 msgid "Table"
 msgstr ""
 
-#: src/features/article/mod.rs:205
+#: src/features/article/mod.rs:203
 msgid "Divider"
 msgstr ""
 
-#: src/features/article/mod.rs:254
+#: src/features/article/mod.rs:252
 msgid "Stickers and GIFs can't be added to an article"
 msgstr ""
 
-#: src/features/article/mod.rs:263
+#: src/features/article/mod.rs:261
 msgid "Body"
 msgstr ""
 
-#: src/features/article/mod.rs:265
+#: src/features/article/mod.rs:263
 msgid "Collapsed Quote"
 msgstr ""
 
-#: src/features/article/mod.rs:266
+#: src/features/article/mod.rs:264
 msgid "Pull Quote"
 msgstr ""
 
-#: src/features/article/mod.rs:267
+#: src/features/article/mod.rs:265
 msgid "Code Block"
 msgstr ""
 
-#: src/features/article/mod.rs:268
+#: src/features/article/mod.rs:266
 msgid "Footer"
 msgstr ""
 
-#: src/features/article/mod.rs:292
+#: src/features/article/mod.rs:290
 #, rust-format
 msgid "Heading {size}"
 msgstr ""
 
-#: src/features/article/mod.rs:364 src/features/article/mod.rs:368
+#: src/features/article/mod.rs:362 src/features/article/mod.rs:366
 #: src/features/chat/history/menu.rs:159 src/features/profile/edit.rs:114
 #: src/features/profile/mod.rs:121 src/features/profile/mod.rs:122
 #: src/features/proxy/mod.rs:265
 msgid "Edit"
 msgstr ""
 
-#: src/features/article/mod.rs:375 src/features/chat/history/menu.rs:171
+#: src/features/article/mod.rs:373 src/features/chat/history/menu.rs:171
 #: src/features/chat/selection/mod.rs:93 src/features/chat/selection/mod.rs:94
 #: src/features/chat_removal/mod.rs:231 src/features/invites/row.rs:79
 #: src/features/media/viewer/mod.rs:1011 src/features/media/viewer/mod.rs:1070
@@ -1167,35 +1196,31 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: src/features/article/mod.rs:586 src/features/folder_editor/mod.rs:218
-msgid "Discard Changes?"
-msgstr ""
-
-#: src/features/article/mod.rs:587
+#: src/features/article/mod.rs:578
 msgid "What you wrote will be lost"
 msgstr ""
 
-#: src/features/article/mod.rs:602 src/features/article/mod.rs:642
+#: src/features/article/mod.rs:590 src/features/article/mod.rs:630
 msgid "You can't send an empty message."
 msgstr ""
 
-#: src/features/article/mod.rs:639 src/features/article/mod.rs:666
+#: src/features/article/mod.rs:627 src/features/article/mod.rs:654
 msgid "The message is too long"
 msgstr ""
 
-#: src/features/article/mod.rs:684
+#: src/features/article/mod.rs:672
 msgid "Edit Without Formatting?"
 msgstr ""
 
-#: src/features/article/mod.rs:686
+#: src/features/article/mod.rs:674
 msgid "Send Without Formatting?"
 msgstr ""
 
-#: src/features/article/mod.rs:691
+#: src/features/article/mod.rs:679
 msgid "This message uses rich formatting, which requires Telegram Premium."
 msgstr ""
 
-#: src/features/article/mod.rs:696
+#: src/features/article/mod.rs:684
 msgid "Remove Formatting"
 msgstr ""
 
@@ -1215,47 +1240,47 @@ msgstr ""
 msgid "Compact"
 msgstr ""
 
-#: src/features/article/table.rs:161
+#: src/features/article/table.rs:166
 msgid "Rows and Columns"
 msgstr ""
 
-#: src/features/article/table.rs:187
+#: src/features/article/table.rs:192
 msgid "Add Row Above"
 msgstr ""
 
-#: src/features/article/table.rs:188
+#: src/features/article/table.rs:193
 msgid "Add Row Below"
 msgstr ""
 
-#: src/features/article/table.rs:189
+#: src/features/article/table.rs:194
 msgid "Add Column Left"
 msgstr ""
 
-#: src/features/article/table.rs:190
+#: src/features/article/table.rs:195
 msgid "Add Column Right"
 msgstr ""
 
-#: src/features/article/table.rs:191
+#: src/features/article/table.rs:196
 msgid "Align Left"
 msgstr ""
 
-#: src/features/article/table.rs:192
+#: src/features/article/table.rs:197
 msgid "Align Center"
 msgstr ""
 
-#: src/features/article/table.rs:193
+#: src/features/article/table.rs:198
 msgid "Align Right"
 msgstr ""
 
-#: src/features/article/table.rs:194
+#: src/features/article/table.rs:199
 msgid "Delete Row"
 msgstr ""
 
-#: src/features/article/table.rs:195
+#: src/features/article/table.rs:200
 msgid "Delete Column"
 msgstr ""
 
-#: src/features/article/table.rs:201
+#: src/features/article/table.rs:206
 msgid "Cell"
 msgstr ""
 
@@ -1313,8 +1338,8 @@ msgid "Password"
 msgstr ""
 
 #: src/features/auth/mod.rs:452 src/features/lock/settings.rs:41
-#: src/features/media/viewer/mod.rs:250 src/features/new_channel/mod.rs:103
-#: src/features/new_channel/mod.rs:183 src/features/new_group/mod.rs:84
+#: src/features/media/viewer/mod.rs:250 src/features/new_channel/mod.rs:110
+#: src/features/new_channel/mod.rs:190 src/features/new_group/mod.rs:83
 #: src/features/player/bar.rs:26 src/features/settings/privacy/two_step.rs:98
 #: src/features/settings/privacy/two_step.rs:263
 #: src/features/settings/privacy/two_step.rs:324
@@ -1941,7 +1966,7 @@ msgid "Community Name"
 msgstr ""
 
 #: src/features/communities/add.rs:247 src/features/invites/editor.rs:44
-#: src/features/new_group/mod.rs:150 src/features/sidebar/topics/editor.rs:44
+#: src/features/new_group/mod.rs:149 src/features/sidebar/topics/editor.rs:44
 msgid "Create"
 msgstr ""
 
@@ -2013,7 +2038,7 @@ msgstr ""
 msgid "admin"
 msgstr ""
 
-#: src/features/communities/admins.rs:165 src/features/members/admin.rs:150
+#: src/features/communities/admins.rs:165 src/features/members/admin.rs:159
 msgid "What Can This Admin Do?"
 msgstr ""
 
@@ -2021,20 +2046,20 @@ msgstr ""
 msgid "Promote"
 msgstr ""
 
-#: src/features/communities/admins.rs:198 src/features/members/admin.rs:176
+#: src/features/communities/admins.rs:198 src/features/members/admin.rs:185
 msgid "Dismiss Admin"
 msgstr ""
 
-#: src/features/communities/admins.rs:206 src/features/members/admin.rs:180
+#: src/features/communities/admins.rs:206 src/features/members/admin.rs:189
 #, rust-format
 msgid "{name} will stay as a member without these rights."
 msgstr ""
 
-#: src/features/communities/admins.rs:213 src/features/members/admin.rs:186
+#: src/features/communities/admins.rs:213 src/features/members/admin.rs:195
 msgid "Dismiss Admin?"
 msgstr ""
 
-#: src/features/communities/admins.rs:215 src/features/members/admin.rs:188
+#: src/features/communities/admins.rs:215 src/features/members/admin.rs:197
 msgid "_Dismiss"
 msgstr ""
 
@@ -2047,11 +2072,11 @@ msgstr ""
 msgid "Edit Community"
 msgstr ""
 
-#: src/features/communities/edit.rs:53 src/features/profile/edit.rs:173
+#: src/features/communities/edit.rs:53 src/features/profile/edit.rs:172
 msgid "Remove Photo"
 msgstr ""
 
-#: src/features/communities/edit.rs:150 src/features/profile/edit.rs:407
+#: src/features/communities/edit.rs:150 src/features/profile/edit.rs:413
 msgid "Could not open the image"
 msgstr ""
 
@@ -2235,7 +2260,7 @@ msgid "Add Contact"
 msgstr ""
 
 #: src/features/contacts/mod.rs:108 src/features/contacts/picker.rs:99
-#: src/features/new_group/mod.rs:94
+#: src/features/new_group/mod.rs:93
 msgid "Search contacts"
 msgstr ""
 
@@ -2338,7 +2363,7 @@ msgstr ""
 #: src/features/folder_editor/links.rs:121
 #: src/features/folder_editor/links.rs:212 src/features/invites/details.rs:106
 #: src/features/invites/qr_dialog.rs:52 src/features/invites/row.rs:54
-#: src/features/invites/row.rs:113 src/features/new_channel/mod.rs:252
+#: src/features/invites/row.rs:113 src/features/new_channel/mod.rs:259
 #: src/features/sidebar/topics/mod.rs:398
 msgid "Link copied"
 msgstr ""
@@ -2428,10 +2453,6 @@ msgstr ""
 msgid "Choose chats or types of chats that will not appear in this folder."
 msgstr ""
 
-#: src/features/folder_editor/mod.rs:219
-msgid "Are you sure you want to discard all changes?"
-msgstr ""
-
 #: src/features/folder_editor/mod.rs:319 src/features/settings/folders.rs:160
 #: src/features/sidebar/folders/mod.rs:270
 msgid "Delete Folder"
@@ -2486,7 +2507,7 @@ msgid_plural "{count} people joined"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/invites/details.rs:47 src/features/new_channel/mod.rs:241
+#: src/features/invites/details.rs:47 src/features/new_channel/mod.rs:248
 msgid "Invite Link"
 msgstr ""
 
@@ -2553,7 +2574,7 @@ msgstr ""
 msgid "You can make the link expire after a certain time."
 msgstr ""
 
-#: src/features/invites/editor.rs:166 src/features/members/restrict.rs:87
+#: src/features/invites/editor.rs:166 src/features/members/restrict.rs:90
 msgid "1 day"
 msgstr ""
 
@@ -2561,7 +2582,7 @@ msgstr ""
 msgid "1 hour"
 msgstr ""
 
-#: src/features/invites/editor.rs:166 src/features/members/restrict.rs:88
+#: src/features/invites/editor.rs:166 src/features/members/restrict.rs:91
 msgid "1 week"
 msgstr ""
 
@@ -2959,11 +2980,11 @@ msgid_plural "{count} people can only join by an invite link"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/members/admin.rs:93
+#: src/features/members/admin.rs:92
 msgid "Custom Title"
 msgstr ""
 
-#: src/features/members/admin.rs:111
+#: src/features/members/admin.rs:116
 msgid "A title that members will see instead of “admin”."
 msgstr ""
 
@@ -3095,20 +3116,20 @@ msgstr ""
 msgid "User Restrictions"
 msgstr ""
 
-#: src/features/members/restrict.rs:73
+#: src/features/members/restrict.rs:76
 msgid "What Can This User Do?"
 msgstr ""
 
-#: src/features/members/restrict.rs:89
+#: src/features/members/restrict.rs:92
 msgid "1 month"
 msgstr ""
 
-#: src/features/members/restrict.rs:90
+#: src/features/members/restrict.rs:93
 #: src/features/settings/data/storage.rs:377
 msgid "Forever"
 msgstr ""
 
-#: src/features/members/restrict.rs:99
+#: src/features/members/restrict.rs:102
 msgid "Restrict for"
 msgstr ""
 
@@ -3204,58 +3225,58 @@ msgstr ""
 msgid "Create Topics"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:62 src/features/profile/edit.rs:137
+#: src/features/new_channel/mod.rs:61 src/features/profile/edit.rs:137
 msgid "Channel Name"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:65 src/features/profile/edit.rs:181
+#: src/features/new_channel/mod.rs:64 src/features/profile/edit.rs:180
 #: src/features/profile/rows.rs:212 src/features/profile/rows.rs:226
 msgid "Description"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:94
+#: src/features/new_channel/mod.rs:101
 msgid ""
 "Channels are a one-to-many tool for broadcasting your messages to unlimited "
 "audiences."
 msgstr ""
 
-#: src/features/new_channel/mod.rs:100
+#: src/features/new_channel/mod.rs:107
 msgid "You can provide an optional description for your channel."
 msgstr ""
 
-#: src/features/new_channel/mod.rs:158
+#: src/features/new_channel/mod.rs:165
 msgid "Private"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:159
+#: src/features/new_channel/mod.rs:166
 msgid "Private channels can only be joined via invite link."
 msgstr ""
 
-#: src/features/new_channel/mod.rs:162
+#: src/features/new_channel/mod.rs:169
 msgid "Public"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:163 src/features/profile/edit.rs:313
+#: src/features/new_channel/mod.rs:170 src/features/profile/edit.rs:312
 msgid "Public channels can be found in search, anyone can join them."
 msgstr ""
 
-#: src/features/new_channel/mod.rs:168 src/features/new_channel/mod.rs:232
+#: src/features/new_channel/mod.rs:175 src/features/new_channel/mod.rs:239
 msgid "Channel Type"
 msgstr ""
 
-#: src/features/new_channel/mod.rs:179
+#: src/features/new_channel/mod.rs:186
 msgid ""
 "If you set a username, other people will be able to find and join your "
 "channel. Use at least 5 letters a–z, digits and underscores."
 msgstr ""
 
-#: src/features/new_channel/mod.rs:270
+#: src/features/new_channel/mod.rs:277
 msgid ""
 "People can join your channel by following this link. You can revoke the link "
 "at any time."
 msgstr ""
 
-#: src/features/new_group/mod.rs:163 src/features/profile/edit.rs:138
+#: src/features/new_group/mod.rs:162 src/features/profile/edit.rs:138
 msgid "Group Name"
 msgstr ""
 
@@ -3504,17 +3525,17 @@ msgstr ""
 msgid "Bio"
 msgstr ""
 
-#: src/features/profile/edit.rs:210
+#: src/features/profile/edit.rs:209
 msgid "Save your changes first"
 msgstr ""
 
-#: src/features/profile/edit.rs:311
+#: src/features/profile/edit.rs:310
 msgid ""
 "People can find you by your username and write to you without your phone "
 "number."
 msgstr ""
 
-#: src/features/profile/edit.rs:315
+#: src/features/profile/edit.rs:314
 msgid ""
 "Public groups can be found in search, their chat history is available to "
 "everyone and anyone can join."
@@ -4603,11 +4624,11 @@ msgstr ""
 msgid "Topic Name"
 msgstr ""
 
-#: src/features/sidebar/topics/editor.rs:162
+#: src/features/sidebar/topics/editor.rs:173
 msgid "Change Color"
 msgstr ""
 
-#: src/features/sidebar/topics/editor.rs:189
+#: src/features/sidebar/topics/editor.rs:200
 msgid "Topic Icon"
 msgstr ""
 

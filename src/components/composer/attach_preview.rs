@@ -12,7 +12,7 @@ use super::caption::Caption;
 use super::paste;
 use super::send_menu::{self, Ways};
 use crate::components::crop::{self, Crop, Purpose};
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::ask_before_closing;
 use crate::features::media;
 use crate::libs::format::format_file_size;
 use crate::modules::delivery::Delivery;
@@ -21,10 +21,14 @@ use crate::modules::delivery::Delivery;
 const DECODE_MAX: (i32, i32) = (720, 560);
 /// Tile heights in rows of one, two and three images.
 const TILE_HEIGHTS: [i32; 3] = [280, 170, 120];
+/// A single image is lower in windows below this height, so that the options fit under it.
+const ROOMY_WINDOW: i32 = 720;
+const SINGLE_MIN_HEIGHT: i32 = 140;
 
 /// The files about to be sent. The widgets' handlers hold it weakly, the dialog strongly.
 struct Preview {
     dialog: glib::WeakRef<adw::Dialog>,
+    parent: glib::WeakRef<gtk::Widget>,
     items: RefCell<Vec<Item>>,
     images: gtk::Box,
     files: gtk::Box,
@@ -111,6 +115,7 @@ pub fn present(
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .vexpand(true)
+            .css_classes(["undershoot-bottom"])
             .child(&page)
             .build(),
     );
@@ -122,11 +127,11 @@ pub fn present(
         .default_widget(&send)
         .focus_widget(&caption.view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
     caption.take_typing_of(&dialog);
 
     let preview = Rc::new(Preview {
         dialog: dialog.downgrade(),
+        parent: parent.upcast_ref::<gtk::Widget>().downgrade(),
         items: RefCell::default(),
         images: vertical(12),
         files: vertical(8),
@@ -166,6 +171,11 @@ pub fn present(
         move |delivery| on_send(delivery)
     });
     send.connect_clicked(move |_| on_send(Delivery::Now));
+
+    let weak = Rc::downgrade(&preview);
+    ask_before_closing(&dialog, move || {
+        weak.upgrade().map(|preview| preview.discard_question())
+    });
 
     preview.add(paths);
     dialog.present(Some(parent));
@@ -296,8 +306,26 @@ impl Preview {
 
     fn close(&self) {
         if let Some(dialog) = self.dialog.upgrade() {
-            dialog.close();
+            dialog.force_close();
         }
+    }
+
+    fn discard_question(&self) -> (String, String) {
+        let items = self.items.borrow();
+        let count = items.len();
+        let heading = if items.iter().all(|item| item.picture.is_some()) {
+            ngettext("Discard Image?", "Discard {count} Images?", count as u32)
+        } else {
+            ngettext("Discard File?", "Discard {count} Files?", count as u32)
+        };
+        let body = ngettext("It won't be sent.", "They won't be sent.", count as u32);
+        (heading.replace("{count}", &count.to_string()), body)
+    }
+
+    fn single_height(&self) -> i32 {
+        let window = self.parent.upgrade().and_then(|parent| parent.root());
+        let missing = window.map_or(0, |window| (ROOMY_WINDOW - window.height()).max(0));
+        (TILE_HEIGHTS[0] - missing).max(SINGLE_MIN_HEIGHT)
     }
 
     /// Puts the tiles in rows again, one block per album, and updates the title and options.
@@ -330,6 +358,9 @@ impl Preview {
         } else {
             gtk::ContentFit::Cover
         };
+        if let [only] = images[..] {
+            only.widget.set_height_request(self.single_height());
+        }
         for picture in images.iter().filter_map(|item| item.picture.as_ref()) {
             picture.set_content_fit(fit);
         }

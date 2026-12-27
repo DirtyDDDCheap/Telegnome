@@ -28,7 +28,7 @@ use tdlib_rs::types::{
 
 use crate::components::composer::attach::{is_photo, pick_files};
 use crate::components::composer::paste;
-use crate::components::widgets::{KEEP_OPEN_CLASS, confirm, icon_button, popup_menu};
+use crate::components::widgets::{ask_before_closing, icon_button, popup_menu};
 use crate::features::picker::{self, Pick};
 use crate::libs::tdlib::{option_bool, option_integer};
 use crate::modules::rich_message;
@@ -101,11 +101,9 @@ pub fn present(
         .title(gettext("Article"))
         .content_width(WIDTH)
         .content_height(HEIGHT)
-        .can_close(false)
         .child(&view)
         .focus_widget(&editor.view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
 
     if let Some(message) = message {
         editor.start_with(&document::lines_of(&message.blocks));
@@ -572,24 +570,14 @@ impl Article {
         self.send.connect_clicked(move |_| article.send());
 
         let weak = Rc::downgrade(self);
-        self.dialog.connect_close_attempt(move |dialog| {
-            let is_changed = weak
-                .upgrade()
-                .is_some_and(|article| article.editor.is_changed());
-            if !is_changed {
-                dialog.force_close();
-                return;
-            }
-            let closing = dialog.clone();
-            confirm(
-                dialog,
-                &gettext("Discard Changes?"),
-                &gettext("What you wrote will be lost"),
-                &gettext("_Discard"),
-                move || {
-                    closing.force_close();
-                },
-            );
+        ask_before_closing(&self.dialog, move || {
+            let article = weak.upgrade()?;
+            article.editor.is_changed().then(|| {
+                (
+                    gettext("Discard Changes?"),
+                    gettext("What you wrote will be lost"),
+                )
+            })
         });
     }
 

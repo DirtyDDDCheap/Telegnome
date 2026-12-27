@@ -189,6 +189,7 @@ Rules:
 - To update a list row, remove it and append it again. The sorter places it, and selection is restored by id.
 - In a `gtk::Stack`, put `#[watch] set_visible_child_name` after the `add_named` children, or GTK warns that the child is not found.
 - Escape uses a bubble-phase `ShortcutController`, not an app accel. App accels run in the capture phase and would steal Escape from entries and popovers. It is `win.escape`: one step back in whatever shows, then the chat closes. `gtk::SearchEntry` keeps Escape to itself, so each one connects `stop-search` to `widgets::leave_search`.
+- Every dialog closes on a click beside it. One with something typed or changed in it asks first: `widgets::ask_before_discarding`, or `ask_before_closing` with a question of its own; its own code then closes it with `force_close`.
 - Smoothness rules (resize and navigation animations must not drop frames):
   - No decoding on the main thread: `components::avatar` decodes with `gio::spawn_blocking`.
   - History pages go in with one `splice` (`insert_messages`); grouping is computed on the `Vec` first. Never insert row by row.

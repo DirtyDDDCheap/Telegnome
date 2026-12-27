@@ -12,7 +12,7 @@ use tdlib_rs::functions;
 
 use crate::components::text_area_row::TextAreaRow;
 use crate::components::username_field::UsernameField;
-use crate::components::widgets::{KEEP_OPEN_CLASS, hint};
+use crate::components::widgets::{ask_before_discarding, hint};
 use crate::features::members;
 use crate::libs::tdlib::{TdError, call, client_id};
 use crate::modules::store::SharedStore;
@@ -52,7 +52,6 @@ pub fn present(
         .title(gettext("New Channel"))
         .content_width(400)
         .content_height(480)
-        .css_classes([KEEP_OPEN_CLASS])
         .build();
     let this = Rc::new(Dialog {
         dialog: dialog.downgrade(),
@@ -68,6 +67,14 @@ pub fn present(
     this.navigation.add(&this.name_page());
     this.toasts.set_child(Some(&this.navigation));
     dialog.set_child(Some(&this.toasts));
+
+    let weak = Rc::downgrade(&this);
+    ask_before_discarding(&dialog, move || {
+        weak.upgrade().is_some_and(|this| {
+            let is_empty = this.name.text().is_empty() && this.description.text().is_empty();
+            this.channel.get().is_none() && !is_empty
+        })
+    });
 
     // Once the channel exists, closing the dialog in any way goes on to it.
     let (window, store) = (parent.clone(), store.clone());
@@ -274,7 +281,7 @@ impl Dialog {
 
     fn close(&self) {
         if let Some(dialog) = self.dialog.upgrade() {
-            dialog.close();
+            dialog.force_close();
         }
     }
 

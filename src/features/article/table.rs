@@ -13,7 +13,7 @@ use tdlib_rs::types::{PageBlockTable, PageBlockTableCell};
 
 use super::cell::{Cell, add_actions, apply_dialog};
 use super::document::plain;
-use crate::components::widgets::{icon_button, popup_menu};
+use crate::components::widgets::{ask_before_discarding, icon_button, popup_menu};
 
 const CELL_WIDTH: i32 = 120;
 /// Until Telegram tells its own limit.
@@ -139,16 +139,18 @@ pub fn present(
 
     let header_switch = header_row.clone();
     let edited = editor.clone();
-    let (dialog, apply) = apply_dialog(&gettext("Table"), &page, 560, move || {
+    let read = Rc::new(move || {
         let caption = caption.text();
-        on_apply(PageBlockTable {
+        PageBlockTable {
             caption: (!super::document::is_blank(&caption)).then_some(caption),
             cells: edited.cells(header_row.is_active()),
             is_bordered: borders.is_active(),
             is_striped: stripes.is_active(),
             is_compact: compact.is_active(),
-        });
+        }
     });
+    let table = read.clone();
+    let (dialog, apply) = apply_dialog(&gettext("Table"), &page, 560, move || on_apply(table()));
     let weak = Rc::downgrade(&editor);
     header_switch.connect_active_notify(move |switch| {
         if let Some(editor) = weak.upgrade() {
@@ -156,6 +158,9 @@ pub fn present(
         }
     });
     editor.show_header(has_header);
+
+    let first = read();
+    ask_before_discarding(&dialog, move || read() != first);
 
     dialog.set_content_height(620);
     let tools = icon_button("ggram-table-symbolic", &gettext("Rows and Columns"));

@@ -3,7 +3,6 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{self, glib};
 use tdlib_rs::types::CommunityFullInfo;
 
-use crate::components::widgets::KEEP_OPEN_CLASS;
 use crate::modules::communities::Powers;
 use crate::modules::store::SharedStore;
 
@@ -34,12 +33,7 @@ impl Frame {
     }
 
     /// A dialog of its own; its first page has to be pushed.
-    pub fn in_dialog(
-        store: &SharedStore,
-        community_id: i64,
-        title: &str,
-        keeps_open: bool,
-    ) -> (Self, adw::Dialog) {
+    pub fn in_dialog(store: &SharedStore, community_id: i64, title: &str) -> (Self, adw::Dialog) {
         let navigation = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&navigation));
@@ -49,9 +43,6 @@ impl Frame {
             .content_height(600)
             .child(&toasts)
             .build();
-        if keeps_open {
-            dialog.add_css_class(KEEP_OPEN_CLASS);
-        }
         (Self::new(store, community_id, &navigation, &toasts), dialog)
     }
 

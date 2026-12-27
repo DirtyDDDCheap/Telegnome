@@ -34,7 +34,7 @@ struct Requests {
 
 pub fn present(parent: &impl IsA<gtk::Widget>, store: &SharedStore, community_id: i64) {
     let title = gettext("Pending Requests");
-    let (frame, dialog) = Frame::in_dialog(store, community_id, &title, false);
+    let (frame, dialog) = Frame::in_dialog(store, community_id, &title);
     open(&frame);
     dialog.present(Some(parent));
 }

@@ -17,7 +17,7 @@ use super::admin::person_group;
 use super::load::{id_of, sender_of, tile};
 use super::permissions::switches;
 use super::{Group, own_place, rights};
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::ask_before_discarding;
 use crate::libs::format;
 use crate::libs::tdlib::{call, client_id};
 use crate::modules::store::SharedStore;
@@ -65,7 +65,10 @@ pub fn present(
         .content_height(640)
         .child(&view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
+    let changed = save.downgrade();
+    ask_before_discarding(&dialog, move || {
+        changed.upgrade().is_some_and(|save| save.is_sensitive())
+    });
 
     let permissions = Rc::new(RefCell::new(current));
     let can_save = save.clone();

@@ -7,6 +7,7 @@ use relm4::gtk;
 
 use super::cell::apply_dialog;
 use crate::components::page;
+use crate::components::widgets::ask_before_discarding;
 
 /// With `is_block` there is the choice between a line of its own and a place in the text.
 pub fn present(
@@ -72,5 +73,9 @@ pub fn present(
     show(&source);
     source.connect_changed(show);
     dialog.set_focus(Some(&source));
+    let (first, is_own_line) = (source.text(), own_line.is_active());
+    ask_before_discarding(&dialog, move || {
+        source.text() != first || own_line.is_active() != is_own_line
+    });
     dialog.present(Some(parent));
 }

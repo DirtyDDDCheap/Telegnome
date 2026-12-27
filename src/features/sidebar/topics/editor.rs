@@ -12,7 +12,7 @@ use tdlib_rs::types::{ForumTopicIcon, ForumTopicInfo};
 
 use crate::components::custom_emoji::{self, CustomEmoji};
 use crate::components::topic_icon::{COLORS, TopicIcon, TopicMark};
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::ask_before_discarding;
 use crate::libs::tdlib::{TdError, call, client_id};
 
 const NAME_MAX: i32 = 128;
@@ -85,7 +85,6 @@ pub fn present(
         .title(title)
         .content_width(400)
         .content_height(520)
-        .css_classes([KEEP_OPEN_CLASS])
         .child(&view)
         .build();
 
@@ -123,7 +122,7 @@ pub fn present(
             match result {
                 Ok(made) => {
                     if let Some(dialog) = closed.upgrade() {
-                        dialog.close();
+                        dialog.force_close();
                     }
                     if let Some(id) = made {
                         on_made(id);
@@ -138,6 +137,11 @@ pub fn present(
         });
     });
     editor.load_icons();
+    let weak = Rc::downgrade(&editor);
+    let first = editor.typed();
+    ask_before_discarding(&dialog, move || {
+        weak.upgrade().is_some_and(|editor| editor.typed() != first)
+    });
     let name = editor.name.clone();
     // The widgets' handlers hold the editor weakly.
     let kept = RefCell::new(Some(editor));
@@ -147,6 +151,13 @@ pub fn present(
 }
 
 impl Editor {
+    fn typed(&self) -> (String, ForumTopicIcon) {
+        (
+            self.name.text().trim().to_owned(),
+            self.icon.borrow().clone(),
+        )
+    }
+
     fn is_general(&self) -> bool {
         self.topic.as_ref().is_some_and(|topic| topic.is_general)
     }

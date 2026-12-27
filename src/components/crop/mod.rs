@@ -4,7 +4,8 @@ mod geometry;
 mod render;
 mod view;
 
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::ask_before_discarding;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -157,7 +158,13 @@ pub fn present(
         .default_widget(&done)
         .focus_widget(&view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
+    // Empty until the picture shows.
+    let shown_first = Rc::new(Cell::new(None::<Crop>));
+    let (first, cropped) = (shown_first.clone(), view.downgrade());
+    ask_before_discarding(&dialog, move || {
+        let now = cropped.upgrade().map(|view| view.crop());
+        first.get().is_some() && first.get() != now
+    });
 
     let shown = view.clone();
     let picked = ratios.connect_selected_notify(move |ratios| {
@@ -217,7 +224,7 @@ pub fn present(
                 })
             };
             if let Some(dialog) = closing.upgrade() {
-                dialog.close();
+                dialog.force_close();
             }
             finish(result);
         });
@@ -233,11 +240,12 @@ pub fn present(
         match texture.ok().flatten() {
             Some(texture) => {
                 view.show(texture, last);
+                shown_first.set(Some(view.crop()));
                 tools.set_sensitive(true);
                 done.set_sensitive(true);
             }
             None => {
-                dialog.close();
+                dialog.force_close();
                 on_done(None);
             }
         }

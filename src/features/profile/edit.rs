@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::components::widgets::{KEEP_OPEN_CLASS, hint};
+use crate::components::widgets::{ask_before_discarding, hint};
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{adw, gtk};
@@ -157,7 +157,6 @@ pub fn present(
         .content_width(420)
         .content_height(620)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
 
     let editor = Rc::new(Editor {
         dialog: dialog.downgrade(),
@@ -210,7 +209,7 @@ pub fn present(
             let toast = adw::Toast::new(&gettext("Save your changes first"));
             editor.toasts.add_toast(toast);
         } else if let Some(dialog) = editor.dialog.upgrade() {
-            dialog.close();
+            dialog.force_close();
             on_person(id);
         }
     };
@@ -348,6 +347,10 @@ impl Editor {
         });
 
         if let Some(dialog) = self.dialog.upgrade() {
+            let editor = Rc::downgrade(self);
+            ask_before_discarding(&dialog, move || {
+                editor.upgrade().is_some_and(|editor| editor.is_changed())
+            });
             let editor = RefCell::new(Some(self.clone()));
             dialog.connect_closed(move |_| drop(editor.take()));
         }
@@ -390,12 +393,15 @@ impl Editor {
         }
     }
 
-    fn refresh(&self) {
-        let typed = self.typed();
+    fn is_changed(&self) -> bool {
         let has_photo = !matches!(*self.photo.borrow(), PhotoChange::None);
-        let is_changed = has_photo || typed != *self.saved.borrow();
+        has_photo || self.typed() != *self.saved.borrow()
+    }
+
+    fn refresh(&self) {
+        let has_name = !self.typed().name.is_empty();
         self.save.set_sensitive(
-            is_changed && self.username.is_ok() && !typed.name.is_empty() && !self.is_saving.get(),
+            self.is_changed() && self.username.is_ok() && has_name && !self.is_saving.get(),
         );
     }
 
@@ -433,7 +439,7 @@ impl Editor {
             match result {
                 Ok(()) => {
                     if let Some(dialog) = editor.dialog.upgrade() {
-                        dialog.close();
+                        dialog.force_close();
                     }
                 }
                 Err(error) => {

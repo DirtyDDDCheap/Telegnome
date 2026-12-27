@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use crate::components::widgets::KEEP_OPEN_CLASS;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
@@ -64,7 +63,6 @@ pub fn present(
         .content_width(420)
         .content_height(560)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
     let poll = Rc::new(PollDialog {
         dialog: dialog.downgrade(),
         question: adw::EntryRow::builder()

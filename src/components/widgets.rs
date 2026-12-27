@@ -410,7 +410,41 @@ pub fn confirm(
     dialog.present(Some(parent));
 }
 
-/// For dialogs with work in them that a stray click would lose.
+/// Whatever closes the dialog (the button, Escape, a click beside it) asks first, as long as
+/// `question` has a heading and a text. `force_close` closes without asking.
+pub fn ask_before_closing(
+    dialog: &impl IsA<adw::Dialog>,
+    question: impl Fn() -> Option<(String, String)> + 'static,
+) {
+    let dialog = dialog.upcast_ref::<adw::Dialog>();
+    dialog.set_can_close(false);
+    dialog.connect_close_attempt(move |dialog| {
+        let Some((heading, body)) = question() else {
+            dialog.force_close();
+            return;
+        };
+        let closing = dialog.clone();
+        confirm(dialog, &heading, &body, &gettext("_Discard"), move || {
+            closing.force_close();
+        });
+    });
+}
+
+pub fn ask_before_discarding(
+    dialog: &impl IsA<adw::Dialog>,
+    is_changed: impl Fn() -> bool + 'static,
+) {
+    ask_before_closing(dialog, move || {
+        is_changed().then(|| {
+            (
+                gettext("Discard Changes?"),
+                gettext("Are you sure you want to discard all changes?"),
+            )
+        })
+    });
+}
+
+/// For dialogs that a click beside them doesn't close.
 pub const KEEP_OPEN_CLASS: &str = "keep-open";
 
 /// libadwaita closes only its bottom sheets that way. Questions still wait for an answer.

@@ -16,7 +16,7 @@ use super::load::{id_of, sender_of, tile};
 use super::rights::{self, AdminRight};
 use super::{Group, own_place};
 use crate::components::chat_tile::{ChatTile, TileLayout};
-use crate::components::widgets::{KEEP_OPEN_CLASS, confirm};
+use crate::components::widgets::{ask_before_discarding, confirm};
 use crate::libs::tdlib::{TdError, call, client_id};
 use crate::modules::store::SharedStore;
 
@@ -83,7 +83,6 @@ pub fn present(
         .content_height(640)
         .child(&view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
 
     let editor = Rc::new(Editor {
         group,
@@ -99,6 +98,12 @@ pub fn present(
         is_saving: Cell::default(),
         dialog,
         toasts,
+    });
+
+    let weak = Rc::downgrade(&editor);
+    let first = editor.typed();
+    ask_before_discarding(&editor.dialog, move || {
+        weak.upgrade().is_some_and(|editor| editor.typed() != first)
     });
 
     page.add(&person_group(&person));
@@ -145,6 +150,10 @@ pub(super) fn person_group(
 }
 
 impl Editor {
+    fn typed(&self) -> (ChatAdministratorRights, String) {
+        (self.rights.borrow().clone(), self.tag.text().into())
+    }
+
     fn rights_group(self: &Rc<Self>, own: &ChatMemberStatus) -> adw::PreferencesGroup {
         let group = adw::PreferencesGroup::builder()
             .title(gettext("What Can This Admin Do?"))

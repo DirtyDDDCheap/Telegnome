@@ -292,7 +292,7 @@ pub(super) fn present(
     chat_id: i64,
     on_done: Rc<dyn Fn(String)>,
 ) {
-    let (frame, dialog) = Frame::in_dialog(store, community_id, &gettext("Add Chat"), false);
+    let (frame, dialog) = Frame::in_dialog(store, community_id, &gettext("Add Chat"));
     dialog.set_content_height(420);
     let shown = frame.clone();
     add_page(&frame, community_id, chat_id, move |text| {

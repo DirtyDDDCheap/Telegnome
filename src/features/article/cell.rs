@@ -10,7 +10,7 @@ use super::format;
 use super::inline;
 use crate::components::composer::rich_text::RichText;
 use crate::components::composer::{emoji_pictures, paste};
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::ask_before_discarding;
 
 #[derive(Clone)]
 pub struct Cell {
@@ -73,7 +73,8 @@ fn object_of(anchor: &gtk::TextChildAnchor) -> Option<Rich> {
     Some(object.borrow::<Rich>().clone())
 }
 
-/// A dialog with a cancel and an apply button around `content`.
+/// A dialog with a cancel and an apply button around `content`. The caller adds what to ask
+/// before closing it.
 pub fn apply_dialog(
     title: &str,
     content: &impl IsA<gtk::Widget>,
@@ -94,12 +95,11 @@ pub fn apply_dialog(
         .content_width(width)
         .child(&view)
         .build();
-    dialog.add_css_class(KEEP_OPEN_CLASS);
     let weak = dialog.downgrade();
     apply.connect_clicked(move |_| {
         on_apply();
         if let Some(dialog) = weak.upgrade() {
-            dialog.close();
+            dialog.force_close();
         }
     });
 
@@ -150,7 +150,9 @@ pub fn edit_caption(
         glib::Propagation::Stop
     });
     cell.view.add_controller(keys);
+    let (first, cell) = (cell.text(), cell);
     dialog.set_focus(Some(&cell.view));
+    ask_before_discarding(&dialog, move || cell.text() != first);
     dialog.present(Some(parent));
 }
 
