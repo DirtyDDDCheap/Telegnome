@@ -43,8 +43,8 @@
 }
 
 /* Floating cards over the wallpaper, solid like the pinned card below them.
- * The toolbar's content starts at y = 0, so the history scrolls under them. The header and the
- * selection bar are both headerbars; each card row is 8 + 47 px (see history.css for the insets). */
+ * The toolbar's content starts at y = 0, so the history scrolls under them. Each card row is
+ * 8 + 47 px (see history.css for the insets). */
 toolbarview.chat-pane > .top-bar {
   background: none;
   box-shadow: none;

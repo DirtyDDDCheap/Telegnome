@@ -342,9 +342,14 @@ impl PinnedBar {
             .and_then(|(_, _, file)| file.as_ref());
         let texture = file.and_then(|file| {
             let sender = sender.clone();
-            media::texture(file, (THUMBNAIL_SIZE, THUMBNAIL_SIZE), move || {
-                sender.input(PinnedMsg::ChatChanged);
-            })
+            media::texture(
+                file,
+                (THUMBNAIL_SIZE, THUMBNAIL_SIZE),
+                &self.thumbnail,
+                move || {
+                    sender.input(PinnedMsg::ChatChanged);
+                },
+            )
         });
         self.thumbnail.set_paintable(texture.as_ref());
         self.thumbnail.set_visible(file.is_some());

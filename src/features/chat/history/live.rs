@@ -5,6 +5,7 @@ use std::time::Instant;
 use tdlib_rs::enums::{ChatMemberStatus, ChatType};
 use tdlib_rs::types::{Chat, MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
 
+use super::attention::LAYOUT_TIME;
 use super::paging::{group_rows, splice_rows};
 use super::*;
 use crate::features::schedule;
@@ -82,26 +83,29 @@ impl MessageHistory {
                 self.jump_to_latest(sender);
             } else {
                 self.unseen_count += 1;
+                self.has_unread = true;
             }
             return;
         }
 
-        let should_scroll = message.is_outgoing || self.stays_at_bottom();
+        let follow = self.follow_new(message);
         let row = self.build_row(message, sender, true, &[]);
         let position = self.messages.len();
         self.messages.insert(position, row);
         self.regroup(position.saturating_sub(1));
         self.regroup(position);
-        if !message.contains_unread_mention {
-            self.mark_read(vec![message.id]);
-        }
+        self.note_new(position, message);
         self.look_soon(sender);
 
-        if should_scroll {
-            self.scroll_to_bottom();
-            return;
+        match follow {
+            Follow::Bottom => return self.scroll_to_bottom(),
+            Follow::FirstUnread => self.scroll_to_unread(),
+            Follow::Nothing => (),
         }
         self.unseen_count += 1;
+        // The end moved away from a list that stands still.
+        let sender = sender.clone();
+        glib::timeout_add_local_once(LAYOUT_TIME, move || sender.input(HistoryMsg::Scrolled));
     }
 
     /// A sent message gets its server id; it keeps its place and grouping.
@@ -358,6 +362,7 @@ impl MessageHistory {
                 && !message.is_outgoing
                 && chat.is_some_and(|chat| can_report(&store, chat)),
             receipt,
+            starts_unread: false,
             starts_day: true,
             starts_group: true,
             ends_group: true,

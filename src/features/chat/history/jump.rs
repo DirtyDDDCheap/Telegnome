@@ -123,20 +123,7 @@ impl MessageHistory {
     }
 
     pub(super) fn put_back(&self, (message_id, top): (i64, f64)) {
-        self.reveal_when(
-            move |view| {
-                let bounds = row_widget(view, message_id)
-                    .and_then(|row| row.compute_bounds(view))
-                    .filter(|bounds| bounds.height() > 0.0);
-                let (Some(bounds), Some(adjustment)) = (bounds, view.vadjustment()) else {
-                    return false;
-                };
-                let value = adjustment.value();
-                adjustment.set_value(value + f64::from(bounds.y()) - top);
-                (adjustment.value() - value).abs() < 1.0
-            },
-            |_| (),
-        );
+        self.reveal_when(move |view| bring_to(view, message_id, top), |_| ());
     }
 
     /// Brings a loaded message well into view, then lights it up. `position` is the row that
@@ -237,6 +224,23 @@ impl MessageHistory {
             glib::ControlFlow::Break
         });
     }
+}
+
+/// How far down a row starts; nothing while it isn't laid out.
+pub(super) fn row_top(view: &gtk::ListView, id: i64) -> Option<f64> {
+    let bounds = row_widget(view, id)?.compute_bounds(view)?;
+    (bounds.height() > 0.0).then(|| f64::from(bounds.y()))
+}
+
+/// Scrolls until a row starts at `top`, or as close as the ends of the chat allow. Returns
+/// whether it was in place already.
+pub(super) fn bring_to(view: &gtk::ListView, id: i64, top: f64) -> bool {
+    let (Some(now), Some(adjustment)) = (row_top(view, id), view.vadjustment()) else {
+        return false;
+    };
+    let value = adjustment.value();
+    adjustment.set_value(value + now - top);
+    (adjustment.value() - value).abs() < 1.0
 }
 
 /// The list scrolls a row just to its edge, where the header may cover it. Returns whether the

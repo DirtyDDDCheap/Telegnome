@@ -95,7 +95,9 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "community.group" | "community.ungroup" => "ggram-chats-symbolic",
         "community-list.edit" => "ggram-edit-symbolic",
         "community-list.add" => "list-add-symbolic",
-        "community-list.remove" => "ggram-close-symbolic",
+        "community-list.remove" | "found.forget-person" | "found.forget-recent" => {
+            "ggram-close-symbolic"
+        }
         "topic.close" => "ggram-lock-symbolic",
         "topic.hide" | "topics.general" => "ggram-eye-symbolic",
         "topic.link" | "msg.copy-link" => "ggram-link-symbolic",

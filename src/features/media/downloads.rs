@@ -2,12 +2,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use relm4::gtk::{self, glib, prelude::*};
 use tdlib_rs::enums;
 use tdlib_rs::functions;
 use tdlib_rs::types::File;
 
 use crate::libs::tdlib;
 use crate::libs::tdlib::{PRIORITY_PREFETCH, PRIORITY_USER, fire};
+use crate::libs::turns::{self, Load};
 
 type Watcher = Rc<dyn Fn(&File)>;
 
@@ -106,16 +108,16 @@ pub fn is_requested(file: &File) -> bool {
     REQUESTED.with_borrow(|requested| requested.contains(&file.id))
 }
 
-/// Without being asked to: it ends with the interest in the file.
-pub fn prefetch(file: &File) {
-    fire(functions::download_file(
-        file.id,
-        PRIORITY_PREFETCH,
-        0,
-        0,
-        false,
-        tdlib::client_id(),
-    ));
+/// Without being asked to, once it is the turn of the `widget` that shows it: it ends with
+/// the interest in the file.
+pub fn prefetch(file: &File, widget: &impl IsA<gtk::Widget>) {
+    let file_id = file.id;
+    let turn = turns::wait(Load::File, file_id, Some(widget.upcast_ref()));
+    glib::spawn_future_local(async move {
+        if let Some(_turn) = turn.await {
+            download_now(file_id).await;
+        }
+    });
 }
 
 pub fn download(file: &File) {

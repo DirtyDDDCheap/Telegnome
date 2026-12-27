@@ -12,6 +12,7 @@ use tdlib_rs::types::File;
 use crate::libs::tdlib;
 use crate::libs::tdlib::PRIORITY_PREFETCH;
 use crate::libs::textures::{self, TextureCache};
+use crate::libs::turns::{self, Load};
 
 /// The largest avatar is 96 px; twice that keeps it sharp on HiDPI screens.
 const DECODE_SIZE: (i32, i32) = (192, 192);
@@ -25,6 +26,14 @@ thread_local! {
 /// The photo, if it's decoded. Otherwise starts loading it and calls `on_ready` once done.
 /// Never decodes on the main thread: a JPEG decode there drops frames mid-animation.
 pub fn get(file: &File, on_ready: impl FnOnce() + 'static) -> Option<gdk::Texture> {
+    load(file, None, on_ready)
+}
+
+fn load(
+    file: &File,
+    widget: Option<&gtk::Widget>,
+    on_ready: impl FnOnce() + 'static,
+) -> Option<gdk::Texture> {
     if let Some(texture) = TEXTURES.with(|cache| cache.get(&file.id)) {
         return Some(texture);
     }
@@ -34,6 +43,12 @@ pub fn get(file: &File, on_ready: impl FnOnce() + 'static) -> Option<gdk::Textur
         .local
         .is_downloading_completed
         .then(|| file.local.path.clone());
+    let load = if local_path.is_some() {
+        Load::Decode
+    } else {
+        Load::Picture
+    };
+    let turn = turns::wait(load, file_id, widget);
     let decode = async move {
         let path = match local_path {
             Some(path) => path,
@@ -41,7 +56,7 @@ pub fn get(file: &File, on_ready: impl FnOnce() + 'static) -> Option<gdk::Textur
         };
         textures::decode_file(path, DECODE_SIZE).await
     };
-    TEXTURES.with(|cache| cache.load(file_id, decode, on_ready));
+    TEXTURES.with(|cache| cache.load(file_id, Some(turn), decode, on_ready));
     None
 }
 
@@ -50,13 +65,15 @@ pub fn get(file: &File, on_ready: impl FnOnce() + 'static) -> Option<gdk::Textur
 /// previous row is dropped.
 pub fn bind(avatar: &adw::Avatar, bound_file: &Rc<Cell<i32>>, photo: Option<&File>) {
     bound_file.set(photo.map_or(0, |file| file.id));
+    let place = avatar.upcast_ref();
+    turns::leave(place, &[Load::Decode, Load::Picture]);
     let Some(file) = photo else {
         avatar.set_custom_image(None::<&gdk::Paintable>);
         return;
     };
 
     let (widget, bound, file_id) = (avatar.clone(), bound_file.clone(), file.id);
-    let texture = get(file, move || {
+    let texture = load(file, Some(place), move || {
         if bound.get() != file_id {
             return;
         }

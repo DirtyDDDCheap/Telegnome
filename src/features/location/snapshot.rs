@@ -54,9 +54,9 @@ pub fn show(picture: &gtk::Picture, location: &Location, size: Size, chat_id: i6
 
 fn show_file(picture: &gtk::Picture, file: File, size: Size) {
     let (later, again) = (picture.downgrade(), file.clone());
-    let texture = media::texture(&file, size, move || {
+    let texture = media::texture(&file, size, picture, move || {
         if let Some(picture) = later.upgrade()
-            && let Some(texture) = media::texture(&again, size, || {})
+            && let Some(texture) = media::ready_texture(&again, size)
         {
             picture.set_paintable(Some(&texture));
         }

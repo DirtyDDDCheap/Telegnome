@@ -10,7 +10,7 @@ use super::*;
 use crate::components::widgets::{MenuEntry, PlainAction, add_context_menu, fill_menu};
 
 /// Rows get their places in the frames after they were added.
-const LAYOUT_TIME: Duration = Duration::from_millis(300);
+pub(super) const LAYOUT_TIME: Duration = Duration::from_millis(300);
 /// The most that Telegram answers with.
 const LIMIT: i32 = 100;
 
@@ -214,7 +214,7 @@ impl MessageHistory {
     }
 
     pub(super) fn look_soon(&mut self, sender: &ComponentSender<Self>) {
-        let has_reason = !self.waiting.is_empty() || self.awaits_translation();
+        let has_reason = self.has_unread || !self.waiting.is_empty() || self.awaits_translation();
         if self.looks_soon || !has_reason {
             return;
         }
@@ -226,7 +226,11 @@ impl MessageHistory {
     /// Tells Telegram about what is on the screen.
     pub(super) fn see_waiting(&mut self) {
         // While the list jumps, its rows aren't where they are drawn.
-        if self.waiting.is_empty() || self.awaits_target() || self.transition.is_held() {
+        if self.waiting.is_empty()
+            || self.awaits_target()
+            || self.transition.is_held()
+            || !self.is_watched()
+        {
             return;
         }
         let seen: Vec<i64> = visible_rows(&self.messages.view)

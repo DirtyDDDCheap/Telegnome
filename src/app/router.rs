@@ -13,6 +13,7 @@ use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
 use crate::features::transcript;
+use crate::libs::frame_log;
 use crate::modules::{communities, preferences};
 
 impl App {
@@ -22,6 +23,7 @@ impl App {
         window: &adw::ApplicationWindow,
         sender: &ComponentSender<Self>,
     ) {
+        let _step = frame_log::step("update");
         self.track_scheduled(&update, window.is_active(), sender);
         transcript::follow(&update);
         if topics_of(&update).is_some_and(|id| self.store.borrow().shows_topics(id)) {

@@ -24,8 +24,7 @@ impl MessageHistory {
             });
 
         if unread_count > 0 && last_read_id != 0 {
-            self.jump_to(last_read_id, sender);
-            self.reveals_unread = Some(unread_count);
+            self.open_at_unread(last_read_id, unread_count, sender);
             return;
         }
         if let Some(rows) = cached {
@@ -142,7 +141,7 @@ impl MessageHistory {
         }
 
         let is_first_page = self.messages.is_empty();
-        self.insert_messages(0, &messages, true, sender);
+        self.insert_messages(0, &messages, sender);
         if is_first_page {
             self.scroll_to_bottom();
         }
@@ -173,7 +172,7 @@ impl MessageHistory {
         let page_ids: Vec<i64> = page.iter().map(|message| message.id).collect();
         if !overlaps(&self.message_ids(), &page_ids) {
             self.messages.clear();
-            self.insert_messages(0, &page, true, sender);
+            self.insert_messages(0, &page, sender);
             self.scroll_to_bottom();
         } else if self.merge_page(&page, sender) && was_at_bottom {
             self.scroll_to_bottom();
@@ -198,14 +197,14 @@ impl MessageHistory {
         // Latest position first, so the earlier ones stay valid.
         if !missing.newer.is_empty() {
             let end = self.messages.len();
-            self.insert_messages(end, &pick(&missing.newer), true, sender);
+            self.insert_messages(end, &pick(&missing.newer), sender);
         }
         for (position, ids) in middle_runs(&loaded, &missing.middle) {
             let position = u32::try_from(position).unwrap_or_default();
-            self.insert_messages(position, &pick(&ids), true, sender);
+            self.insert_messages(position, &pick(&ids), sender);
         }
         if !missing.older.is_empty() {
-            self.insert_gradually(End::Top, &pick(&missing.older), true, sender);
+            self.insert_gradually(End::Top, &pick(&missing.older), sender);
         }
         !missing.newer.is_empty()
     }
@@ -228,6 +227,7 @@ impl MessageHistory {
         if let Some(target_id) = self.pending_target {
             self.scroll_to_target(target_id, sender);
         }
+        self.give_up_unread();
     }
 
     pub(super) fn message_ids(&self) -> Vec<i64> {
@@ -252,6 +252,8 @@ impl MessageHistory {
         self.has_newer = false;
         self.is_at_bottom = true;
         self.unseen_count = 0;
+        self.unread_line = None;
+        self.has_unread = false;
         self.sticky_day.clear();
     }
 
@@ -293,6 +295,12 @@ impl MessageHistory {
             drop(row);
             self.set_row(position, read);
         }
+    }
+
+    /// Not for a chat that may fit the screen: the shapes would be gone in a moment.
+    pub(super) fn show_older(&self) {
+        let is_shown = self.has_more && !self.is_schedule && self.messages.len() >= MIN_LOADED;
+        self.older.show(&self.messages.view, is_shown);
     }
 
     pub(super) fn load_older(&mut self, sender: &ComponentSender<Self>) {
@@ -366,7 +374,7 @@ impl MessageHistory {
             self.hold_view();
         }
 
-        self.insert_gradually(End::Top, &messages, true, sender);
+        self.insert_gradually(End::Top, &messages, sender);
         if !self.has_more {
             self.settle();
             self.insert_post(sender);
@@ -399,10 +407,14 @@ impl MessageHistory {
             return;
         }
 
-        // Messages below the viewport stay unread until the user scrolls to the bottom.
-        let reaches_latest = newer.iter().any(|m| m.id >= self.last_message_id());
-        self.insert_gradually(End::Bottom, &newer, reaches_latest, sender);
+        // Too little was loaded below the line for it to stand at the top.
+        let fills_up = self.is_unread_line_shown() && self.is_at_bottom();
+        self.insert_gradually(End::Bottom, &newer, sender);
         self.has_newer = self.newest_id() < Some(self.last_message_id());
+        if fills_up {
+            self.settle();
+            self.scroll_to_unread();
+        }
     }
 
     /// The page around a search hit replaces the history; the hit scrolls into view.
@@ -419,6 +431,7 @@ impl MessageHistory {
         }
 
         self.show_around_page(target_id, &messages, sender);
+        self.give_up_unread();
     }
 
     pub(super) fn show_local_around(
@@ -455,10 +468,10 @@ impl MessageHistory {
     ) {
         self.is_loading = false;
         // Loading may have outlasted the first hold, or almost.
-        if self.awaits_target() {
+        if self.awaits_target() || self.reveals_unread.is_some() {
             self.hold_view();
         }
-        self.insert_messages(0, messages, false, sender);
+        self.insert_messages(0, messages, sender);
         if self.thread.as_ref().is_some_and(|t| t.is_post(target_id)) {
             self.insert_post(sender);
         }
@@ -468,26 +481,21 @@ impl MessageHistory {
     }
 
     pub(super) fn scroll_to_target(&mut self, target_id: i64, sender: &ComponentSender<Self>) {
+        if self.reveals_unread.is_some() {
+            return self.reveal_unread();
+        }
         let Some(position) = self.messages.find(|row| row.id == target_id) else {
             return;
         };
         let position = self.album_run(position).start;
         self.pending_target = None;
         self.glide.stop();
-        // Opened at the last read message: its successor, the first unread, shows.
-        let scroll_to = match self.reveals_unread.take() {
-            Some(unread_count) => {
-                self.unseen_count = u32::try_from(unread_count).unwrap_or_default();
-                (position + 1).min(self.messages.len() - 1)
-            }
-            None => position,
-        };
         let target = self
             .awaits_highlight
             .take_if(|target| target.message_id == target_id);
         self.messages
             .view
-            .scroll_to(scroll_to, gtk::ListScrollFlags::NONE, None);
+            .scroll_to(position, gtk::ListScrollFlags::NONE, None);
         if let Some(target) = &target {
             self.light_up(position, target, sender);
         }
@@ -499,14 +507,10 @@ impl MessageHistory {
     /// Inserts a TDLib page (newest first) at `position` with one `items-changed`: rows are
     /// built oldest first (so replies find quotes inside the page), grouped, then spliced
     /// in. Only the two neighbours outside the page are regrouped afterwards.
-    ///
-    /// A page that opens below unread messages must not mark them read: the user has not
-    /// scrolled to them.
     pub(super) fn insert_messages(
         &mut self,
         position: u32,
         messages: &[Message],
-        marks_read: bool,
         sender: &ComponentSender<Self>,
     ) {
         let rows = self.page_rows(position, messages, sender);
@@ -520,7 +524,7 @@ impl MessageHistory {
             self.regroup(previous);
         }
         self.regroup(position + count);
-        self.note_page(messages, marks_read, sender);
+        self.note_page(messages, sender);
     }
 
     /// The rows of a page with the look they have at `position`.
@@ -542,26 +546,31 @@ impl MessageHistory {
         rows
     }
 
-    pub(super) fn note_page(
-        &mut self,
-        messages: &[Message],
-        marks_read: bool,
-        sender: &ComponentSender<Self>,
-    ) {
+    /// Reports the page as viewed, but for the unread messages: they wait until the user is there.
+    pub(super) fn note_page(&mut self, messages: &[Message], sender: &ComponentSender<Self>) {
         self.note_waiting(messages);
-        if marks_read {
-            self.mark_read(self.waiting.without(messages.iter().map(|m| m.id)));
-        }
+        let last_read_id = self.last_read_id();
+        let read = messages
+            .iter()
+            .map(|m| m.id)
+            .filter(|&id| id <= last_read_id);
+        self.mark_read(self.waiting.without(read));
+        self.has_unread |= messages
+            .iter()
+            .any(|message| message.id > last_read_id && !message.is_outgoing);
         self.look_soon(sender);
     }
 
     /// Replaces the history with the page around `message_id`.
     pub(super) fn jump_to(&mut self, message_id: i64, sender: &ComponentSender<Self>) {
+        self.reset_history();
+        self.load_around(message_id, sender);
+    }
+
+    pub(super) fn load_around(&mut self, message_id: i64, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-
-        self.reset_history();
         self.begin_loading(sender);
         self.pending_target = Some(message_id);
         let kind = match HistorySource::current() {
@@ -579,11 +588,17 @@ impl MessageHistory {
         sender: &ComponentSender<Self>,
     ) {
         let generation = self.generation;
+        // What is unread fills the screen, with little above it.
+        let newer = if self.reveals_unread.is_some() {
+            PAGE_SIZE * 4 / 5
+        } else {
+            PAGE_SIZE / 2
+        };
         request_history(
             sender,
             self.feed(chat_id),
             target_id,
-            -PAGE_SIZE / 2,
+            -newer,
             kind == AroundKind::Local,
             move |chat_id, messages| match kind {
                 AroundKind::Local => HistoryCmd::LocalAround {
@@ -622,11 +637,12 @@ impl MessageHistory {
     /// Prefetches ahead in both directions, tracks the jump button and the sticky
     /// day. Returns whether the visible state changed.
     pub(super) fn on_scroll(&mut self, sender: &ComponentSender<Self>) -> bool {
+        frame_log::scrolled();
         let Some(adjustment) = self.messages.view.vadjustment() else {
             return false;
         };
         let (value, page) = (adjustment.value(), adjustment.page_size());
-        if value < PREFETCH_SCREENS * page {
+        if value - older::height(&self.messages.view) < PREFETCH_SCREENS * page {
             self.load_older(sender);
         }
         if value + (PREFETCH_SCREENS + 1.0) * page > adjustment.upper() {
@@ -640,19 +656,16 @@ impl MessageHistory {
         } else {
             String::new()
         };
-        let has_unseen = is_at_bottom && self.unseen_count > 0;
+        let sees_end = is_at_bottom && self.is_watched();
+        let has_unseen = sees_end && self.unseen_count > 0;
         if is_at_bottom == self.is_at_bottom && !has_unseen && sticky_day == self.sticky_day {
             return false;
         }
 
-        let reached_bottom = is_at_bottom && !self.is_at_bottom && !self.has_newer;
         self.is_at_bottom = is_at_bottom;
         self.sticky_day = sticky_day;
-        if is_at_bottom {
+        if sees_end {
             self.unseen_count = 0;
-        }
-        if reached_bottom {
-            self.mark_unread_loaded();
         }
         true
     }

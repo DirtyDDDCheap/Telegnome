@@ -3,12 +3,22 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
 use std::ops::Range;
+use std::pin::Pin;
 use std::rc::Rc;
 
 use relm4::gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use relm4::gtk::{self, gdk, gio, glib, graphene, gsk, prelude::*};
 
-type Waiter = Box<dyn FnOnce()>;
+use super::turns::Turn;
+
+type Soon<T> = Pin<Box<dyn Future<Output = Option<T>>>>;
+
+struct Request {
+    /// `None` for what loads at once.
+    turn: Option<Soon<Rc<Turn>>>,
+    decode: Soon<gdk::Texture>,
+    on_ready: Box<dyn FnOnce()>,
+}
 
 /// Textures by key, least recently used dropped first once over the byte budget. Cloning
 /// shares the cache.
@@ -18,7 +28,7 @@ struct State<K> {
     textures: RefCell<Lru<K, gdk::Texture>>,
     /// Textures over the budget that a widget still shows: a rebound row must find its own.
     shown: RefCell<HashMap<K, glib::WeakRef<gdk::Texture>>>,
-    loading: RefCell<HashMap<K, Vec<Waiter>>>,
+    loading: RefCell<HashMap<K, Vec<Request>>>,
 }
 
 impl<K> Clone for TextureCache<K> {
@@ -41,19 +51,24 @@ impl<K: Hash + Eq + Clone + 'static> TextureCache<K> {
         cached.or_else(|| self.0.shown.borrow().get(key)?.upgrade())
     }
 
-    /// One load per key: the first caller's `decode` runs, later callers only queue their
-    /// `on_ready`, which runs once the texture is cached. A failed decode drops the waiters.
+    /// One load per key: of all callers, the first that gets its `turn` runs its `decode`.
+    /// The `on_ready` of each runs once the texture is cached, unless the decode failed.
     pub fn load(
         &self,
         key: K,
+        turn: Option<impl Future<Output = Option<Rc<Turn>>> + 'static>,
         decode: impl Future<Output = Option<gdk::Texture>> + 'static,
         on_ready: impl FnOnce() + 'static,
     ) {
         let is_first = {
             let mut loading = self.0.loading.borrow_mut();
-            let waiters = loading.entry(key.clone()).or_default();
-            waiters.push(Box::new(on_ready));
-            waiters.len() == 1
+            let requests = loading.entry(key.clone()).or_default();
+            requests.push(Request {
+                turn: turn.map(|turn| Box::pin(turn) as Soon<Rc<Turn>>),
+                decode: Box::pin(decode),
+                on_ready: Box::new(on_ready),
+            });
+            requests.len() == 1
         };
         if !is_first {
             return;
@@ -61,8 +76,8 @@ impl<K: Hash + Eq + Clone + 'static> TextureCache<K> {
 
         let state = self.0.clone();
         relm4::spawn_local(async move {
-            let texture = decode.await;
-            let waiters = state.loading.borrow_mut().remove(&key).unwrap_or_default();
+            let texture = state.next_texture(&key).await;
+            let requests = state.loading.borrow_mut().remove(&key).unwrap_or_default();
             let Some(texture) = texture else {
                 return;
             };
@@ -73,7 +88,7 @@ impl<K: Hash + Eq + Clone + 'static> TextureCache<K> {
             shown.insert(key.clone(), texture.downgrade());
             drop(shown);
             state.textures.borrow_mut().insert(key, texture, bytes);
-            waiters.into_iter().for_each(|notify| notify());
+            requests.into_iter().for_each(|it| (it.on_ready)());
         });
     }
 
@@ -81,6 +96,32 @@ impl<K: Hash + Eq + Clone + 'static> TextureCache<K> {
         self.0.textures.borrow_mut().clear();
         self.0.shown.borrow_mut().clear();
         self.0.loading.borrow_mut().clear();
+    }
+}
+
+impl<K: Hash + Eq> State<K> {
+    /// A row that goes on to another picture gives up its turn, but others may wait for this
+    /// one.
+    async fn next_texture(&self, key: &K) -> Option<gdk::Texture> {
+        for index in 0.. {
+            let _turn = match self.request(key, index, |it| it.turn.take())? {
+                Some(turn) => match turn.await {
+                    Some(turn) => Some(turn),
+                    None => continue,
+                },
+                None => None,
+            };
+            let take = |it: &mut Request| {
+                std::mem::replace(&mut it.decode, Box::pin(std::future::ready(None)))
+            };
+            return self.request(key, index, take)?.await;
+        }
+        None
+    }
+
+    fn request<T>(&self, key: &K, index: usize, f: impl FnOnce(&mut Request) -> T) -> Option<T> {
+        let mut loading = self.loading.borrow_mut();
+        Some(f(loading.get_mut(key)?.get_mut(index)?))
     }
 }
 
@@ -274,17 +315,37 @@ fn crop_to_texture(
 }
 
 pub fn texture_from_pixbuf(pixbuf: &Pixbuf) -> gdk::Texture {
-    let format = if pixbuf.has_alpha() {
-        gdk::MemoryFormat::R8g8b8a8
-    } else {
-        gdk::MemoryFormat::R8g8b8
-    };
+    if !pixbuf.has_alpha() {
+        return opaque_texture(pixbuf);
+    }
     gdk::MemoryTexture::new(
         pixbuf.width(),
         pixbuf.height(),
-        format,
+        gdk::MemoryFormat::R8g8b8a8,
         &pixbuf.read_pixel_bytes(),
         usize::try_from(pixbuf.rowstride()).unwrap_or_default(),
+    )
+    .upcast()
+}
+
+/// Graphics cards have no pixels of three bytes: GTK would convert them on the main thread
+/// while it draws the picture for the first time.
+fn opaque_texture(pixbuf: &Pixbuf) -> gdk::Texture {
+    let size = |side: i32| usize::try_from(side).unwrap_or_default();
+    let (width, height) = (size(pixbuf.width()), size(pixbuf.height()));
+    let source = pixbuf.read_pixel_bytes();
+    let mut pixels = Vec::with_capacity(width * height * 4);
+    for row in source.chunks(size(pixbuf.rowstride())).take(height) {
+        for pixel in row[..width * 3].as_chunks::<3>().0 {
+            pixels.extend_from_slice(&[pixel[0], pixel[1], pixel[2], u8::MAX]);
+        }
+    }
+    gdk::MemoryTexture::new(
+        pixbuf.width(),
+        pixbuf.height(),
+        gdk::MemoryFormat::R8g8b8x8,
+        &glib::Bytes::from_owned(pixels),
+        width * 4,
     )
     .upcast()
 }

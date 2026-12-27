@@ -1,11 +1,11 @@
-//! Selection mode of a chat: the bar that replaces the header, and the "Select" message menu entry.
+//! Selection mode of a chat: the bar in place of the message box, and the "Select" message menu entry.
 
 use gettextrs::{gettext, ngettext};
 
-use relm4::adw::prelude::*;
-use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
+use relm4::gtk::prelude::*;
+use relm4::{Component, ComponentParts, ComponentSender, gtk};
 
-use crate::components::widgets::MenuEntry;
+use crate::components::widgets::{MenuEntry, icon_button};
 
 /// What the bar shows and enables for the picked messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +31,7 @@ pub fn menu_entry(message_id: i64, is_picture: bool) -> MenuEntry {
 
 #[derive(Debug)]
 pub enum SelectionMsg {
-    /// `None` hides the bar.
+    /// `None` ends the selection.
     Set(Option<Summary>),
 }
 
@@ -50,6 +50,9 @@ pub struct SelectionBar {
 impl SelectionBar {
     fn title(&self) -> String {
         let count = self.summary.map_or(0, |summary| summary.count);
+        if count == 0 {
+            return gettext("Select Messages");
+        }
         ngettext("{count} Selected", "{count} Selected", count as u32)
             .replace("{count}", &count.to_string())
     }
@@ -67,31 +70,15 @@ impl Component for SelectionBar {
     type CommandOutput = ();
 
     view! {
-        adw::HeaderBar {
-            #[watch]
-            set_visible: model.summary.is_some(),
-
-            pack_start = &gtk::Button {
-                set_icon_name: "ggram-close-symbolic",
-                set_tooltip_text: Some(&gettext("Cancel")),
-                update_property: &[gtk::accessible::Property::Label(&gettext("Cancel"))],
-                connect_clicked[sender] => move |_| {
-                    let _ = sender.output(SelectionOutput::Cancel);
-                },
-            },
+        gtk::CenterBox {
+            add_css_class: "selection-bar",
+            set_margin_start: 16,
+            set_margin_end: 16,
+            set_margin_top: 8,
+            set_margin_bottom: 16,
 
             #[wrap(Some)]
-            set_title_widget = &gtk::Label {
-                add_css_class: "heading",
-                #[watch]
-                set_label: &model.title(),
-            },
-
-            // Packed from the end: the first button added sits furthest right.
-            pack_end = &gtk::Button {
-                set_icon_name: "ggram-delete-symbolic",
-                set_tooltip_text: Some(&gettext("Delete")),
-                update_property: &[gtk::accessible::Property::Label(&gettext("Delete"))],
+            set_start_widget = &icon_button("ggram-delete-symbolic", &gettext("Delete")) -> gtk::Button {
                 #[watch]
                 set_sensitive: model.has_picks(),
                 connect_clicked[sender] => move |_| {
@@ -99,25 +86,31 @@ impl Component for SelectionBar {
                 },
             },
 
-            pack_end = &gtk::Button {
-                set_icon_name: "ggram-copy-symbolic",
-                set_tooltip_text: Some(&gettext("Copy")),
-                update_property: &[gtk::accessible::Property::Label(&gettext("Copy"))],
+            #[wrap(Some)]
+            set_center_widget = &gtk::Label {
+                add_css_class: "heading",
                 #[watch]
-                set_sensitive: model.summary.is_some_and(|summary| summary.can_copy),
-                connect_clicked[sender] => move |_| {
-                    let _ = sender.output(SelectionOutput::Copy);
-                },
+                set_label: &model.title(),
             },
 
-            pack_end = &gtk::Button {
-                set_icon_name: "ggram-forward-symbolic",
-                set_tooltip_text: Some(&gettext("Forward")),
-                update_property: &[gtk::accessible::Property::Label(&gettext("Forward"))],
-                #[watch]
-                set_sensitive: model.summary.is_some_and(|summary| summary.can_forward),
-                connect_clicked[sender] => move |_| {
-                    let _ = sender.output(SelectionOutput::Forward);
+            #[wrap(Some)]
+            set_end_widget = &gtk::Box {
+                set_spacing: 8,
+
+                append = &icon_button("ggram-copy-symbolic", &gettext("Copy")) -> gtk::Button {
+                    #[watch]
+                    set_sensitive: model.summary.is_some_and(|summary| summary.can_copy),
+                    connect_clicked[sender] => move |_| {
+                        let _ = sender.output(SelectionOutput::Copy);
+                    },
+                },
+
+                append = &icon_button("ggram-forward-symbolic", &gettext("Forward")) -> gtk::Button {
+                    #[watch]
+                    set_sensitive: model.summary.is_some_and(|summary| summary.can_forward),
+                    connect_clicked[sender] => move |_| {
+                        let _ = sender.output(SelectionOutput::Forward);
+                    },
                 },
             },
         }

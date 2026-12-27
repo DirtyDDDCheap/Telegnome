@@ -23,6 +23,9 @@ const KEEP_BYTES: usize = 6 * 1024 * 1024;
 const SMALL: i32 = 100;
 const SMALL_INTERVAL: Duration = Duration::from_millis(33);
 const FULL_INTERVAL: Duration = Duration::from_millis(16);
+/// Opening a video costs too much for one that only passes by while a list scrolls. A list
+/// also shows its new rows for a moment before it hides those out of view.
+const STAY: Duration = Duration::from_millis(150);
 /// How often to look whether a window that nobody sees is back.
 const HIDDEN_WAIT: Duration = Duration::from_millis(500);
 
@@ -284,8 +287,7 @@ impl Player {
 }
 
 async fn run(player: Weak<Player>) {
-    // A list shows its new rows for a moment before it hides those out of view.
-    after_layout().await;
+    glib::timeout_future(STAY).await;
     let mut due = Instant::now();
     loop {
         let Some(this) = player.upgrade() else {

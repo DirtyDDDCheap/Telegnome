@@ -27,6 +27,7 @@ use crate::features::player;
 use crate::libs::animation::Format;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::textures::{self, TextureCache};
+use crate::libs::turns::{self, Load};
 use crate::modules::message_body::{self, MessageBody};
 use downloads::{download_now, latest};
 pub use sizes::VIDEO_NOTE_SIZE;
@@ -464,23 +465,34 @@ struct TextureKey {
     ratio: u32,
 }
 
+fn file_key(file: &File, size: (i32, i32)) -> TextureKey {
+    TextureKey {
+        source: Source::File(file.id),
+        size,
+        ratio: (textures::pixel_ratio() * 100.0) as u32,
+    }
+}
+
+/// The picture of [`texture`] if it is decoded already.
+pub fn ready_texture(file: &File, size: (i32, i32)) -> Option<gdk::Paintable> {
+    let texture = TEXTURES.with(|cache| cache.get(&file_key(file, size)))?;
+    textures::at_size(&texture, size)
+}
+
 /// The picture of a file at exactly `size`, covering it, with the pixels of the sharpest
-/// screen. Returns it when it is decoded
-/// already; otherwise starts the download (thumbnail priority) and the decode on a worker
-/// thread and calls `on_ready` once the texture is cached.
+/// screen. Returns it when it is decoded already; otherwise downloads and decodes it once it
+/// is the turn of `widget`, which is going to show it, and calls `on_ready` when the texture
+/// is cached.
 pub fn texture(
     file: &File,
     size: (i32, i32),
+    widget: &impl IsA<gtk::Widget>,
     on_ready: impl FnOnce() + 'static,
 ) -> Option<gdk::Paintable> {
-    let ratio = textures::pixel_ratio();
-    let key = TextureKey {
-        source: Source::File(file.id),
-        size,
-        ratio: (ratio * 100.0) as u32,
-    };
-    if let Some(texture) = TEXTURES.with(|cache| cache.get(&key)) {
-        return textures::at_size(&texture, size);
+    let widget = widget.upcast_ref();
+    turns::leave(widget, &[Load::Decode, Load::Picture]);
+    if let Some(texture) = ready_texture(file, size) {
+        return Some(texture);
     }
 
     let file = latest(file);
@@ -488,14 +500,21 @@ pub fn texture(
         .local
         .is_downloading_completed
         .then(|| file.local.path.clone());
+    let load = if local_path.is_some() {
+        Load::Decode
+    } else {
+        Load::Picture
+    };
+    let turn = turns::wait(load, file.id, Some(widget));
+    let key = file_key(&file, size);
     let decode = async move {
         let path = match local_path {
             Some(path) => path,
             None => download_now(file.id).await?,
         };
-        textures::decode_sharp(path, size, ratio).await
+        textures::decode_sharp(path, size, textures::pixel_ratio()).await
     };
-    TEXTURES.with(|cache| cache.load(key, decode, on_ready));
+    TEXTURES.with(|cache| cache.load(key, Some(turn), decode, on_ready));
     None
 }
 
@@ -517,7 +536,9 @@ pub fn mini_texture(
     }
 
     let bytes = bytes.to_vec();
-    TEXTURES.with(|cache| cache.load(key, textures::decode_bytes(bytes, size), on_ready));
+    let at_once = None::<std::future::Ready<_>>;
+    let decode = textures::decode_bytes(bytes, size);
+    TEXTURES.with(|cache| cache.load(key, at_once, decode, on_ready));
     None
 }
 

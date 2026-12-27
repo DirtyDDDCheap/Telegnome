@@ -60,7 +60,6 @@ impl MessageHistory {
         &mut self,
         end: End,
         messages: &[Message],
-        marks_read: bool,
         sender: &ComponentSender<Self>,
     ) {
         self.settle();
@@ -70,7 +69,7 @@ impl MessageHistory {
         };
         // Frames only come while the list shows, and an almost empty one is to fill at once.
         if self.messages.len() < MIN_LOADED || !self.messages.view.is_mapped() {
-            return self.insert_messages(position, messages, marks_read, sender);
+            return self.insert_messages(position, messages, sender);
         }
 
         let rows = self.page_rows(position, messages, sender);
@@ -78,7 +77,7 @@ impl MessageHistory {
             rows: rows.into(),
             end,
         });
-        self.note_page(messages, marks_read, sender);
+        self.note_page(messages, sender);
         let count = self.messages.len();
         self.insert_some(sender);
         match end {
@@ -118,7 +117,7 @@ impl MessageHistory {
     fn is_near(&self, end: End) -> bool {
         self.messages.view.vadjustment().is_some_and(|it| {
             let room = match end {
-                End::Top => it.value(),
+                End::Top => it.value() - older::height(&self.messages.view),
                 End::Bottom => it.upper() - it.page_size() - it.value(),
             };
             room < it.page_size() / 2.0

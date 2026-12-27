@@ -111,9 +111,9 @@ impl StickerView {
             return;
         };
         let (this, late) = (self.clone(), image.clone());
-        let texture = media::texture(&image, size, move || {
+        let texture = media::texture(&image, size, &self.root, move || {
             if this.turn.get() == turn
-                && let Some(texture) = media::texture(&late, size, || {})
+                && let Some(texture) = media::ready_texture(&late, size)
             {
                 this.set_still(&texture);
             }

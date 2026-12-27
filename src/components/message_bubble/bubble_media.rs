@@ -21,6 +21,7 @@ use crate::features::media::{Media, MediaKind, MediaState, automatic, viewer};
 use crate::features::player::{self, screen};
 use crate::features::transcript::Transcript;
 use crate::libs::format;
+use crate::libs::turns::{self, Load};
 use crate::modules::power::Motion;
 
 type Uncover = Box<dyn FnOnce()>;
@@ -255,6 +256,10 @@ impl MediaContent {
     pub fn unbind(&self) {
         self.message_id.set(0);
         self.watch.borrow_mut().clear();
+        turns::leave(self.card.upcast_ref(), &[Load::File]);
+        if let Some(parts) = self.pictured.get() {
+            turns::leave(parts.picture.upcast_ref(), &Load::ALL);
+        }
         self.playback.take();
         self.leave_screen();
         self.media.take();
@@ -344,7 +349,12 @@ impl MediaContent {
 
         let file = downloads::latest(&media.file);
         if automatic::downloads(media) && media::media_state(&file) == MediaState::Download {
-            downloads::prefetch(&media.file);
+            let place: &gtk::Widget = if media.kind.is_visual() {
+                self.pictured().picture.upcast_ref()
+            } else {
+                self.card.upcast_ref()
+            };
+            downloads::prefetch(&media.file, place);
         }
         has_stamp
     }
@@ -550,10 +560,10 @@ impl MediaContent {
 
         if let Some(image) = image {
             let on_full = show.clone();
-            let cached = media::texture(&image, size, {
+            let cached = media::texture(&image, size, &parts.picture, {
                 let image = image.clone();
                 move || {
-                    if let Some(texture) = media::texture(&image, size, || {}) {
+                    if let Some(texture) = media::ready_texture(&image, size) {
                         on_full(&texture, true);
                     }
                 }

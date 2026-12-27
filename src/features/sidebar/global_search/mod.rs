@@ -1,27 +1,32 @@
 pub mod collect;
+mod people;
 pub mod row;
 
 use gettextrs::gettext;
 use std::time::Duration;
 
 use relm4::adw::prelude::*;
-use relm4::gtk::glib;
+use relm4::gtk::{gio, glib};
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 use tdlib_rs::enums::{
     self, ChatList, FoundMessages, SearchMessagesChatTypeFilter, SearchMessagesFilter,
+    TopChatCategory,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
+use super::quick_switcher::written_most;
 use super::{RowKey, SelectDirection};
 use crate::components::chat_tile::skeleton_rows;
 use crate::components::filter_button::FilterButton;
 use crate::components::range_calendar::RangeCalendar;
+use crate::components::widgets::{IdAction, MenuEntry, add_context_menu, fill_menu, id_actions};
 use crate::libs::day_range::DayRange;
 use crate::libs::tdlib;
 use crate::libs::tdlib::call;
 use crate::modules::store::SharedStore;
 use collect::{Answers, Entries, Found, Kind, Section};
+use people::People;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const SEARCH_LIMIT: i32 = 50;
@@ -43,7 +48,8 @@ pub struct GlobalSearch {
     dates: FilterButton,
     calendar: RangeCalendar,
     answers: Answers,
-    /// Chats found before, shown while nothing is typed.
+    people: People,
+    /// Chats found before, shown below the people while nothing is typed.
     recent: Vec<i64>,
     /// Messages of a message tab, one per result row.
     hits: Vec<Message>,
@@ -118,10 +124,14 @@ pub enum GlobalSearchMsg {
     /// The position in the list of chat types.
     SetChatType(u32),
     SetDays(Option<DayRange>),
-    /// The search was opened: load what it found before.
-    LoadRecent,
+    /// The search was opened: load what it offers while nothing is typed.
+    Suggest,
+    People(Vec<i64>),
     Recent(Vec<i64>),
     ClearRecent,
+    OpenPerson(i64),
+    ForgetPerson(i64),
+    ForgetRecent(i64),
     /// The results reached their end: the next page of messages, if any.
     LoadMore,
     Run(u64),
@@ -150,8 +160,6 @@ pub enum GlobalSearchOutput {
         chat_id: i64,
         message_id: i64,
     },
-    /// Whether there is something to show while nothing is typed.
-    HasRecent(bool),
     Toast(String),
 }
 
@@ -177,6 +185,12 @@ impl SimpleComponent for GlobalSearch {
                 tabs -> gtk::Box {
                     add_css_class: "search-filters",
                 },
+            },
+
+            #[local_ref]
+            people_root -> gtk::ScrolledWindow {
+                #[watch]
+                set_visible: model.query.is_empty(),
             },
 
             gtk::Box {
@@ -300,6 +314,14 @@ impl SimpleComponent for GlobalSearch {
             move || input.emit(GlobalSearchMsg::SetDays(None)),
         );
 
+        let input = sender.input_sender().clone();
+        let people = People::new(move |id| input.emit(GlobalSearchMsg::OpenPerson(id)));
+        let input = sender.input_sender().clone();
+        root.insert_action_group(
+            "found",
+            Some(&id_actions(&MENU_ACTIONS, move |msg| input.emit(msg))),
+        );
+
         let model = GlobalSearch {
             store,
             list: ChatList::Main,
@@ -312,6 +334,7 @@ impl SimpleComponent for GlobalSearch {
             dates,
             calendar,
             answers: Answers::default(),
+            people,
             recent: Vec::new(),
             hits: Vec::new(),
             next_offset: String::new(),
@@ -321,6 +344,7 @@ impl SimpleComponent for GlobalSearch {
         let chat_types = CHAT_TYPES.map(|(label, _)| label());
         let chat_types = chat_types.each_ref().map(String::as_str);
         let dates_root = &model.dates.root;
+        let people_root = &model.people.root;
         let widgets = view_output!();
 
         ComponentParts { model, widgets }
@@ -355,9 +379,11 @@ impl SimpleComponent for GlobalSearch {
                 self.chat_type = picked.and_then(|(_, chat_type)| chat_type.clone());
                 self.search_again(&sender);
             }
-            GlobalSearchMsg::LoadRecent => {
+            GlobalSearchMsg::Suggest => {
+                self.people.show(&self.store.borrow(), &[]);
                 let sender = sender.clone();
                 relm4::spawn_local(async move {
+                    sender.input(GlobalSearchMsg::People(written_most().await));
                     let found = functions::search_recently_found_chats(
                         String::new(),
                         None,
@@ -369,10 +395,31 @@ impl SimpleComponent for GlobalSearch {
                     }
                 });
             }
-            GlobalSearchMsg::Recent(ids) => self.show_recent(ids, &sender),
+            GlobalSearchMsg::People(ids) => self.people.show(&self.store.borrow(), &ids),
+            GlobalSearchMsg::Recent(ids) => self.show_recent(ids),
+            GlobalSearchMsg::OpenPerson(id) => {
+                let sender = sender.clone();
+                relm4::spawn_local(async move {
+                    let _ = sender.output(match open_found(id, true).await {
+                        Ok(chat_id) => GlobalSearchOutput::Open(chat_id),
+                        Err(error) => GlobalSearchOutput::Toast(error),
+                    });
+                });
+            }
+            GlobalSearchMsg::ForgetPerson(id) => {
+                let category = TopChatCategory::Users;
+                forget(
+                    functions::remove_top_chat(category, id, tdlib::client_id()),
+                    &sender,
+                );
+            }
+            GlobalSearchMsg::ForgetRecent(id) => forget(
+                functions::remove_recently_found_chat(id, tdlib::client_id()),
+                &sender,
+            ),
             GlobalSearchMsg::ClearRecent => {
                 tdlib::fire(functions::clear_recently_found_chats(tdlib::client_id()));
-                self.show_recent(Vec::new(), &sender);
+                self.show_recent(Vec::new());
             }
             GlobalSearchMsg::LoadMore => self.load_more(&sender),
             GlobalSearchMsg::Run(id) => self.run(id, &sender),
@@ -409,6 +456,17 @@ impl SimpleComponent for GlobalSearch {
         }
     }
 }
+
+const MENU_ACTIONS: [IdAction<GlobalSearchMsg>; 2] = [
+    IdAction {
+        name: "forget-person",
+        msg: GlobalSearchMsg::ForgetPerson,
+    },
+    IdAction {
+        name: "forget-recent",
+        msg: GlobalSearchMsg::ForgetRecent,
+    },
+];
 
 type ChatType = (fn() -> String, Option<SearchMessagesChatTypeFilter>);
 
@@ -625,6 +683,9 @@ impl GlobalSearch {
         let mut entries = Vec::with_capacity(found.len());
         for item in found {
             if let Some(row) = row::row(&store, item) {
+                if item.section == Section::Recent {
+                    add_recent_menu(&row, item.id);
+                }
                 self.results.append(&row);
                 entries.push(item);
             }
@@ -725,13 +786,40 @@ impl GlobalSearch {
         });
     }
 
-    fn show_recent(&mut self, ids: Vec<i64>, sender: &ComponentSender<Self>) {
+    fn show_recent(&mut self, ids: Vec<i64>) {
         self.recent = ids;
         if self.query.is_empty() {
             self.fill();
         }
-        let _ = sender.output(GlobalSearchOutput::HasRecent(!self.recent.is_empty()));
     }
+}
+
+fn add_recent_menu(row: &gtk::ListBoxRow, chat_id: i64) {
+    let menu = gio::Menu::new();
+    fill_menu(
+        &menu,
+        &[MenuEntry {
+            label: gettext("Remove From Recent"),
+            action: "found.forget-recent",
+            target: Some(chat_id),
+        }],
+    );
+    add_context_menu(row, &menu);
+}
+
+fn forget(
+    request: impl Future<Output = Result<(), tdlib_rs::types::Error>> + 'static,
+    sender: &ComponentSender<GlobalSearch>,
+) {
+    let sender = sender.clone();
+    relm4::spawn_local(async move {
+        match call(request).await {
+            Ok(()) => sender.input(GlobalSearchMsg::Suggest),
+            Err(error) => {
+                let _ = sender.output(GlobalSearchOutput::Toast(error.to_string()));
+            }
+        }
+    });
 }
 
 /// The id of the found chat; a contact without one gets it now.

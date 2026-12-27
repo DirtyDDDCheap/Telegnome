@@ -130,9 +130,9 @@ impl Thumbnail {
         };
 
         let (this, file) = (self.clone(), image.clone());
-        let texture = media::texture(image, size, move || {
+        let texture = media::texture(image, size, &self.picture, move || {
             if this.file_id.get() == file.id
-                && let Some(texture) = media::texture(&file, size, || {})
+                && let Some(texture) = media::ready_texture(&file, size)
             {
                 this.picture.set_paintable(Some(&texture));
             }

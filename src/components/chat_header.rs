@@ -60,6 +60,7 @@ pub enum HeaderMsg {
     /// Back leads to the previous place, or to the chat list in a narrow window.
     SetBack(bool),
     SetSearching(bool),
+    /// The menu button makes room for the one that ends the selection.
     SetSelecting(bool),
     Profile,
     Back,
@@ -79,6 +80,7 @@ pub enum HeaderMsg {
 #[derive(Debug)]
 pub enum HeaderOutput {
     Back,
+    StopSelecting,
     Schedule,
     ViewAsTopics,
     ClearSchedule,
@@ -99,8 +101,6 @@ impl Component for Header {
         // Chat identity sits at the start, left-aligned, like other messengers.
         adw::HeaderBar {
             set_show_title: false,
-            #[watch]
-            set_visible: !model.is_selecting,
 
             pack_start = &sidebar_button(false),
             pack_start = &gtk::Button {
@@ -213,8 +213,19 @@ impl Component for Header {
                 set_tooltip_text: Some(&gettext("Chat Menu")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Chat Menu"))],
                 #[watch]
-                set_visible: model.chat_id.is_some(),
+                set_visible: model.chat_id.is_some() && !model.is_selecting,
                 connect_clicked => HeaderMsg::Menu,
+            },
+
+            pack_end = &gtk::Button {
+                set_icon_name: "ggram-check-symbolic",
+                set_tooltip_text: Some(&gettext("Done")),
+                update_property: &[gtk::accessible::Property::Label(&gettext("Done"))],
+                #[watch]
+                set_visible: model.is_selecting,
+                connect_clicked[sender] => move |_| {
+                    let _ = sender.output(HeaderOutput::StopSelecting);
+                },
             },
 
             pack_end = &gtk::ToggleButton {

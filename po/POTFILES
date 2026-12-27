@@ -186,6 +186,7 @@ src/features/sidebar/chat_list/swipe_buttons.rs
 src/features/sidebar/community/mod.rs
 src/features/sidebar/folders/mod.rs
 src/features/sidebar/global_search/mod.rs
+src/features/sidebar/global_search/people.rs
 src/features/sidebar/global_search/row.rs
 src/features/sidebar/mod.rs
 src/features/sidebar/nav.rs

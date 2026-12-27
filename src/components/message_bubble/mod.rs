@@ -43,6 +43,7 @@ use crate::features::media::{self, Media, MediaKind, Preview};
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
+use crate::libs::frame_log;
 use crate::modules::big_emoji;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody, Receipt};
@@ -215,6 +216,8 @@ pub struct MessageRow {
     pub has_link: bool,
     pub can_report: bool,
     pub receipt: Receipt,
+    /// Shows the "Unread messages" line.
+    pub starts_unread: bool,
     /// First message of its day: shows the day separator.
     pub starts_day: bool,
     /// First of a sender's consecutive messages: name above, space above.
@@ -336,8 +339,10 @@ impl MessageRow {
     /// Recomputes grouping flags against the neighbours; `true` if any changed.
     pub fn regroup(&mut self, previous: Option<&MessageRow>, next: Option<&MessageRow>) -> bool {
         let starts_day = previous.is_none_or(|p| p.day != self.day);
-        let starts_group = starts_day || previous.is_none_or(|p| !p.is_same_group(self));
-        let ends_group = next.is_none_or(|n| n.day != self.day || !self.is_same_group(n));
+        let starts_group =
+            starts_day || self.starts_unread || previous.is_none_or(|p| !p.is_same_group(self));
+        let ends_group =
+            next.is_none_or(|n| n.starts_unread || n.day != self.day || !self.is_same_group(n));
         let flags = (starts_day, starts_group, ends_group);
 
         if flags == (self.starts_day, self.starts_group, self.ends_group) {
@@ -804,9 +809,10 @@ pub struct MessageRowWidgets {
     /// The bubble and what is as wide as it.
     block: gtk::Box,
     keyboard: InlineKeyboard,
-    /// This and the next are made for the first row that shows them.
+    /// This and the next two are made for the first row that shows them.
     tail: OnceCell<gtk::Image>,
     retry: OnceCell<gtk::Button>,
+    unread_line: OnceCell<gtk::Label>,
     author: gtk::Label,
     forward: gtk::Label,
     reply: ReplyQuote,
@@ -1236,6 +1242,7 @@ impl RelmListItem for MessageRow {
                 keyboard,
                 tail: OnceCell::new(),
                 retry: OnceCell::new(),
+                unread_line: OnceCell::new(),
                 author,
                 forward,
                 reply,
@@ -1263,6 +1270,7 @@ impl RelmListItem for MessageRow {
     }
 
     fn bind(&mut self, widgets: &mut MessageRowWidgets, root: &mut gtk::Box) {
+        let _step = frame_log::step("row");
         new_row::enter_quietly(root);
         root.set_widget_name(&format!("{} {}", self.id, self.day));
         if self.can_reply {
@@ -1272,6 +1280,15 @@ impl RelmListItem for MessageRow {
         }
         widgets.day.set_label(&self.day);
         widgets.day.set_visible(self.starts_day && !self.is_hidden);
+        if self.starts_unread {
+            let line = widgets.unread_line.get_or_init(unread_line);
+            if line.parent().is_none() {
+                root.insert_child_after(line, Some(&widgets.day));
+            }
+        }
+        if let Some(line) = widgets.unread_line.get() {
+            line.set_visible(self.starts_unread);
+        }
         widgets.line.set_visible(!self.is_hidden);
         if self.is_hidden {
             return;
@@ -1498,6 +1515,15 @@ pub fn place_in_history(click: &gtk::GestureClick, x: f64, y: f64) -> Option<(f6
     let view = view.or_else(|| label.parent())?;
     let place = label.compute_point(&view, &graphene::Point::new(x as f32, y as f32))?;
     Some((place.x().into(), place.y().into()))
+}
+
+fn unread_line() -> gtk::Label {
+    gtk::Label::builder()
+        .label(gettext("Unread messages"))
+        .css_classes(["unread-line"])
+        .margin_top(8)
+        .margin_bottom(8)
+        .build()
 }
 
 fn add_day_click(day: &gtk::Label, shown: Rc<RefCell<Option<MessageRow>>>) {

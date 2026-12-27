@@ -394,8 +394,6 @@ impl Component for Composer {
         // The composer spans the chat pane, not the 800 px message column.
         gtk::Box {
             set_orientation: gtk::Orientation::Vertical,
-            #[watch]
-            set_visible: model.chat_id.is_some(),
 
             gtk::Box {
                 set_orientation: gtk::Orientation::Vertical,

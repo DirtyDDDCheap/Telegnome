@@ -41,6 +41,7 @@ use crate::features::sidebar::{
     Page, RowKey, SelectDirection, Sidebar, SidebarMsg, SidebarOutput, global_search,
     quick_switcher, recent_switcher,
 };
+use crate::libs::frame_log;
 use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib, video_clip, video_edit, video_note};
 use crate::modules::shortcuts::{self, Shortcut};
@@ -624,6 +625,7 @@ impl Component for App {
                 Received::Answer(answer) => AppMsg::Answer(answer),
             });
         });
+        frame_log::follow(&root);
         model.start_clients();
         let input = sender.input_sender().clone();
         lock::watch_presence(&root, move || input.emit(AppMsg::Lock));
@@ -671,6 +673,7 @@ impl Component for App {
                     self.log_out_everywhere();
                 }
                 lock::unlock(root);
+                self.chat_page.emit(ChatPageMsg::Watched);
                 if !self.shows_list(&widgets.split_view) {
                     self.chat_page.emit(ChatPageMsg::FocusComposer);
                 }

@@ -646,8 +646,8 @@ fn show_thumbnail(picture: &gtk::Picture, bound: &Rc<Cell<i64>>, message_id: i64
 
     if let Some(image) = media.image.as_ref().filter(|_| !media.is_hidden) {
         let (retry, show) = (image.clone(), show.clone());
-        let cached = media::texture(image, size, move || {
-            if let Some(texture) = media::texture(&retry, size, || {}) {
+        let cached = media::texture(image, size, picture, move || {
+            if let Some(texture) = media::ready_texture(&retry, size) {
                 show(&texture);
             }
         });

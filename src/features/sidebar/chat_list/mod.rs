@@ -21,9 +21,11 @@ use super::row_actions::{ShownList, row_actions};
 use super::{RowKey, SWITCH_MS};
 use crate::features::communities as communities_ui;
 use crate::features::folder_editor;
+use crate::libs::frame_log;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
 use crate::modules::communities;
+use crate::modules::preload;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 pub(super) use keys::Highlight;
@@ -184,17 +186,15 @@ impl SimpleComponent for ChatList {
             ChatListMsg::Flush => self.flush(&sender),
             ChatListMsg::Restore(chat_id) => self.restore = Some(chat_id),
             ChatListMsg::Loaded => {
+                let first = self.chat_ids().take(preload::CHATS).collect();
+                glib::spawn_future_local(preload::fetch_newest(first));
                 let Some(saved) = self.restore else {
                     return;
                 };
                 let rows = &self.shown_page().rows;
                 let chat_id = saved
                     .filter(|&id| rows.find(|row| row.id == id).is_some())
-                    .or_else(|| {
-                        let mut ids = (0..rows.len())
-                            .filter_map(|i| rows.get_visible(i).map(|item| item.borrow().id));
-                        ids.find(|&id| communities::from_row_id(id).is_none())
-                    });
+                    .or_else(|| self.chat_ids().next());
                 if let Some(chat_id) = chat_id {
                     self.restore_chat(chat_id, &sender);
                 }
@@ -387,6 +387,7 @@ impl ChatList {
     }
 
     fn flush(&mut self, sender: &ComponentSender<Self>) {
+        let _step = frame_log::step("chat list");
         self.is_flush_scheduled = false;
 
         let dirty = std::mem::take(&mut self.dirty);
@@ -428,6 +429,14 @@ impl ChatList {
                 has_all_chats,
             });
         });
+    }
+
+    /// Of the shown list, from its top.
+    fn chat_ids(&self) -> impl Iterator<Item = i64> {
+        let rows = &self.shown_page().rows;
+        (0..rows.len())
+            .filter_map(|i| rows.get_visible(i).map(|item| item.borrow().id))
+            .filter(|&id| communities::from_row_id(id).is_none())
     }
 
     fn shown_list(&self) -> TdChatList {

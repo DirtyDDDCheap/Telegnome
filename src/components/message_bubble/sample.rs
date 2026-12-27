@@ -117,6 +117,7 @@ pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
         } else {
             Receipt::None
         },
+        starts_unread: false,
         starts_day: false,
         starts_group: true,
         ends_group: true,

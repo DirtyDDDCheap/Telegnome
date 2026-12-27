@@ -137,7 +137,7 @@ pub(super) fn page(
         let (save, toasts, saved) = (save.clone(), toasts.clone(), saved.clone());
         relm4::spawn_local(async move {
             let text = match send(group, typed, &saved).await {
-                Ok(()) => gettext("Saved"),
+                Ok(()) => gettext("Changes saved"),
                 Err(error) => {
                     save.set_sensitive(true);
                     error.to_string()

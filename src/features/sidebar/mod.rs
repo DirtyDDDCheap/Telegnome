@@ -78,7 +78,6 @@ pub struct Sidebar {
     cancel_button: gtk::Button,
     /// The search was opened; nothing may be typed yet.
     is_searching: bool,
-    has_recent: bool,
     page: Page,
     is_collapsed: bool,
     has_sound: bool,
@@ -130,10 +129,9 @@ pub enum SidebarMsg {
     Clear,
     Connection(Option<String>),
     FocusSearch,
-    /// A click into the search field: what was found before shows under it.
+    /// The search field was clicked or got the shortcut: suggestions show under it.
     BeginSearch,
     EndSearch,
-    HasRecent(bool),
     Search(String),
     OpenFound(i64),
     OpenMessage {
@@ -372,7 +370,6 @@ impl SimpleComponent for Sidebar {
                     chat_id,
                     message_id,
                 },
-                GlobalSearchOutput::HasRecent(has_recent) => SidebarMsg::HasRecent(has_recent),
                 GlobalSearchOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
@@ -448,7 +445,6 @@ impl SimpleComponent for Sidebar {
             search_entry,
             cancel_button,
             is_searching: false,
-            has_recent: false,
             page: Page::Chats,
             is_collapsed: false,
             has_sound: false,
@@ -640,10 +636,9 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::BeginSearch => {
                 self.is_searching = true;
-                self.search.emit(GlobalSearchMsg::LoadRecent);
+                self.search.emit(GlobalSearchMsg::Suggest);
             }
             SidebarMsg::EndSearch => self.end_search(),
-            SidebarMsg::HasRecent(has_recent) => self.has_recent = has_recent,
             SidebarMsg::Search(text) => {
                 self.query = text.trim().to_owned();
                 self.is_searching |= !self.query.is_empty();
@@ -705,7 +700,7 @@ impl Sidebar {
     }
 
     fn shows_results(&self) -> bool {
-        !self.query.is_empty() || (self.is_searching && self.has_recent)
+        !self.query.is_empty() || self.is_searching
     }
 
     fn chats_page_name(&self) -> &'static str {

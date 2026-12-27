@@ -81,6 +81,8 @@ pub struct ChatPage {
     visit: Option<Visit>,
     /// The chat that is open in the chat list, which stays behind while comments are shown.
     listed_id: Option<i64>,
+    /// A chat to open once Telegram told about it: a notification can come before the list.
+    awaited_id: Option<i64>,
     is_collapsed: bool,
     /// The header shows its back button.
     has_back: bool,
@@ -104,6 +106,7 @@ pub struct ChatPage {
     composer: Controller<Composer>,
     pinned: Controller<PinnedBar>,
     selection: Controller<SelectionBar>,
+    is_selecting: bool,
     /// What the keys do in selection mode; disabled elsewhere, so they do their usual work.
     selection_actions: [gio::SimpleAction; 3],
     /// A reply or forward that waits for the chat it goes to.
@@ -118,6 +121,8 @@ pub struct ChatPage {
 
 #[derive(Debug)]
 pub enum ChatPageMsg {
+    /// The app was unlocked.
+    Watched,
     Open(i64),
     /// From the list of topics.
     OpenTopic(Box<ForumTopic>),
@@ -280,7 +285,6 @@ impl Component for ChatPage {
                 set_extend_content_to_top_edge: true,
 
                 add_top_bar: model.header.widget(),
-                add_top_bar: model.selection.widget(),
                 add_top_bar: model.search.widget(),
                 add_top_bar: &player_bar,
                 add_top_bar: &model.strangers.root,
@@ -331,7 +335,20 @@ impl Component for ChatPage {
                 add_overlay: &model.drop_card.root,
                 },
 
-                append: model.composer.widget(),
+                append = &gtk::Stack {
+                    set_transition_type: gtk::StackTransitionType::Crossfade,
+                    set_transition_duration: FADE_MS,
+                    set_vhomogeneous: false,
+                    // Not the composer itself: a stack shows another page for a hidden one.
+                    #[watch]
+                    set_visible: model.chat_id.is_some(),
+
+                    add_named: (model.composer.widget(), Some("write")),
+                    add_named: (model.selection.widget(), Some("select")),
+
+                    #[watch]
+                    set_visible_child_name: if model.is_selecting { "select" } else { "write" },
+                },
                 },
                 },
                 },
@@ -392,6 +409,7 @@ impl Component for ChatPage {
                 .launch(store.clone())
                 .forward(sender.input_sender(), |output| match output {
                     HeaderOutput::Back => ChatPageMsg::Back,
+                    HeaderOutput::StopSelecting => ChatPageMsg::Selection(SelectionOutput::Cancel),
                     HeaderOutput::Schedule => ChatPageMsg::OpenSchedule,
                     HeaderOutput::ViewAsTopics => ChatPageMsg::ViewAsTopics,
                     HeaderOutput::ClearSchedule => ChatPageMsg::ClearSchedule,
@@ -454,6 +472,7 @@ impl Component for ChatPage {
             trail: Vec::new(),
             visit: None,
             listed_id: None,
+            awaited_id: None,
             is_collapsed: false,
             has_back: false,
             shown: Rc::default(),
@@ -470,6 +489,7 @@ impl Component for ChatPage {
             composer,
             pinned,
             selection,
+            is_selecting: false,
             selection_actions: selection_actions.clone(),
             pending_compose: None,
             drop_card: DropCard::new(),
@@ -591,10 +611,11 @@ impl Component for ChatPage {
                 self.person.emit(ProfileMsg::SetCollapsed(is_collapsed));
                 // Three window buttons leave no room for the chat title in a narrow window.
                 let layout = is_collapsed.then(close_only_layout).flatten();
-                for bar in [self.header.widget(), self.selection.widget()] {
-                    bar.set_decoration_layout(layout.as_deref());
-                }
+                self.header
+                    .widget()
+                    .set_decoration_layout(layout.as_deref());
             }
+            ChatPageMsg::Watched => self.history.emit(HistoryMsg::Watched),
             ChatPageMsg::ScrollToBottom => match self.listed_id {
                 Some(chat_id) if self.place() != Some(Place::Chat(chat_id)) => self.open(chat_id),
                 _ => self.history.emit(HistoryMsg::ScrollToBottom),
@@ -633,7 +654,11 @@ impl Component for ChatPage {
                 self.pinned.emit(PinnedMsg::ChatChanged);
                 self.update_look();
             }
-            ChatPageMsg::ChatChanged(_) => {}
+            ChatPageMsg::ChatChanged(chat_id) => {
+                if self.chat_id.is_none() && self.awaited_id == Some(chat_id) {
+                    self.open(chat_id);
+                }
+            }
             ChatPageMsg::History(output) => self.on_history(*output, &sender),
             ChatPageMsg::OpenProfile => {
                 if let Some(chat_id) = self.chat_id {
@@ -683,6 +708,8 @@ impl Component for ChatPage {
             ChatPageMsg::Escape | ChatPageMsg::StepBack => self.step_back(&sender),
             ChatPageMsg::Step(step) => self.composer.emit(ComposerMsg::Step(step)),
             ChatPageMsg::Scroll(step) => self.history.emit(HistoryMsg::Step(step)),
+            // The message box isn't there to show it.
+            ChatPageMsg::Type(_) | ChatPageMsg::Paste if self.is_selecting => {}
             ChatPageMsg::Type(typed) => self.composer.emit(ComposerMsg::Type(typed)),
             ChatPageMsg::Paste => self.composer.emit(ComposerMsg::Paste),
             ChatPageMsg::FocusComposer => self.composer.emit(ComposerMsg::Focus),
@@ -1025,7 +1052,10 @@ impl ChatPage {
 
         self.close();
 
-        if !self.store.borrow().chats.contains_key(&chat_id) {
+        let is_known = self.store.borrow().chats.contains_key(&chat_id);
+        self.awaited_id = (!is_known).then_some(chat_id);
+        if !is_known {
+            tdlib::fire(functions::get_chat(chat_id, tdlib::client_id()));
             return;
         }
 
@@ -1105,6 +1135,7 @@ impl ChatPage {
         self.trail.clear();
         self.visit = None;
         self.listed_id = None;
+        self.awaited_id = None;
     }
 
     fn close(&mut self) {
@@ -1217,7 +1248,8 @@ impl ChatPage {
         }
     }
 
-    fn show_selection(&self, summary: Option<Summary>) {
+    fn show_selection(&mut self, summary: Option<Summary>) {
+        self.is_selecting = summary.is_some();
         self.selection.emit(SelectionMsg::Set(summary));
         self.header.emit(HeaderMsg::SetSelecting(summary.is_some()));
         let [cancel, copy, delete] = &self.selection_actions;

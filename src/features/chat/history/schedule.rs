@@ -22,7 +22,7 @@ impl MessageHistory {
             .find(|row| row.id > message.id)
             .unwrap_or(self.messages.len());
         let is_last = position == self.messages.len();
-        self.insert_messages(position, std::slice::from_ref(message), false, sender);
+        self.insert_messages(position, std::slice::from_ref(message), sender);
         if is_last {
             self.scroll_to_bottom();
         }

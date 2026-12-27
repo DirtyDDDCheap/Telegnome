@@ -95,6 +95,16 @@ overlay.messages {
   font-weight: 600;
 }
 
+/* Across the whole column, above the first message the user hasn't seen. */
+.unread-line {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background-color: var(--service-bg);
+  color: var(--service-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Placeholder bubbles while history loads: static shapes, no shimmer. */
 .skeleton-bubble {
   border-radius: 15px;
@@ -103,6 +113,25 @@ overlay.messages {
 
 .skeleton-bubble.outgoing {
   background-color: var(--accent-tint);
+}
+
+/* Shapes of the older messages, above those that are loaded. */
+.messages > header {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.older-row {
+  padding: 8px 12px;
+}
+
+.older-row .skeleton-circle {
+  margin-top: 2px;
+}
+
+.older-bubble {
+  margin: 3px 14px;
 }
 
 .jump-button {

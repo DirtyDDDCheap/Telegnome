@@ -53,6 +53,7 @@ use crate::features::transcript::{self, Transcript};
 use crate::features::translate::{self, bar};
 use crate::libs::day_range::DayRange;
 use crate::libs::format;
+use crate::libs::frame_log;
 use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
 use crate::modules::rich_text;
@@ -64,8 +65,10 @@ use cache::HistoryCache;
 use delete::DeleteChoice;
 use jump::Target;
 use menu::MESSAGE_ACTIONS;
+use older::Older;
 use thread::Thread;
 use translation::ChatTranslation;
+use unread::{Follow, Unread};
 
 mod arriving;
 mod attention;
@@ -76,6 +79,7 @@ mod edit;
 pub mod jump;
 mod live;
 pub mod menu;
+mod older;
 mod paging;
 mod reply;
 mod schedule;
@@ -84,6 +88,7 @@ mod swipe_reply;
 pub mod thread;
 mod time_stamp;
 mod translation;
+mod unread;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
 const SKELETON_DELAY: Duration = Duration::from_millis(300);
@@ -109,11 +114,16 @@ pub struct MessageHistory {
     /// The rest of a page that is on its way into the list.
     arriving: Option<Arriving>,
     glide: Glide,
+    older: Older,
     is_loading: bool,
     shows_skeleton: bool,
     generation: u64,
-    /// The unread count of a chat opened at its first unread message.
-    reveals_unread: Option<i32>,
+    /// Set while the first unread message of a chat that was just opened is loading.
+    reveals_unread: Option<Unread>,
+    /// The message below the "Unread messages" line.
+    unread_line: Option<i64>,
+    /// Loaded messages wait to be seen.
+    has_unread: bool,
     pending_target: Option<i64>,
     has_more: bool,
     /// After jumping to an old message: newer messages exist below the loaded ones.
@@ -169,6 +179,8 @@ struct PendingDelete {
 #[derive(Debug)]
 pub enum HistoryMsg {
     Open(i64),
+    /// The user came back to the window.
+    Watched,
     /// Shows the comments of a channel post.
     OpenThread(Arc<Thread>),
     OpenSchedule(i64),
@@ -623,10 +635,13 @@ impl Component for MessageHistory {
             messages: TypedListView::new(),
             arriving: None,
             glide: Glide::install(scroller),
+            older: Older::default(),
             is_loading: false,
             shows_skeleton: false,
             generation: 0,
             reveals_unread: None,
+            unread_line: None,
+            has_unread: false,
             pending_target: None,
             has_more: true,
             has_newer: false,
@@ -675,6 +690,7 @@ impl Component for MessageHistory {
             pick_sender.input(HistoryMsg::Press(press));
         });
         swipe_reply::install(scroller, message_list, &root);
+        unread::follow_window(message_list, &sender);
         let scroll_sender = sender.clone();
         scroller
             .vadjustment()
@@ -754,6 +770,7 @@ impl Component for MessageHistory {
         sender: ComponentSender<Self>,
         root: &Self::Root,
     ) {
+        let _step = frame_log::step("history");
         // Fires for every scrolled pixel: re-render only when the view state changes.
         if let HistoryMsg::Scrolled = msg {
             if self.on_scroll(&sender) {
@@ -804,6 +821,8 @@ impl Component for MessageHistory {
                 let factory = list.factory();
                 list.set_factory(None::<&gtk::ListItemFactory>);
                 list.set_factory(factory.as_ref());
+                self.older.show(list, false);
+                self.show_older();
             }
             HistoryMsg::SkeletonDue(generation) => {
                 self.shows_skeleton =
@@ -822,9 +841,11 @@ impl Component for MessageHistory {
             HistoryMsg::Look => {
                 self.looks_soon = false;
                 self.see_waiting();
+                self.read_at_bottom();
                 self.find_language();
                 self.translate_visible(&sender);
             }
+            HistoryMsg::Watched => self.look_soon(&sender),
             HistoryMsg::Translation(action) => self.act_on_translation(action, root, &sender),
             HistoryMsg::LanguagePicked => self.change_language(),
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
@@ -986,10 +1007,12 @@ impl Component for MessageHistory {
 
         self.announce_selection(&sender);
         self.announce_translation(&sender);
+        self.show_older();
         self.update_view(widgets, sender);
     }
 
     fn update_cmd(&mut self, cmd: HistoryCmd, sender: ComponentSender<Self>, root: &Self::Root) {
+        let _step = frame_log::step("page");
         // The replied messages of a page follow right behind it.
         if !matches!(cmd, HistoryCmd::ReplyLoaded { .. } | HistoryCmd::Done) {
             self.settle();
@@ -1081,6 +1104,7 @@ impl Component for MessageHistory {
             }
             HistoryCmd::Done => {}
         }
+        self.show_older();
     }
 }
 
@@ -1171,6 +1195,7 @@ impl MessageHistory {
                 .filter_map(|position| self.row_at(position))
                 .map(|row| MessageRow {
                     arrived: None,
+                    starts_unread: false,
                     highlight: Rc::default(),
                     translation: Rc::default(),
                     ..row

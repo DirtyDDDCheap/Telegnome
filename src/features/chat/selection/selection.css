@@ -36,3 +36,21 @@
   background-color: var(--accent-bg);
   color: var(--accent-on);
 }
+
+/* In place of the message box and just as tall, so the messages stay where they are. */
+.selection-bar button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: var(--glass);
+  box-shadow: var(--shadow-float);
+}
+
+.selection-bar label.heading {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background-color: var(--glass);
+  box-shadow: var(--shadow-float);
+}

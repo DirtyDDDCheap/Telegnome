@@ -152,8 +152,7 @@ impl MessageHistory {
         if last_read_id == 0 && !is_topic {
             self.jump_to(post_id, sender);
         } else if is_unread && last_read_id != 0 {
-            self.jump_to(last_read_id, sender);
-            self.reveals_unread = Some(unread_count);
+            self.open_at_unread(last_read_id, unread_count, sender);
         } else {
             self.load_older(sender);
         }
@@ -181,7 +180,7 @@ impl MessageHistory {
             .cloned()
             .collect();
         if !missing.is_empty() {
-            self.insert_messages(0, &missing, false, sender);
+            self.insert_messages(0, &missing, sender);
         }
         self.has_more = false;
     }
