@@ -18,6 +18,7 @@ const STYLES: &str = concat!(
     include_str!("../data/base.css"),
     "\n",
     include_str!("components/chat_tile.css"),
+    include_str!("components/filter_button.css"),
     include_str!("components/media_drag.css"),
     "\n",
     include_str!("features/sidebar/chat_list/chat_list.css"),

@@ -1,0 +1,69 @@
+.filter-button > menubutton > button,
+.filter-button > button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.filter-button.chosen {
+  border-radius: 8px;
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+.filter-button.chosen > menubutton > button {
+  padding: 0 4px 0 9px;
+}
+
+.range-calendar {
+  padding: 6px;
+}
+
+.range-calendar .weekday {
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.range-calendar .day {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0;
+  margin: 1px 0;
+  border-radius: 8px;
+  font-weight: normal;
+}
+
+.range-calendar .day.today {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* A range is one strip with round ends. */
+.range-calendar .day.chosen {
+  border-radius: 0;
+  background-color: var(--accent-tint);
+}
+
+.range-calendar .day.first,
+.range-calendar .day.last {
+  background-color: var(--accent-bg);
+  color: var(--accent-on);
+}
+
+.range-calendar .day.first {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.range-calendar .day.last {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.range-calendar .preset {
+  min-height: 32px;
+  border-radius: 8px;
+  font-weight: normal;
+}

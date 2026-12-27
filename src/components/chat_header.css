@@ -65,8 +65,8 @@ toolbarview.chat-pane > .top-bar searchbar > revealer > box {
 }
 
 /* The card is the field: a second one inside it would leave uneven edges. */
-toolbarview.chat-pane > .top-bar searchbar entry.search,
-toolbarview.chat-pane > .top-bar searchbar entry.search:focus-within {
+toolbarview.chat-pane > .top-bar searchbar entry.search.in-card,
+toolbarview.chat-pane > .top-bar searchbar entry.search.in-card:focus-within {
   background: none;
   box-shadow: none;
   outline: none;

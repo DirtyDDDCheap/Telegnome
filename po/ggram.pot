@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 00:56+0000\n"
+"POT-Creation-Date: 2026-12-27 01:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,7 +43,7 @@ msgstr ""
 msgid "Quick Search"
 msgstr ""
 
-#: src/app/mod.rs:87 src/features/sidebar/global_search/mod.rs:395
+#: src/app/mod.rs:87 src/features/sidebar/global_search/mod.rs:437
 msgid "Global Search"
 msgstr ""
 
@@ -111,8 +111,8 @@ msgid "General"
 msgstr ""
 
 #: src/app/mod.rs:823 src/features/settings/privacy/mod.rs:62
-#: src/features/sidebar/global_search/mod.rs:75
-#: src/features/sidebar/global_search/mod.rs:394
+#: src/features/sidebar/global_search/mod.rs:82
+#: src/features/sidebar/global_search/mod.rs:436
 #: src/features/sidebar/mod.rs:153 src/features/sidebar/mod.rs:155
 #: src/features/sidebar/nav.rs:29
 msgid "Chats"
@@ -610,6 +610,11 @@ msgstr ""
 msgid "Crop Photo"
 msgstr ""
 
+#: src/components/filter_button.rs:40
+#: src/features/sidebar/global_search/mod.rs:216
+msgid "Clear"
+msgstr ""
+
 #: src/components/link_card.rs:304 src/features/instant_view/mod.rs:31
 #: src/features/instant_view/mod.rs:95 src/features/instant_view/mod.rs:104
 msgid "Instant View"
@@ -729,6 +734,38 @@ msgstr ""
 
 #: src/components/page/mod.rs:673
 msgid "Show Less"
+msgstr ""
+
+#: src/components/range_calendar.rs:47
+msgid "Previous Month"
+msgstr ""
+
+#: src/components/range_calendar.rs:48
+msgid "Next Month"
+msgstr ""
+
+#: src/components/range_calendar.rs:49
+msgid "Previous Year"
+msgstr ""
+
+#: src/components/range_calendar.rs:50
+msgid "Next Year"
+msgstr ""
+
+#: src/components/range_calendar.rs:136 src/libs/format.rs:99
+msgid "Today"
+msgstr ""
+
+#: src/components/range_calendar.rs:137 src/libs/format.rs:102
+msgid "Yesterday"
+msgstr ""
+
+#: src/components/range_calendar.rs:138
+msgid "Last 7 Days"
+msgstr ""
+
+#: src/components/range_calendar.rs:139
+msgid "Last 30 Days"
 msgstr ""
 
 #: src/features/article/cell.rs:84
@@ -1177,18 +1214,48 @@ msgstr ""
 msgid "Reply In"
 msgstr ""
 
-#: src/features/chat/message_search/mod.rs:89
+#: src/features/chat/message_search/mod.rs:111
 msgid "Search messages"
 msgstr ""
 
-#: src/features/chat/message_search/mod.rs:113
-#: src/features/sidebar/global_search/mod.rs:234
+#: src/features/chat/message_search/mod.rs:151
+#: src/features/chat/message_search/sender_picker.rs:145
+#: src/features/sidebar/global_search/mod.rs:248
 msgid "No Results Found"
 msgstr ""
 
-#: src/features/chat/message_search/mod.rs:114
-#: src/features/sidebar/global_search/mod.rs:235
+#: src/features/chat/message_search/mod.rs:152
+#: src/features/sidebar/global_search/mod.rs:249
 msgid "Try a different search"
+msgstr ""
+
+#: src/features/chat/message_search/mod.rs:182
+msgid "Search by Member"
+msgstr ""
+
+#: src/features/chat/message_search/mod.rs:191
+msgid "Show Day in Chat"
+msgstr ""
+
+#: src/features/chat/message_search/mod.rs:200
+#: src/features/sidebar/global_search/mod.rs:297
+msgid "Search by Date"
+msgstr ""
+
+#: src/features/chat/message_search/mod.rs:342
+msgid "There are no messages from that day"
+msgstr ""
+
+#: src/features/chat/message_search/mod.rs:465
+msgid "from:"
+msgstr ""
+
+#: src/features/chat/message_search/sender_picker.rs:38
+msgid "Search members"
+msgstr ""
+
+#: src/features/chat/message_search/sender_picker.rs:128
+msgid "Loading…"
 msgstr ""
 
 #: src/features/chat/mod.rs:226
@@ -1334,7 +1401,7 @@ msgstr ""
 
 #: src/features/folder_editor/draft.rs:37
 #: src/features/settings/notifications.rs:19
-#: src/features/sidebar/global_search/mod.rs:387
+#: src/features/sidebar/global_search/mod.rs:429
 msgid "Channels"
 msgstr ""
 
@@ -1541,7 +1608,7 @@ msgid "Set as Main Photo"
 msgstr ""
 
 #: src/features/media/viewer.rs:127 src/features/profile/shared_media.rs:60
-#: src/features/sidebar/global_search/mod.rs:77
+#: src/features/sidebar/global_search/mod.rs:84
 msgid "Media"
 msgstr ""
 
@@ -1571,7 +1638,7 @@ msgid "Panel width"
 msgstr ""
 
 #: src/features/picker/load.rs:33 src/features/picker/mod.rs:346
-#: src/features/sidebar/global_search/mod.rs:415
+#: src/features/sidebar/global_search/mod.rs:457
 #: src/features/sidebar/quick_switcher.rs:130
 msgid "Recent"
 msgstr ""
@@ -1588,7 +1655,7 @@ msgstr ""
 msgid "Stickers"
 msgstr ""
 
-#: src/features/picker/mod.rs:90 src/features/sidebar/global_search/mod.rs:82
+#: src/features/picker/mod.rs:90 src/features/sidebar/global_search/mod.rs:89
 msgid "GIFs"
 msgstr ""
 
@@ -1868,22 +1935,22 @@ msgid "Copied to clipboard"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:61
-#: src/features/sidebar/global_search/mod.rs:79
+#: src/features/sidebar/global_search/mod.rs:86
 msgid "Files"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:62
-#: src/features/sidebar/global_search/mod.rs:78
+#: src/features/sidebar/global_search/mod.rs:85
 msgid "Links"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:63
-#: src/features/sidebar/global_search/mod.rs:80
+#: src/features/sidebar/global_search/mod.rs:87
 msgid "Music"
 msgstr ""
 
 #: src/features/profile/shared_media.rs:64
-#: src/features/sidebar/global_search/mod.rs:81
+#: src/features/sidebar/global_search/mod.rs:88
 msgid "Voice"
 msgstr ""
 
@@ -2037,7 +2104,7 @@ msgid ""
 msgstr ""
 
 #: src/features/settings/folders.rs:133 src/features/sidebar/folders/mod.rs:20
-#: src/features/sidebar/global_search/mod.rs:377
+#: src/features/sidebar/global_search/mod.rs:419
 msgid "All Chats"
 msgstr ""
 
@@ -2058,7 +2125,7 @@ msgid "Chat Folders"
 msgstr ""
 
 #: src/features/settings/notifications.rs:16
-#: src/features/sidebar/global_search/mod.rs:379
+#: src/features/sidebar/global_search/mod.rs:421
 msgid "Private Chats"
 msgstr ""
 
@@ -2373,28 +2440,24 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
-#: src/features/sidebar/global_search/mod.rs:76
+#: src/features/sidebar/global_search/mod.rs:83
 msgid "Messages"
 msgstr ""
 
-#: src/features/sidebar/global_search/mod.rs:190
+#: src/features/sidebar/global_search/mod.rs:198
 msgid "Where to Search"
 msgstr ""
 
-#: src/features/sidebar/global_search/mod.rs:202
-msgid "Clear"
-msgstr ""
-
-#: src/features/sidebar/global_search/mod.rs:383
+#: src/features/sidebar/global_search/mod.rs:425
 msgid "Group Chats"
 msgstr ""
 
-#: src/features/sidebar/global_search/mod.rs:421
+#: src/features/sidebar/global_search/mod.rs:463
 #, rust-format
 msgid "Chats · {count}"
 msgstr ""
 
-#: src/features/sidebar/global_search/mod.rs:423
+#: src/features/sidebar/global_search/mod.rs:465
 #, rust-format
 msgid "Messages · {count}"
 msgstr ""
@@ -2509,14 +2572,6 @@ msgid_plural "{count} comments"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:99
-msgid "Today"
-msgstr ""
-
-#: src/libs/format.rs:102
-msgid "Yesterday"
-msgstr ""
-
 #: src/libs/format.rs:146
 msgid "at %H:%M"
 msgstr ""
@@ -2569,31 +2624,80 @@ msgstr ""
 msgid "Dec"
 msgstr ""
 
+#: src/libs/format.rs:184
+msgid "January"
+msgstr ""
+
 #: src/libs/format.rs:185
-msgid "Mon"
+msgid "February"
 msgstr ""
 
 #: src/libs/format.rs:186
-msgid "Tue"
+msgid "March"
 msgstr ""
 
 #: src/libs/format.rs:187
-msgid "Wed"
-msgstr ""
-
-#: src/libs/format.rs:188
-msgid "Thu"
+msgid "April"
 msgstr ""
 
 #: src/libs/format.rs:189
-msgid "Fri"
+msgctxt "full month name"
+msgid "May"
 msgstr ""
 
 #: src/libs/format.rs:190
-msgid "Sat"
+msgid "June"
 msgstr ""
 
 #: src/libs/format.rs:191
+msgid "July"
+msgstr ""
+
+#: src/libs/format.rs:192
+msgid "August"
+msgstr ""
+
+#: src/libs/format.rs:193
+msgid "September"
+msgstr ""
+
+#: src/libs/format.rs:194
+msgid "October"
+msgstr ""
+
+#: src/libs/format.rs:195
+msgid "November"
+msgstr ""
+
+#: src/libs/format.rs:196
+msgid "December"
+msgstr ""
+
+#: src/libs/format.rs:204
+msgid "Mon"
+msgstr ""
+
+#: src/libs/format.rs:205
+msgid "Tue"
+msgstr ""
+
+#: src/libs/format.rs:206
+msgid "Wed"
+msgstr ""
+
+#: src/libs/format.rs:207
+msgid "Thu"
+msgstr ""
+
+#: src/libs/format.rs:208
+msgid "Fri"
+msgstr ""
+
+#: src/libs/format.rs:209
+msgid "Sat"
+msgstr ""
+
+#: src/libs/format.rs:210
 msgid "Sun"
 msgstr ""
 

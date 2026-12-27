@@ -1,4 +1,4 @@
-use gettextrs::{gettext, ngettext};
+use gettextrs::{gettext, ngettext, pgettext};
 use relm4::gtk::glib;
 
 /// "1 member", "1,234 members".
@@ -179,8 +179,27 @@ fn month_abbreviation(month: i32) -> String {
     }
 }
 
+pub fn month_name(month: i32) -> String {
+    match month {
+        1 => gettext("January"),
+        2 => gettext("February"),
+        3 => gettext("March"),
+        4 => gettext("April"),
+        // The abbreviation of May is the same word.
+        5 => pgettext("full month name", "May"),
+        6 => gettext("June"),
+        7 => gettext("July"),
+        8 => gettext("August"),
+        9 => gettext("September"),
+        10 => gettext("October"),
+        11 => gettext("November"),
+        12 => gettext("December"),
+        _ => String::new(),
+    }
+}
+
 /// `day_of_week` counts from Monday as 1.
-fn weekday_abbreviation(day_of_week: i32) -> String {
+pub fn weekday_abbreviation(day_of_week: i32) -> String {
     match day_of_week {
         1 => gettext("Mon"),
         2 => gettext("Tue"),

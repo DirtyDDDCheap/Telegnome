@@ -1,32 +1,41 @@
+mod request;
 mod row;
+mod sender_picker;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
+use relm4::gtk::{gdk, glib};
 use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
-use tdlib_rs::enums::FoundChatMessages;
-use tdlib_rs::functions;
+use tdlib_rs::enums::MessageSender;
 use tdlib_rs::types::Message;
 
+use crate::components::filter_button::FilterButton;
+use crate::components::range_calendar::RangeCalendar;
+use crate::libs::day_range::DayRange;
 use crate::libs::format;
-use crate::libs::tdlib;
 use crate::modules::message_body;
-use crate::modules::store::SharedStore;
+use crate::modules::store::{SharedStore, is_group};
+use request::Search;
 use row::SearchResultRow;
-
-const SEARCH_LIMIT: i32 = 50;
+use sender_picker::SenderPicker;
 
 pub struct ChatSearch {
     store: SharedStore,
     chat_id: Option<i64>,
     is_active: bool,
-    query: String,
+    search: Search,
     /// Goes up with every search: older answers are dropped.
     run: u32,
     /// Where the next page starts; `None` while it loads and after the last one.
     next_from: Option<i64>,
     results: TypedListView<SearchResultRow, gtk::SingleSelection>,
     no_results: adw::StatusPage,
+    from: FilterButton,
+    senders: SenderPicker,
+    dates: FilterButton,
+    calendar: RangeCalendar,
+    go_to_day: gtk::Button,
 }
 
 pub struct ChatSearchInit {
@@ -43,6 +52,12 @@ pub enum ChatSearchMsg {
     Focus,
     BarChanged(bool),
     Search(String),
+    From(Option<MessageSender>),
+    Days(Option<DayRange>),
+    /// Backspace in the empty field takes the last filter away.
+    RemoveFilter,
+    /// Show the picked day in the chat instead of searching in it.
+    GoToDay,
     /// The results reached their end: the next page, if any.
     LoadMore,
     ResultSelected,
@@ -65,7 +80,11 @@ pub enum ChatSearchCmd {
         messages: Vec<Message>,
         next_from: i64,
     },
-    Failed(String),
+    Day(Result<Option<i64>, String>),
+    Failed {
+        run: u32,
+        error: String,
+    },
 }
 
 #[relm4::component(pub)]
@@ -84,13 +103,33 @@ impl Component for ChatSearch {
             },
 
             #[wrap(Some)]
-            #[name = "entry"]
-            set_child = &gtk::SearchEntry {
-                set_placeholder_text: Some(&gettext("Search messages")),
-                set_hexpand: true,
-                connect_search_changed[sender] => move |entry| {
-                    sender.input(ChatSearchMsg::Search(entry.text().into()));
+            set_child = &gtk::Box {
+                set_spacing: 4,
+
+                #[name = "entry"]
+                gtk::SearchEntry {
+                    add_css_class: "in-card",
+                    set_placeholder_text: Some(&gettext("Search messages")),
+                    set_hexpand: true,
+                    connect_search_changed[sender] => move |entry| {
+                        sender.input(ChatSearchMsg::Search(entry.text().into()));
+                    },
+                    add_controller = gtk::EventControllerKey {
+                        set_propagation_phase: gtk::PropagationPhase::Capture,
+                        connect_key_pressed[sender] => move |keys, key, _, _| {
+                            let entry = keys.widget().and_downcast::<gtk::SearchEntry>();
+                            if key == gdk::Key::BackSpace
+                                && entry.is_some_and(|entry| entry.text().is_empty())
+                            {
+                                sender.input(ChatSearchMsg::RemoveFilter);
+                            }
+                            glib::Propagation::Proceed
+                        },
+                    },
                 },
+
+                append: &model.from.root,
+                append: &model.dates.root,
             },
         }
     }
@@ -134,16 +173,52 @@ impl Component for ChatSearch {
         page.add_overlay(&no_results);
         init.results_page.append(&page);
 
+        let input = sender.input_sender().clone();
+        let senders = SenderPicker::new(init.store.clone(), move |member| {
+            input.emit(ChatSearchMsg::From(Some(member)));
+        });
+        let input = sender.input_sender().clone();
+        let from = FilterButton::new(
+            "ggram-person-symbolic",
+            &gettext("Search by Member"),
+            &senders.popover,
+            move || input.emit(ChatSearchMsg::From(None)),
+        );
+        let input = sender.input_sender().clone();
+        let calendar = RangeCalendar::new(move |days| {
+            input.emit(ChatSearchMsg::Days(Some(days)));
+        });
+        let go_to_day = gtk::Button::builder()
+            .label(gettext("Show Day in Chat"))
+            .css_classes(["preset", "suggested-action"])
+            .build();
+        let input = sender.input_sender().clone();
+        go_to_day.connect_clicked(move |_| input.emit(ChatSearchMsg::GoToDay));
+        calendar.root.append(&go_to_day);
+        let input = sender.input_sender().clone();
+        let dates = FilterButton::new(
+            "ggram-calendar-symbolic",
+            &gettext("Search by Date"),
+            &gtk::Popover::builder().child(&calendar.root).build(),
+            move || input.emit(ChatSearchMsg::Days(None)),
+        );
+
         let model = ChatSearch {
             store: init.store,
             chat_id: None,
             is_active: false,
-            query: String::new(),
+            search: Search::default(),
             run: 0,
             next_from: None,
             results,
             no_results,
+            from,
+            senders,
+            dates,
+            calendar,
+            go_to_day,
         };
+        model.show_filters();
         let widgets = view_output!();
         root.connect_entry(&widgets.entry);
 
@@ -158,7 +233,13 @@ impl Component for ChatSearch {
         _root: &Self::Root,
     ) {
         match msg {
-            ChatSearchMsg::Open(chat_id) => self.chat_id = Some(chat_id),
+            ChatSearchMsg::Open(chat_id) => {
+                self.chat_id = Some(chat_id);
+                self.senders.set_chat(chat_id);
+                let store = self.store.borrow();
+                let chat = store.chats.get(&chat_id);
+                self.from.root.set_visible(chat.is_some_and(is_group));
+            }
             ChatSearchMsg::Activate(is_active) => {
                 self.is_active = is_active;
                 if !is_active {
@@ -186,15 +267,58 @@ impl Component for ChatSearch {
                     let _ = sender.output(ChatSearchOutput::Closed);
                 }
             }
-            ChatSearchMsg::Search(query) => self.search(query, &sender),
+            ChatSearchMsg::Search(query) => {
+                let asked = self.from.root.is_visible().then(|| without_from(&query));
+                if let Some(rest) = asked.flatten() {
+                    // The change comes back here as the next search.
+                    widgets.entry.set_text(rest);
+                    self.from.open();
+                    return;
+                }
+                self.search.query = query;
+                self.run(&sender);
+            }
+            ChatSearchMsg::From(member) => {
+                self.search.sender = member;
+                self.from.close();
+                widgets.entry.grab_focus();
+                self.show_filters();
+                self.run(&sender);
+            }
+            ChatSearchMsg::Days(days) => {
+                if days.is_none() {
+                    self.calendar.show(None);
+                    widgets.entry.grab_focus();
+                }
+                self.search.days = days;
+                self.show_filters();
+                self.run(&sender);
+            }
+            ChatSearchMsg::RemoveFilter => {
+                if self.search.days.is_some() {
+                    sender.input(ChatSearchMsg::Days(None));
+                } else if self.search.sender.is_some() {
+                    sender.input(ChatSearchMsg::From(None));
+                }
+            }
+            ChatSearchMsg::GoToDay => {
+                self.dates.close();
+                if let (Some(chat_id), Some(days)) = (self.chat_id, self.search.days.clone()) {
+                    sender.oneshot_command(async move {
+                        let found = request::first_message_of(chat_id, &days).await;
+                        ChatSearchCmd::Day(found.map_err(|error| error.to_string()))
+                    });
+                }
+            }
             ChatSearchMsg::ResultSelected => self.pick_result(&*widgets, &sender),
         }
 
         self.update_view(widgets, sender);
     }
 
-    fn update_cmd(
+    fn update_cmd_with_view(
         &mut self,
+        widgets: &mut Self::Widgets,
         cmd: ChatSearchCmd,
         sender: ComponentSender<Self>,
         _root: &Self::Root,
@@ -211,15 +335,36 @@ impl Component for ChatSearch {
                     self.next_from = (next_from != 0).then_some(next_from);
                 }
             }
-            ChatSearchCmd::Failed(error) => {
+            ChatSearchCmd::Day(Ok(Some(message_id))) => {
+                self.leave(widgets, &sender);
+                let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
+            }
+            ChatSearchCmd::Day(Ok(None)) => {
+                let text = gettext("There are no messages from that day");
+                let _ = sender.output(ChatSearchOutput::Toast(text));
+            }
+            ChatSearchCmd::Failed { run, error } => {
+                if self.run == run {
+                    let _ = sender.output(ChatSearchOutput::Toast(error));
+                }
+            }
+            ChatSearchCmd::Day(Err(error)) => {
                 let _ = sender.output(ChatSearchOutput::Toast(error));
             }
         }
+        self.update_view(widgets, sender);
     }
 }
 
 impl ChatSearch {
     fn clear(&mut self, sender: &ComponentSender<Self>) {
+        self.search = Search::default();
+        self.calendar.show(None);
+        self.show_filters();
+        self.clear_results(sender);
+    }
+
+    fn clear_results(&mut self, sender: &ComponentSender<Self>) {
         self.run += 1;
         self.next_from = None;
         self.results.clear();
@@ -227,15 +372,23 @@ impl ChatSearch {
         let _ = sender.output(ChatSearchOutput::HasResults(false));
     }
 
-    fn search(&mut self, query: String, sender: &ComponentSender<Self>) {
-        if query.trim().is_empty() {
-            self.clear(sender);
+    fn show_filters(&self) {
+        let store = self.store.borrow();
+        let name = self.search.sender.as_ref().map(|s| store.sender_name(s));
+        self.from.show(name.as_deref());
+        let days = self.search.days.as_ref().map(DayRange::label);
+        self.dates.show(days.as_deref());
+        self.go_to_day.set_visible(days.is_some());
+    }
+
+    fn run(&mut self, sender: &ComponentSender<Self>) {
+        if self.search.is_empty() {
+            self.clear_results(sender);
             return;
         }
 
         self.run += 1;
         self.next_from = None;
-        self.query = query;
         self.request(0, sender);
     }
 
@@ -244,28 +397,19 @@ impl ChatSearch {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        let (run, query) = (self.run, self.query.clone());
+        let (run, search) = (self.run, self.search.clone());
         sender.oneshot_command(async move {
-            let result = functions::search_chat_messages(
-                chat_id,
-                None,
-                query,
-                None,
-                from,
-                0,
-                SEARCH_LIMIT,
-                None,
-                tdlib::client_id(),
-            )
-            .await;
-            match result {
-                Ok(FoundChatMessages::FoundChatMessages(found)) => ChatSearchCmd::Found {
+            match search.page(chat_id, from).await {
+                Ok((messages, next_from)) => ChatSearchCmd::Found {
                     run,
                     is_first: from == 0,
-                    messages: found.messages,
-                    next_from: found.next_from_message_id,
+                    messages,
+                    next_from,
                 },
-                Err(error) => ChatSearchCmd::Failed(error.message),
+                Err(error) => ChatSearchCmd::Failed {
+                    run,
+                    error: error.to_string(),
+                },
             }
         });
     }
@@ -305,9 +449,23 @@ impl ChatSearch {
             return;
         };
 
+        self.leave(widgets, sender);
+        let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
+    }
+
+    fn leave(&mut self, widgets: &ChatSearchWidgets, sender: &ComponentSender<Self>) {
         self.is_active = false;
         widgets.entry.set_text("");
         self.clear(sender);
-        let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
     }
+}
+
+/// The text before a typed "from:", which asks for the members as on macOS.
+fn without_from(query: &str) -> Option<&str> {
+    let typed = query.trim_end();
+    [gettext("from:").as_str(), "from:"]
+        .into_iter()
+        .find_map(|word| typed.strip_suffix(word))
+        .filter(|rest| rest.is_empty() || rest.ends_with(' '))
+        .map(str::trim_end)
 }

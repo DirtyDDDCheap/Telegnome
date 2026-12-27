@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 00:56+0000\n"
+"POT-Creation-Date: 2026-12-27 01:25+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -38,7 +38,7 @@ msgstr "Вийти з акаунта"
 msgid "Quick Search"
 msgstr "Швидкий пошук"
 
-#: src/app/mod.rs:87 src/features/sidebar/global_search/mod.rs:395
+#: src/app/mod.rs:87 src/features/sidebar/global_search/mod.rs:437
 msgid "Global Search"
 msgstr "Глобальний пошук"
 
@@ -106,8 +106,8 @@ msgid "General"
 msgstr "Загальні"
 
 #: src/app/mod.rs:823 src/features/settings/privacy/mod.rs:62
-#: src/features/sidebar/global_search/mod.rs:75
-#: src/features/sidebar/global_search/mod.rs:394
+#: src/features/sidebar/global_search/mod.rs:82
+#: src/features/sidebar/global_search/mod.rs:436
 #: src/features/sidebar/mod.rs:153 src/features/sidebar/mod.rs:155
 #: src/features/sidebar/nav.rs:29
 msgid "Chats"
@@ -608,6 +608,11 @@ msgstr "Пропорції"
 msgid "Crop Photo"
 msgstr "Обрізати фото"
 
+#: src/components/filter_button.rs:40
+#: src/features/sidebar/global_search/mod.rs:216
+msgid "Clear"
+msgstr "Очистити"
+
 #: src/components/link_card.rs:304 src/features/instant_view/mod.rs:31
 #: src/features/instant_view/mod.rs:95 src/features/instant_view/mod.rs:104
 msgid "Instant View"
@@ -729,6 +734,38 @@ msgstr "Автор: {author} • {date}"
 #: src/components/page/mod.rs:673
 msgid "Show Less"
 msgstr "Показати менше"
+
+#: src/components/range_calendar.rs:47
+msgid "Previous Month"
+msgstr "Попередній місяць"
+
+#: src/components/range_calendar.rs:48
+msgid "Next Month"
+msgstr "Наступний місяць"
+
+#: src/components/range_calendar.rs:49
+msgid "Previous Year"
+msgstr "Попередній рік"
+
+#: src/components/range_calendar.rs:50
+msgid "Next Year"
+msgstr "Наступний рік"
+
+#: src/components/range_calendar.rs:136 src/libs/format.rs:99
+msgid "Today"
+msgstr "Сьогодні"
+
+#: src/components/range_calendar.rs:137 src/libs/format.rs:102
+msgid "Yesterday"
+msgstr "Вчора"
+
+#: src/components/range_calendar.rs:138
+msgid "Last 7 Days"
+msgstr "Останні 7 днів"
+
+#: src/components/range_calendar.rs:139
+msgid "Last 30 Days"
+msgstr "Останні 30 днів"
 
 #: src/features/article/cell.rs:84
 msgid "Apply"
@@ -1181,19 +1218,49 @@ msgstr "На це повідомлення не можна відповісти 
 msgid "Reply In"
 msgstr "Відповісти в"
 
-#: src/features/chat/message_search/mod.rs:89
+#: src/features/chat/message_search/mod.rs:111
 msgid "Search messages"
 msgstr "Пошук повідомлень"
 
-#: src/features/chat/message_search/mod.rs:113
-#: src/features/sidebar/global_search/mod.rs:234
+#: src/features/chat/message_search/mod.rs:151
+#: src/features/chat/message_search/sender_picker.rs:145
+#: src/features/sidebar/global_search/mod.rs:248
 msgid "No Results Found"
 msgstr "Нічого не знайдено"
 
-#: src/features/chat/message_search/mod.rs:114
-#: src/features/sidebar/global_search/mod.rs:235
+#: src/features/chat/message_search/mod.rs:152
+#: src/features/sidebar/global_search/mod.rs:249
 msgid "Try a different search"
 msgstr "Спробуйте інший запит"
+
+#: src/features/chat/message_search/mod.rs:182
+msgid "Search by Member"
+msgstr "Пошук за учасником"
+
+#: src/features/chat/message_search/mod.rs:191
+msgid "Show Day in Chat"
+msgstr "Показати день у чаті"
+
+#: src/features/chat/message_search/mod.rs:200
+#: src/features/sidebar/global_search/mod.rs:297
+msgid "Search by Date"
+msgstr "Пошук за датою"
+
+#: src/features/chat/message_search/mod.rs:342
+msgid "There are no messages from that day"
+msgstr "За цей день немає повідомлень"
+
+#: src/features/chat/message_search/mod.rs:465
+msgid "from:"
+msgstr "від:"
+
+#: src/features/chat/message_search/sender_picker.rs:38
+msgid "Search members"
+msgstr "Пошук учасників"
+
+#: src/features/chat/message_search/sender_picker.rs:128
+msgid "Loading…"
+msgstr "Завантаження…"
 
 #: src/features/chat/mod.rs:226
 msgid "No Chat Selected"
@@ -1339,7 +1406,7 @@ msgstr "Групи"
 
 #: src/features/folder_editor/draft.rs:37
 #: src/features/settings/notifications.rs:19
-#: src/features/sidebar/global_search/mod.rs:387
+#: src/features/sidebar/global_search/mod.rs:429
 msgid "Channels"
 msgstr "Канали"
 
@@ -1554,7 +1621,7 @@ msgid "Set as Main Photo"
 msgstr "Зробити основним"
 
 #: src/features/media/viewer.rs:127 src/features/profile/shared_media.rs:60
-#: src/features/sidebar/global_search/mod.rs:77
+#: src/features/sidebar/global_search/mod.rs:84
 msgid "Media"
 msgstr "Медіа"
 
@@ -1584,7 +1651,7 @@ msgid "Panel width"
 msgstr "Ширина панелі"
 
 #: src/features/picker/load.rs:33 src/features/picker/mod.rs:346
-#: src/features/sidebar/global_search/mod.rs:415
+#: src/features/sidebar/global_search/mod.rs:457
 #: src/features/sidebar/quick_switcher.rs:130
 msgid "Recent"
 msgstr "Недавні"
@@ -1601,7 +1668,7 @@ msgstr "Результати"
 msgid "Stickers"
 msgstr "Наліпки"
 
-#: src/features/picker/mod.rs:90 src/features/sidebar/global_search/mod.rs:82
+#: src/features/picker/mod.rs:90 src/features/sidebar/global_search/mod.rs:89
 msgid "GIFs"
 msgstr "GIF"
 
@@ -1893,22 +1960,22 @@ msgid "Copied to clipboard"
 msgstr "Скопійовано в буфер обміну"
 
 #: src/features/profile/shared_media.rs:61
-#: src/features/sidebar/global_search/mod.rs:79
+#: src/features/sidebar/global_search/mod.rs:86
 msgid "Files"
 msgstr "Файли"
 
 #: src/features/profile/shared_media.rs:62
-#: src/features/sidebar/global_search/mod.rs:78
+#: src/features/sidebar/global_search/mod.rs:85
 msgid "Links"
 msgstr "Посилання"
 
 #: src/features/profile/shared_media.rs:63
-#: src/features/sidebar/global_search/mod.rs:80
+#: src/features/sidebar/global_search/mod.rs:87
 msgid "Music"
 msgstr "Музика"
 
 #: src/features/profile/shared_media.rs:64
-#: src/features/sidebar/global_search/mod.rs:81
+#: src/features/sidebar/global_search/mod.rs:88
 msgid "Voice"
 msgstr "Голосові"
 
@@ -2064,7 +2131,7 @@ msgstr ""
 "змінити порядок, перетягніть папку або натисніть Alt зі стрілкою."
 
 #: src/features/settings/folders.rs:133 src/features/sidebar/folders/mod.rs:20
-#: src/features/sidebar/global_search/mod.rs:377
+#: src/features/sidebar/global_search/mod.rs:419
 msgid "All Chats"
 msgstr "Усі"
 
@@ -2085,7 +2152,7 @@ msgid "Chat Folders"
 msgstr "Папки чатів"
 
 #: src/features/settings/notifications.rs:16
-#: src/features/sidebar/global_search/mod.rs:379
+#: src/features/sidebar/global_search/mod.rs:421
 msgid "Private Chats"
 msgstr "Особисті"
 
@@ -2414,28 +2481,24 @@ msgstr "Ніхто"
 msgid "Draft"
 msgstr "Чернетка"
 
-#: src/features/sidebar/global_search/mod.rs:76
+#: src/features/sidebar/global_search/mod.rs:83
 msgid "Messages"
 msgstr "Повідомлення"
 
-#: src/features/sidebar/global_search/mod.rs:190
+#: src/features/sidebar/global_search/mod.rs:198
 msgid "Where to Search"
 msgstr "Де шукати"
 
-#: src/features/sidebar/global_search/mod.rs:202
-msgid "Clear"
-msgstr "Очистити"
-
-#: src/features/sidebar/global_search/mod.rs:383
+#: src/features/sidebar/global_search/mod.rs:425
 msgid "Group Chats"
 msgstr "Групи"
 
-#: src/features/sidebar/global_search/mod.rs:421
+#: src/features/sidebar/global_search/mod.rs:463
 #, rust-format
 msgid "Chats · {count}"
 msgstr "Чати · {count}"
 
-#: src/features/sidebar/global_search/mod.rs:423
+#: src/features/sidebar/global_search/mod.rs:465
 #, rust-format
 msgid "Messages · {count}"
 msgstr "Повідомлення · {count}"
@@ -2469,7 +2532,9 @@ msgstr "Налашт."
 msgid ""
 "<b>Tab</b> or <b>↑ ↓</b> to navigate, <b>⏎</b> to select, <b>Esc</b> to "
 "dismiss"
-msgstr "<b>Tab</b> або <b>↑ ↓</b> — навігація, <b>⏎</b> — вибрати\n<b>Esc</b> — скасувати"
+msgstr ""
+"<b>Tab</b> або <b>↑ ↓</b> — навігація, <b>⏎</b> — вибрати\n"
+"<b>Esc</b> — скасувати"
 
 #: src/features/sidebar/quick_switcher.rs:131
 msgid "Popular"
@@ -2557,14 +2622,6 @@ msgstr[0] "{count} коментар"
 msgstr[1] "{count} коментарі"
 msgstr[2] "{count} коментарів"
 
-#: src/libs/format.rs:99
-msgid "Today"
-msgstr "Сьогодні"
-
-#: src/libs/format.rs:102
-msgid "Yesterday"
-msgstr "Вчора"
-
 #: src/libs/format.rs:146
 msgid "at %H:%M"
 msgstr "о %H:%M"
@@ -2617,31 +2674,80 @@ msgstr "лис"
 msgid "Dec"
 msgstr "груд"
 
+#: src/libs/format.rs:184
+msgid "January"
+msgstr "Січень"
+
 #: src/libs/format.rs:185
+msgid "February"
+msgstr "Лютий"
+
+#: src/libs/format.rs:186
+msgid "March"
+msgstr "Березень"
+
+#: src/libs/format.rs:187
+msgid "April"
+msgstr "Квітень"
+
+#: src/libs/format.rs:189
+msgctxt "full month name"
+msgid "May"
+msgstr "Травень"
+
+#: src/libs/format.rs:190
+msgid "June"
+msgstr "Червень"
+
+#: src/libs/format.rs:191
+msgid "July"
+msgstr "Липень"
+
+#: src/libs/format.rs:192
+msgid "August"
+msgstr "Серпень"
+
+#: src/libs/format.rs:193
+msgid "September"
+msgstr "Вересень"
+
+#: src/libs/format.rs:194
+msgid "October"
+msgstr "Жовтень"
+
+#: src/libs/format.rs:195
+msgid "November"
+msgstr "Листопад"
+
+#: src/libs/format.rs:196
+msgid "December"
+msgstr "Грудень"
+
+#: src/libs/format.rs:204
 msgid "Mon"
 msgstr "Пн"
 
-#: src/libs/format.rs:186
+#: src/libs/format.rs:205
 msgid "Tue"
 msgstr "Вт"
 
-#: src/libs/format.rs:187
+#: src/libs/format.rs:206
 msgid "Wed"
 msgstr "Ср"
 
-#: src/libs/format.rs:188
+#: src/libs/format.rs:207
 msgid "Thu"
 msgstr "Чт"
 
-#: src/libs/format.rs:189
+#: src/libs/format.rs:208
 msgid "Fri"
 msgstr "Пт"
 
-#: src/libs/format.rs:190
+#: src/libs/format.rs:209
 msgid "Sat"
 msgstr "Сб"
 
-#: src/libs/format.rs:191
+#: src/libs/format.rs:210
 msgid "Sun"
 msgstr "Нд"
 

@@ -10,11 +10,13 @@
     <file alias="ggram-chats-filled-symbolic.svg">icons/ggram-chats-filled-symbolic.svg</file>
     <file alias="ggram-chats-symbolic.svg">icons/ggram-chats-symbolic.svg</file>
     <file alias="ggram-check-symbolic.svg">icons/ggram-check-symbolic.svg</file>
+    <file alias="ggram-clear-symbolic.svg">icons/ggram-clear-symbolic.svg</file>
     <file alias="ggram-clock-symbolic.svg">icons/ggram-clock-symbolic.svg</file>
     <file alias="ggram-close-symbolic.svg">icons/ggram-close-symbolic.svg</file>
     <file alias="ggram-compose-symbolic.svg">icons/ggram-compose-symbolic.svg</file>
     <file alias="ggram-bubble-tail-out-symbolic.svg">icons/ggram-bubble-tail-out-symbolic.svg</file>
     <file alias="ggram-bubble-tail-symbolic.svg">icons/ggram-bubble-tail-symbolic.svg</file>
+    <file alias="ggram-calendar-symbolic.svg">icons/ggram-calendar-symbolic.svg</file>
     <file alias="ggram-bell-symbolic.svg">icons/ggram-bell-symbolic.svg</file>
     <file alias="ggram-device-symbolic.svg">icons/ggram-device-symbolic.svg</file>
     <file alias="ggram-calls-filled-symbolic.svg">icons/ggram-calls-filled-symbolic.svg</file>
@@ -37,6 +39,8 @@
     <file alias="ggram-globe-symbolic.svg">icons/ggram-globe-symbolic.svg</file>
     <file alias="ggram-info-symbolic.svg">icons/ggram-info-symbolic.svg</file>
     <file alias="ggram-instant-view-symbolic.svg">icons/ggram-instant-view-symbolic.svg</file>
+    <file alias="ggram-keyboard-symbolic.svg">icons/ggram-keyboard-symbolic.svg</file>
+    <file alias="ggram-leave-symbolic.svg">icons/ggram-leave-symbolic.svg</file>
     <file alias="ggram-lock-symbolic.svg">icons/ggram-lock-symbolic.svg</file>
     <file alias="ggram-menu-symbolic.svg">icons/ggram-menu-symbolic.svg</file>
     <file alias="ggram-mic-symbolic.svg">icons/ggram-mic-symbolic.svg</file>

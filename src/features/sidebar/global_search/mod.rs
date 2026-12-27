@@ -14,6 +14,9 @@ use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
 use crate::components::chat_tile::skeleton_rows;
+use crate::components::filter_button::FilterButton;
+use crate::components::range_calendar::RangeCalendar;
+use crate::libs::day_range::DayRange;
 use crate::libs::tdlib;
 use crate::libs::tdlib::call;
 use crate::modules::store::SharedStore;
@@ -34,6 +37,10 @@ pub struct GlobalSearch {
     tab: SearchTab,
     /// The kind of chats whose messages are searched.
     chat_type: Option<SearchMessagesChatTypeFilter>,
+    /// When the messages were sent.
+    days: Option<DayRange>,
+    dates: FilterButton,
+    calendar: RangeCalendar,
     answers: Answers,
     /// Chats found before, shown while nothing is typed.
     recent: Vec<i64>,
@@ -109,6 +116,7 @@ pub enum GlobalSearchMsg {
     SetTab(SearchTab),
     /// The position in the list of chat types.
     SetChatType(u32),
+    SetDays(Option<DayRange>),
     /// The search was opened: load what it found before.
     LoadRecent,
     Recent(Vec<i64>),
@@ -195,6 +203,12 @@ impl SimpleComponent for GlobalSearch {
                     },
                 },
 
+                #[local_ref]
+                dates_root -> gtk::Box {
+                    #[watch]
+                    set_visible: model.searches_messages(),
+                },
+
                 gtk::Button {
                     add_css_class: "flat",
                     add_css_class: "search-clear",
@@ -273,6 +287,18 @@ impl SimpleComponent for GlobalSearch {
         let entries = Entries::default();
         row::set_headers(&results, &entries, section_title);
 
+        let input = sender.input_sender().clone();
+        let calendar = RangeCalendar::new(move |days| {
+            input.emit(GlobalSearchMsg::SetDays(Some(days)));
+        });
+        let input = sender.input_sender().clone();
+        let dates = FilterButton::new(
+            "ggram-calendar-symbolic",
+            &gettext("Search by Date"),
+            &gtk::Popover::builder().child(&calendar.root).build(),
+            move || input.emit(GlobalSearchMsg::SetDays(None)),
+        );
+
         let model = GlobalSearch {
             store,
             list: ChatList::Main,
@@ -281,6 +307,9 @@ impl SimpleComponent for GlobalSearch {
             pending: 0,
             tab: SearchTab::Chats,
             chat_type: None,
+            days: None,
+            dates,
+            calendar,
             answers: Answers::default(),
             recent: Vec::new(),
             hits: Vec::new(),
@@ -290,6 +319,7 @@ impl SimpleComponent for GlobalSearch {
         };
         let chat_types = CHAT_TYPES.map(|(label, _)| label());
         let chat_types = chat_types.each_ref().map(String::as_str);
+        let dates_root = &model.dates.root;
         let widgets = view_output!();
 
         ComponentParts { model, widgets }
@@ -297,12 +327,24 @@ impl SimpleComponent for GlobalSearch {
 
     fn update(&mut self, msg: GlobalSearchMsg, sender: ComponentSender<Self>) {
         match msg {
+            GlobalSearchMsg::SetDays(days) => {
+                if days.is_none() {
+                    self.calendar.show(None);
+                }
+                let label = days.as_ref().map(DayRange::label);
+                self.dates.show(label.as_deref());
+                self.days = days;
+                self.search_again(&sender);
+            }
             GlobalSearchMsg::Query(text) => self.search(text.trim().to_owned(), &sender),
             GlobalSearchMsg::ShowList(list) => self.list = list,
             GlobalSearchMsg::Clear => {
                 self.reset();
                 self.query.clear();
                 self.recent.clear();
+                self.days = None;
+                self.calendar.show(None);
+                self.dates.show(None);
             }
             GlobalSearchMsg::Activate => self.open_result(0, &sender),
             GlobalSearchMsg::FocusFirst => {
@@ -507,6 +549,10 @@ impl GlobalSearch {
         let query = self.query.clone();
         let offset = self.next_offset.clone();
         let chat_type = self.chat_type.clone();
+        let (min_date, max_date) = self
+            .days
+            .as_ref()
+            .map_or((0, 0), |days| (days.start(), days.end()));
         let sender = sender.clone();
         relm4::spawn_local(async move {
             let found = call(functions::search_messages(
@@ -516,8 +562,8 @@ impl GlobalSearch {
                 SEARCH_LIMIT,
                 Some(filter),
                 chat_type,
-                0,
-                0,
+                min_date,
+                max_date,
                 tdlib::client_id(),
             ))
             .await;
