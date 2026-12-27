@@ -8,6 +8,16 @@
   background: none;
 }
 
+/* The highlight of a row ends where the tabs do. */
+.profile-page listview.navigation-sidebar {
+  padding: 0 12px 6px;
+}
+
+.profile-page listview.navigation-sidebar > row {
+  margin: 0;
+  border-radius: 9px;
+}
+
 button.profile-badge {
   min-width: 24px;
   min-height: 24px;
@@ -17,4 +27,14 @@ button.profile-badge {
 /* A row of the edit dialog. */
 .description-text {
   background: none;
+}
+
+/* An icon above its label: three of them fit a narrow window in every language. */
+button.stacked-action {
+  padding: 8px 6px;
+}
+
+button.stacked-action label {
+  font-size: 12px;
+  line-height: 16px;
 }

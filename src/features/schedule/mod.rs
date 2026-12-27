@@ -27,10 +27,29 @@ const PERIODS: [i32; 8] = [
 const HEAD_START: i32 = 10 * 60;
 const ROUND_TO: i32 = 5 * 60;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Purpose {
+    #[default]
+    Message,
+    /// A message in Saved Messages.
+    Reminder,
+    /// The end of an invite link.
+    Expiry,
+}
+
+impl Purpose {
+    pub fn of_message(is_reminder: bool) -> Self {
+        if is_reminder {
+            Self::Reminder
+        } else {
+            Self::Message
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Question {
-    /// In Saved Messages.
-    pub is_reminder: bool,
+    pub purpose: Purpose,
     /// The other person's online status is known.
     pub can_wait_online: bool,
     /// What a scheduled message has now.
@@ -46,6 +65,7 @@ struct Form {
     is_pm: gtk::ToggleButton,
     repeat: adw::ComboRow,
     send: glib::WeakRef<gtk::Button>,
+    purpose: Purpose,
 }
 
 pub fn present(
@@ -57,7 +77,8 @@ pub fn present(
     relm4::spawn_local(async move {
         // Telegram repeats messages only for Premium accounts. Asked first: a dialog doesn't
         // grow for a row that appears later.
-        let can_repeat = tdlib::option_bool("is_premium").await == Some(true);
+        let can_repeat = question.purpose != Purpose::Expiry
+            && tdlib::option_bool("is_premium").await == Some(true);
         show(&parent, &question, can_repeat, on_pick);
     });
 }
@@ -78,16 +99,16 @@ fn show(
         return;
     };
 
-    let title = if question.is_reminder {
-        gettext("Set a Reminder")
-    } else {
-        gettext("Schedule Message")
+    let title = match question.purpose {
+        Purpose::Message => gettext("Schedule Message"),
+        Purpose::Reminder => gettext("Set a Reminder"),
+        Purpose::Expiry => gettext("Expiry Date"),
     };
     let send = gtk::Button::builder()
         .css_classes(["pill", "suggested-action"])
         .halign(gtk::Align::Center)
         .build();
-    let form = Rc::new(Form::new(&start, period, &send));
+    let form = Rc::new(Form::new(&start, period, &send, question.purpose));
     form.repeat.set_visible(can_repeat || period != 0);
 
     let time = gtk::Box::builder()
@@ -172,7 +193,7 @@ fn close(dialog: &glib::WeakRef<adw::Dialog>) {
 }
 
 impl Form {
-    fn new(start: &glib::DateTime, period: i32, send: &gtk::Button) -> Self {
+    fn new(start: &glib::DateTime, period: i32, send: &gtk::Button, purpose: Purpose) -> Self {
         let calendar = gtk::Calendar::new();
         calendar.set_date(start);
         let titles = period_titles();
@@ -205,6 +226,7 @@ impl Form {
             is_pm,
             repeat,
             send: send.downgrade(),
+            purpose,
         }
     }
 
@@ -262,6 +284,7 @@ impl Form {
         let date = self.date();
         send.set_sensitive(date.is_some());
         send.set_label(&match date {
+            Some(_) if self.purpose == Purpose::Expiry => gettext("Set"),
             Some(date) => send_label(date),
             None => gettext("This time has passed"),
         });

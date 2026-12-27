@@ -192,6 +192,8 @@ pub enum HistoryMsg {
     OpenComments(i64),
     /// A click on the sender's name or photo: their profile.
     OpenSender(i64),
+    /// A user, or a chat that writes like one.
+    OpenPerson(MessageSender),
     /// The button on a contact message.
     OpenContact(i64),
     OpenPlace(i64),
@@ -686,6 +688,7 @@ impl Component for MessageHistory {
                 }
             }
             HistoryMsg::OpenSender(message_id) => self.open_sender(message_id, &sender),
+            HistoryMsg::OpenPerson(person) => self.show_person(person, &sender),
             HistoryMsg::ShowProfile(Ok(chat_id)) => self.show_profile(chat_id, &sender),
             HistoryMsg::ShowChat(Ok(chat_id)) => {
                 let _ = sender.output(HistoryOutput::Visit(chat_id));

@@ -9,6 +9,7 @@ pub mod keyboard_layout;
 pub mod keyring;
 pub mod lottie;
 pub mod paths;
+pub mod qr;
 pub mod recorder;
 pub mod sound;
 pub mod tdlib;

@@ -17,6 +17,8 @@ use crate::components::media_drag::{self, DropCard};
 use crate::components::message_bubble::text_selection;
 use crate::components::widgets::close_only_layout;
 use crate::features::forward::Forward;
+use crate::features::invites::{self, bar::RequestBar};
+use crate::features::members::{self, Group};
 use crate::features::picker::dock::Dock;
 use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
@@ -48,6 +50,7 @@ const PINNED_SHOWN_CLASS: &str = "pinned-shown";
 const SEARCH_SHOWN_CLASS: &str = "search-shown";
 /// The same for the player.
 const PLAYER_SHOWN_CLASS: &str = "player-shown";
+const REQUESTS_SHOWN_CLASS: &str = "requests-shown";
 
 pub struct ChatPage {
     store: SharedStore,
@@ -87,6 +90,7 @@ pub struct ChatPage {
     /// A reply or forward that waits for the chat it goes to.
     pending_compose: Option<(i64, ComposerMsg)>,
     drop_card: DropCard,
+    requests: RequestBar,
     /// A message to show in a chat that is about to open.
     pending_jump: Option<(i64, Target)>,
 }
@@ -109,6 +113,8 @@ pub enum ChatPageMsg {
     /// The header's profile button.
     OpenProfile,
     OpenSchedule,
+    /// The people who ask to join the group.
+    OpenRequests,
     ClearSchedule,
     TogglePicker,
     CanWrite(bool),
@@ -209,6 +215,7 @@ impl Component for ChatPage {
                 add_top_bar: model.selection.widget(),
                 add_top_bar: model.search.widget(),
                 add_top_bar: &player_bar,
+                add_top_bar: &model.requests.root,
 
                 // The pinned bar floats over the history, inset from the edges.
                 #[wrap(Some)]
@@ -352,6 +359,7 @@ impl Component for ChatPage {
             selection_action("delete", || SelectionOutput::Delete),
         ];
 
+        let opened = sender.input_sender().clone();
         let model = ChatPage {
             store,
             chat_id: None,
@@ -379,6 +387,7 @@ impl Component for ChatPage {
             selection_actions: selection_actions.clone(),
             pending_compose: None,
             drop_card: DropCard::new(),
+            requests: RequestBar::new(move || opened.emit(ChatPageMsg::OpenRequests)),
             pending_jump: None,
         };
         let player_bar = player::bar::bar();
@@ -395,6 +404,7 @@ impl Component for ChatPage {
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
+        mirror_visibility(&model.requests.root, &content, REQUESTS_SHOWN_CLASS);
 
         let actions = gio::SimpleActionGroup::new();
         // Capture phase: the message field has the focus.
@@ -485,6 +495,7 @@ impl Component for ChatPage {
                     self.visit(Place::Schedule(chat_id), &sender);
                 }
             }
+            ChatPageMsg::OpenRequests => self.open_requests(&sender),
             ChatPageMsg::ClearSchedule => self.history.emit(HistoryMsg::ClearSchedule),
             ChatPageMsg::TogglePicker => {
                 self.wants_picker = !self.panel.shows_sidebar();
@@ -552,6 +563,7 @@ impl Component for ChatPage {
         self.update_back();
         self.update_drop();
         self.update_picker(&sender);
+        self.update_requests();
     }
 
     fn update_cmd(&mut self, cmd: ChatPageCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
@@ -684,6 +696,26 @@ impl ChatPage {
                 ChatPageCmd::Thread(place, thread.map(Arc::new))
             }),
             Place::Schedule(_) | Place::Profile(_) => {}
+        }
+    }
+
+    fn update_requests(&self) {
+        let chat_id = self.chat_id.filter(|_| !self.is_part());
+        self.requests.show(&self.store.borrow(), chat_id);
+    }
+
+    fn open_requests(&self, sender: &ComponentSender<Self>) {
+        let group = {
+            let store = self.store.borrow();
+            let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+            chat.and_then(|chat| Group::of(&store, chat))
+        };
+        if let Some(group) = group {
+            let sender = sender.clone();
+            invites::requests::present(&self.panel, &self.store, group, move |id| {
+                let person = members::sender_of(id);
+                sender.input(ChatPageMsg::Person(ProfileOutput::Person(person)));
+            });
         }
     }
 
@@ -863,6 +895,7 @@ impl ChatPage {
                 self.header.emit(HeaderMsg::SetSearching(true));
             }
             ProfileOutput::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
+            ProfileOutput::Person(person) => self.history.emit(HistoryMsg::OpenPerson(person)),
             ProfileOutput::Toast(text) => {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }

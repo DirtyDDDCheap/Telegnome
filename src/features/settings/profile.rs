@@ -115,12 +115,11 @@ impl Profile {
     }
 
     fn edit(&self, button: &gtk::Button) {
-        let store = self.store.borrow();
-        let Some(id) = store.my_user().map(|user| user.id) else {
+        let Some(id) = self.store.borrow().my_user().map(|user| user.id) else {
             return;
         };
         let profile = self.clone();
-        edit::present(button, &store, id, move || profile.load());
+        edit::present(button, &self.store, id, move || profile.load(), |_| ());
     }
 
     pub fn widget(&self) -> &adw::PreferencesGroup {

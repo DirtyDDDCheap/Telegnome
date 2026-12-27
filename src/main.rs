@@ -56,6 +56,7 @@ const STYLES: &str = concat!(
     "\n",
     "\n",
     include_str!("features/profile/profile.css"),
+    include_str!("features/members/members.css"),
     "\n",
     include_str!("features/auth/auth.css"),
 );

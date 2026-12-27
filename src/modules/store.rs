@@ -73,6 +73,14 @@ impl Store {
                 chat.positions = u.positions;
                 Some(u.chat_id)
             }
+            Update::ChatPermissions(u) => {
+                self.chats.get_mut(&u.chat_id)?.permissions = u.permissions;
+                Some(u.chat_id)
+            }
+            Update::ChatPendingJoinRequests(u) => {
+                self.chats.get_mut(&u.chat_id)?.pending_join_requests = u.pending_join_requests;
+                Some(u.chat_id)
+            }
             Update::ChatHasScheduledMessages(u) => {
                 self.chats.get_mut(&u.chat_id)?.has_scheduled_messages = u.has_scheduled_messages;
                 Some(u.chat_id)
@@ -347,7 +355,8 @@ impl Store {
         }
     }
 
-    fn member_status(&self, chat: &Chat) -> Option<&ChatMemberStatus> {
+    /// The user's own place in a group or channel.
+    pub fn member_status(&self, chat: &Chat) -> Option<&ChatMemberStatus> {
         match &chat.r#type {
             ChatType::BasicGroup(t) => self.basic_groups.get(&t.basic_group_id).map(|g| &g.status),
             ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id).map(|g| &g.status),
@@ -394,6 +403,17 @@ impl Store {
             ChatType::Private(t) => self.users.get(&t.user_id)?.usernames.as_ref(),
             ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id)?.usernames.as_ref(),
             _ => None,
+        }
+    }
+
+    /// Whether the group's messages are sorted into topics.
+    pub fn is_forum(&self, chat: &Chat) -> bool {
+        match &chat.r#type {
+            ChatType::Supergroup(t) => self
+                .supergroups
+                .get(&t.supergroup_id)
+                .is_some_and(|group| group.is_forum),
+            _ => false,
         }
     }
 

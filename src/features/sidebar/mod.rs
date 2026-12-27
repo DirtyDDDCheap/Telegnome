@@ -83,6 +83,7 @@ pub enum SidebarMsg {
     /// The player got something to play, or stopped.
     Sound(bool),
     NewGroup,
+    NewChannel,
     Clear,
     Connection(Option<String>),
     FocusSearch,
@@ -113,6 +114,7 @@ pub enum SidebarOutput {
         paths: Vec<PathBuf>,
     },
     NewGroup,
+    NewChannel,
     /// The bottom bar picked a page.
     Page(Page),
     Toast(String),
@@ -292,6 +294,7 @@ impl SimpleComponent for Sidebar {
                 .forward(sender.input_sender(), |output| match output {
                     ContactsOutput::Open(chat_id) => SidebarMsg::OpenFound(chat_id),
                     ContactsOutput::NewGroup => SidebarMsg::NewGroup,
+                    ContactsOutput::NewChannel => SidebarMsg::NewChannel,
                     ContactsOutput::Toast(text) => SidebarMsg::Toast(text),
                 });
         let search = GlobalSearch::builder().launch(store.clone()).forward(
@@ -448,6 +451,9 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::NewGroup => {
                 let _ = sender.output(SidebarOutput::NewGroup);
             }
+            SidebarMsg::NewChannel => {
+                let _ = sender.output(SidebarOutput::NewChannel);
+            }
             SidebarMsg::Clear => {
                 self.query.clear();
                 self.end_search();
@@ -559,6 +565,7 @@ impl Sidebar {
 fn primary_menu() -> gtk::gio::Menu {
     let menu = gtk::gio::Menu::new();
     menu.append(Some(&gettext("New Group")), Some("win.new-group"));
+    menu.append(Some(&gettext("New Channel")), Some("win.new-channel"));
     menu.append(Some(&gettext("Archived Chats")), Some("win.archived"));
     menu.append(Some(&gettext("Keyboard Shortcuts")), Some("win.shortcuts"));
     menu.append(Some(&gettext("About Telegnome")), Some("win.about"));

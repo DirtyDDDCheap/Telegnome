@@ -1,6 +1,6 @@
 //! A dialog that creates or edits a chat folder.
 
-mod chat_picker;
+pub mod chat_picker;
 mod draft;
 mod links;
 mod membership;

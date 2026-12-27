@@ -1,10 +1,12 @@
+//! A link as a QR code, drawn in the color of its widget.
+
 use qrcode::{Color, EcLevel, QrCode};
 use relm4::gtk::{self, cairo, prelude::*};
 use std::f64::consts::{FRAC_PI_2, PI};
 
 const FINDER_MODULES: usize = 7;
 
-pub(super) fn show(area: &gtk::DrawingArea, link: &str) {
+pub fn show(area: &gtk::DrawingArea, link: &str) {
     let Ok(code) = QrCode::with_error_correction_level(link, EcLevel::H) else {
         return;
     };

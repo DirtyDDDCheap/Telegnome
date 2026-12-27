@@ -106,6 +106,15 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "link.size" => "ggram-resize-symbolic",
         "link.choose" => "ggram-globe-symbolic",
         "folder.edit" => "ggram-edit-symbolic",
+        "member.promote" => "ggram-star-symbolic",
+        "member.restrict" => "ggram-lock-symbolic",
+        "member.unban" => "ggram-check-symbolic",
+        "member.delete" => "ggram-delete-symbolic",
+        "invite.copy" => "ggram-copy-symbolic",
+        "invite.share" => "ggram-forward-symbolic",
+        "invite.qr" => "ggram-qr-symbolic",
+        "invite.edit" => "ggram-edit-symbolic",
+        "invite.revoke.delete" | "invite.delete" => "ggram-delete-symbolic",
         "folder.delete" => "ggram-delete-symbolic",
         "folder.create" => "ggram-folder-symbolic",
         "attach.files" => "ggram-attach-symbolic",
@@ -214,7 +223,7 @@ pub fn popup_menu(
     y: f64,
     on_open: &impl Fn(&MenuParts),
 ) -> Option<gtk::Popover> {
-    let parent = parent?;
+    let parent = parent.filter(|_| menu.n_items() > 0)?;
 
     let slot = gtk::Box::builder()
         .css_classes(["menu-card", "menu-reactions"])

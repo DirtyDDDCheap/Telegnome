@@ -10,6 +10,7 @@
     <file alias="ggram-attach-symbolic.svg">icons/ggram-attach-symbolic.svg</file>
     <file alias="ggram-back-symbolic.svg">icons/ggram-back-symbolic.svg</file>
     <file alias="ggram-chats-filled-symbolic.svg">icons/ggram-chats-filled-symbolic.svg</file>
+    <file alias="ggram-channel-symbolic.svg">icons/ggram-channel-symbolic.svg</file>
     <file alias="ggram-chats-symbolic.svg">icons/ggram-chats-symbolic.svg</file>
     <file alias="ggram-check-symbolic.svg">icons/ggram-check-symbolic.svg</file>
     <file alias="ggram-clear-symbolic.svg">icons/ggram-clear-symbolic.svg</file>
@@ -45,6 +46,8 @@
     <file alias="ggram-link-out-symbolic.svg">icons/ggram-link-out-symbolic.svg</file>
     <file alias="ggram-location-symbolic.svg">icons/ggram-location-symbolic.svg</file>
     <file alias="ggram-location-filled-symbolic.svg">icons/ggram-location-filled-symbolic.svg</file>
+    <file alias="ggram-link-symbolic.svg">icons/ggram-link-symbolic.svg</file>
+    <file alias="ggram-qr-symbolic.svg">icons/ggram-qr-symbolic.svg</file>
     <file alias="ggram-lock-symbolic.svg">icons/ggram-lock-symbolic.svg</file>
     <file alias="ggram-menu-symbolic.svg">icons/ggram-menu-symbolic.svg</file>
     <file alias="ggram-mic-symbolic.svg">icons/ggram-mic-symbolic.svg</file>

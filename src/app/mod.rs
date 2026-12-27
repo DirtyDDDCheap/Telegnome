@@ -24,6 +24,7 @@ use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_styl
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
 use crate::features::chat_removal::{self, Removal};
+use crate::features::new_channel;
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
 use crate::features::picker::dock;
 use crate::features::player;
@@ -142,6 +143,12 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::NewGroup,
     },
     WindowAction {
+        name: "new-channel",
+        title: || gettext("New Channel"),
+        accels: &[],
+        msg: || AppMsg::NewChannel,
+    },
+    WindowAction {
         name: "close-chat",
         title: || gettext("Close Chat"),
         accels: &["<Control>w"],
@@ -243,6 +250,7 @@ pub enum AppMsg {
     DraftSaved,
     ShowArchive(bool),
     NewGroup,
+    NewChannel,
     ShowShortcuts,
     ShowAbout,
     LogOut,
@@ -362,6 +370,7 @@ impl Component for App {
                 SidebarOutput::Restore(chat_id) => AppMsg::RestoreChat(chat_id),
                 SidebarOutput::Drop { chat_id, paths } => AppMsg::DropFiles { chat_id, paths },
                 SidebarOutput::NewGroup => AppMsg::NewGroup,
+                SidebarOutput::NewChannel => AppMsg::NewChannel,
                 SidebarOutput::Page(page) => AppMsg::Page(page),
                 SidebarOutput::Toast(text) => AppMsg::Toast(text),
             },
@@ -639,6 +648,15 @@ impl Component for App {
             AppMsg::NewGroup => {
                 self.new_group.emit(NewGroupMsg::Open);
                 self.new_group.widget().present(Some(root));
+            }
+            AppMsg::NewChannel => {
+                let input = sender.input_sender().clone();
+                new_channel::present(root, &self.store, move |event| {
+                    input.emit(match event {
+                        new_channel::Event::Created(chat_id) => AppMsg::ShowChat(chat_id),
+                        new_channel::Event::Toast(text) => AppMsg::Toast(text),
+                    });
+                });
             }
             AppMsg::ShowShortcuts => shortcuts_dialog().present(Some(root)),
             AppMsg::ShowAbout => about_dialog().present(Some(root)),

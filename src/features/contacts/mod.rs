@@ -72,6 +72,7 @@ pub enum ContactsOutput {
     /// The private chat with a contact, created if needed.
     Open(i64),
     NewGroup,
+    NewChannel,
     Toast(String),
 }
 
@@ -125,15 +126,16 @@ impl Component for Contacts {
                             add_css_class: "contact-actions",
                             set_selection_mode: gtk::SelectionMode::None,
                             connect_row_activated[sender] => move |_, row| {
-                                let output = if row.index() == 0 {
-                                    ContactsOutput::NewGroup
-                                } else {
-                                    ContactsOutput::Toast(not_implemented())
+                                let output = match row.index() {
+                                    0 => ContactsOutput::NewGroup,
+                                    1 => ContactsOutput::NewChannel,
+                                    _ => ContactsOutput::Toast(not_implemented()),
                                 };
                                 sender.output_sender().emit(output);
                             },
 
                             append = &action_row("ggram-users-symbolic", &gettext("New Group")),
+                            append = &action_row("ggram-channel-symbolic", &gettext("New Channel")),
                             append = &action_row("ggram-send-symbolic", &gettext("Invite Friends")),
                         },
 
@@ -290,6 +292,12 @@ fn not_implemented() -> String {
 
 /// A design row above the contacts: an accent icon in a tinted circle and an accent label.
 fn action_row(icon: &str, label: &str) -> gtk::ListBoxRow {
+    let (content, _) = action_content(icon, label, 44);
+    gtk::ListBoxRow::builder().child(&content).build()
+}
+
+/// The circle takes the place of the avatars below it, which are `size` pixels wide.
+pub fn action_content(icon: &str, label: &str, size: i32) -> (gtk::Box, gtk::Label) {
     let icon = gtk::Image::builder()
         .icon_name(icon)
         .pixel_size(16)
@@ -302,7 +310,7 @@ fn action_row(icon: &str, label: &str) -> gtk::ListBoxRow {
         .valign(gtk::Align::Center)
         .hexpand(false)
         .build();
-    circle.set_size_request(44, 44);
+    circle.set_size_request(size, size);
     circle.append(&icon);
     let label = gtk::Label::builder()
         .label(label)
@@ -312,5 +320,5 @@ fn action_row(icon: &str, label: &str) -> gtk::ListBoxRow {
     let content = gtk::Box::builder().spacing(12).build();
     content.append(&circle);
     content.append(&label);
-    gtk::ListBoxRow::builder().child(&content).build()
+    (content, label)
 }

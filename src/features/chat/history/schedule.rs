@@ -4,7 +4,7 @@ use tdlib_rs::enums::MessageSchedulingState;
 
 use super::*;
 use crate::components::widgets::confirm;
-use crate::features::schedule::{self, Question};
+use crate::features::schedule::{self, Purpose, Question};
 
 impl MessageHistory {
     pub(super) fn open_schedule(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
@@ -44,7 +44,7 @@ impl MessageHistory {
         let store = self.store.borrow();
         let chat = self.chat_id.and_then(|id| store.chats.get(&id));
         let question = Question {
-            is_reminder: chat.is_some_and(|chat| store.is_saved_messages(chat)),
+            purpose: Purpose::of_message(chat.is_some_and(|chat| store.is_saved_messages(chat))),
             can_wait_online: chat.is_some_and(|chat| store.knows_online(chat)),
             current: row.scheduled,
         };

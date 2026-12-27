@@ -61,7 +61,7 @@ use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, Preview};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
-use crate::features::schedule::{self, Question};
+use crate::features::schedule::{self, Purpose, Question};
 use crate::libs::tdlib;
 use crate::libs::video_note::MAX_DURATION;
 use crate::modules::chats;
@@ -1231,7 +1231,7 @@ impl Composer {
         sender: &ComponentSender<Self>,
     ) {
         let question = Question {
-            is_reminder: self.chat_is(|store, chat| store.is_saved_messages(chat)),
+            purpose: Purpose::of_message(self.chat_is(|store, chat| store.is_saved_messages(chat))),
             can_wait_online: self.chat_is(Store::knows_online),
             current: None,
         };

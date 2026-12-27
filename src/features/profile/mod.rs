@@ -17,12 +17,15 @@ use crate::components::custom_emoji;
 use crate::components::widgets::{close_only_layout, sidebar_button};
 use crate::features::media::animation::set_resting;
 use crate::features::media::photos;
+use crate::features::members;
 use crate::features::picker::set_dialog;
 use crate::features::player;
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
 use crate::modules::identity::Identity;
 use crate::modules::store::{self, SharedStore};
+use tdlib_rs::enums::MessageSender;
+
 use shared_media::{SharedMedia, SharedMediaMsg, SharedMediaOutput};
 
 /// As wide as the pages of the settings.
@@ -67,6 +70,8 @@ pub enum ProfileMsg {
     /// The bio, description or username was changed here.
     Edited,
     Link(String),
+    /// A member of the group.
+    Person(i64),
     Toast(String),
 }
 
@@ -78,6 +83,7 @@ pub enum ProfileOutput {
     Hide,
     /// A link in the bio or description.
     Link(String),
+    Person(MessageSender),
     Toast(String),
 }
 
@@ -191,41 +197,67 @@ impl Component for Profile {
                                 set_margin_top: 4,
 
                                 gtk::Button {
+                                    add_css_class: "stacked-action",
                                     connect_clicked => ProfileMsg::Message,
 
                                     #[wrap(Some)]
-                                    set_child = &adw::ButtonContent {
-                                        // Long translations ellipsize instead of widening the page.
-                                        set_can_shrink: true,
-                                        set_icon_name: "ggram-compose-symbolic",
-                                        set_label: &gettext("Message"),
-                                    },
+                                    set_child = &gtk::Box {
+                                            set_orientation: gtk::Orientation::Vertical,
+                                            set_spacing: 4,
+
+                                            gtk::Image {
+                                                set_icon_name: Some("ggram-compose-symbolic"),
+                                            },
+
+                                            gtk::Label {
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                set_label: &gettext("Message"),
+                                            },
+                                        },
                                 },
 
                                 gtk::Button {
+                                    add_css_class: "stacked-action",
                                     connect_clicked => ProfileMsg::ToggleMute,
 
                                     #[wrap(Some)]
-                                    set_child = &adw::ButtonContent {
-                                        set_can_shrink: true,
-                                        #[watch]
-                                        set_icon_name: model.mute_icon(),
-                                        #[watch]
-                                        set_label: &model.mute_label(),
-                                    },
+                                    set_child = &gtk::Box {
+                                            set_orientation: gtk::Orientation::Vertical,
+                                            set_spacing: 4,
+
+                                            gtk::Image {
+                                                #[watch]
+                                                set_icon_name: Some(model.mute_icon()),
+                                            },
+
+                                            gtk::Label {
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                #[watch]
+                                                set_label: &model.mute_label(),
+                                            },
+                                        },
                                 },
 
                                 gtk::Button {
                                     #[watch]
                                     set_visible: model.can_search,
+                                    add_css_class: "stacked-action",
                                     connect_clicked => ProfileMsg::Search,
 
                                     #[wrap(Some)]
-                                    set_child = &adw::ButtonContent {
-                                        set_can_shrink: true,
-                                        set_icon_name: "ggram-search-symbolic",
-                                        set_label: &gettext("Search"),
-                                    },
+                                    set_child = &gtk::Box {
+                                            set_orientation: gtk::Orientation::Vertical,
+                                            set_spacing: 4,
+
+                                            gtk::Image {
+                                                set_icon_name: Some("ggram-search-symbolic"),
+                                            },
+
+                                            gtk::Label {
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                set_label: &gettext("Search"),
+                                            },
+                                        },
                                 },
                             },
 
@@ -249,11 +281,13 @@ impl Component for Profile {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let shared = SharedMedia::builder()
-            .launch(())
-            .forward(sender.input_sender(), |output| match output {
-                SharedMediaOutput::Toast(text) => ProfileMsg::Toast(text),
-            });
+        let shared =
+            SharedMedia::builder()
+                .launch(store.clone())
+                .forward(sender.input_sender(), |output| match output {
+                    SharedMediaOutput::Person(id) => ProfileMsg::Person(id),
+                    SharedMediaOutput::Toast(text) => ProfileMsg::Toast(text),
+                });
         let info = gtk::Box::new(gtk::Orientation::Vertical, 12);
         let face = adw::Avatar::builder().size(96).show_initials(true).build();
         let photo = avatar::photo_button(&face);
@@ -325,6 +359,9 @@ impl Component for Profile {
             ProfileMsg::Link(uri) => {
                 let _ = sender.output(ProfileOutput::Link(uri));
             }
+            ProfileMsg::Person(id) => {
+                let _ = sender.output(ProfileOutput::Person(members::sender_of(id)));
+            }
             ProfileMsg::ToggleMute => self.toggle_mute(),
             ProfileMsg::Message => {
                 let _ = sender.output(ProfileOutput::Message);
@@ -338,9 +375,11 @@ impl Component for Profile {
             ProfileMsg::ShowPhotos => self.show_photos(&widgets.photo, &sender),
             ProfileMsg::Edit => {
                 if let Some(chat_id) = self.chat_id {
+                    let saved = sender.clone();
+                    let on_saved = move || saved.input(ProfileMsg::Edited);
                     let sender = sender.clone();
-                    let on_saved = move || sender.input(ProfileMsg::Edited);
-                    edit::present(root, &self.store.borrow(), chat_id, on_saved);
+                    let on_person = move |id| sender.input(ProfileMsg::Person(id));
+                    edit::present(root, &self.store, chat_id, on_saved, on_person);
                 }
             }
             ProfileMsg::Edited => {
@@ -371,7 +410,7 @@ impl Profile {
         self.subtitle = store.chat_subtitle(chat);
         self.is_muted = store.is_muted(chat);
         self.has_photo = chat.photo.is_some();
-        self.can_edit = store.can_edit_info(chat);
+        self.can_edit = store.can_edit_info(chat) || members::manage::is_manager(&store, chat.id);
         self.identity = store.identity(chat, false);
         self.badge.set(self.identity);
         let sender = sender.clone();

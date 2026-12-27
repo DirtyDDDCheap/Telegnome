@@ -1,0 +1,30 @@
+/* The highlight of a row ends where the search entry above it does. */
+listview.member-list {
+  padding: 0 12px 6px;
+}
+
+listview.member-list > row,
+button.member-add {
+  padding: 4px 8px;
+  border-radius: 9px;
+}
+
+listview.member-list > row {
+  margin: 0;
+}
+
+button.member-add {
+  margin: 0 12px;
+}
+
+/* The ground that a camera needs behind a code. */
+.qr-plate {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--qr-bg);
+  color: var(--qr-fg);
+}
+
+.request-count {
+  font-weight: 600;
+}

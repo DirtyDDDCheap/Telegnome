@@ -31,6 +31,7 @@ src/components/message_bubble/rich.rs
 src/components/message_bubble/stats.rs
 src/components/page/mod.rs
 src/components/range_calendar.rs
+src/components/username_field.rs
 src/components/widgets.rs
 src/features/article/cell.rs
 src/features/article/editor.rs
@@ -67,6 +68,14 @@ src/features/forward/mod.rs
 src/features/forward/pending.rs
 src/features/forward/request.rs
 src/features/instant_view/mod.rs
+src/features/invites/bar.rs
+src/features/invites/details.rs
+src/features/invites/editor.rs
+src/features/invites/links.rs
+src/features/invites/mod.rs
+src/features/invites/qr_dialog.rs
+src/features/invites/requests.rs
+src/features/invites/row.rs
 src/features/location/map.rs
 src/features/location/mod.rs
 src/features/location/picker.rs
@@ -74,6 +83,14 @@ src/features/location/preview.rs
 src/features/media/mod.rs
 src/features/media/playback.rs
 src/features/media/viewer.rs
+src/features/members/add.rs
+src/features/members/admin.rs
+src/features/members/list.rs
+src/features/members/manage.rs
+src/features/members/permissions.rs
+src/features/members/restrict.rs
+src/features/members/rights.rs
+src/features/new_channel/mod.rs
 src/features/new_group/mod.rs
 src/features/picker/dock.rs
 src/features/picker/load.rs
@@ -100,6 +117,7 @@ src/features/settings/privacy/lists.rs
 src/features/settings/privacy/mod.rs
 src/features/settings/privacy/rule_page.rs
 src/features/settings/privacy/rules.rs
+src/features/settings/profile.rs
 src/features/sidebar/chat_list/mod.rs
 src/features/sidebar/folders/mod.rs
 src/features/sidebar/global_search/mod.rs

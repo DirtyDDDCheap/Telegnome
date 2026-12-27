@@ -8,7 +8,7 @@ use relm4::gtk::{self, gdk, gio, glib};
 use tdlib_rs::enums::MessageSchedulingState;
 
 use crate::components::widgets::popup_menu;
-use crate::features::schedule::{self, Question};
+use crate::features::schedule::{self, Purpose, Question};
 use crate::modules::delivery::Delivery;
 
 /// What the open chat allows.
@@ -96,7 +96,7 @@ fn show(button: &gtk::Button, ways: Ways, on_pick: &Rc<dyn Fn(Delivery)>) {
             };
             let pick = pick.clone();
             let question = Question {
-                is_reminder: ways.is_reminder,
+                purpose: Purpose::of_message(ways.is_reminder),
                 can_wait_online: ways.is_when_online,
                 current: None,
             };

@@ -1,5 +1,4 @@
 mod countries;
-mod qr;
 
 use std::time::Duration;
 
@@ -12,7 +11,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::CountryInfo;
 
 use crate::libs::tdlib::TdError;
-use crate::libs::{keyring, tdlib};
+use crate::libs::{keyring, qr, tdlib};
 use crate::modules::phone;
 use crate::modules::preferences::{self, Language};
 use countries::{country_label, digits};

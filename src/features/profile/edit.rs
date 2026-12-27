@@ -5,13 +5,12 @@ use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use crate::components::widgets::KEEP_OPEN_CLASS;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{ChatType, CheckChatUsernameResult, InputChatPhoto, InputFile};
+use tdlib_rs::enums::{ChatType, InputChatPhoto, InputFile};
 use tdlib_rs::functions;
 use tdlib_rs::types::{InputChatPhotoStatic, InputFileLocal};
 
@@ -19,24 +18,24 @@ use super::rows::about_request;
 use crate::components::avatar;
 use crate::components::chat_tile::avatar_text;
 use crate::components::crop::{self, Purpose};
+use crate::components::text_area_row::TextAreaRow;
+use crate::components::username_field::UsernameField;
+use crate::features::members::{Group, manage};
 use crate::libs::tdlib::{self, TdError, call};
 use crate::libs::textures;
 use crate::modules::permissions::is_channel;
-use crate::modules::store::{Store, chat_photo};
+use crate::modules::store::{SharedStore, chat_photo};
 
 const AVATAR_SIZE: i32 = 96;
-/// No request for each typed letter.
-const CHECK_DELAY: Duration = Duration::from_millis(500);
 
 const NAME_MAX: i32 = 64;
 const TITLE_MAX: i32 = 128;
-const USERNAME_MAX: i32 = 32;
 const DESCRIPTION_MAX: i32 = 255;
 const DEFAULT_BIO_MAX: i64 = 70;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Subject {
-    Me { user_id: i64 },
+    Me,
     Group { chat_id: i64, supergroup_id: i64 },
 }
 
@@ -51,14 +50,6 @@ struct Texts {
     username: String,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum NameCheck {
-    Unchanged,
-    Pending,
-    Free,
-    Refused,
-}
-
 struct Editor {
     dialog: glib::WeakRef<adw::Dialog>,
     toasts: adw::ToastOverlay,
@@ -68,15 +59,11 @@ struct Editor {
     name: adw::EntryRow,
     last_name: adw::EntryRow,
     bio: adw::EntryRow,
-    description: gtk::TextView,
-    username: adw::EntryRow,
-    username_status: gtk::Label,
+    description: TextAreaRow,
+    username: Rc<UsernameField>,
     subject: Subject,
     saved: RefCell<Texts>,
     photo: RefCell<PhotoChange>,
-    check: Cell<NameCheck>,
-    /// Bumped by every change of the username: late answers are dropped.
-    check_generation: Cell<u64>,
     is_saving: Cell<bool>,
 }
 
@@ -91,16 +78,18 @@ enum PhotoChange {
 /// `on_saved` runs after each successful save, also a partial one.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
-    store: &Store,
+    shared_store: &SharedStore,
     chat_id: i64,
     on_saved: impl Fn() + 'static,
+    on_person: impl Fn(i64) + 'static,
 ) {
+    let store = &*shared_store.borrow();
     let me = store.my_user().filter(|user| user.id == chat_id);
     let chat = store.chats.get(&chat_id);
     let is_mine = me.is_some();
     let (subject, title, texts, photo) = match (me, chat) {
         (Some(user), _) => (
-            Subject::Me { user_id: user.id },
+            Subject::Me,
             gettext("Edit Profile"),
             Texts {
                 name: user.first_name.clone(),
@@ -149,10 +138,8 @@ pub fn present(
     };
     let last_name = entry(gettext("Last Name"), NAME_MAX);
     let bio = entry(gettext("Bio"), DEFAULT_BIO_MAX as i32);
-    let username = entry(gettext("Username"), USERNAME_MAX);
     name.set_text(&texts.name);
     last_name.set_text(&texts.last_name);
-    username.set_text(&texts.username);
 
     let save = gtk::Button::builder()
         .label(gettext("Save"))
@@ -160,9 +147,12 @@ pub fn present(
         .sensitive(false)
         .build();
     let header = adw::HeaderBar::new();
-    header.pack_end(&save);
+    let can_edit_info = is_mine || chat.is_some_and(|chat| store.can_edit_info(chat));
+    if can_edit_info {
+        header.pack_end(&save);
+    }
     let dialog = adw::Dialog::builder()
-        .title(title)
+        .title(&title)
         .content_width(420)
         .content_height(620)
         .build();
@@ -187,44 +177,54 @@ pub fn present(
         name,
         last_name,
         bio,
-        description: gtk::TextView::builder()
-            .wrap_mode(gtk::WrapMode::WordChar)
-            .accepts_tab(false)
-            .top_margin(12)
-            .bottom_margin(12)
-            .left_margin(12)
-            .right_margin(12)
-            .css_classes(["description-text"])
-            .build(),
-        username,
-        username_status: gtk::Label::builder()
-            .css_classes(["caption"])
-            .xalign(0.0)
-            .wrap(true)
-            .margin_top(6)
-            .margin_start(12)
-            .visible(false)
-            .build(),
+        description: TextAreaRow::new(&gettext("Description"), DESCRIPTION_MAX),
+        username: UsernameField::new(chat_id, &texts.username),
         subject,
         saved: RefCell::new(texts),
         photo: RefCell::default(),
-        check: Cell::new(NameCheck::Unchanged),
-        check_generation: Cell::default(),
         is_saving: Cell::default(),
     });
     avatar::bind(&editor.avatar, &Rc::default(), photo);
 
     let page = adw::PreferencesPage::new();
-    page.add(&editor.photo_group());
-    page.add(&editor.text_group());
+    if can_edit_info {
+        page.add(&editor.photo_group());
+        page.add(&editor.text_group());
+    }
     if has_username {
         page.add(&editor.username_group(is_channel));
     }
-    editor.toasts.set_child(Some(&page));
+    let navigation = adw::NavigationView::new();
+    let place = manage::Place {
+        dialog: dialog.clone(),
+        navigation: navigation.clone(),
+        toasts: editor.toasts.clone(),
+    };
+    let unsaved = Rc::downgrade(&editor);
+    let leave = move |id| {
+        let Some(editor) = unsaved.upgrade() else {
+            return;
+        };
+        if editor.save.is_sensitive() {
+            let toast = adw::Toast::new(&gettext("Save your changes first"));
+            editor.toasts.add_toast(toast);
+        } else if let Some(dialog) = editor.dialog.upgrade() {
+            dialog.close();
+            on_person(id);
+        }
+    };
+    let group = chat
+        .filter(|_| !is_mine)
+        .and_then(|chat| Group::of(store, chat));
+    if let Some(rows) = group.and_then(|group| manage::rows(shared_store, group, place, leave)) {
+        page.add(&rows);
+    }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    view.set_content(Some(&editor.toasts));
-    dialog.set_child(Some(&view));
+    view.set_content(Some(&page));
+    navigation.add(&adw::NavigationPage::new(&view, &title));
+    editor.toasts.set_child(Some(&navigation));
+    dialog.set_child(Some(&editor.toasts));
 
     editor.connect(on_saved);
     let about = match (is_mine, chat) {
@@ -275,44 +275,21 @@ impl Editor {
     fn text_group(&self) -> adw::PreferencesGroup {
         let group = adw::PreferencesGroup::new();
         group.add(&self.name);
-        if let Subject::Me { .. } = self.subject {
+        if let Subject::Me = self.subject {
             group.add(&self.last_name);
             self.bio.set_sensitive(false);
             group.add(&self.bio);
             return group;
         }
 
-        let label = gettext("Description");
-        self.description
-            .update_property(&[gtk::accessible::Property::Label(&label)]);
         self.description.set_sensitive(false);
-        let hint = gtk::Label::builder()
-            .label(&label)
-            .css_classes(["dim-label"])
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Start)
-            .margin_start(12)
-            .margin_top(12)
-            .can_target(false)
-            .build();
-        let shown = hint.clone();
-        self.description
-            .buffer()
-            .connect_changed(move |buffer| shown.set_visible(buffer.char_count() == 0));
-        let overlay = gtk::Overlay::builder().child(&self.description).build();
-        overlay.add_overlay(&hint);
-        let row = adw::PreferencesRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&overlay)
-            .build();
-        group.add(&row);
+        group.add(&self.description.row);
         group
     }
 
     fn username_group(&self, is_channel: bool) -> adw::PreferencesGroup {
         let description = match (self.subject, is_channel) {
-            (Subject::Me { .. }, _) => gettext(
+            (Subject::Me, _) => gettext(
                 "People can find you by your username and write to you without your phone number.",
             ),
             (_, true) => gettext("Public channels can be found in search, anyone can join them."),
@@ -328,10 +305,9 @@ impl Editor {
             .margin_top(6)
             .margin_start(12)
             .build();
-        self.username.add_prefix(&gtk::Label::new(Some("@")));
         let group = adw::PreferencesGroup::new();
-        group.add(&self.username);
-        group.add(&self.username_status);
+        group.add(&self.username.row);
+        group.add(&self.username.status);
         group.add(&hint);
         group
     }
@@ -350,20 +326,8 @@ impl Editor {
             let refresh = refresh.clone();
             row.connect_changed(move |_| refresh());
         }
-        self.description.buffer().connect_changed(move |buffer| {
-            let mut end = buffer.end_iter();
-            if buffer.char_count() > DESCRIPTION_MAX {
-                buffer.delete(&mut buffer.iter_at_offset(DESCRIPTION_MAX), &mut end);
-            }
-            refresh();
-        });
-        let editor = Rc::downgrade(self);
-        self.username.connect_changed(move |_| {
-            if let Some(editor) = editor.upgrade() {
-                editor.check_username();
-                editor.refresh();
-            }
-        });
+        self.description.connect_changed(refresh.clone());
+        self.username.connect_changed(refresh);
 
         let on_saved = Rc::new(on_saved);
         let editor = Rc::downgrade(self);
@@ -385,7 +349,7 @@ impl Editor {
     ) {
         let editor = self.clone();
         relm4::spawn_local(async move {
-            if let Subject::Me { .. } = editor.subject {
+            if let Subject::Me = editor.subject {
                 let max = tdlib::option_integer("bio_length_max").await;
                 editor
                     .bio
@@ -396,7 +360,7 @@ impl Editor {
             };
             editor.saved.borrow_mut().about = Some(about.text.clone());
             editor.bio.set_text(&about.text);
-            editor.description.buffer().set_text(&about.text);
+            editor.description.set_text(&about.text);
             editor.bio.set_sensitive(true);
             editor.description.set_sensitive(true);
         });
@@ -405,23 +369,14 @@ impl Editor {
     fn typed(&self) -> Texts {
         let saved = self.saved.borrow();
         let about = match self.subject {
-            Subject::Me { .. } => self.bio.text().trim().to_owned(),
-            Subject::Group { .. } => {
-                let buffer = self.description.buffer();
-                let (start, end) = buffer.bounds();
-                buffer.text(&start, &end, false).trim().to_owned()
-            }
+            Subject::Me => self.bio.text().trim().to_owned(),
+            Subject::Group { .. } => self.description.text(),
         };
         Texts {
             name: self.name.text().trim().to_owned(),
             last_name: self.last_name.text().trim().to_owned(),
             about: saved.about.as_ref().map(|_| about),
-            username: self
-                .username
-                .text()
-                .trim()
-                .trim_start_matches('@')
-                .to_owned(),
+            username: self.username.text(),
         }
     }
 
@@ -429,87 +384,9 @@ impl Editor {
         let typed = self.typed();
         let has_photo = !matches!(*self.photo.borrow(), PhotoChange::None);
         let is_changed = has_photo || typed != *self.saved.borrow();
-        let is_name_ok = !matches!(self.check.get(), NameCheck::Pending | NameCheck::Refused);
         self.save.set_sensitive(
-            is_changed && is_name_ok && !typed.name.is_empty() && !self.is_saving.get(),
+            is_changed && self.username.is_ok() && !typed.name.is_empty() && !self.is_saving.get(),
         );
-    }
-
-    fn check_username(self: &Rc<Self>) {
-        let generation = self.check_generation.get() + 1;
-        self.check_generation.set(generation);
-        let username = self.typed().username;
-        // An empty one takes the username away.
-        if username.is_empty() || username == self.saved.borrow().username {
-            self.show_check(NameCheck::Unchanged, "");
-            return;
-        }
-
-        self.show_check(NameCheck::Pending, "");
-        let editor = self.clone();
-        relm4::spawn_local(async move {
-            glib::timeout_future(CHECK_DELAY).await;
-            if editor.check_generation.get() != generation {
-                return;
-            }
-            let chat_id = match editor.subject {
-                Subject::Me { user_id } => user_id,
-                Subject::Group { chat_id, .. } => chat_id,
-            };
-            let result = call(functions::check_chat_username(
-                chat_id,
-                username.clone(),
-                tdlib::client_id(),
-            ))
-            .await;
-            if editor.check_generation.get() != generation {
-                return;
-            }
-
-            let (check, text) = match result {
-                Ok(CheckChatUsernameResult::Ok) => (
-                    NameCheck::Free,
-                    gettext("{name} is available").replace("{name}", &format!("@{username}")),
-                ),
-                Ok(CheckChatUsernameResult::UsernameInvalid) => (
-                    NameCheck::Refused,
-                    gettext(
-                        "This username is invalid. Use at least 5 letters a–z, digits and underscores.",
-                    ),
-                ),
-                Ok(
-                    CheckChatUsernameResult::UsernameOccupied
-                    | CheckChatUsernameResult::UsernamePurchasable,
-                ) => (
-                    NameCheck::Refused,
-                    gettext("This username is already taken."),
-                ),
-                Ok(CheckChatUsernameResult::PublicChatsTooMany) => (
-                    NameCheck::Refused,
-                    gettext("You have too many public groups and channels."),
-                ),
-                Ok(CheckChatUsernameResult::PublicGroupsUnavailable) => {
-                    (NameCheck::Refused, gettext("You can't have public groups."))
-                }
-                Err(error) => (NameCheck::Refused, error.to_string()),
-            };
-            editor.show_check(check, &text);
-            editor.refresh();
-        });
-    }
-
-    fn show_check(&self, check: NameCheck, text: &str) {
-        self.check.set(check);
-        self.username_status.set_label(text);
-        self.username_status.set_visible(!text.is_empty());
-        self.username_status.set_css_classes(&[
-            "caption",
-            if check == NameCheck::Free {
-                "success"
-            } else {
-                "error"
-            },
-        ]);
     }
 
     fn pick_photo(self: &Rc<Self>, button: &gtk::Button) {
@@ -591,7 +468,7 @@ impl Editor {
         if (&typed.name, &typed.last_name) != (&saved.name, &saved.last_name) {
             let (name, last_name) = (typed.name.clone(), typed.last_name.clone());
             match self.subject {
-                Subject::Me { .. } => call(functions::set_name(name, last_name, client_id)).await?,
+                Subject::Me => call(functions::set_name(name, last_name, client_id)).await?,
                 Subject::Group { chat_id, .. } => {
                     call(functions::set_chat_title(chat_id, name, client_id)).await?;
                 }
@@ -604,7 +481,7 @@ impl Editor {
             .filter(|about| saved.about.as_ref() != Some(about))
         {
             match self.subject {
-                Subject::Me { .. } => call(functions::set_bio(about.clone(), client_id)).await?,
+                Subject::Me => call(functions::set_bio(about.clone(), client_id)).await?,
                 Subject::Group { chat_id, .. } => {
                     let set = functions::set_chat_description(chat_id, about.clone(), client_id);
                     call(set).await?;
@@ -615,13 +492,14 @@ impl Editor {
         if typed.username != saved.username {
             let username = typed.username.clone();
             match self.subject {
-                Subject::Me { .. } => call(functions::set_username(username, client_id)).await?,
+                Subject::Me => call(functions::set_username(username, client_id)).await?,
                 Subject::Group { supergroup_id, .. } => {
                     let set =
                         functions::set_supergroup_username(supergroup_id, username, client_id);
                     call(set).await?;
                 }
             }
+            self.username.set_saved(typed.username.clone());
             self.saved.borrow_mut().username = typed.username;
         }
         self.send_photo().await
@@ -640,10 +518,10 @@ impl Editor {
         };
         let client_id = tdlib::client_id();
         match (self.subject, photo) {
-            (Subject::Me { .. }, Some(photo)) => {
+            (Subject::Me, Some(photo)) => {
                 call(functions::set_profile_photo(photo, false, client_id)).await?;
             }
-            (Subject::Me { .. }, None) => {}
+            (Subject::Me, None) => {}
             (Subject::Group { chat_id, .. }, photo) => {
                 call(functions::set_chat_photo(chat_id, photo, client_id)).await?;
             }
