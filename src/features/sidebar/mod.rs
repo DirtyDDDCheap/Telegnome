@@ -4,6 +4,7 @@ mod global_search;
 mod nav;
 pub mod quick_switcher;
 mod row_actions;
+mod topics;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -13,7 +14,8 @@ use relm4::{
     adw, gtk,
 };
 use std::path::PathBuf;
-use tdlib_rs::enums::ChatList as TdChatList;
+use tdlib_rs::enums::{ChatList as TdChatList, Update};
+use tdlib_rs::types::ForumTopic;
 
 use crate::components::chat_tile::IdentityBadge;
 use crate::components::widgets::sidebar_button;
@@ -26,6 +28,7 @@ use folders::strip::TabStrip;
 use folders::{Folders, FoldersMsg, FoldersOutput};
 use global_search::{GlobalSearch, GlobalSearchMsg, GlobalSearchOutput};
 use nav::PageButtons;
+use topics::{TopicList, TopicListMsg, TopicListOutput};
 
 pub use nav::Page;
 
@@ -41,6 +44,9 @@ const SWITCH_MS: u32 = 250;
 pub struct Sidebar {
     store: SharedStore,
     chat_list: Controller<ChatList>,
+    topics: Controller<TopicList>,
+    /// The group whose topics show instead of the chats.
+    forum_id: Option<i64>,
     folders: Controller<Folders>,
     search: Controller<GlobalSearch>,
     contacts: Controller<Contacts>,
@@ -74,8 +80,14 @@ pub enum SidebarMsg {
     SelectFolder(i32),
     Restore(Option<i64>),
     Loaded,
+    /// The chat page shows this chat now.
     Show(i64),
+    /// It did so all along.
+    Mark(i64),
     Unselect,
+    OpenTopics(i64),
+    TopicUpdate(Box<Update>),
+    FromTopics(TopicListOutput),
     Select(SelectDirection),
     ShowArchive(bool),
     ShowPage(Page),
@@ -108,6 +120,12 @@ pub enum SidebarOutput {
         message_id: i64,
     },
     Restore(i64),
+    OpenTopic(Box<ForumTopic>),
+    /// A group with topics, as one chat.
+    OpenWhole(i64),
+    /// The chats show again instead of the topics.
+    TopicsClosed,
+    OpenInfo(i64),
     /// Files dropped on a chat.
     Drop {
         chat_id: i64,
@@ -226,8 +244,10 @@ impl SimpleComponent for Sidebar {
                             #[name = "results_page"]
                             add_named[Some("results")] = &gtk::Box {},
 
+                            add_named: (model.topics.widget(), Some("topics")),
+
                             #[watch]
-                            set_visible_child_name: if model.shows_results() { "results" } else { "chats" },
+                            set_visible_child_name: model.chats_page_name(),
                         },
                     },
 
@@ -279,6 +299,9 @@ impl SimpleComponent for Sidebar {
                 ChatListOutput::Drop { chat_id, paths } => SidebarOutput::Drop { chat_id, paths },
                 ChatListOutput::Toast(text) => SidebarOutput::Toast(text),
             });
+        let topics = TopicList::builder()
+            .launch(store.clone())
+            .forward(sender.input_sender(), SidebarMsg::FromTopics);
         let folders = Folders::builder().launch((store.clone(), strip)).forward(
             sender.input_sender(),
             |output| match output {
@@ -365,6 +388,8 @@ impl SimpleComponent for Sidebar {
         let model = Sidebar {
             store,
             chat_list,
+            topics,
+            forum_id: None,
             folders,
             search,
             contacts,
@@ -410,6 +435,13 @@ impl SimpleComponent for Sidebar {
                 self.refresh_status();
                 self.chat_list.emit(ChatListMsg::Changed(chat_id));
                 self.refresh_unread();
+                if self.forum_id == Some(chat_id) {
+                    if self.can_show_topics(chat_id) {
+                        self.topics.emit(TopicListMsg::ChatChanged);
+                    } else {
+                        self.close_topics(&sender);
+                    }
+                }
             }
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
@@ -426,6 +458,7 @@ impl SimpleComponent for Sidebar {
                 self.show_page(Page::Chats, &sender);
                 // Search results would hide the folder.
                 self.end_search();
+                self.close_topics(&sender);
                 self.folders.emit(FoldersMsg::Select(position));
             }
             SidebarMsg::Restore(chat_id) => self.chat_list.emit(ChatListMsg::Restore(chat_id)),
@@ -436,11 +469,46 @@ impl SimpleComponent for Sidebar {
             }
             SidebarMsg::Show(chat_id) => {
                 self.show_page(Page::Chats, &sender);
-                self.chat_list.emit(ChatListMsg::Show(chat_id));
+                self.chat_list.emit(ChatListMsg::Mark(chat_id));
+                if self.forum_id.is_some_and(|forum_id| forum_id != chat_id) {
+                    self.close_topics(&sender);
+                }
+                self.topics.emit(TopicListMsg::Unselect);
             }
-            SidebarMsg::Unselect => self.chat_list.emit(ChatListMsg::Unselect),
-            SidebarMsg::Select(direction) => self.chat_list.emit(ChatListMsg::Select(direction)),
+            SidebarMsg::Mark(chat_id) => self.chat_list.emit(ChatListMsg::Mark(chat_id)),
+            SidebarMsg::Unselect => {
+                self.chat_list.emit(ChatListMsg::Unselect);
+                self.topics.emit(TopicListMsg::Unselect);
+            }
+            SidebarMsg::Select(direction) => {
+                if self.forum_id.is_some() {
+                    self.topics.emit(TopicListMsg::Select(direction));
+                } else {
+                    self.chat_list.emit(ChatListMsg::Select(direction));
+                }
+            }
+            SidebarMsg::OpenTopics(chat_id) => {
+                self.forum_id = Some(chat_id);
+                self.end_search();
+                self.topics.emit(TopicListMsg::Open(chat_id));
+                self.show_page(Page::Chats, &sender);
+            }
+            SidebarMsg::TopicUpdate(update) => {
+                if self.forum_id.is_some() {
+                    self.topics.emit(TopicListMsg::Td(update));
+                }
+            }
+            SidebarMsg::FromTopics(output) => {
+                let _ = sender.output(match output {
+                    TopicListOutput::Open(topic) => SidebarOutput::OpenTopic(topic),
+                    TopicListOutput::OpenAll(chat_id) => SidebarOutput::OpenWhole(chat_id),
+                    TopicListOutput::Info(chat_id) => SidebarOutput::OpenInfo(chat_id),
+                    TopicListOutput::Toast(text) => SidebarOutput::Toast(text),
+                    TopicListOutput::Back => return self.close_topics(&sender),
+                });
+            }
             SidebarMsg::ShowArchive(is_shown) => {
+                self.close_topics(&sender);
                 self.is_archive_shown = is_shown;
                 self.folders.emit(FoldersMsg::ArchiveShown(is_shown));
                 self.show_list();
@@ -457,6 +525,8 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::Clear => {
                 self.query.clear();
                 self.end_search();
+                self.forum_id = None;
+                self.topics.emit(TopicListMsg::Close);
                 self.is_archive_shown = false;
                 self.list = TdChatList::Main;
                 self.folders.emit(FoldersMsg::ArchiveShown(false));
@@ -510,6 +580,28 @@ impl SimpleComponent for Sidebar {
 impl Sidebar {
     fn shows_results(&self) -> bool {
         !self.query.is_empty() || (self.is_searching && self.has_recent)
+    }
+
+    fn chats_page_name(&self) -> &'static str {
+        if self.shows_results() {
+            "results"
+        } else if self.forum_id.is_some() {
+            "topics"
+        } else {
+            "chats"
+        }
+    }
+
+    fn can_show_topics(&self, chat_id: i64) -> bool {
+        let store = self.store.borrow();
+        store.shows_topics(chat_id) && !store.removed_chats.contains(&chat_id)
+    }
+
+    fn close_topics(&mut self, sender: &ComponentSender<Self>) {
+        if self.forum_id.take().is_some() {
+            self.topics.emit(TopicListMsg::Close);
+            let _ = sender.output(SidebarOutput::TopicsClosed);
+        }
     }
 
     fn end_search(&mut self) {

@@ -25,6 +25,7 @@ const THUMBNAIL_SIZE: i32 = 36;
 pub struct PinnedBar {
     store: SharedStore,
     chat_id: Option<i64>,
+    topic_id: Option<i32>,
     /// Message id, one-line text and the picture to show, newest first.
     messages: Vec<(i64, FormattedText, Option<File>)>,
     index: usize,
@@ -38,7 +39,8 @@ pub struct PinnedBar {
 
 #[derive(Debug)]
 pub enum PinnedMsg {
-    Open(i64),
+    /// A chat, or one topic of it.
+    Open(i64, Option<i32>),
     Close,
     ChatChanged,
     /// A message of the open chat was pinned or unpinned.
@@ -66,6 +68,7 @@ pub enum PinnedOutput {
 pub enum PinnedCmd {
     Loaded {
         chat_id: i64,
+        topic_id: Option<i32>,
         messages: Vec<Message>,
     },
     Reload(i64),
@@ -183,6 +186,7 @@ impl Component for PinnedBar {
         let model = PinnedBar {
             store,
             chat_id: None,
+            topic_id: None,
             messages: Vec::new(),
             index: 0,
             is_hidden: false,
@@ -213,8 +217,9 @@ impl Component for PinnedBar {
         root: &Self::Root,
     ) {
         match msg {
-            PinnedMsg::Open(chat_id) => {
+            PinnedMsg::Open(chat_id, topic_id) => {
                 self.chat_id = Some(chat_id);
+                self.topic_id = topic_id;
                 self.load(&sender);
             }
             PinnedMsg::Close => {
@@ -280,8 +285,12 @@ impl Component for PinnedBar {
 
     fn update_cmd(&mut self, cmd: PinnedCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
         match cmd {
-            PinnedCmd::Loaded { chat_id, messages } => {
-                if self.chat_id == Some(chat_id) {
+            PinnedCmd::Loaded {
+                chat_id,
+                topic_id,
+                messages,
+            } => {
+                if self.chat_id == Some(chat_id) && self.topic_id == topic_id {
                     self.set_messages(&messages, &sender);
                 }
             }
@@ -345,11 +354,13 @@ impl PinnedBar {
         let Some(chat_id) = self.chat_id else {
             return;
         };
+        let topic_id = self.topic_id;
 
         sender.oneshot_command(async move {
             PinnedCmd::Loaded {
                 chat_id,
-                messages: requests::load(chat_id).await,
+                topic_id,
+                messages: requests::load(chat_id, topic_id).await,
             }
         });
     }
@@ -448,9 +459,10 @@ impl PinnedBar {
         let Some(chat_id) = self.chat_id else {
             return;
         };
+        let topic_id = self.topic_id;
 
         sender.oneshot_command(async move {
-            match requests::unpin_all(chat_id).await {
+            match requests::unpin_all(chat_id, topic_id).await {
                 Ok(()) => PinnedCmd::Reload(chat_id),
                 Err(error) => PinnedCmd::Failed(error.message),
             }

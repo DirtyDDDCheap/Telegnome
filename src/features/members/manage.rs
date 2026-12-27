@@ -1,6 +1,6 @@
 //! The rows of a group's editor that lead to its people, links and permissions.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gettextrs::gettext;
@@ -14,7 +14,7 @@ use super::{
     Filter, Frame, Group, MemberList, MemberListInit, MemberListMsg, MemberListOutput, admin,
     own_place, permissions, rights,
 };
-use crate::components::widgets::icon_button;
+use crate::components::widgets::{hint, icon_button};
 use crate::features::invites;
 use crate::libs::tdlib::{call, client_id};
 use crate::modules::store::{SharedStore, Store};
@@ -153,6 +153,64 @@ pub fn rows(
         }
         refresh();
     });
+    Some(shown)
+}
+
+/// The switch that divides the group into topics. Only the owner has it; the discussion group of
+/// a channel can't have topics.
+pub fn topics(
+    store: &SharedStore,
+    group: Group,
+    toasts: &adw::ToastOverlay,
+) -> Option<adw::PreferencesGroup> {
+    if group.is_basic() || group.is_channel {
+        return None;
+    }
+    let (has_tabs, has_sidebar) = {
+        let store = store.borrow();
+        let known = store.supergroup(store.chats.get(&group.chat_id)?)?;
+        if !matches!(known.status, ChatMemberStatus::Creator(_)) || known.has_linked_chat {
+            return None;
+        }
+        (known.has_forum_tabs, known.has_forum_sidebar)
+    };
+    let row = adw::SwitchRow::builder()
+        .title(gettext("Topics"))
+        .active(group.is_forum)
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name("ggram-chats-symbolic"));
+    let toasts = toasts.clone();
+    // The switch goes back after an error, which is no wish of the user's.
+    let is_reverting = Rc::new(Cell::new(false));
+    row.connect_active_notify(move |row| {
+        if is_reverting.take() {
+            return;
+        }
+        let request = functions::toggle_supergroup_is_forum(
+            group.id,
+            row.is_active(),
+            has_tabs,
+            has_sidebar,
+            client_id(),
+        );
+        let (row, toasts, is_reverting) = (row.clone(), toasts.clone(), is_reverting.clone());
+        relm4::spawn_local(async move {
+            if let Err(error) = call(request).await {
+                let toast = adw::Toast::builder()
+                    .title(error.to_string())
+                    .use_markup(false)
+                    .build();
+                toasts.add_toast(toast);
+                is_reverting.set(true);
+                row.set_active(!row.is_active());
+            }
+        });
+    });
+    let shown = adw::PreferencesGroup::new();
+    shown.add(&row);
+    shown.add(&hint(&gettext(
+        "The group chat will be divided into topics created by admins or users.",
+    )));
     Some(shown)
 }
 

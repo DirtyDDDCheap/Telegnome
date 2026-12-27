@@ -1,19 +1,33 @@
-//! The comments of a channel post: a thread in the channel's discussion group.
+//! A part of a group's messages: the comments of a channel post in the channel's discussion
+//! group, or a topic.
 
 use tdlib_rs::enums::{self, MessageSource, MessageTopic};
-use tdlib_rs::types::{DraftMessage, Error, MessageThreadInfo, MessageTopicThread};
+use tdlib_rs::types::{
+    DraftMessage, Error, ForumTopic, ForumTopicInfo, MessageThreadInfo, MessageTopicForum,
+    MessageTopicThread,
+};
 
 use super::paging::splice_rows;
 use super::*;
+use crate::features::chat::trail::Place;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
+pub enum Kind {
+    /// Of the post in its channel.
+    Comments {
+        channel_id: i64,
+        post_id: i64,
+    },
+    Topic(ForumTopicInfo),
+}
+
+#[derive(Clone, Debug)]
 pub struct Thread {
-    /// The discussion group.
+    /// The group.
     pub chat_id: i64,
+    pub kind: Kind,
+    /// That of the topic, or of the post in the group.
     pub id: i64,
-    /// The post in its channel.
-    pub channel_id: i64,
-    pub post_id: i64,
     /// The post as the group has it, newest first: an album has several messages.
     pub post: Vec<Message>,
     pub count: i32,
@@ -21,6 +35,10 @@ pub struct Thread {
     pub last_read_id: i64,
     pub last_message_id: i64,
     pub draft: Option<DraftMessage>,
+}
+
+pub fn forum_topic(id: i32) -> MessageTopic {
+    MessageTopic::Forum(MessageTopicForum { forum_topic_id: id })
 }
 
 impl Thread {
@@ -38,8 +56,10 @@ impl Thread {
         Self {
             chat_id: info.chat_id,
             id: info.message_thread_id,
-            channel_id,
-            post_id,
+            kind: Kind::Comments {
+                channel_id,
+                post_id,
+            },
             post: info.messages,
             count: replies.reply_count,
             unread_count: info.unread_message_count,
@@ -49,13 +69,63 @@ impl Thread {
         }
     }
 
+    pub async fn load_topic(chat_id: i64, topic_id: i32) -> Result<Self, Error> {
+        let request = functions::get_forum_topic(chat_id, topic_id, tdlib::client_id());
+        let enums::ForumTopic::ForumTopic(topic) = request.await?;
+        Ok(Self::of_topic(topic))
+    }
+
+    pub fn of_topic(topic: ForumTopic) -> Self {
+        Self {
+            chat_id: topic.info.chat_id,
+            id: i64::from(topic.info.forum_topic_id),
+            kind: Kind::Topic(topic.info),
+            post: Vec::new(),
+            count: 0,
+            unread_count: topic.unread_count,
+            last_read_id: topic.last_read_inbox_message_id,
+            last_message_id: topic.last_message.map_or(0, |message| message.id),
+            draft: topic.draft_message,
+        }
+    }
+
     pub fn topic(&self) -> MessageTopic {
-        MessageTopic::Thread(MessageTopicThread {
-            message_thread_id: self.id,
-        })
+        match &self.kind {
+            Kind::Comments { .. } => MessageTopic::Thread(MessageTopicThread {
+                message_thread_id: self.id,
+            }),
+            Kind::Topic(info) => forum_topic(info.forum_topic_id),
+        }
+    }
+
+    pub fn forum_topic(&self) -> Option<&ForumTopicInfo> {
+        match &self.kind {
+            Kind::Topic(info) => Some(info),
+            Kind::Comments { .. } => None,
+        }
+    }
+
+    /// Where it is in the back button's trail.
+    pub fn place(&self) -> Place {
+        match &self.kind {
+            &Kind::Comments {
+                channel_id,
+                post_id,
+            } => Place::Comments {
+                chat_id: channel_id,
+                message_id: post_id,
+            },
+            Kind::Topic(info) => Place::Topic {
+                chat_id: info.chat_id,
+                topic_id: info.forum_topic_id,
+            },
+        }
     }
 
     pub(super) fn is_post(&self, message_id: i64) -> bool {
+        if self.forum_topic().is_some() {
+            return false;
+        }
         message_id == self.id || self.post.iter().any(|message| message.id == message_id)
     }
 
@@ -65,20 +135,21 @@ impl Thread {
 }
 
 impl MessageHistory {
-    /// Opens at the first unread comment; at the post, when no comment was read yet.
+    /// Opens at the first unread message; at the post, when no comment was read yet.
     pub(super) fn open_thread(&mut self, thread: Arc<Thread>, sender: &ComponentSender<Self>) {
         self.close(sender);
         let (chat_id, post_id) = (thread.chat_id, thread.id);
         let (last_read_id, unread_count) = (thread.last_read_id, thread.unread_count);
         let is_unread = thread.last_message_id > last_read_id;
+        let is_topic = thread.forum_topic().is_some();
         self.chat_id = Some(chat_id);
         self.newest_comment_id = thread.last_message_id;
         self.thread = Some(thread);
         self.generation += 1;
 
-        if last_read_id == 0 {
+        if last_read_id == 0 && !is_topic {
             self.jump_to(post_id, sender);
-        } else if is_unread {
+        } else if is_unread && last_read_id != 0 {
             self.jump_to(last_read_id, sender);
             self.reveals_unread = Some(unread_count);
         } else {
@@ -127,10 +198,10 @@ impl MessageHistory {
         let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) else {
             return;
         };
-        let source = self
-            .thread
-            .is_some()
-            .then_some(MessageSource::MessageThreadHistory);
+        let source = self.thread.as_ref().map(|thread| match thread.kind {
+            Kind::Comments { .. } => MessageSource::MessageThreadHistory,
+            Kind::Topic(_) => MessageSource::ForumTopicHistory,
+        });
         relm4::spawn(async move {
             let id = tdlib::client_id();
             let _ = functions::view_messages(chat_id, message_ids, source, true, id).await;

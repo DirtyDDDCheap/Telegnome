@@ -4,6 +4,7 @@ use tdlib_rs::enums::{self, FoundChatMessages, MessageSender, Messages};
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
+use crate::features::chat::history::thread::forum_topic;
 use crate::libs::day_range::DayRange;
 use crate::libs::tdlib::{self, TdError, call};
 
@@ -12,6 +13,8 @@ const NOT_FOUND: i32 = 404;
 
 #[derive(Clone, Default)]
 pub struct Search {
+    /// Only in this topic of the group.
+    pub topic_id: Option<i32>,
     pub query: String,
     pub sender: Option<MessageSender>,
     pub days: Option<DayRange>,
@@ -64,7 +67,7 @@ impl Search {
         from: i64,
         offset: i32,
     ) -> Result<(Vec<Message>, i64), TdError> {
-        if self.query.trim().is_empty() && self.sender.is_none() {
+        if self.query.trim().is_empty() && self.sender.is_none() && self.topic_id.is_none() {
             let history = functions::get_chat_history(
                 chat_id,
                 from,
@@ -81,7 +84,7 @@ impl Search {
 
         let FoundChatMessages::FoundChatMessages(found) = call(functions::search_chat_messages(
             chat_id,
-            None,
+            self.topic_id.map(forum_topic),
             self.query.clone(),
             self.sender.clone(),
             from,

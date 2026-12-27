@@ -24,6 +24,7 @@ pub mod spoiler;
 pub mod sticker_view;
 pub mod text_area_row;
 pub mod thumbnail;
+pub mod topic_icon;
 pub mod transition;
 pub mod username_field;
 pub mod widgets;

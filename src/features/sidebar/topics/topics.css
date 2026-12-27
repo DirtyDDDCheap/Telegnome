@@ -1,0 +1,10 @@
+/* Its buttons stand below those of the header. */
+.topics-head {
+  padding: 0 7px 8px;
+}
+
+/* The choice of icons in the dialog of a topic. */
+.topic-icons > flowboxchild {
+  padding: 4px;
+  border-radius: 9px;
+}

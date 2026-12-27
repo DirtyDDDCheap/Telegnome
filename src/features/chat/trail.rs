@@ -1,4 +1,4 @@
-//! What was open before, for the back button: chats, comments and profiles, one step each, like
+//! What was open before, for the back button: chats, comments, topics and profiles, one step each, like
 //! the pages of a browser. Opening a chat from the chat list starts over.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -8,6 +8,10 @@ pub enum Place {
     Comments {
         chat_id: i64,
         message_id: i64,
+    },
+    Topic {
+        chat_id: i64,
+        topic_id: i32,
     },
     /// The messages of a chat that wait for their time.
     Schedule(i64),

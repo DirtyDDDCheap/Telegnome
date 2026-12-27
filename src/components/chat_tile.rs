@@ -65,6 +65,7 @@ impl ChatTileData {
 
 pub struct ChatTile {
     pub root: gtk::Box,
+    avatar_place: gtk::Overlay,
     avatar: adw::Avatar,
     avatar_file: Rc<Cell<i32>>,
     online: gtk::Box,
@@ -137,6 +138,7 @@ impl ChatTile {
 
         Self {
             root,
+            avatar_place: overlay,
             avatar,
             avatar_file: Rc::default(),
             online,
@@ -149,6 +151,12 @@ impl ChatTile {
             subtitle_row,
             has_online_dot: layout.has_online_dot,
         }
+    }
+
+    /// Something else stands where the avatar was.
+    pub fn replace_avatar(&self, widget: &impl IsA<gtk::Widget>) {
+        self.avatar_place.set_visible(false);
+        self.root.prepend(widget);
     }
 
     pub fn add_after_title(&self, widget: &impl IsA<gtk::Widget>) {

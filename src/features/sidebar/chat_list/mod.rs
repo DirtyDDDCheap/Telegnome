@@ -1,8 +1,7 @@
 mod drop;
 mod lists;
-mod row;
+pub(super) mod row;
 
-use gettextrs::gettext;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -10,6 +9,7 @@ use std::rc::Rc;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
+use relm4::typed_view::list::TypedListView;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::functions;
@@ -17,15 +17,9 @@ use tdlib_rs::functions;
 use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
 use super::{SWITCH_MS, SelectDirection};
-use crate::components::chat_tile::ChatTileData;
-use crate::components::custom_emoji;
-use crate::features::chat_removal;
 use crate::features::folder_editor;
-use crate::features::media;
-use crate::libs::format::format_date;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
-use crate::modules::message_body;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 use lists::ListPage;
@@ -67,6 +61,8 @@ pub enum ChatListMsg {
         has_all_chats: bool,
     },
     Show(i64),
+    /// Another part of the window shows this chat already.
+    Mark(i64),
     Clear,
     SelectionChanged,
     /// A click on the chat that is open already.
@@ -193,6 +189,10 @@ impl SimpleComponent for ChatList {
                 self.open_chat_id = Some(chat_id);
                 let _ = sender.output(ChatListOutput::Open(chat_id));
             }
+            ChatListMsg::Mark(chat_id) => {
+                self.open_chat_id = Some(chat_id);
+                self.select_id(chat_id);
+            }
             ChatListMsg::Clear => {
                 for page in self.pages.drain(..) {
                     self.stack.remove(&page.root);
@@ -242,7 +242,7 @@ impl SimpleComponent for ChatList {
 }
 
 /// The selection doesn't change on a click on the selected row, so the list doesn't tell.
-fn open_row_click(sender: ComponentSender<ChatList>) -> gtk::GestureClick {
+pub(super) fn open_row_click(on_click: impl Fn() + 'static) -> gtk::GestureClick {
     // Capture phase: the row isn't selected by this very click yet.
     let click = gtk::GestureClick::builder()
         .propagation_phase(gtk::PropagationPhase::Capture)
@@ -256,7 +256,7 @@ fn open_row_click(sender: ComponentSender<ChatList>) -> gtk::GestureClick {
             .find(|widget| widget.parent().as_ref() == Some(&view))
             .is_some_and(|row| row.state_flags().contains(gtk::StateFlags::SELECTED));
         if is_selected {
-            sender.input(ChatListMsg::ClickedOpen);
+            on_click();
         }
     });
     click
@@ -390,55 +390,9 @@ impl ChatList {
             return None;
         }
 
-        let last_message = chat.last_message.as_ref();
-        let activity = store.chat_activity(chat);
-        let draft = store::draft_text(chat).filter(|_| activity.is_none());
-        let (preview_author, preview, date) = match draft {
-            Some((text, date)) => (
-                Some(gettext("Draft")),
-                Some(message_body::two_line_snippet(text)),
-                format_date(date),
-            ),
-            None => (
-                last_message.and_then(|m| store.preview_author(chat, m)),
-                last_message.map(|m| message_body::two_line_snippet(&media::preview_text(m))),
-                last_message
-                    .map(|m| format!("{} {}", message_body::receipt(chat, m), format_date(m.date)))
-                    .unwrap_or_default(),
-            ),
-        };
-
-        let is_typing = activity.is_some();
-        let subtitle = activity
-            .map(message_body::plain)
-            .or(preview)
-            .unwrap_or_default();
-        let thumbnail = last_message
-            .filter(|_| draft.is_none() && !is_typing)
-            .and_then(|m| media::preview_thumbnail(&m.content));
         let is_pinned = store::is_pinned(chat, list);
-        Some(ChatRow {
-            id: chat_id,
-            order,
-            tile: ChatTileData {
-                places: custom_emoji::places_in(&subtitle),
-                subtitle: subtitle.text,
-                ..ChatTileData::from_chat(&store, chat, true)
-            },
-            has_mention: chat.unread_mention_count > 0,
-            has_reaction: chat.unread_reaction_count > 0,
-            is_typing,
-            is_draft: draft.is_some(),
-            preview_author,
-            thumbnail,
-            date: date.trim().to_owned(),
-            unread_count: chat.unread_count,
-            is_muted: store.is_muted(chat),
-            is_pinned,
-            is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
-            is_marked_unread: chat.is_marked_as_unread,
-            removal: chat_removal::menu_entries(&store, chat),
-        })
+        let activity = store.chat_activity(chat);
+        Some(ChatRow::of(&store, chat, order, is_pinned, activity))
     }
 
     fn selected_id(&self) -> Option<i64> {
@@ -454,21 +408,27 @@ impl ChatList {
     }
 
     fn select_neighbour(&self, direction: SelectDirection) {
-        let rows = &self.shown_page().rows;
-        let count = rows.selection_model.n_items();
-        let selected = rows.selection_model.selected();
-
-        if count == 0 {
-            return;
-        }
-
-        let position = match (direction, selected == gtk::INVALID_LIST_POSITION) {
-            (_, true) => 0,
-            (SelectDirection::Next, false) => (selected + 1).min(count - 1),
-            (SelectDirection::Previous, false) => selected.saturating_sub(1),
-        };
-        rows.selection_model.set_selected(position);
-        rows.view
-            .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+        select_neighbour(&self.shown_page().rows, direction);
     }
+}
+
+pub(super) fn select_neighbour(
+    rows: &TypedListView<ChatRow, gtk::SingleSelection>,
+    direction: SelectDirection,
+) {
+    let count = rows.selection_model.n_items();
+    let selected = rows.selection_model.selected();
+
+    if count == 0 {
+        return;
+    }
+
+    let position = match (direction, selected == gtk::INVALID_LIST_POSITION) {
+        (_, true) => 0,
+        (SelectDirection::Next, false) => (selected + 1).min(count - 1),
+        (SelectDirection::Previous, false) => selected.saturating_sub(1),
+    };
+    rows.selection_model.set_selected(position);
+    rows.view
+        .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
 }

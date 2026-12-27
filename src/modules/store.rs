@@ -6,8 +6,8 @@ use std::rc::Rc;
 use crate::libs::format::{self, format_last_seen};
 use crate::modules::identity::{Identity, Special, identity_of};
 use crate::modules::permissions::{
-    is_channel, status_can_edit_info, status_can_join, status_can_pin, status_can_record,
-    status_can_send,
+    is_channel, status_can_create_topics, status_can_delete, status_can_edit_info, status_can_join,
+    status_can_manage_topics, status_can_pin, status_can_record, status_can_send,
 };
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, DraftMessageContent, MessageOrigin,
@@ -83,6 +83,10 @@ impl Store {
             }
             Update::ChatHasScheduledMessages(u) => {
                 self.chats.get_mut(&u.chat_id)?.has_scheduled_messages = u.has_scheduled_messages;
+                Some(u.chat_id)
+            }
+            Update::ChatViewAsTopics(u) => {
+                self.chats.get_mut(&u.chat_id)?.view_as_topics = u.view_as_topics;
                 Some(u.chat_id)
             }
             Update::ChatPosition(u) => {
@@ -406,17 +410,6 @@ impl Store {
         }
     }
 
-    /// Whether the group's messages are sorted into topics.
-    pub fn is_forum(&self, chat: &Chat) -> bool {
-        match &chat.r#type {
-            ChatType::Supergroup(t) => self
-                .supergroups
-                .get(&t.supergroup_id)
-                .is_some_and(|group| group.is_forum),
-            _ => false,
-        }
-    }
-
     pub fn is_member(&self, chat: &Chat) -> bool {
         match self.member_status(chat) {
             Some(ChatMemberStatus::Creator(creator)) => creator.is_member,
@@ -432,6 +425,39 @@ impl Store {
             || self.member_status(chat).is_some_and(|status| {
                 status_can_edit_info(status, &chat.permissions, is_channel(chat))
             })
+    }
+
+    pub fn supergroup(&self, chat: &Chat) -> Option<&Supergroup> {
+        match &chat.r#type {
+            ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id),
+            _ => None,
+        }
+    }
+
+    /// Whether the group's messages are divided into topics.
+    pub fn is_forum(&self, chat: &Chat) -> bool {
+        self.supergroup(chat).is_some_and(|group| group.is_forum)
+    }
+
+    /// Whether a click on the group leads to its topics instead of its messages.
+    pub fn shows_topics(&self, chat_id: i64) -> bool {
+        self.chats
+            .get(&chat_id)
+            .is_some_and(|chat| chat.view_as_topics && self.is_forum(chat))
+    }
+
+    pub fn can_manage_topics(&self, chat: &Chat) -> bool {
+        self.member_status(chat)
+            .is_some_and(status_can_manage_topics)
+    }
+
+    pub fn can_create_topics(&self, chat: &Chat) -> bool {
+        self.member_status(chat)
+            .is_some_and(|status| status_can_create_topics(status, &chat.permissions))
+    }
+
+    pub fn can_delete_topics(&self, chat: &Chat) -> bool {
+        self.member_status(chat).is_some_and(status_can_delete)
     }
 
     /// Only the owner may, and a basic group has none.

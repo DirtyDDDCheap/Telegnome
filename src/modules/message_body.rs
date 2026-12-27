@@ -202,6 +202,23 @@ fn service_text(content: &MessageContent) -> String {
             gettext("Renamed the group to {title}").replace("{title}", &m.title)
         }
         MessageContent::MessageChatChangePhoto(_) => gettext("Changed the group photo"),
+        MessageContent::MessageForumTopicCreated(m) => {
+            gettext("The topic “{name}” was created").replace("{name}", &m.name)
+        }
+        MessageContent::MessageForumTopicEdited(m) if m.name.is_empty() => {
+            gettext("Changed the topic icon")
+        }
+        MessageContent::MessageForumTopicEdited(m) => {
+            gettext("Renamed the topic to “{name}”").replace("{name}", &m.name)
+        }
+        MessageContent::MessageForumTopicIsClosedToggled(m) if m.is_closed => {
+            gettext("Closed the topic")
+        }
+        MessageContent::MessageForumTopicIsClosedToggled(_) => gettext("Reopened the topic"),
+        MessageContent::MessageForumTopicIsHiddenToggled(m) if m.is_hidden => {
+            gettext("Hid the General topic")
+        }
+        MessageContent::MessageForumTopicIsHiddenToggled(_) => gettext("Showed the General topic"),
         MessageContent::MessageContactRegistered => gettext("Joined Telegram"),
         MessageContent::MessageScreenshotTaken => gettext("Took a screenshot"),
         MessageContent::MessageGift(_) | MessageContent::MessageUpgradedGift(_) => gettext("Gift"),

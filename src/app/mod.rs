@@ -14,7 +14,7 @@ use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
 };
 use tdlib_rs::enums::{AuthorizationState, Update};
-use tdlib_rs::types::Message;
+use tdlib_rs::types::{ForumTopic, Message};
 
 use crate::bench;
 use crate::components::composer;
@@ -200,6 +200,13 @@ pub struct App {
 pub enum AppMsg {
     Td(Box<Update>),
     OpenChat(i64),
+    /// A group with topics, as one chat.
+    OpenWhole(i64),
+    OpenTopics(i64),
+    OpenTopic(Box<ForumTopic>),
+    /// The chats show again instead of the topics.
+    TopicsClosed,
+    OpenInfo(i64),
     /// A message found by a global search: its chat opens and jumps to the message.
     OpenMessage {
         chat_id: i64,
@@ -367,6 +374,10 @@ impl Component for App {
                     chat_id,
                     message_id,
                 },
+                SidebarOutput::OpenTopic(topic) => AppMsg::OpenTopic(topic),
+                SidebarOutput::OpenWhole(chat_id) => AppMsg::OpenWhole(chat_id),
+                SidebarOutput::TopicsClosed => AppMsg::TopicsClosed,
+                SidebarOutput::OpenInfo(chat_id) => AppMsg::OpenInfo(chat_id),
                 SidebarOutput::Restore(chat_id) => AppMsg::RestoreChat(chat_id),
                 SidebarOutput::Drop { chat_id, paths } => AppMsg::DropFiles { chat_id, paths },
                 SidebarOutput::NewGroup => AppMsg::NewGroup,
@@ -387,7 +398,8 @@ impl Component for App {
             |out| match out {
                 ChatPageOutput::Toast(text) => AppMsg::Toast(text),
                 ChatPageOutput::DeletePending(message_id) => AppMsg::DeletePending(message_id),
-                ChatPageOutput::OpenChat(chat_id) => AppMsg::ShowChat(chat_id),
+                ChatPageOutput::OpenChat(chat_id) => AppMsg::OpenWhole(chat_id),
+                ChatPageOutput::OpenTopics(chat_id) => AppMsg::OpenTopics(chat_id),
                 ChatPageOutput::Back => AppMsg::CloseChat,
                 ChatPageOutput::DraftSaved => AppMsg::DraftSaved,
             },
@@ -480,6 +492,25 @@ impl Component for App {
         }
         match msg {
             AppMsg::Td(update) => self.route(*update, root, &sender),
+            AppMsg::OpenChat(chat_id) if self.store.borrow().shows_topics(chat_id) => {
+                self.open_topics(chat_id, &widgets.split_view);
+            }
+            AppMsg::OpenTopics(chat_id) => self.open_topics(chat_id, &widgets.split_view),
+            AppMsg::OpenWhole(chat_id) => self.show_chat(chat_id, &widgets.split_view),
+            AppMsg::OpenTopic(topic) => {
+                let chat_id = topic.info.chat_id;
+                self.note_open(chat_id);
+                self.chat_page.emit(ChatPageMsg::OpenTopic(topic));
+                self.show_content(&widgets.split_view);
+            }
+            AppMsg::TopicsClosed => self.sidebar.emit(match self.open_chat {
+                Some(chat_id) => SidebarMsg::Mark(chat_id),
+                None => SidebarMsg::Unselect,
+            }),
+            AppMsg::OpenInfo(chat_id) => {
+                self.chat_page.emit(ChatPageMsg::ShowInfo(chat_id));
+                self.show_content(&widgets.split_view);
+            }
             AppMsg::OpenChat(chat_id) => {
                 let is_seen = self.shows_chat
                     && self.content_name() == "chat"
@@ -512,15 +543,19 @@ impl Component for App {
                     });
                 }
             }
+            // Its topics would take the place of the chats before anyone saw them.
+            AppMsg::RestoreChat(chat_id) if self.store.borrow().shows_topics(chat_id) => {
+                self.sidebar.emit(SidebarMsg::Unselect);
+            }
             AppMsg::RestoreChat(chat_id) => self.open_chat(chat_id),
             AppMsg::ChatsLoaded => self.sidebar.emit(SidebarMsg::Loaded),
             AppMsg::ShowChat(chat_id) => {
                 root.present();
-                // The list doesn't open a chat again; comments or a profile may cover this one.
-                if self.open_chat == Some(chat_id) {
-                    self.chat_page.emit(ChatPageMsg::Open(chat_id));
+                if self.store.borrow().shows_topics(chat_id) {
+                    self.open_topics(chat_id, &widgets.split_view);
+                } else {
+                    self.show_chat(chat_id, &widgets.split_view);
                 }
-                self.sidebar.emit(SidebarMsg::Show(chat_id));
             }
             AppMsg::DropFiles { chat_id, paths } => {
                 self.show_chat(chat_id, &widgets.split_view);
@@ -551,7 +586,7 @@ impl Component for App {
                         if let Some(chat_id) = self.open_chat
                             && !widgets.split_view.is_collapsed()
                         {
-                            self.sidebar.emit(SidebarMsg::Show(chat_id));
+                            self.sidebar.emit(SidebarMsg::Mark(chat_id));
                         }
                     }
                     Page::Contacts | Page::Calls => {}
@@ -728,10 +763,22 @@ impl App {
     /// The narrow layout shows the chat instead of the list.
     fn show_chat(&mut self, chat_id: i64, split_view: &adw::OverlaySplitView) {
         self.open_chat(chat_id);
+        self.sidebar.emit(SidebarMsg::Show(chat_id));
+        self.show_content(split_view);
+    }
+
+    fn open_topics(&mut self, chat_id: i64, split_view: &adw::OverlaySplitView) {
+        self.reveal_sidebar(split_view);
+        if split_view.is_collapsed() {
+            split_view.set_show_sidebar(true);
+        }
+        self.sidebar.emit(SidebarMsg::OpenTopics(chat_id));
+    }
+
+    fn show_content(&mut self, split_view: &adw::OverlaySplitView) {
         self.shows_chat = true;
         self.shows_settings = false;
         self.page = Page::Chats;
-        self.sidebar.emit(SidebarMsg::Show(chat_id));
         if split_view.is_collapsed() {
             split_view.set_show_sidebar(false);
         }
@@ -739,9 +786,13 @@ impl App {
 
     /// A chat switch deletes a pending message (`ChatPage::close`), so its Undo toast goes too.
     fn open_chat(&mut self, chat_id: i64) {
+        self.note_open(chat_id);
+        self.chat_page.emit(ChatPageMsg::Open(chat_id));
+    }
+
+    fn note_open(&mut self, chat_id: i64) {
         self.open_chat = Some(chat_id);
         self.dismiss_delete_toast();
-        self.chat_page.emit(ChatPageMsg::Open(chat_id));
         last_chat::save(chat_id);
         relm4::main_application().withdraw_notification(&chat_id.to_string());
     }

@@ -1,0 +1,34 @@
+/* A topic without an emoji: a speech bubble with its first letter. */
+.topic-bubble {
+  color: var(--avatar-fg);
+  font-weight: 700;
+  border-radius: 999px 999px 999px 5px;
+}
+
+.topic-blue {
+  background-image: linear-gradient(180deg, var(--avatar-blue-top), var(--avatar-blue-bottom));
+}
+
+.topic-yellow {
+  background-image: linear-gradient(180deg, var(--avatar-orange-top), var(--avatar-orange-bottom));
+}
+
+.topic-violet {
+  background-image: linear-gradient(180deg, var(--avatar-pink-top), var(--avatar-pink-bottom));
+}
+
+.topic-green {
+  background-image: linear-gradient(180deg, var(--avatar-green-top), var(--avatar-green-bottom));
+}
+
+.topic-rose {
+  background-image: linear-gradient(180deg, var(--avatar-rose-top), var(--avatar-rose-bottom));
+}
+
+.topic-red {
+  background-image: linear-gradient(180deg, var(--avatar-red-top), var(--avatar-red-bottom));
+}
+
+.topic-grey {
+  background-image: linear-gradient(180deg, var(--avatar-grey-top), var(--avatar-grey-bottom));
+}

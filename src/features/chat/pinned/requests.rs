@@ -2,12 +2,13 @@ use tdlib_rs::enums::{FoundChatMessages, SearchMessagesFilter};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Error, Message};
 
+use crate::features::chat::history::thread::forum_topic;
 use crate::libs::tdlib;
 
 const PINNED_LIMIT: i32 = 100;
 
 /// The pinned messages, newest first; empty when there are none or the request fails.
-pub async fn load(chat_id: i64) -> Vec<Message> {
+pub async fn load(chat_id: i64, topic_id: Option<i32>) -> Vec<Message> {
     #[cfg(feature = "bench")]
     if crate::bench::is_enabled() {
         return crate::bench::pinned_messages(chat_id);
@@ -15,7 +16,7 @@ pub async fn load(chat_id: i64) -> Vec<Message> {
 
     let result = functions::search_chat_messages(
         chat_id,
-        None,
+        topic_id.map(forum_topic),
         String::new(),
         None,
         0,
@@ -40,6 +41,10 @@ pub async fn unpin(chat_id: i64, message_id: i64) -> Result<(), Error> {
     functions::unpin_chat_message(chat_id, message_id, tdlib::client_id()).await
 }
 
-pub async fn unpin_all(chat_id: i64) -> Result<(), Error> {
-    functions::unpin_all_chat_messages(chat_id, tdlib::client_id()).await
+pub async fn unpin_all(chat_id: i64, topic_id: Option<i32>) -> Result<(), Error> {
+    let client_id = tdlib::client_id();
+    match topic_id {
+        Some(id) => functions::unpin_all_forum_topic_messages(chat_id, id, client_id).await,
+        None => functions::unpin_all_chat_messages(chat_id, client_id).await,
+    }
 }

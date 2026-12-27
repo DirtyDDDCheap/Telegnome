@@ -20,6 +20,10 @@ impl App {
     ) {
         self.track_scheduled(&update, window.is_active(), sender);
         transcript::follow(&update);
+        if topics_of(&update).is_some_and(|id| self.store.borrow().shows_topics(id)) {
+            self.sidebar
+                .emit(SidebarMsg::TopicUpdate(Box::new(update.clone())));
+        }
         match update {
             Update::AuthorizationState(u) => {
                 self.set_authorization_state(u.authorization_state, window, sender)
@@ -57,7 +61,8 @@ impl App {
             | Update::MessageIsPinned(_)
             | Update::MessageInteractionInfo(_)
             | Update::MessageContent(_)
-            | Update::MessageEdited(_) => {
+            | Update::MessageEdited(_)
+            | Update::ForumTopicInfo(_) => {
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
             _ => {
@@ -68,6 +73,19 @@ impl App {
                 self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
             }
         }
+    }
+}
+
+/// The group that the update may change the list of topics of.
+fn topics_of(update: &Update) -> Option<i64> {
+    match update {
+        Update::NewMessage(u) => Some(u.message.chat_id),
+        Update::MessageSendSucceeded(u) => Some(u.message.chat_id),
+        Update::MessageContent(u) => Some(u.chat_id),
+        Update::DeleteMessages(u) => Some(u.chat_id),
+        Update::ForumTopicInfo(u) => Some(u.info.chat_id),
+        Update::ForumTopic(u) => Some(u.chat_id),
+        _ => None,
     }
 }
 

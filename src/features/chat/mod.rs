@@ -9,7 +9,7 @@ use relm4::{
 };
 use tdlib_rs::enums::Update;
 use tdlib_rs::functions;
-use tdlib_rs::types::Error;
+use tdlib_rs::types::{Error, ForumTopic, ForumTopicInfo};
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
@@ -26,7 +26,7 @@ use crate::libs::tdlib;
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use history::jump::Target;
-use history::thread::Thread;
+use history::thread::{Kind, Thread};
 use history::{HistoryMsg, HistoryOutput, MessageHistory};
 use message_search::{ChatSearch, ChatSearchInit, ChatSearchMsg, ChatSearchOutput};
 use pinned::{PinnedBar, PinnedMsg, PinnedOutput};
@@ -98,6 +98,8 @@ pub struct ChatPage {
 #[derive(Debug)]
 pub enum ChatPageMsg {
     Open(i64),
+    /// From the list of topics.
+    OpenTopic(Box<ForumTopic>),
     /// Leaves this chat for another one.
     OpenOther(i64),
     Close,
@@ -110,6 +112,8 @@ pub enum ChatPageMsg {
     MessageStyleChanged,
     Back,
     Person(ProfileOutput),
+    ShowInfo(i64),
+    ViewAsTopics,
     /// The header's profile button.
     OpenProfile,
     OpenSchedule,
@@ -169,6 +173,8 @@ pub enum ChatPageCmd {
 pub enum ChatPageOutput {
     Toast(String),
     OpenChat(i64),
+    /// The topics of a group instead of its messages.
+    OpenTopics(i64),
     /// A message is hidden until its Undo toast ends.
     DeletePending(i64),
     /// The back button of the narrow layout.
@@ -316,6 +322,7 @@ impl Component for ChatPage {
                 .forward(sender.input_sender(), |output| match output {
                     HeaderOutput::Back => ChatPageMsg::Back,
                     HeaderOutput::Schedule => ChatPageMsg::OpenSchedule,
+                    HeaderOutput::ViewAsTopics => ChatPageMsg::ViewAsTopics,
                     HeaderOutput::ClearSchedule => ChatPageMsg::ClearSchedule,
                     HeaderOutput::Profile => ChatPageMsg::OpenProfile,
                     HeaderOutput::SearchToggled(is_searching) => {
@@ -445,6 +452,28 @@ impl Component for ChatPage {
                 self.listed_id = Some(chat_id);
                 self.open(chat_id);
             }
+            ChatPageMsg::OpenTopic(topic) => {
+                let thread = Thread::of_topic(*topic);
+                let place = thread.place();
+                self.listed_id = Some(thread.chat_id);
+                if self.place() == Some(place) {
+                    self.history.emit(HistoryMsg::ScrollToBottom);
+                } else {
+                    self.visit = None;
+                    let visit = Visit {
+                        place,
+                        trail: Vec::new(),
+                        is_back: false,
+                    };
+                    self.open_thread(Arc::new(thread), visit);
+                }
+            }
+            ChatPageMsg::ShowInfo(chat_id) => self.visit(Place::Profile(chat_id), &sender),
+            ChatPageMsg::ViewAsTopics => {
+                if let Some(chat_id) = self.chat_id {
+                    let _ = sender.output(ChatPageOutput::OpenTopics(chat_id));
+                }
+            }
             ChatPageMsg::OpenOther(chat_id) => self.visit(Place::Chat(chat_id), &sender),
             ChatPageMsg::Close => self.leave_all(),
             ChatPageMsg::Reset => {
@@ -470,7 +499,12 @@ impl Component for ChatPage {
             ChatPageMsg::Back => self.back(&sender),
             ChatPageMsg::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
             ChatPageMsg::Person(output) => self.on_person(output, &sender),
-            ChatPageMsg::Td(update) => self.history.emit(HistoryMsg::Td(update)),
+            ChatPageMsg::Td(update) => {
+                if let Update::ForumTopicInfo(u) = &*update {
+                    self.on_topic_changed(&u.info);
+                }
+                self.history.emit(HistoryMsg::Td(update));
+            }
             ChatPageMsg::ChatChanged(chat_id)
                 if self.person_id == Some(chat_id) && self.chat_id != Some(chat_id) =>
             {
@@ -636,10 +670,7 @@ impl ChatPage {
 
     fn place_below_profile(&self) -> Option<Place> {
         match &self.thread {
-            Some(thread) => Some(Place::Comments {
-                chat_id: thread.channel_id,
-                message_id: thread.post_id,
-            }),
+            Some(thread) => Some(thread.place()),
             None if self.is_schedule => self.chat_id.map(Place::Schedule),
             None => self.chat_id.map(Place::Chat),
         }
@@ -656,6 +687,8 @@ impl ChatPage {
             self.go(visit, sender);
         } else if self.is_collapsed {
             let _ = sender.output(ChatPageOutput::Back);
+        } else {
+            self.show_person(None);
         }
     }
 
@@ -681,6 +714,16 @@ impl ChatPage {
             return;
         }
 
+        if let Place::Chat(chat_id) = place
+            && !visit.is_back
+            && !self.has_pending(chat_id)
+            && self.store.borrow().shows_topics(chat_id)
+        {
+            self.visit = None;
+            let _ = sender.output(ChatPageOutput::OpenTopics(chat_id));
+            return;
+        }
+
         self.visit = Some(visit);
         match place {
             // The list has it open already and would not answer.
@@ -695,7 +738,34 @@ impl ChatPage {
                 let thread = Thread::load(chat_id, message_id).await;
                 ChatPageCmd::Thread(place, thread.map(Arc::new))
             }),
+            Place::Topic { chat_id, topic_id } => sender.oneshot_command(async move {
+                let thread = Thread::load_topic(chat_id, topic_id).await;
+                ChatPageCmd::Thread(place, thread.map(Arc::new))
+            }),
             Place::Schedule(_) | Place::Profile(_) => {}
+        }
+    }
+
+    /// Something waits for all of the group's messages to show.
+    fn has_pending(&self, chat_id: i64) -> bool {
+        let (jump, compose) = (&self.pending_jump, &self.pending_compose);
+        jump.as_ref().is_some_and(|(id, _)| *id == chat_id)
+            || compose.as_ref().is_some_and(|(id, _)| *id == chat_id)
+    }
+
+    /// The open topic got another name or icon, or was closed.
+    fn on_topic_changed(&mut self, info: &ForumTopicInfo) {
+        let Some(thread) = &mut self.thread else {
+            return;
+        };
+        let is_open = thread.forum_topic().is_some_and(|open| {
+            (open.chat_id, open.forum_topic_id) == (info.chat_id, info.forum_topic_id)
+        });
+        if is_open {
+            Arc::make_mut(thread).kind = Kind::Topic(info.clone());
+            self.header.emit(HeaderMsg::ThreadChanged(thread.clone()));
+            self.composer
+                .emit(ComposerMsg::ThreadChanged(thread.clone()));
         }
     }
 
@@ -727,7 +797,7 @@ impl ChatPage {
         self.person.emit(match chat_id {
             Some(chat_id) => ProfileMsg::Open {
                 chat_id,
-                can_search: self.chat_id == Some(chat_id) && !self.is_part(),
+                can_search: self.chat_id == Some(chat_id) && self.can_search(),
             },
             None => ProfileMsg::Close,
         });
@@ -752,13 +822,13 @@ impl ChatPage {
 
         self.chat_id = Some(chat_id);
         self.header.emit(HeaderMsg::Open(chat_id));
-        self.search.emit(ChatSearchMsg::Open(chat_id));
+        self.search.emit(ChatSearchMsg::Open(chat_id, None));
         self.composer.emit(ComposerMsg::Open(chat_id));
         if let Some((_, msg)) = self.pending_compose.take_if(|(id, _)| *id == chat_id) {
             self.composer.emit(msg);
         }
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
-        self.pinned.emit(PinnedMsg::Open(chat_id));
+        self.pinned.emit(PinnedMsg::Open(chat_id, None));
         self.history.emit(HistoryMsg::Open(chat_id));
         if is_back {
             self.history.emit(HistoryMsg::Return);
@@ -777,13 +847,23 @@ impl ChatPage {
         self.thread = Some(thread.clone());
         self.header.emit(HeaderMsg::OpenThread(thread.clone()));
         self.composer.emit(ComposerMsg::OpenThread(thread.clone()));
+        if let Some(topic) = thread.forum_topic() {
+            let topic_id = Some(topic.forum_topic_id);
+            self.search.emit(ChatSearchMsg::Open(chat_id, topic_id));
+            self.pinned.emit(PinnedMsg::Open(chat_id, topic_id));
+        }
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.history.emit(HistoryMsg::OpenThread(thread));
     }
 
-    /// Only a part of the chat's messages is shown, without its search.
+    /// Only a part of the chat's messages is shown.
     fn is_part(&self) -> bool {
         self.thread.is_some() || self.is_schedule
+    }
+
+    fn can_search(&self) -> bool {
+        let is_topic = |thread: &Arc<Thread>| thread.forum_topic().is_some();
+        !self.is_schedule && self.thread.as_ref().is_none_or(is_topic)
     }
 
     fn open_schedule(&mut self, chat_id: i64, visit: Visit) {
@@ -913,7 +993,7 @@ impl ChatPage {
 
     fn search(&mut self, sender: &ComponentSender<Self>) {
         // Another person's profile isn't this chat.
-        if self.is_part() || self.person_id.is_some_and(|id| self.chat_id != Some(id)) {
+        if !self.can_search() || self.person_id.is_some_and(|id| self.chat_id != Some(id)) {
             return;
         }
         if self.person_id.is_some() {

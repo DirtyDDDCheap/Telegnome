@@ -31,7 +31,10 @@ impl ListPage {
             .connect_selected_notify(move |_| changes.emit(ChatListMsg::SelectionChanged));
         rows.view.add_css_class("navigation-sidebar");
         rows.view.add_css_class("chat-list");
-        rows.view.add_controller(open_row_click(sender.clone()));
+        let clicks = sender.input_sender().clone();
+        rows.view.add_controller(open_row_click(move || {
+            clicks.emit(ChatListMsg::ClickedOpen)
+        }));
         let (open, dropped) = (
             sender.input_sender().clone(),
             sender.output_sender().clone(),

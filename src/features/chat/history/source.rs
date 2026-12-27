@@ -24,9 +24,15 @@ impl HistorySource {
 #[derive(Clone, Copy)]
 pub(super) struct Feed {
     pub(super) chat_id: i64,
-    pub(super) thread_id: Option<i64>,
+    pub(super) part: Option<Part>,
     /// The messages that wait for their time, which come all at once.
     pub(super) is_schedule: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Part {
+    Comments(i64),
+    Topic(i32),
 }
 
 /// Page from `from_message_id`; a negative `offset` reaches newer messages.
@@ -40,7 +46,7 @@ pub(super) fn request_history(
 ) {
     let Feed {
         chat_id,
-        thread_id,
+        part,
         is_schedule,
     } = feed;
     if is_schedule && (from_message_id != 0 || bench::is_enabled()) {
@@ -59,8 +65,12 @@ pub(super) fn request_history(
 
     sender.oneshot_command(async move {
         let (from, id) = (from_message_id, tdlib::client_id());
-        let result = match thread_id {
-            Some(thread_id) => {
+        let result = match part {
+            Some(Part::Topic(topic_id)) => {
+                functions::get_forum_topic_history(chat_id, topic_id, from, offset, PAGE_SIZE, id)
+                    .await
+            }
+            Some(Part::Comments(thread_id)) => {
                 functions::get_message_thread_history(
                     chat_id, thread_id, from, offset, PAGE_SIZE, id,
                 )

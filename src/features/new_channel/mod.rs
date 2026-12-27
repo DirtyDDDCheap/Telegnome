@@ -12,7 +12,7 @@ use tdlib_rs::functions;
 
 use crate::components::text_area_row::TextAreaRow;
 use crate::components::username_field::UsernameField;
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::{KEEP_OPEN_CLASS, hint};
 use crate::features::members;
 use crate::libs::tdlib::{TdError, call, client_id};
 use crate::modules::store::SharedStore;
@@ -331,16 +331,4 @@ fn type_row(title: &str, subtitle: &str) -> (adw::ActionRow, gtk::CheckButton) {
         .build();
     row.add_prefix(&check);
     (row, check)
-}
-
-fn hint(text: &str) -> gtk::Label {
-    gtk::Label::builder()
-        .label(text)
-        .css_classes(["caption", "dim-label"])
-        .xalign(0.0)
-        .wrap(true)
-        .margin_top(6)
-        .margin_start(12)
-        .margin_end(12)
-        .build()
 }

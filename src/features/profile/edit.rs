@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::components::widgets::KEEP_OPEN_CLASS;
+use crate::components::widgets::{KEEP_OPEN_CLASS, hint};
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
@@ -219,6 +219,10 @@ pub fn present(
     if let Some(rows) = group.and_then(|group| manage::rows(shared_store, group, place, leave)) {
         page.add(&rows);
     }
+    if let Some(rows) = group.and_then(|group| manage::topics(shared_store, group, &editor.toasts))
+    {
+        page.add(&rows);
+    }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&page));
@@ -297,18 +301,10 @@ impl Editor {
                 "Public groups can be found in search, their chat history is available to everyone and anyone can join.",
             ),
         };
-        let hint = gtk::Label::builder()
-            .label(description)
-            .css_classes(["caption", "dim-label"])
-            .xalign(0.0)
-            .wrap(true)
-            .margin_top(6)
-            .margin_start(12)
-            .build();
         let group = adw::PreferencesGroup::new();
         group.add(&self.username.row);
         group.add(&self.username.status);
-        group.add(&hint);
+        group.add(&hint(&description));
         group
     }
 

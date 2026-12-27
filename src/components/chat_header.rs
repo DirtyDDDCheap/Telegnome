@@ -4,16 +4,19 @@ use std::sync::Arc;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, graphene};
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
+use tdlib_rs::functions;
 
 use crate::components::avatar;
 use crate::components::chat_tile::{IdentityBadge, avatar_text};
+use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{
     MenuEntry, MenuParts, PlainAction, animations_enabled, drag_moves_window, fill_menu,
     plain_actions, popup_menu, sidebar_button,
 };
-use crate::features::chat::history::thread::Thread;
+use crate::features::chat::history::thread::{Kind, Thread};
 use crate::features::chat_removal;
 use crate::libs::format;
+use crate::libs::tdlib::{self, call};
 use crate::modules::chats;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
@@ -33,6 +36,8 @@ pub struct Header {
     is_accented: bool,
     avatar: Option<gdk::Texture>,
     badge: IdentityBadge,
+    /// In place of the photo, for a topic.
+    topic_icon: TopicIcon,
     has_back: bool,
     is_searching: bool,
     /// The selection bar replaces the header.
@@ -43,6 +48,7 @@ pub struct Header {
 pub enum HeaderMsg {
     Open(i64),
     OpenThread(Arc<Thread>),
+    ThreadChanged(Arc<Thread>),
     OpenSchedule(i64),
     Close,
     /// Title, status, typing or photo of the chat changed in the store.
@@ -58,12 +64,14 @@ pub enum HeaderMsg {
     ToggleMute,
     Schedule,
     ClearSchedule,
+    ViewAsTopics,
 }
 
 #[derive(Debug)]
 pub enum HeaderOutput {
     Back,
     Schedule,
+    ViewAsTopics,
     ClearSchedule,
     /// The profile button: the page shows its side panel or the profile as a page.
     Profile,
@@ -108,7 +116,16 @@ impl Component for Header {
                 gtk::Box {
                     set_spacing: 6,
 
+                    append = &model.topic_icon.root.clone() -> gtk::Box {
+                        set_margin_start: 3,
+                        set_margin_end: 3,
+                        #[watch]
+                        set_visible: model.is_topic(),
+                    },
+
                     adw::Avatar {
+                        #[watch]
+                        set_visible: !model.is_topic(),
                         set_size: 34,
                         set_show_initials: true,
                         #[watch]
@@ -196,7 +213,7 @@ impl Component for Header {
                 set_tooltip_text: Some(&gettext("Search in Chat")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Search in Chat"))],
                 #[watch]
-                set_visible: model.chat_id.is_some() && !model.is_part(),
+                set_visible: model.chat_id.is_some() && model.can_search(),
                 #[watch]
                 set_active: model.is_searching,
                 connect_toggled[sender] => move |button| {
@@ -222,6 +239,7 @@ impl Component for Header {
             is_accented: false,
             avatar: None,
             badge: IdentityBadge::new(),
+            topic_icon: TopicIcon::new(28),
             has_back: false,
             is_searching: false,
             is_selecting: false,
@@ -246,6 +264,10 @@ impl Component for Header {
             }
             HeaderMsg::OpenThread(thread) => {
                 self.chat_id = Some(thread.chat_id);
+                self.thread = Some(thread);
+                self.refresh(&sender);
+            }
+            HeaderMsg::ThreadChanged(thread) => {
                 self.thread = Some(thread);
                 self.refresh(&sender);
             }
@@ -275,6 +297,7 @@ impl Component for Header {
             HeaderMsg::Schedule => {
                 let _ = sender.output(HeaderOutput::Schedule);
             }
+            HeaderMsg::ViewAsTopics => self.view_as_topics(&sender),
             HeaderMsg::ClearSchedule => {
                 let _ = sender.output(HeaderOutput::ClearSchedule);
             }
@@ -297,9 +320,21 @@ impl Header {
         self.thread.is_some() || self.is_schedule
     }
 
+    fn is_topic(&self) -> bool {
+        let thread = self.thread.as_ref();
+        thread.is_some_and(|thread| thread.forum_topic().is_some())
+    }
+
+    fn can_search(&self) -> bool {
+        !self.is_part() || self.is_topic()
+    }
+
     fn refresh(&mut self, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
-        let shown_id = self.thread.as_ref().map(|thread| thread.channel_id);
+        let shown_id = self.thread.as_ref().map(|thread| match thread.kind {
+            Kind::Comments { channel_id, .. } => channel_id,
+            Kind::Topic(_) => thread.chat_id,
+        });
         let Some(chat) = shown_id
             .or(self.chat_id)
             .and_then(|id| store.chats.get(&id))
@@ -331,6 +366,11 @@ impl Header {
             self.is_typing = false;
             self.is_accented = false;
             self.subtitle = std::mem::take(&mut self.title);
+            if let Some(topic) = thread.forum_topic() {
+                self.title.clone_from(&topic.name);
+                self.topic_icon.set(&TopicMark::of(topic));
+                return;
+            }
             self.title = if thread.count > 0 {
                 format::comments(thread.count)
             } else {
@@ -356,12 +396,19 @@ impl Header {
         };
         let mut entries = vec![
             entry(gettext("Chat Info"), "header.info"),
+            // A topic has its own switch, in the list of topics.
             entry(mute, "header.mute"),
             entry(gettext("Close Chat"), "win.close-chat"),
         ];
         if chat.has_scheduled_messages && !self.is_part() {
             let label = gettext("Scheduled Messages");
             entries.insert(2, entry(label, "header.schedule"));
+        }
+        if self.is_topic() {
+            entries.remove(1);
+        }
+        if !self.is_part() && store.is_forum(chat) {
+            entries.push(entry(gettext("View as Topics"), "header.topics"));
         }
         if self.is_schedule {
             entries.push(entry(gettext("Clear All"), "header.delete"));
@@ -387,6 +434,18 @@ impl Header {
         let (x, y) = (f64::from(place.x()), f64::from(place.y()));
         popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
             menu.popover.insert_action_group("header", Some(&actions));
+        });
+    }
+
+    fn view_as_topics(&self, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else { return };
+        let request = functions::toggle_chat_view_as_topics(chat_id, true, tdlib::client_id());
+        let output = sender.output_sender().clone();
+        relm4::spawn_local(async move {
+            output.emit(match call(request).await {
+                Ok(()) => HeaderOutput::ViewAsTopics,
+                Err(error) => HeaderOutput::Toast(error.to_string()),
+            });
         });
     }
 
@@ -453,5 +512,9 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     PlainAction {
         name: "delete",
         msg: || HeaderMsg::ClearSchedule,
+    },
+    PlainAction {
+        name: "topics",
+        msg: || HeaderMsg::ViewAsTopics,
     },
 ];

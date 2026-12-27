@@ -39,9 +39,9 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, InputMessageLocation,
-    InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions, Message,
-    MessageSendOptions,
+    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
+    InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
+    Message, MessageSendOptions,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -166,6 +166,8 @@ pub struct Composer {
 pub enum ComposerMsg {
     Open(i64),
     OpenThread(Arc<Thread>),
+    /// The open topic got another name or was closed.
+    ThreadChanged(Arc<Thread>),
     OpenSchedule(i64),
     /// The button for the messages that wait for their time.
     ShowSchedule,
@@ -486,7 +488,17 @@ impl Component for Composer {
                         },
                     },
 
+                    gtk::Label {
+                        add_css_class: "dim-label",
+                        set_hexpand: true,
+                        set_label: &gettext("This topic is closed"),
+                        #[watch]
+                        set_visible: model.is_topic_closed(),
+                    },
+
                     gtk::Button {
+                        #[watch]
+                        set_visible: !model.is_topic_closed(),
                         add_css_class: "flat",
                         add_css_class: "channel-mute",
                         set_hexpand: true,
@@ -934,6 +946,7 @@ impl Component for Composer {
                 self.open(chat_id, &sender);
                 widgets.composer_view.grab_focus();
             }
+            ComposerMsg::ThreadChanged(thread) => self.thread = Some(thread),
             ComposerMsg::Close => self.close(),
             ComposerMsg::ChatChanged | ComposerMsg::TextChanged => {}
             ComposerMsg::PreviewLink(generation) => self.preview_link(generation, &sender),
@@ -1184,7 +1197,8 @@ impl Component for Composer {
 impl Composer {
     fn can_join(&self) -> Option<bool> {
         let store = self.store.borrow();
-        if self.thread.is_some() && !self.chat_id.is_some_and(|id| store.must_join(id)) {
+        let has_comments = self.thread.is_some() && self.forum_topic().is_none();
+        if has_comments && !self.chat_id.is_some_and(|id| store.must_join(id)) {
             return None;
         }
         join::can_join(&store, self.chat_id)
@@ -1198,7 +1212,7 @@ impl Composer {
         let is_reminder = self.chat_is(|store, chat| store.is_saved_messages(chat));
         Some(Ways {
             is_silent: !is_reminder,
-            is_later: self.thread.is_none(),
+            is_later: self.thread.is_none() || self.forum_topic().is_some(),
             is_when_online: self.chat_is(Store::knows_online),
             is_reminder,
         })
@@ -1282,7 +1296,18 @@ impl Composer {
 
     /// Admins who can edit but not post still need the composer for an edit.
     fn is_read_only(&self) -> bool {
-        !self.state.is_editing() && self.chat_is(Store::is_read_only)
+        !self.state.is_editing() && (self.chat_is(Store::is_read_only) || self.is_topic_closed())
+    }
+
+    fn forum_topic(&self) -> Option<&ForumTopicInfo> {
+        self.thread.as_ref()?.forum_topic()
+    }
+
+    /// Those who may open it again still write there.
+    fn is_topic_closed(&self) -> bool {
+        self.forum_topic()
+            .is_some_and(|topic| topic.is_closed && !topic.is_outgoing)
+            && !self.chat_is(Store::can_manage_topics)
     }
 
     fn has_direct_messages(&self) -> bool {

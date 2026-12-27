@@ -64,6 +64,31 @@ pub fn status_can_edit_info(
     }
 }
 
+pub fn status_can_manage_topics(status: &ChatMemberStatus) -> bool {
+    match status {
+        ChatMemberStatus::Creator(_) => true,
+        ChatMemberStatus::Administrator(a) => a.rights.can_manage_topics,
+        _ => false,
+    }
+}
+
+pub fn status_can_create_topics(status: &ChatMemberStatus, permissions: &ChatPermissions) -> bool {
+    match status {
+        ChatMemberStatus::Member(_) => permissions.can_create_topics,
+        ChatMemberStatus::Restricted(r) => r.permissions.can_create_topics,
+        _ => status_can_manage_topics(status),
+    }
+}
+
+/// The messages of others.
+pub fn status_can_delete(status: &ChatMemberStatus) -> bool {
+    match status {
+        ChatMemberStatus::Creator(_) => true,
+        ChatMemberStatus::Administrator(a) => a.rights.can_delete_messages,
+        _ => false,
+    }
+}
+
 pub fn is_channel(chat: &Chat) -> bool {
     matches!(&chat.r#type, ChatType::Supergroup(t) if t.is_channel)
 }

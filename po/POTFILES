@@ -118,7 +118,7 @@ src/features/settings/privacy/mod.rs
 src/features/settings/privacy/rule_page.rs
 src/features/settings/privacy/rules.rs
 src/features/settings/profile.rs
-src/features/sidebar/chat_list/mod.rs
+src/features/sidebar/chat_list/row.rs
 src/features/sidebar/folders/mod.rs
 src/features/sidebar/global_search/mod.rs
 src/features/sidebar/global_search/row.rs
@@ -126,6 +126,9 @@ src/features/sidebar/mod.rs
 src/features/sidebar/nav.rs
 src/features/sidebar/quick_switcher.rs
 src/features/sidebar/row_actions/mod.rs
+src/features/sidebar/topics/editor.rs
+src/features/sidebar/topics/menu.rs
+src/features/sidebar/topics/mod.rs
 src/features/telegram_link/mod.rs
 src/features/transcript/mod.rs
 src/libs/camera.rs

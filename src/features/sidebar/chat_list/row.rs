@@ -2,47 +2,122 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
+use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk;
 use relm4::gtk::{gdk, gio};
 use relm4::typed_view::list::RelmListItem;
+use tdlib_rs::enums::ChatList as TdChatList;
+use tdlib_rs::types::Chat;
 
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::components::widgets::MenuEntry;
-use crate::components::widgets::add_context_menu;
+use crate::components::custom_emoji;
+use crate::components::topic_icon::{TopicIcon, TopicMark};
+use crate::components::widgets::{MenuEntry, add_context_menu, fill_menu};
+use crate::features::chat_removal;
 use crate::features::media;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
+use crate::libs::format::format_date;
+use crate::modules::message_body;
+use crate::modules::store::{self, Store};
 
 const THUMBNAIL_SIZE: i32 = 36;
+const TOPIC_ICON_SIZE: i32 = 36;
 
-pub(super) struct ChatRow {
-    pub(super) id: i64,
-    pub(super) order: i64,
-    pub(super) tile: ChatTileData,
+pub(in crate::features::sidebar) struct ChatRow {
+    pub(in crate::features::sidebar) id: i64,
+    pub(in crate::features::sidebar) order: i64,
+    pub(in crate::features::sidebar) tile: ChatTileData,
     /// "You" or a group member's first name, or "Draft", highlighted on a line above the preview.
-    pub(super) preview_author: Option<String>,
+    pub(in crate::features::sidebar) preview_author: Option<String>,
     /// Minithumbnail of the last message's picture, shown before the preview text.
-    pub(super) thumbnail: Option<Vec<u8>>,
-    pub(super) is_typing: bool,
-    pub(super) is_draft: bool,
+    pub(in crate::features::sidebar) thumbnail: Option<Vec<u8>>,
+    pub(in crate::features::sidebar) is_typing: bool,
+    pub(in crate::features::sidebar) is_draft: bool,
     /// Delivery mark and time of the last message: "✓✓ 14:05".
-    pub(super) date: String,
-    pub(super) unread_count: i32,
+    pub(in crate::features::sidebar) date: String,
+    pub(in crate::features::sidebar) unread_count: i32,
     /// Muted chats get a grey unread badge.
-    pub(super) is_muted: bool,
-    pub(super) is_pinned: bool,
-    pub(super) is_archived: bool,
+    pub(in crate::features::sidebar) is_muted: bool,
+    pub(in crate::features::sidebar) is_pinned: bool,
+    pub(in crate::features::sidebar) is_archived: bool,
     /// Marked as unread by hand: a dot instead of a count.
-    pub(super) is_marked_unread: bool,
+    pub(in crate::features::sidebar) is_marked_unread: bool,
     /// The last items of its menu.
-    pub(super) removal: Vec<MenuEntry>,
-    pub(super) has_mention: bool,
-    pub(super) has_reaction: bool,
+    pub(in crate::features::sidebar) removal: Vec<MenuEntry>,
+    pub(in crate::features::sidebar) has_mention: bool,
+    pub(in crate::features::sidebar) has_reaction: bool,
+    /// Set when the row is a topic of a group instead of a chat.
+    pub(in crate::features::sidebar) topic: Option<TopicPart>,
+}
+
+pub(in crate::features::sidebar) struct TopicPart {
+    pub(in crate::features::sidebar) mark: TopicMark,
+    pub(in crate::features::sidebar) is_closed: bool,
+    pub(in crate::features::sidebar) menu: Vec<MenuEntry>,
 }
 
 impl ChatRow {
-    pub(super) fn has_unread(&self) -> bool {
+    /// `activity` is what someone does in the chat right now, "typing" for one.
+    pub(in crate::features::sidebar) fn of(
+        store: &Store,
+        chat: &Chat,
+        order: i64,
+        is_pinned: bool,
+        activity: Option<String>,
+    ) -> Self {
+        let last_message = chat.last_message.as_ref();
+        let draft = store::draft_text(chat).filter(|_| activity.is_none());
+        let (preview_author, preview, date) = match draft {
+            Some((text, date)) => (
+                Some(gettext("Draft")),
+                Some(message_body::two_line_snippet(text)),
+                format_date(date),
+            ),
+            None => (
+                last_message.and_then(|m| store.preview_author(chat, m)),
+                last_message.map(|m| message_body::two_line_snippet(&media::preview_text(m))),
+                last_message
+                    .map(|m| format!("{} {}", message_body::receipt(chat, m), format_date(m.date)))
+                    .unwrap_or_default(),
+            ),
+        };
+
+        let is_typing = activity.is_some();
+        let subtitle = activity
+            .map(message_body::plain)
+            .or(preview)
+            .unwrap_or_default();
+        let thumbnail = last_message
+            .filter(|_| draft.is_none() && !is_typing)
+            .and_then(|m| media::preview_thumbnail(&m.content));
+        Self {
+            id: chat.id,
+            order,
+            tile: ChatTileData {
+                places: custom_emoji::places_in(&subtitle),
+                subtitle: subtitle.text,
+                ..ChatTileData::from_chat(store, chat, true)
+            },
+            has_mention: chat.unread_mention_count > 0,
+            has_reaction: chat.unread_reaction_count > 0,
+            is_typing,
+            is_draft: draft.is_some(),
+            preview_author,
+            thumbnail,
+            date: date.trim().to_owned(),
+            unread_count: chat.unread_count,
+            is_muted: store.is_muted(chat),
+            is_pinned,
+            is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
+            is_marked_unread: chat.is_marked_as_unread,
+            removal: chat_removal::menu_entries(store, chat),
+            topic: None,
+        }
+    }
+
+    pub(in crate::features::sidebar) fn has_unread(&self) -> bool {
         self.unread_count > 0 || self.is_marked_unread
     }
 }
@@ -69,6 +144,9 @@ impl Ord for ChatRow {
 
 pub struct ChatRowWidgets {
     tile: ChatTile,
+    /// Made for the first topic: the rows of chats have none.
+    topic: Option<TopicIcon>,
+    lock: gtk::Image,
     mute: gtk::Image,
     date: gtk::Label,
     preview_author: gtk::Label,
@@ -101,6 +179,13 @@ impl RelmListItem for ChatRow {
             .pixel_size(16)
             .css_classes(["dim-label"])
             .build();
+        let lock = gtk::Image::builder()
+            .icon_name("ggram-lock-symbolic")
+            .pixel_size(14)
+            .css_classes(["dim-label"])
+            .visible(false)
+            .build();
+        tile.add_after_title(&lock);
         tile.add_after_title(&mute);
         let date = gtk::Label::builder()
             .css_classes(["caption", "dim-label", "numeric"])
@@ -157,6 +242,8 @@ impl RelmListItem for ChatRow {
             tile.root.clone(),
             ChatRowWidgets {
                 tile,
+                topic: None,
+                lock,
                 mute,
                 date,
                 preview_author,
@@ -175,6 +262,7 @@ impl RelmListItem for ChatRow {
         // Files dropped on the list find their chat by it.
         root.set_widget_name(&self.id.to_string());
         widgets.tile.bind(&self.tile);
+        self.bind_topic(widgets);
         widgets.mention.set_visible(self.has_mention);
         widgets.mention.set_css_classes(if self.is_muted {
             &["unread-badge", "mention", "muted"]
@@ -220,6 +308,10 @@ impl RelmListItem for ChatRow {
         badge_classes.extend(is_dot.then_some("dot"));
         widgets.badge.set_css_classes(&badge_classes);
         widgets.badge.set_visible(self.has_unread());
+        if let Some(topic) = &self.topic {
+            fill_menu(&widgets.menu, &topic.menu);
+            return;
+        }
         fill_row_menu(
             &widgets.menu,
             self.id,
@@ -231,6 +323,21 @@ impl RelmListItem for ChatRow {
             },
             &self.removal,
         );
+    }
+}
+
+impl ChatRow {
+    fn bind_topic(&self, widgets: &mut ChatRowWidgets) {
+        let Some(topic) = &self.topic else { return };
+        widgets
+            .topic
+            .get_or_insert_with(|| {
+                let icon = TopicIcon::new(TOPIC_ICON_SIZE);
+                widgets.tile.replace_avatar(&icon.root);
+                icon
+            })
+            .set(&topic.mark);
+        widgets.lock.set_visible(topic.is_closed);
     }
 }
 

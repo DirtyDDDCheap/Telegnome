@@ -46,7 +46,8 @@ pub struct ChatSearchInit {
 
 #[derive(Debug)]
 pub enum ChatSearchMsg {
-    Open(i64),
+    /// A chat, or one topic of it.
+    Open(i64, Option<i32>),
     Activate(bool),
     /// The bar is open already: back to typing.
     Focus,
@@ -233,8 +234,9 @@ impl Component for ChatSearch {
         _root: &Self::Root,
     ) {
         match msg {
-            ChatSearchMsg::Open(chat_id) => {
+            ChatSearchMsg::Open(chat_id, topic_id) => {
                 self.chat_id = Some(chat_id);
+                self.search.topic_id = topic_id;
                 self.senders.set_chat(chat_id);
                 let store = self.store.borrow();
                 let chat = store.chats.get(&chat_id);
@@ -358,7 +360,10 @@ impl Component for ChatSearch {
 
 impl ChatSearch {
     fn clear(&mut self, sender: &ComponentSender<Self>) {
-        self.search = Search::default();
+        self.search = Search {
+            topic_id: self.search.topic_id,
+            ..Default::default()
+        };
         self.calendar.show(None);
         self.show_filters();
         self.clear_results(sender);

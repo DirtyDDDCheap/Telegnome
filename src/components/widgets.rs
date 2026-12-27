@@ -74,9 +74,9 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
 /// The design's icon for a menu action; actions without one show their label only.
 fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
-        "chat.pin" => "ggram-pin-symbolic",
-        "chat.mute" | "header.mute" => "ggram-bell-symbolic",
-        "chat.read" => "ggram-double-check-symbolic",
+        "chat.pin" | "topic.pin" => "ggram-pin-symbolic",
+        "chat.mute" | "header.mute" | "topic.mute" => "ggram-bell-symbolic",
+        "chat.read" | "topic.read" => "ggram-double-check-symbolic",
         "chat.archive" => "ggram-archive-symbolic",
         "chat.folders" => "ggram-folder-symbolic",
         "header.schedule" | "send.later" | "msg.reschedule" => "ggram-calendar-symbolic",
@@ -84,7 +84,13 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "send.silent" => "ggram-muted-symbolic",
         "send.online" => "ggram-person-symbolic",
         "msg.send-now" => "ggram-send-symbolic",
-        "header.info" => "ggram-info-symbolic",
+        "topic.edit" => "ggram-edit-symbolic",
+        "topic.close" => "ggram-lock-symbolic",
+        "topic.hide" | "topics.general" => "ggram-eye-symbolic",
+        "topic.link" => "ggram-link-symbolic",
+        "topic.delete" => "ggram-delete-symbolic",
+        "topics.messages" | "header.topics" => "ggram-chats-symbolic",
+        "header.info" | "topics.info" => "ggram-info-symbolic",
         "win.close-chat" => "ggram-close-symbolic",
         "removal.clear" => "ggram-clear-symbolic",
         "removal.delete" => "ggram-delete-symbolic",
@@ -147,6 +153,19 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "table.delete-row" | "table.delete-column" => "ggram-delete-symbolic",
         _ => return None,
     })
+}
+
+/// Small print below the rows of a group.
+pub fn hint(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(["caption", "dim-label"])
+        .xalign(0.0)
+        .wrap(true)
+        .margin_top(6)
+        .margin_start(12)
+        .margin_end(12)
+        .build()
 }
 
 pub fn icon_button(icon: &str, label: &str) -> gtk::Button {

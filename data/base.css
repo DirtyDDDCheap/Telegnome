@@ -53,6 +53,10 @@ window {
   --avatar-blue-bottom: #2a9ef1;
   --avatar-pink-top: #e0a2f3;
   --avatar-pink-bottom: #d669ed;
+  --avatar-rose-top: #ffa3c4;
+  --avatar-rose-bottom: #f5649b;
+  --avatar-grey-top: #b4bbc4;
+  --avatar-grey-bottom: #8b949e;
   --avatar-fg: #ffffff;
   --shadow-card: 0 0 0 1px #00000008, 0 1px 3px 1px #00000012, 0 2px 6px 2px #00000008;
   --shadow-popover: 0 1px 5px 1px #00000017, 0 2px 14px 3px #0000000d;
