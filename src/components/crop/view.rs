@@ -33,6 +33,7 @@ mod imp {
         pub frame: Cell<Frame>,
         pub ratio: Cell<Option<f64>>,
         pub is_round: Cell<bool>,
+        pub on_framed: RefCell<Option<Box<dyn Fn()>>>,
         /// The grip and the frame when the drag began.
         pub drag: Cell<Option<(Grip, Frame)>>,
     }
@@ -94,6 +95,10 @@ impl CropView {
             }
             None => self.reset(),
         }
+    }
+
+    pub fn connect_framed(&self, on_framed: impl Fn() + 'static) {
+        self.imp().on_framed.replace(Some(Box::new(on_framed)));
     }
 
     pub fn crop(&self) -> Crop {
@@ -171,6 +176,9 @@ impl CropView {
     fn set_frame(&self, frame: Frame) {
         if self.imp().frame.replace(frame) != frame {
             self.queue_draw();
+            if let Some(on_framed) = &*self.imp().on_framed.borrow() {
+                on_framed();
+            }
         }
     }
 

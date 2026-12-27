@@ -8,9 +8,9 @@ use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::{self, gio};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::types::{
-    Contact, Error, FormattedText, InputDocument, InputFileLocal, InputMessageContact,
-    InputMessageDocument, InputMessagePhoto, InputMessageVideo, InputPhoto, InputThumbnail,
-    InputVideo,
+    Contact, Error, FormattedText, InputAnimation, InputDocument, InputFileLocal,
+    InputMessageAnimation, InputMessageContact, InputMessageDocument, InputMessagePhoto,
+    InputMessageVideo, InputPhoto, InputThumbnail, InputVideo,
 };
 
 use crate::features::contacts::picker;
@@ -24,11 +24,18 @@ const VIDEO_EXTENSIONS: [&str; 3] = ["mp4", "m4v", "mov"];
 /// TDLib's largest album.
 pub const ALBUM_MAX: usize = 10;
 
+#[derive(Debug)]
+pub struct Medium {
+    pub path: PathBuf,
+    /// A video that plays silently in a loop, without controls.
+    pub is_gif: bool,
+}
+
 /// The picked files, as the preview sends them.
 #[derive(Debug)]
 pub struct Attachments {
     /// Photos and videos.
-    pub media: Vec<PathBuf>,
+    pub media: Vec<Medium>,
     pub files: Vec<PathBuf>,
     pub caption: FormattedText,
     /// They go as such, not as documents. Telegram compresses the photos.
@@ -49,18 +56,32 @@ impl Attachments {
         let album = if self.is_grouped { ALBUM_MAX } else { 1 };
         let mut files = Vec::new();
         let mut contents = Vec::new();
+        // An album can't hold them.
+        let mut gifs = Vec::new();
         let is_album = self.is_grouped && self.media.len() > 1;
-        for path in self.media {
+        for Medium { path, is_gif } in self.media {
             if !self.as_media {
                 contents.push(document(&path, is_album));
-            } else if let Some(content) = media_content(&path) {
-                contents.push(if self.is_hidden {
-                    hidden(content)
-                } else {
-                    content
-                });
+                continue;
+            }
+            let content = if is_gif {
+                gif_content(&path)
             } else {
+                media_content(&path)
+            };
+            let Some(content) = content else {
                 files.push(path);
+                continue;
+            };
+            let content = if self.is_hidden {
+                hidden(content)
+            } else {
+                content
+            };
+            if is_gif {
+                gifs.push(vec![content]);
+            } else {
+                contents.push(content);
             }
         }
         files.extend(self.files);
@@ -70,6 +91,7 @@ impl Attachments {
         while contents.peek().is_some() {
             messages.push(contents.by_ref().take(album).collect());
         }
+        messages.extend(gifs);
         messages.extend(files.iter().map(|path| vec![document(path, false)]));
         if let Some(first) = messages.first_mut().and_then(|message| message.first_mut()) {
             set_caption(first, caption.take());
@@ -112,6 +134,7 @@ fn set_caption(content: &mut InputMessageContent, caption: Option<FormattedText>
         InputMessageContent::InputMessageDocument(it) => it.caption = caption,
         InputMessageContent::InputMessagePhoto(it) => it.caption = caption,
         InputMessageContent::InputMessageVideo(it) => it.caption = caption,
+        InputMessageContent::InputMessageAnimation(it) => it.caption = caption,
         _ => {}
     }
 }
@@ -168,11 +191,7 @@ fn media_content(path: &Path) -> Option<InputMessageContent> {
 /// `None` if the file can't be played here: it goes as it is then.
 fn video_content(path: &Path) -> Option<InputMessageContent> {
     let clip = VideoClip::read(path)?;
-    let thumbnail = clip.picture().map(|picture| InputThumbnail {
-        thumbnail: local(&picture.path),
-        width: picture.width,
-        height: picture.height,
-    });
+    let thumbnail = thumbnail(&clip);
     Some(InputMessageContent::InputMessageVideo(InputMessageVideo {
         video: InputVideo {
             video: local(path),
@@ -192,6 +211,35 @@ fn video_content(path: &Path) -> Option<InputMessageContent> {
     }))
 }
 
+fn thumbnail(clip: &VideoClip) -> Option<InputThumbnail> {
+    clip.picture().map(|picture| InputThumbnail {
+        thumbnail: local(&picture.path),
+        width: picture.width,
+        height: picture.height,
+    })
+}
+
+/// The video has to be silent already.
+fn gif_content(path: &Path) -> Option<InputMessageContent> {
+    let clip = VideoClip::read(path)?;
+    let animation = InputAnimation {
+        animation: local(path),
+        thumbnail: thumbnail(&clip),
+        added_sticker_file_ids: Vec::new(),
+        duration: clip.seconds,
+        width: clip.first.width,
+        height: clip.first.height,
+    };
+    Some(InputMessageContent::InputMessageAnimation(
+        InputMessageAnimation {
+            animation,
+            caption: None,
+            show_caption_above_media: false,
+            has_spoiler: false,
+        },
+    ))
+}
+
 fn hidden(content: InputMessageContent) -> InputMessageContent {
     match content {
         InputMessageContent::InputMessagePhoto(photo) => {
@@ -204,6 +252,12 @@ fn hidden(content: InputMessageContent) -> InputMessageContent {
             InputMessageContent::InputMessageVideo(InputMessageVideo {
                 has_spoiler: true,
                 ..video
+            })
+        }
+        InputMessageContent::InputMessageAnimation(gif) => {
+            InputMessageContent::InputMessageAnimation(InputMessageAnimation {
+                has_spoiler: true,
+                ..gif
             })
         }
         other => other,

@@ -177,6 +177,7 @@ pub enum ChatPageMsg {
     StepBack,
     Step(Step),
     Type(char),
+    Paste,
     FocusComposer,
     AttachFiles,
     /// Ctrl+F.
@@ -659,6 +660,7 @@ impl Component for ChatPage {
             ChatPageMsg::Step(step) => self.composer.emit(ComposerMsg::Step(step)),
             ChatPageMsg::Scroll(step) => self.history.emit(HistoryMsg::Step(step)),
             ChatPageMsg::Type(typed) => self.composer.emit(ComposerMsg::Type(typed)),
+            ChatPageMsg::Paste => self.composer.emit(ComposerMsg::Paste),
             ChatPageMsg::FocusComposer => self.composer.emit(ComposerMsg::Focus),
             ChatPageMsg::AttachFiles => {
                 if self.chat_id.is_some() && self.person_id.is_none() && self.can_write {

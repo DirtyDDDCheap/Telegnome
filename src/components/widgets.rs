@@ -457,9 +457,22 @@ pub fn ask_before_closing(
     dialog: &impl IsA<adw::Dialog>,
     question: impl Fn() -> Option<(String, String)> + 'static,
 ) {
+    stop_or_ask_before_closing(dialog, || false, question);
+}
+
+/// Like `ask_before_closing`, but while the dialog is at work it only stops that: `stop` tells
+/// whether there was something to stop.
+pub fn stop_or_ask_before_closing(
+    dialog: &impl IsA<adw::Dialog>,
+    stop: impl Fn() -> bool + 'static,
+    question: impl Fn() -> Option<(String, String)> + 'static,
+) {
     let dialog = dialog.upcast_ref::<adw::Dialog>();
     dialog.set_can_close(false);
     dialog.connect_close_attempt(move |dialog| {
+        if stop() {
+            return;
+        }
         let Some((heading, body)) = question() else {
             dialog.force_close();
             return;
@@ -483,14 +496,14 @@ pub fn ask_before_discarding(
     dialog: &impl IsA<adw::Dialog>,
     is_changed: impl Fn() -> bool + 'static,
 ) {
-    ask_before_closing(dialog, move || {
-        is_changed().then(|| {
-            (
-                gettext("Discard Changes?"),
-                gettext("Are you sure you want to discard all changes?"),
-            )
-        })
-    });
+    ask_before_closing(dialog, move || is_changed().then(changes_question));
+}
+
+pub fn changes_question() -> (String, String) {
+    (
+        gettext("Discard Changes?"),
+        gettext("Are you sure you want to discard all changes?"),
+    )
 }
 
 /// For dialogs that a click beside them doesn't close.

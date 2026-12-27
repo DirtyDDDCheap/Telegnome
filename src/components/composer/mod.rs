@@ -194,6 +194,7 @@ pub enum ComposerMsg {
     /// An arrow or page key while the box is empty, or the focus is elsewhere.
     Step(Step),
     Type(char),
+    Paste,
     StepReply {
         is_older: bool,
     },
@@ -1041,6 +1042,12 @@ impl Component for Composer {
                     self.text.buffer.insert_at_cursor(&typed.to_string());
                 }
             }
+            ComposerMsg::Paste => {
+                if widgets.composer_view.is_mapped() && self.recorder.is_none() {
+                    widgets.composer_view.grab_focus();
+                    widgets.composer_view.emit_paste_clipboard();
+                }
+            }
             ComposerMsg::StepReply { is_older } => {
                 let from = match &self.state {
                     ComposerState::Idle => None,
@@ -1112,13 +1119,20 @@ impl Component for Composer {
             ComposerMsg::Preview(paths) => {
                 let sender = sender.clone();
                 let ways = self.file_ways();
-                attach_preview::present(root, paths, ways, move |attachments, delivery| {
-                    let send = ComposerMsg::SendFiles(attachments);
-                    sender.input(match delivery {
-                        Delivery::Now => send,
-                        delivery => ComposerMsg::Deliver(delivery, Box::new(send)),
-                    });
-                });
+                let caption = self.caption().unwrap_or_default();
+                attach_preview::present(
+                    root,
+                    paths,
+                    &caption,
+                    ways,
+                    move |attachments, delivery| {
+                        let send = ComposerMsg::SendFiles(attachments);
+                        sender.input(match delivery {
+                            Delivery::Now => send,
+                            delivery => ComposerMsg::Deliver(delivery, Box::new(send)),
+                        });
+                    },
+                );
             }
             ComposerMsg::SendFiles(attachments) => self.send_files(attachments, &sender),
             ComposerMsg::SendButton => {
@@ -1917,12 +1931,22 @@ impl Composer {
         });
     }
 
+    /// What is typed goes with the picked files. It stays here too, until they are sent.
+    fn caption(&self) -> Option<FormattedText> {
+        let is_comment = self.state.forward().is_some();
+        (!is_comment && !self.text.is_empty()).then(|| self.text.get())
+    }
+
     fn send_files(&mut self, mut attachments: Attachments, sender: &ComponentSender<Self>) {
         let Some(chat_id) = self.chat_id else {
             return;
         };
         let mut reply = self.state.reply_to();
 
+        if self.caption().is_some() {
+            self.text.clear();
+            self.typing.cancel(chat_id);
+        }
         if reply.is_some() {
             self.set_state(Event::Sent);
         }

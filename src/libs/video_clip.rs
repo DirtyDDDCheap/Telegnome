@@ -24,6 +24,7 @@ pub struct VideoClip {
     /// Whole, and at least one.
     pub seconds: i32,
     pub length: Duration,
+    pub has_sound: bool,
     pub first: Frame,
 }
 
@@ -52,6 +53,7 @@ impl VideoClip {
         Some(Self {
             seconds: i32::try_from(seconds).ok()?,
             length: length.into(),
+            has_sound: playbin.property::<i32>("n-audio") > 0,
             first: read_frame(&sample)?,
         })
     }

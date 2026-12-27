@@ -204,6 +204,11 @@ impl Film {
         }
     }
 
+    pub fn set_silent(&self, is_silent: bool) {
+        self.sound
+            .set_volume(if is_silent { 0.0 } else { player::volume() });
+    }
+
     pub fn update_volume(&self) {
         self.sound.set_volume(player::volume());
     }

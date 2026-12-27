@@ -109,6 +109,10 @@ impl Keys {
             }
             return true;
         }
+        if is_paste(key, state) && ground == Ground::Chat {
+            self.chat.emit(ChatPageMsg::Paste);
+            return true;
+        }
         if !is_plain {
             return false;
         }
@@ -143,6 +147,17 @@ impl Keys {
     fn highlight(&self, direction: SelectDirection) {
         self.sidebar
             .emit(SidebarMsg::Key(RowKey::Highlight(direction)));
+    }
+}
+
+fn is_paste(key: gdk::Key, state: gdk::ModifierType) -> bool {
+    match state {
+        // The same key in a Cyrillic layout.
+        gdk::ModifierType::CONTROL_MASK => {
+            matches!(key.to_lower(), gdk::Key::v | gdk::Key::Cyrillic_em)
+        }
+        gdk::ModifierType::SHIFT_MASK => key == gdk::Key::Insert,
+        _ => false,
     }
 }
 

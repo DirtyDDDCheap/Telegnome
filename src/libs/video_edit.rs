@@ -16,7 +16,7 @@ use crate::libs::{paths, sound};
 /// The cache directory of the new files.
 pub const DIRECTORY: &str = "edited-videos";
 /// Larger videos are made smaller.
-const MAX_SIDE: f64 = 1920.0;
+const MAX_SIDE: i32 = 1920;
 /// Enough for clean pictures at 30 a second.
 const BITS_PER_PIXEL: f64 = 0.1;
 const FRAMES: f64 = 30.0;
@@ -47,6 +47,146 @@ pub struct Area {
     pub height: f64,
 }
 
+impl Edit {
+    pub fn whole(length: Duration) -> Self {
+        Self {
+            start: Duration::ZERO,
+            end: length,
+            turns: 0,
+            is_mirrored: false,
+            area: Area {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+        }
+    }
+}
+
+/// How much a video is compressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quality {
+    /// 720 for "720p".
+    pub lines: i32,
+    longest_side: i32,
+    video_kilobits: i32,
+    audio_kilobits: i32,
+    channels: i32,
+}
+
+const fn quality(
+    lines: i32,
+    longest_side: i32,
+    video_kilobits: i32,
+    (audio_kilobits, channels): (i32, i32),
+) -> Quality {
+    Quality {
+        lines,
+        longest_side,
+        video_kilobits,
+        audio_kilobits,
+        channels,
+    }
+}
+
+/// The numbers of Telegram for macOS, the smallest first.
+pub const QUALITIES: [Quality; 5] = [
+    quality(240, 480, 400, (32, 1)),
+    quality(360, 640, 700, (32, 1)),
+    quality(480, 848, 1600, (64, 2)),
+    quality(720, 1280, 3000, (64, 2)),
+    quality(1080, 1920, 6600, (64, 2)),
+];
+
+/// A new file isn't worth the loss unless it is this much smaller.
+const WORTHWHILE: f64 = 0.9;
+/// So much more is needed to keep a picture that was compressed already.
+const COMPRESSED_AGAIN: f64 = 1.5;
+const AUDIO_KILOBITS: i32 = 128;
+
+/// The video that is cut.
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub path: PathBuf,
+    /// That of the picture as it is seen.
+    pub size: (i32, i32),
+    pub length: Duration,
+    pub bytes: i64,
+    pub has_sound: bool,
+}
+
+/// What the new file is like.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Target {
+    pub edit: Edit,
+    /// `None` keeps the picture as good as it is.
+    pub quality: Option<Quality>,
+    pub has_sound: bool,
+}
+
+impl Source {
+    pub fn is_whole(&self, edit: Edit) -> bool {
+        edit == Edit::whole(self.length)
+    }
+
+    /// The size to expect.
+    pub fn expected_bytes(&self, target: &Target) -> i64 {
+        if target.quality.is_none() && self.is_whole(target.edit) {
+            return self.bytes;
+        }
+        let (video, audio) = self.kilobits(target);
+        let length = target.edit.end.saturating_sub(target.edit.start);
+        (f64::from(video + audio) * 125.0 * length.as_secs_f64()) as i64
+    }
+
+    /// The ones that make this part smaller, the smallest first.
+    pub fn qualities(&self, edit: Edit, has_sound: bool) -> Vec<Quality> {
+        let target = |quality| Target {
+            edit,
+            quality,
+            has_sound,
+        };
+        let new = self.cut(&target(None)).new;
+        let most = self.expected_bytes(&target(None)) as f64 * WORTHWHILE;
+        let mut qualities = QUALITIES.to_vec();
+        qualities.retain(|quality| {
+            // Cropped or odd sizes are a bit below the usual ones.
+            let has_pixels = f64::from(new.0.max(new.1)) >= f64::from(quality.longest_side) * 0.9;
+            has_pixels && (self.expected_bytes(&target(Some(*quality))) as f64) < most
+        });
+        qualities
+    }
+
+    /// Of the picture and of the sound.
+    fn kilobits(&self, target: &Target) -> (i32, i32) {
+        let (video, audio) = target.quality.map_or_else(
+            || {
+                let old = self.bytes as f64 / 125.0 / self.length.as_secs_f64().max(0.1);
+                let most = (old * COMPRESSED_AGAIN).max(MIN_KILOBITS) as i32;
+                (kilobits(self.cut(target).new).min(most), AUDIO_KILOBITS)
+            },
+            |quality| (quality.video_kilobits, quality.audio_kilobits),
+        );
+        let has_sound = self.has_sound && target.has_sound;
+        (video, if has_sound { audio } else { 0 })
+    }
+
+    fn cut(&self, target: &Target) -> Cut {
+        let max_side = target.quality.map_or(MAX_SIDE, |it| it.longest_side);
+        cut(self.turned(target.edit), target.edit.area, max_side)
+    }
+
+    /// The size after turning.
+    fn turned(&self, edit: Edit) -> (i32, i32) {
+        if edit.turns % 2 == 1 {
+            (self.size.1, self.size.0)
+        } else {
+            self.size
+        }
+    }
+}
+
 /// Shared with the thread that writes.
 #[derive(Default)]
 pub struct Progress {
@@ -69,28 +209,38 @@ impl Progress {
     }
 }
 
-/// Blocks until the file is complete. `size` is that of the picture as it is seen. `None` when it
-/// was cancelled or can't be done.
-pub fn write(
-    path: &Path,
-    size: (i32, i32),
-    edit: Edit,
-    progress: &Arc<Progress>,
-) -> Option<PathBuf> {
+/// The only videos that Telegram makes GIFs of.
+pub fn is_mp4(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
+}
+
+/// Blocks until the file is complete. `None` when it was cancelled or can't be done.
+pub fn write(source: &Source, target: &Target, progress: &Arc<Progress>) -> Option<PathBuf> {
     sound::init()?;
     let new = paths::new_cache_file(DIRECTORY, "mp4").ok()?;
+    let is_copied = !target.has_sound
+        && target.quality.is_none()
+        && source.is_whole(target.edit)
+        && Writer::copying(&source.path, &new)
+            .and_then(|writer| writer.copy(target, progress))
+            .is_some();
     // The one of the graphics chip may refuse a size.
-    let is_done = ENCODERS.iter().any(|encoder| {
-        !progress.is_cancelled()
-            && gst::ElementFactory::find(encoder).is_some()
-            && Writer::new(path, &new, size, edit, encoder)
-                .and_then(|writer| writer.run(edit, progress))
-                .is_some()
-    });
+    let is_done = is_copied
+        || ENCODERS.iter().any(|encoder| {
+            !progress.is_cancelled()
+                && gst::ElementFactory::find(encoder).is_some()
+                && Writer::encoding(source, target, encoder, &new)
+                    .and_then(|writer| writer.run(target, progress))
+                    .is_some()
+        });
     if !is_done {
         let _ = std::fs::remove_file(&new);
         return None;
     }
+    progress
+        .done
+        .store(PROGRESS_STEPS as u32, Ordering::Relaxed);
     Some(new)
 }
 
@@ -101,15 +251,66 @@ struct Writer {
 }
 
 impl Writer {
-    fn new(path: &Path, new: &Path, size: (i32, i32), edit: Edit, encoder: &str) -> Option<Self> {
-        let pipeline = gst::parse::launch(&video_chain(size, edit, encoder))
+    fn open(chain: &str, new: &Path) -> Option<Self> {
+        let pipeline = gst::parse::launch(chain)
             .ok()?
             .downcast::<gst::Pipeline>()
             .ok()?;
         pipeline
             .by_name("file")?
             .set_property("location", new.to_string_lossy().as_ref());
-        let uri = glib::filename_to_uri(path, None).ok()?;
+        Some(Self {
+            pipeline,
+            held: Arc::default(),
+        })
+    }
+
+    /// Only leaves the sound out. Works with H.264, the kind of video that every app plays.
+    fn copying(path: &Path, new: &Path) -> Option<Self> {
+        let writer = Self::open(
+            "filesrc name=old ! parsebin name=source \
+             h264parse name=cut ! queue ! mp4mux faststart=true ! filesink name=file",
+            new,
+        )?;
+        let pipeline = &writer.pipeline;
+        pipeline
+            .by_name("old")?
+            .set_property("location", path.to_string_lossy().as_ref());
+        let weak = pipeline.downgrade();
+        pipeline
+            .by_name("source")?
+            .connect_pad_added(move |source, pad| {
+                let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
+                let kind = caps.structure(0).map(|kind| kind.name().to_string());
+                let kind = kind.unwrap_or_default();
+                if kind == "video/x-h264" {
+                    let sink = weak
+                        .upgrade()
+                        .and_then(|pipeline| pipeline.by_name("cut")?.static_pad("sink"));
+                    if let Some(sink) = sink.filter(|sink| !sink.is_linked()) {
+                        let _ = pad.link(&sink);
+                    }
+                } else if kind.starts_with("video/") {
+                    gst::element_error!(source, gst::StreamError::WrongType, ["{kind}"]);
+                }
+            });
+        Some(writer)
+    }
+
+    fn copy(&self, target: &Target, progress: &Arc<Progress>) -> Option<()> {
+        self.follow(target.edit, progress)?;
+        self.pipeline.set_state(gst::State::Playing).ok()?;
+        self.wait(progress)
+    }
+
+    fn encoding(from: &Source, target: &Target, encoder: &str, new: &Path) -> Option<Self> {
+        let writer = Self::open(&chain(from, target, encoder), new)?;
+        let (pipeline, held) = (&writer.pipeline, &writer.held);
+        let sound = target.has_sound.then(|| {
+            let channels = target.quality.map_or(2, |it| it.channels);
+            (from.kilobits(target).1, channels)
+        });
+        let uri = glib::filename_to_uri(&from.path, None).ok()?;
         let source = gst::ElementFactory::make("uridecodebin")
             .name("source")
             .property("uri", uri.as_str())
@@ -117,13 +318,12 @@ impl Writer {
             .ok()?;
         pipeline.add(&source).ok()?;
 
-        let held = Arc::<Mutex<Vec<_>>>::default();
         let (weak, pads) = (pipeline.downgrade(), held.clone());
         source.connect_pad_added(move |_, pad| {
             let Some(pipeline) = weak.upgrade() else {
                 return;
             };
-            if link(&pipeline, pad).is_some() {
+            if link(&pipeline, pad, sound).is_some() {
                 let blocking = gst::PadProbeType::BLOCK_DOWNSTREAM;
                 if let Some(id) = pad.add_probe(blocking, |_, _| gst::PadProbeReturn::Ok)
                     && let Ok(mut pads) = pads.lock()
@@ -132,10 +332,11 @@ impl Writer {
                 }
             }
         });
-        Some(Self { pipeline, held })
+        Some(writer)
     }
 
-    fn run(&self, edit: Edit, progress: &Arc<Progress>) -> Option<()> {
+    fn run(&self, target: &Target, progress: &Arc<Progress>) -> Option<()> {
+        let edit = target.edit;
         let (opened, is_open) = mpsc::channel();
         self.pipeline
             .by_name("source")?
@@ -218,20 +419,24 @@ impl Drop for Writer {
     }
 }
 
-/// Connects the first picture and the first sound of the file.
-fn link(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Option<()> {
+/// Connects the first picture and, unless there is to be none, the first sound of the file.
+/// `sound` is its kilobits and most channels.
+fn link(pipeline: &gst::Pipeline, pad: &gst::Pad, sound: Option<(i32, i32)>) -> Option<()> {
     let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
     let kind = caps.structure(0)?.name().to_string();
     let sink = if kind.starts_with("video/") {
         pipeline.by_name("picture")?.static_pad("sink")?
     } else if kind.starts_with("audio/") && pipeline.by_name("sound").is_none() {
-        let encoder =
-            first_available(&["fdkaacenc bitrate=128000", "avenc_aac bitrate=128000"]).ok()?;
+        let encoder = first_available(&["fdkaacenc", "avenc_aac"]).ok()?;
+        let (kilobits, most_channels) = sound?;
+        let channels = if most_channels == 1 { "1" } else { "[1,2]" };
         // A muxer waits for every stream it was promised, so this is only for files with sound.
         let sound = gst::parse::bin_from_description_with_name(
             &format!(
                 "queue ! audioconvert ! audioresample \
-                 ! audio/x-raw,channels=[1,2],rate=[8000,48000] ! {encoder} ! aacparse ! queue"
+                 ! audio/x-raw,channels={channels},rate=[8000,48000] \
+                 ! {encoder} bitrate={} ! aacparse ! queue",
+                kilobits * 1000
             ),
             true,
             "sound",
@@ -250,7 +455,8 @@ fn link(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Option<()> {
     pad.link(&sink).ok().map(|_| ())
 }
 
-fn video_chain(size: (i32, i32), edit: Edit, encoder: &str) -> String {
+fn chain(source: &Source, target: &Target, encoder: &str) -> String {
+    let edit = target.edit;
     let turn = match edit.turns % 4 {
         1 => "clockwise",
         2 => "rotate-180",
@@ -262,19 +468,15 @@ fn video_chain(size: (i32, i32), edit: Edit, encoder: &str) -> String {
     } else {
         "none"
     };
-    let (width, height) = if edit.turns % 2 == 1 {
-        (size.1, size.0)
-    } else {
-        size
-    };
+    let (width, height) = source.turned(edit);
     let Cut {
         left,
         top,
         right,
         bottom,
         new,
-    } = cut((width, height), edit.area);
-    let settings = settings(encoder, kilobits(new));
+    } = source.cut(target);
+    let settings = settings(encoder, source.kilobits(target).0);
     format!(
         "queue name=picture ! videoflip video-direction=auto ! videoflip method={turn} \
          ! videoflip method={mirror} ! videoconvertscale \
@@ -308,7 +510,7 @@ struct Cut {
     new: (i32, i32),
 }
 
-fn cut((width, height): (i32, i32), area: Area) -> Cut {
+fn cut((width, height): (i32, i32), area: Area, max_side: i32) -> Cut {
     let part = |start: f64, length: f64, whole: i32| {
         let side = f64::from(whole);
         let before = ((start * side).round() as i32).clamp(0, whole - 2);
@@ -317,7 +519,7 @@ fn cut((width, height): (i32, i32), area: Area) -> Cut {
     };
     let (left, right, kept_width) = part(area.x, area.width, width);
     let (top, bottom, kept_height) = part(area.y, area.height, height);
-    let scale = (MAX_SIDE / f64::from(kept_width.max(kept_height))).min(1.0);
+    let scale = (f64::from(max_side) / f64::from(kept_width.max(kept_height))).min(1.0);
     let even = |side: i32| (((f64::from(side) * scale) / 2.0).round() as i32 * 2).max(16);
     Cut {
         left,
@@ -338,12 +540,8 @@ mod tests {
     use super::*;
     use crate::libs::video_clip::VideoClip;
 
-    const WHOLE: Area = Area {
-        x: 0.0,
-        y: 0.0,
-        width: 1.0,
-        height: 1.0,
-    };
+    const SOUND: &str = "audiotestsrc num-buffers=258 ! audio/x-raw,rate=44100 ! avenc_aac \
+                         ! aacparse ! mux.";
 
     /// Six seconds, 320 by 180: the left half is red and the right one blue.
     fn sample(name: &str, sound: &str) -> PathBuf {
@@ -371,48 +569,58 @@ mod tests {
         path
     }
 
-    fn written(source: &Path, edit: Edit) -> VideoClip {
+    fn source(path: PathBuf) -> Source {
+        Source {
+            size: (320, 180),
+            length: Duration::from_secs(6),
+            bytes: std::fs::metadata(&path).unwrap().len() as i64,
+            has_sound: true,
+            path,
+        }
+    }
+
+    fn kept(edit: Edit) -> Target {
+        Target {
+            edit,
+            quality: None,
+            has_sound: true,
+        }
+    }
+
+    /// The new file, and its size.
+    fn written(source: &Source, target: &Target) -> (VideoClip, i64) {
         let progress = Arc::<Progress>::default();
-        let path = write(source, (320, 180), edit, &progress).unwrap();
+        let path = write(source, target, &progress).unwrap();
         let clip = VideoClip::read(&path).unwrap();
+        let bytes = std::fs::metadata(&path).unwrap().len() as i64;
         std::fs::remove_file(path).unwrap();
-        std::fs::remove_file(source).unwrap();
-        clip
+        assert!((progress.done() - 1.0).abs() < f64::EPSILON);
+        (clip, bytes)
     }
 
     #[test]
     fn keeps_only_the_wanted_time_and_the_sound() {
-        let sound = "audiotestsrc num-buffers=258 ! audio/x-raw,rate=44100 ! avenc_aac \
-                     ! aacparse ! mux.";
-        let source = sample("ggram-cut-time.mp4", sound);
+        let source = source(sample("ggram-cut-time.mp4", SOUND));
         let edit = Edit {
             start: Duration::from_secs(2),
-            end: Duration::from_millis(4500),
-            turns: 0,
-            is_mirrored: false,
-            area: WHOLE,
+            ..Edit::whole(Duration::from_millis(4500))
         };
-        let clip = written(&source, edit);
+        let (clip, _) = written(&source, &kept(edit));
+        std::fs::remove_file(source.path).unwrap();
         let off = clip.length.abs_diff(Duration::from_millis(2500));
         assert!(off < Duration::from_millis(120), "{:?}", clip.length);
         assert_eq!((clip.first.width, clip.first.height), (320, 180));
+        assert!(clip.has_sound);
     }
 
     #[test]
     fn a_turned_piece_is_the_shown_one() {
         // Turned clockwise, the red half is at the top.
-        let source = sample("ggram-cut-turned.mp4", "");
-        let edit = Edit {
-            start: Duration::ZERO,
-            end: Duration::from_secs(1),
-            turns: 1,
-            is_mirrored: false,
-            area: Area {
-                height: 0.4,
-                ..WHOLE
-            },
-        };
-        let clip = written(&source, edit);
+        let source = source(sample("ggram-cut-turned.mp4", ""));
+        let mut edit = Edit::whole(Duration::from_secs(1));
+        (edit.turns, edit.area.height) = (1, 0.4);
+        let (clip, _) = written(&source, &kept(edit));
+        std::fs::remove_file(source.path).unwrap();
         assert_eq!((clip.first.width, clip.first.height), (180, 128));
         let middle = clip.first.stride * 64 + 90 * 3;
         let pixel = &clip.first.bytes[middle..middle + 3];
@@ -420,8 +628,69 @@ mod tests {
     }
 
     #[test]
+    fn a_compressed_video_is_as_small_as_expected() {
+        let source = source(sample("ggram-compress.mp4", SOUND));
+        let target = Target {
+            quality: Some(Quality {
+                longest_side: 160,
+                ..QUALITIES[0]
+            }),
+            ..kept(Edit::whole(source.length))
+        };
+        let (clip, bytes) = written(&source, &target);
+        std::fs::remove_file(&source.path).unwrap();
+        assert!(bytes <= source.expected_bytes(&target), "{bytes}");
+        assert_eq!((clip.first.width, clip.first.height), (160, 90));
+        assert!(clip.has_sound);
+    }
+
+    #[test]
+    fn a_silent_copy_keeps_the_picture() {
+        let source = source(sample("ggram-silent.mp4", SOUND));
+        assert!(VideoClip::read(&source.path).unwrap().has_sound);
+        let silent = |edit| Target {
+            has_sound: false,
+            ..kept(edit)
+        };
+        let (copy, _) = written(&source, &silent(Edit::whole(source.length)));
+        assert!(!copy.has_sound);
+        assert_eq!((copy.first.width, copy.first.height), (320, 180));
+        let off = copy.length.abs_diff(source.length);
+        assert!(off < Duration::from_millis(60), "{:?}", copy.length);
+
+        let part = silent(Edit::whole(Duration::from_secs(1)));
+        assert!(!written(&source, &part).0.has_sound);
+        std::fs::remove_file(source.path).unwrap();
+    }
+
+    #[test]
+    fn only_smaller_files_are_offered() {
+        let film = |size, megabytes: i64| Source {
+            path: PathBuf::new(),
+            size,
+            length: Duration::from_secs(60),
+            bytes: megabytes * 1024 * 1024,
+            has_sound: true,
+        };
+        let lines = |source: &Source, edit| -> Vec<i32> {
+            let qualities = source.qualities(edit, true);
+            qualities.iter().map(|quality| quality.lines).collect()
+        };
+        let whole = Edit::whole(Duration::from_secs(60));
+        let phone = film((1080, 1920), 120);
+        assert_eq!(lines(&phone, whole), [240, 360, 480, 720, 1080]);
+        // Two megabytes a minute is less than any of them.
+        assert!(lines(&film((1920, 1080), 2), whole).is_empty());
+        // A small picture doesn't get better from more bits.
+        assert_eq!(lines(&film((640, 360), 120), whole), [240, 360]);
+        let mut piece = whole;
+        (piece.area.width, piece.area.height) = (0.5, 0.35);
+        assert_eq!(lines(&phone, piece), [240, 360]);
+    }
+
+    #[test]
     fn large_videos_get_smaller_and_sides_even() {
-        let cut = cut((3840, 2161), WHOLE);
+        let cut = cut((3840, 2161), Edit::whole(Duration::ZERO).area, MAX_SIDE);
         assert_eq!(cut.new, (1920, 1080));
         assert_eq!((cut.right, cut.bottom), (0, 0));
     }

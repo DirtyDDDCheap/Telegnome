@@ -6,8 +6,9 @@ use std::rc::Rc;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
+use tdlib_rs::types::FormattedText;
 
-use super::attach::{self, ALBUM_MAX, Attachments, is_photo, is_video};
+use super::attach::{self, ALBUM_MAX, Attachments, Medium, is_photo, is_video};
 use super::caption::Caption;
 use super::paste;
 use super::send_menu::{self, Ways};
@@ -31,6 +32,7 @@ const MARGIN: i32 = 16;
 /// Room for a tile's buttons and a video's length.
 const TILE_MIN_WIDTH: i32 = 112;
 const TILE_MIN_HEIGHT: i32 = 80;
+const CHIP_CLASS: &str = "media-chip";
 
 /// The files about to be sent. The widgets' handlers hold it weakly, the dialog strongly.
 struct Preview {
@@ -60,10 +62,12 @@ struct Item {
 
 /// Shows the picked files before they are sent; Enter sends them. Previewed are the images (decoded on a worker thread) in
 /// the albums they go out in, the name and size of other files, the caption and, for images,
-/// whether to compress and group them. More files can be added or pasted.
+/// whether to compress and group them. More files can be added or pasted. The caption starts as
+/// `text`.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     paths: Vec<PathBuf>,
+    text: &FormattedText,
     ways: Option<Ways>,
     on_send: impl Fn(Attachments, Delivery) + 'static,
 ) {
@@ -133,6 +137,7 @@ pub fn present(
         .default_widget(&send)
         .focus_widget(&caption.view)
         .build();
+    caption.text.set(text);
     caption.take_typing_of(&dialog);
 
     let preview = Rc::new(Preview {
@@ -298,11 +303,13 @@ impl Preview {
             };
             picture.set_paintable(Some(&clip.first.texture()));
             if let Some(tile) = tile.downcast_ref::<gtk::Overlay>() {
-                let last = tile.last_child().and_downcast::<gtk::Label>();
-                if let Some(label) = last {
-                    tile.remove_overlay(&label);
+                let last = tile.last_child().filter(|it| it.has_css_class(CHIP_CLASS));
+                if let Some(chip) = last {
+                    tile.remove_overlay(&chip);
                 }
-                tile.add_overlay(&length_label(clip.seconds));
+                let items = preview.items.borrow();
+                let item = items.iter().find(|item| item.widget == *tile);
+                tile.add_overlay(&chip(clip.seconds, item.and_then(|item| item.cut)));
             }
         });
     }
@@ -547,10 +554,13 @@ impl Preview {
         let items = self.items.borrow();
         let (images, files): (Vec<_>, Vec<_>) =
             items.iter().partition(|item| item.picture.is_some());
-        let paths = |items: Vec<&Item>| items.iter().map(|item| item.path.clone()).collect();
+        let medium = |item: &Item| Medium {
+            path: item.path.clone(),
+            is_gif: item.cut.is_some_and(|cut| cut.is_gif),
+        };
         Attachments {
-            media: paths(images),
-            files: paths(files),
+            media: images.into_iter().map(medium).collect(),
+            files: files.into_iter().map(|item| item.path.clone()).collect(),
             caption: self.caption.text.get(),
             as_media: self.compress.is_active(),
             is_grouped: self.group.is_active(),
@@ -618,16 +628,33 @@ fn image_tile(picture: &gtk::Picture, edit: &gtk::Button, remove: &gtk::Button) 
     tile.upcast()
 }
 
-fn length_label(seconds: i32) -> gtk::Label {
-    gtk::Label::builder()
-        .label(format_duration(seconds))
+/// A video's length, and whether it is a GIF or silent.
+fn chip(seconds: i32, cut: Option<Cut>) -> gtk::Box {
+    let chip = gtk::Box::builder()
+        .spacing(4)
         .halign(gtk::Align::Start)
         .valign(gtk::Align::End)
         .margin_start(8)
         .margin_bottom(8)
         .can_target(false)
-        .css_classes(["osd", "media-chip", "numeric"])
-        .build()
+        .css_classes(["osd", CHIP_CLASS, "numeric"])
+        .build();
+    let length = format_duration(seconds);
+    let text = if cut.is_some_and(|cut| cut.is_gif) {
+        format!("{} · {length}", gettext("GIF"))
+    } else {
+        length
+    };
+    if cut.is_some_and(|cut| cut.is_silent && !cut.is_gif) {
+        chip.append(
+            &gtk::Image::builder()
+                .icon_name("ggram-volume-off-symbolic")
+                .pixel_size(12)
+                .build(),
+        );
+    }
+    chip.append(&gtk::Label::new(Some(&text)));
+    chip
 }
 
 fn load_picture(picture: &gtk::Picture, path: &Path) {

@@ -98,6 +98,8 @@ src/features/location/preview.rs
 src/features/lock/mod.rs
 src/features/lock/settings.rs
 src/features/media/cut/mod.rs
+src/features/media/cut/quality.rs
+src/features/media/cut/work.rs
 src/features/media/mod.rs
 src/features/media/playback.rs
 src/features/media/save.rs
