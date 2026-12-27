@@ -1,11 +1,12 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
+use std::ops::Range;
 use std::rc::Rc;
 
 use relm4::gtk::gdk_pixbuf::{InterpType, Pixbuf};
-use relm4::gtk::{gdk, gio, glib, prelude::*};
+use relm4::gtk::{self, gdk, gio, glib, graphene, gsk, prelude::*};
 
 type Waiter = Box<dyn FnOnce()>;
 
@@ -165,6 +166,71 @@ pub fn cover_rect(src: (i32, i32), dst: (i32, i32)) -> ((i32, i32), (i32, i32)) 
     (scaled, ((scaled.0 - dst.0) / 2, (scaled.1 - dst.1) / 2))
 }
 
+thread_local! {
+    static PIXEL_RATIO: Cell<f64> = const { Cell::new(1.0) };
+}
+
+/// Pixels per logical pixel on the sharpest screen: a window can move there at any time.
+pub fn pixel_ratio() -> f64 {
+    PIXEL_RATIO.get()
+}
+
+/// Keeps [`pixel_ratio`] right while screens come, go and change.
+pub fn follow_screens(display: &gdk::Display) {
+    let screens = display.monitors();
+    screens.connect_items_changed(|screens, position, _, added| {
+        watch_screens(screens, position..position + added);
+    });
+    watch_screens(&screens, 0..screens.n_items());
+}
+
+fn watch_screens(screens: &gio::ListModel, new: Range<u32>) {
+    let screen_at = |index| screens.item(index).and_downcast::<gdk::Monitor>();
+    for screen in new.filter_map(screen_at) {
+        let all = screens.downgrade();
+        screen.connect_scale_notify(move |_| {
+            if let Some(all) = all.upgrade() {
+                measure_screens(&all);
+            }
+        });
+    }
+    measure_screens(screens);
+}
+
+fn measure_screens(screens: &gio::ListModel) {
+    let screens = screens.iter::<gdk::Monitor>().flatten();
+    PIXEL_RATIO.set(screens.map(|screen| screen.scale()).fold(1.0, f64::max));
+}
+
+/// Shows a texture at `size`, whatever number of pixels it has.
+pub fn at_size(texture: &gdk::Texture, size: (i32, i32)) -> Option<gdk::Paintable> {
+    if (texture.width(), texture.height()) == size {
+        return Some(texture.clone().upcast());
+    }
+    let (width, height) = (size.0 as f32, size.1 as f32);
+    let snapshot = gtk::Snapshot::new();
+    let place = graphene::Rect::new(0.0, 0.0, width, height);
+    snapshot.append_scaled_texture(texture, gsk::ScalingFilter::Linear, &place);
+    snapshot.to_paintable(Some(&graphene::Size::new(width, height)))
+}
+
+/// `size` with up to `ratio` times the pixels, but not more than the picture has.
+fn pixels_for(source: (i32, i32), size: (i32, i32), ratio: f64) -> (i32, i32) {
+    let side = |source: i32, size: i32| f64::from(source) / f64::from(size.max(1));
+    let has = side(source.0, size.0).min(side(source.1, size.1));
+    let ratio = ratio.min(has).max(1.0);
+    let pixels = |side: i32| (f64::from(side) * ratio).round() as i32;
+    (pixels(size.0), pixels(size.1))
+}
+
+/// Like [`decode_file`], with the pixels that a screen of this ratio shows at `size`.
+pub async fn decode_sharp(path: String, size: (i32, i32), ratio: f64) -> Option<gdk::Texture> {
+    let file = path.clone();
+    let source = gio::spawn_blocking(move || Pixbuf::file_info(file).map(|(_, w, h)| (w, h)));
+    let source = source.await.ok().flatten()?;
+    decode_file(path, pixels_for(source, size, ratio)).await
+}
+
 pub async fn decode_file(path: String, size: (i32, i32)) -> Option<gdk::Texture> {
     gio::spawn_blocking(move || {
         let (width, height) = Pixbuf::file_info(&path).map(|(_, w, h)| (w, h))?;
@@ -221,4 +287,18 @@ pub fn texture_from_pixbuf(pixbuf: &Pixbuf) -> gdk::Texture {
         usize::try_from(pixbuf.rowstride()).unwrap_or_default(),
     )
     .upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pixels_for;
+
+    #[test]
+    fn sharp_pictures_are_never_blown_up() {
+        assert_eq!(pixels_for((1280, 960), (400, 300), 2.0), (800, 600));
+        assert_eq!(pixels_for((600, 450), (400, 300), 2.0), (600, 450));
+        assert_eq!(pixels_for((100, 75), (400, 300), 2.0), (400, 300));
+        // Covers the place: the shorter side decides.
+        assert_eq!(pixels_for((1000, 150), (100, 100), 2.0), (150, 150));
+    }
 }

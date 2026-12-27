@@ -22,7 +22,6 @@ pub struct Thumbnail {
     /// more height.
     pub root: gtk::Overlay,
     picture: gtk::Picture,
-    /// Of the decoded picture: sharp on screens with twice the pixels too.
     size: (i32, i32),
     /// The file shown now; a picture that is decoded too late is dropped.
     file_id: Rc<Cell<i32>>,
@@ -53,7 +52,7 @@ impl Thumbnail {
         Self {
             root,
             picture,
-            size: (2 * side, 2 * side),
+            size: (side, side),
             file_id: Rc::default(),
         }
     }
@@ -63,7 +62,8 @@ impl Thumbnail {
         self.file_id.set(LOCAL);
         let (this, path) = (self.clone(), path.to_string_lossy().into_owned());
         glib::spawn_future_local(async move {
-            let texture = textures::decode_file(path, this.size).await;
+            let ratio = textures::pixel_ratio();
+            let texture = textures::decode_sharp(path, this.size, ratio).await;
             if this.file_id.get() == LOCAL {
                 this.picture.set_paintable(texture.as_ref());
                 this.root.set_visible(texture.is_some());

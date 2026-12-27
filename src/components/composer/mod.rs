@@ -1,5 +1,6 @@
 pub mod attach;
 mod attach_preview;
+mod bots;
 mod camera_dialog;
 mod caption;
 mod channel;
@@ -15,11 +16,12 @@ mod poll_dialog;
 mod record;
 pub mod rich_text;
 mod state;
+mod suggestions;
 mod typing;
 
 use gettextrs::gettext;
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -35,7 +37,7 @@ use tdlib_rs::enums::{
 use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, DraftMessage, Error, File, FormattedText, InputMessageText, InputTextQuote,
-    LinkPreviewOptions, Message,
+    KeyboardButton, LinkPreviewOptions, Message,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -44,6 +46,9 @@ use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
 use crate::features::article;
+use crate::features::bot::commands::{self, Command};
+use crate::features::bot::reply_keyboard::{self, Keyboard, KeyboardView};
+use crate::features::bot::{self, Gate};
 use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
@@ -65,6 +70,7 @@ pub use edit::{EditTarget, MediaTarget};
 use record::{elapsed_label, send_icon, send_label, voice_content};
 use rich_text::RichText;
 use state::{ComposeTarget, ComposerState, Event};
+use suggestions::{Accept, Suggestion, Suggestions, Word};
 use typing::Typing;
 
 const LEVEL_BARS: usize = 40;
@@ -115,6 +121,21 @@ pub struct Composer {
     is_recording: Rc<Cell<bool>>,
     levels: Rc<RefCell<VecDeque<u8>>>,
     elapsed: Duration,
+    /// The parameter for a bot that a link led to, until the user starts it.
+    start_parameter: Option<String>,
+    /// The message with the chat's keyboard or asked reply, 0 without one.
+    markup_id: i64,
+    keyboard: Option<Keyboard>,
+    keyboard_view: KeyboardView,
+    /// The keyboards that the user has closed.
+    closed_keyboards: HashSet<i64>,
+    /// The message a bot wants an answer to.
+    asked_reply: Option<i64>,
+    /// Of the open chat's bots, once they are loaded.
+    commands: Option<Vec<Command>>,
+    suggestions: Option<Suggestions>,
+    /// Counts the changes of the word at the cursor, so late answers don't open a list.
+    word_generation: u64,
 }
 
 #[derive(Debug)]
@@ -173,6 +194,20 @@ pub enum ComposerMsg {
     DirectMessages,
     Voice(recorder::Event),
     Join,
+    /// Starts or unblocks what the chat is with.
+    PassGate,
+    /// A link led to the bot of the open chat.
+    OfferStart {
+        parameter: String,
+        is_automatic: bool,
+    },
+    ToggleKeyboard,
+    PressKey(Box<KeyboardButton>),
+    SharePhoneNumber,
+    ShowCommands,
+    /// The word at the cursor is settled, unless it changed since this generation.
+    FindPeople(u64),
+    Accept(Suggestion, Accept),
 }
 
 #[derive(Debug)]
@@ -212,6 +247,19 @@ pub enum ComposerCmd {
     LinkPreview {
         generation: u64,
         card: Option<Box<LinkCard>>,
+    },
+    Markup {
+        chat_id: i64,
+        message_id: i64,
+        request: Option<reply_keyboard::Request>,
+    },
+    Commands {
+        chat_id: i64,
+        commands: Vec<Command>,
+    },
+    People {
+        generation: u64,
+        user_ids: Vec<i64>,
     },
 }
 
@@ -360,8 +408,22 @@ impl Component for Composer {
                     add_css_class: "suggested-action",
                     add_css_class: "pill",
                     set_halign: gtk::Align::Center,
-                    set_margin_all: 8,
+                    set_margin_top: 8,
+                    set_margin_bottom: 16,
                     connect_clicked => ComposerMsg::Join,
+                },
+
+                gtk::Button {
+                    #[watch]
+                    set_label: &model.gate().map(Gate::label).unwrap_or_default(),
+                    #[watch]
+                    set_visible: model.gate().is_some(),
+                    add_css_class: "suggested-action",
+                    add_css_class: "pill",
+                    set_halign: gtk::Align::Center,
+                    set_margin_top: 8,
+                    set_margin_bottom: 16,
+                    connect_clicked => ComposerMsg::PassGate,
                 },
 
                 // A channel the user only reads: mute, and direct messages where it has them.
@@ -415,7 +477,7 @@ impl Component for Composer {
                     set_margin_top: 8,
                     set_margin_bottom: 16,
                     #[watch]
-                    set_visible: model.can_join().is_none() && !model.is_read_only(),
+                    set_visible: model.takes_messages(),
                     add_controller = gtk::EventControllerKey {
                         connect_key_pressed[sender, is_recording = model.is_recording.clone()] => move |_, key, _, _| {
                             if key == gdk::Key::Escape && is_recording.get() {
@@ -443,7 +505,26 @@ impl Component for Composer {
                         },
                     },
 
+                    gtk::Button {
+                        set_tooltip_text: Some(&gettext("Bot Commands")),
+                        update_property: &[gtk::accessible::Property::Label(&gettext("Bot Commands"))],
+                        set_valign: gtk::Align::End,
+                        add_css_class: "flat",
+                        add_css_class: "composer-button",
+                        #[watch]
+                        set_visible: model.recorder.is_none() && model.has_command_menu(),
+                        // Not on a click, which would take the focus from the text first.
+                        set_focus_on_click: false,
+                        connect_clicked => ComposerMsg::ShowCommands,
+
+                        gtk::Image {
+                            set_icon_name: Some("ggram-commands-symbolic"),
+                            set_pixel_size: 20,
+                        },
+                    },
+
                     // The pill: a Box paints its background, an Overlay or ScrolledWindow does not.
+                    #[name = "field"]
                     gtk::Box {
                         add_css_class: "composer-field",
                         set_hexpand: true,
@@ -471,7 +552,8 @@ impl Component for Composer {
                                 set_bottom_margin: 9,
                                 set_left_margin: 4,
                                 // Room for the emoji button inside the field.
-                                set_right_margin: 36,
+                                #[watch]
+                                set_right_margin: if model.keyboard.is_some() { 68 } else { 36 },
                                 update_property: &[gtk::accessible::Property::Label(&gettext("Message"))],
                                 add_controller = gtk::EventControllerKey {
                                     connect_key_pressed[sender, is_composing = model.is_composing.clone(), buffer = model.text.buffer.clone()] => move |_, key, _, state| {
@@ -502,8 +584,32 @@ impl Component for Composer {
 
                             connect_clicked => ComposerMsg::TogglePicker,
                         },
+                        add_overlay = &gtk::ToggleButton {
+                            set_tooltip_text: Some(&gettext("Bot Keyboard")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Bot Keyboard"))],
+                            set_halign: gtk::Align::End,
+                            set_valign: gtk::Align::End,
+                            set_margin_bottom: 4,
+                            set_margin_end: 40,
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            set_focus_on_click: false,
+                            #[watch]
+                            set_visible: model.keyboard.is_some(),
+                            #[watch]
+                            #[block_signal(toggle_keyboard)]
+                            set_active: model.shows_keyboard(),
+                            connect_toggled => ComposerMsg::ToggleKeyboard @toggle_keyboard,
+
+                            #[wrap(Some)]
+                            set_child = &gtk::Image {
+                                set_icon_name: Some("ggram-keyboard-symbolic"),
+                                set_pixel_size: 20,
+                            },
+                        },
                         add_overlay: placeholder = &gtk::Label {
-                            set_label: &gettext("Message"),
+                            #[watch]
+                            set_label: &model.placeholder(),
                             add_css_class: "dim-label",
                             set_halign: gtk::Align::Start,
                             set_valign: gtk::Align::Center,
@@ -572,6 +678,19 @@ impl Component for Composer {
                         },
                     },
                 },
+
+                gtk::Revealer {
+                    set_transition_type: gtk::RevealerTransitionType::SlideUp,
+                    #[watch]
+                    set_reveal_child: model.shows_keyboard(),
+
+                    #[local_ref]
+                    keyboard_root -> gtk::ScrolledWindow {
+                        set_margin_start: 16,
+                        set_margin_end: 16,
+                        set_margin_bottom: 16,
+                    },
+                },
             },
         }
     }
@@ -587,7 +706,7 @@ impl Component for Composer {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let model = Composer {
+        let mut model = Composer {
             store,
             chat_id: None,
             open_chat: Rc::default(),
@@ -610,13 +729,29 @@ impl Component for Composer {
             is_recording: Rc::new(Cell::new(false)),
             levels: Rc::default(),
             elapsed: Duration::ZERO,
+            start_parameter: None,
+            markup_id: 0,
+            keyboard: None,
+            keyboard_view: KeyboardView::new(),
+            closed_keyboards: HashSet::new(),
+            asked_reply: None,
+            commands: None,
+            suggestions: None,
+            word_generation: 0,
         };
+        let keyboard_root = &model.keyboard_view.root;
         let thumbnail = &model.thumbnail.root;
         let link_thumbnail = &model.link_thumbnail.root;
         set_resting(&model.target_emoji.root, true);
         let target_text = &model.target_emoji.root;
         let widgets = view_output!();
         add_menu_actions(&root, &sender);
+        let input = sender.input_sender().clone();
+        model.suggestions = Some(Suggestions::new(
+            &widgets.field,
+            &widgets.composer_view,
+            move |picked, how| input.emit(ComposerMsg::Accept(picked, how)),
+        ));
         format::install(&widgets.composer_view, &model.text);
         paste::install_formatted(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
@@ -656,6 +791,7 @@ impl Component for Composer {
             self.notify_typing();
             let had_link = self.link.card.is_some();
             self.check_link(&sender);
+            self.check_word(&sender);
             if !had_link && self.mic == self.is_mic() {
                 return;
             }
@@ -734,7 +870,7 @@ impl Component for Composer {
             }
             ComposerMsg::Record => {
                 let is_free = self.recorder.is_none() && !self.state.sends_alone();
-                if is_free && self.can_write && self.can_join().is_none() && !self.is_read_only() {
+                if is_free && self.can_write && self.takes_messages() {
                     self.start_recording(&sender);
                     widgets.send_button.grab_focus();
                 }
@@ -804,12 +940,41 @@ impl Component for Composer {
             ComposerMsg::DirectMessages => self.open_direct_messages(&sender),
             ComposerMsg::Voice(event) => self.voice(event, &sender),
             ComposerMsg::Join => self.join(&sender),
+            ComposerMsg::PassGate => self.pass_gate(&sender),
+            ComposerMsg::OfferStart {
+                parameter,
+                is_automatic,
+            } => {
+                self.start_parameter = Some(parameter);
+                if is_automatic {
+                    self.pass_gate(&sender);
+                }
+            }
+            ComposerMsg::ToggleKeyboard => {
+                if let Some(id) = self.keyboard.as_ref().map(|keyboard| keyboard.message_id)
+                    && !self.closed_keyboards.remove(&id)
+                {
+                    self.closed_keyboards.insert(id);
+                }
+            }
+            ComposerMsg::PressKey(button) => self.press_key(*button, root, &sender),
+            ComposerMsg::SharePhoneNumber => self.share_phone_number(&sender),
+            ComposerMsg::ShowCommands => {
+                widgets.composer_view.grab_focus();
+                self.toggle_commands();
+            }
+            ComposerMsg::FindPeople(generation) => self.find_people(generation, &sender),
+            ComposerMsg::Accept(picked, how) => {
+                self.accept(picked, how, &sender);
+                widgets.composer_view.grab_focus();
+            }
         }
 
         self.check_link(&sender);
         self.mic = self.is_mic();
         self.is_recording.set(self.recorder.is_some());
-        let can_write = self.can_join().is_none() && !self.is_read_only();
+        self.check_markup(&sender);
+        let can_write = self.takes_messages();
         if self.chat_id.is_some() && self.can_write != can_write {
             self.can_write = can_write;
             let _ = sender.output(ComposerOutput::CanWrite(can_write));
@@ -846,6 +1011,30 @@ impl Component for Composer {
                     self.link_thumbnail
                         .show(card.as_ref().and_then(|card| card.thumbnail()).as_ref());
                     self.link.card = card.map(|card| *card);
+                }
+            }
+            ComposerCmd::Markup {
+                chat_id,
+                message_id,
+                request,
+            } => {
+                if self.chat_id == Some(chat_id) && self.markup_id == message_id {
+                    self.show_request(request, &sender);
+                }
+            }
+            ComposerCmd::Commands { chat_id, commands } => {
+                if self.chat_id == Some(chat_id) {
+                    self.commands = Some(commands);
+                    self.check_word(&sender);
+                }
+            }
+            ComposerCmd::People {
+                generation,
+                user_ids,
+            } => {
+                if self.word_generation == generation {
+                    let people = suggestions::people(&self.store.borrow(), &user_ids);
+                    self.suggest(&people);
                 }
             }
             ComposerCmd::Done => {}
@@ -925,6 +1114,7 @@ impl Composer {
     fn set_state(&mut self, event: Event) {
         self.state = std::mem::take(&mut self.state).next(event);
         self.is_composing.set(self.state != ComposerState::Idle);
+        self.finish_asked_reply();
         self.show_target();
     }
 
@@ -934,7 +1124,7 @@ impl Composer {
             .set_markup(target.map_or("", |target| target.markup.as_str()));
         self.target_emoji.bind(
             target
-                .map(|target| target.emoji.clone())
+                .map(|target| target.places.clone())
                 .unwrap_or_default(),
         );
         let edit = target.and_then(|target| target.edit.as_ref());
@@ -963,6 +1153,9 @@ impl Composer {
         self.chat_id = Some(chat_id);
         self.open_chat.set(chat_id);
         self.restore_draft(chat_id, sender);
+        if self.chat_is(|store, chat| bot::is_bot(store, chat.id)) {
+            self.load_commands(sender);
+        }
     }
 
     fn close(&mut self) {
@@ -976,6 +1169,13 @@ impl Composer {
         let topic = self.topic();
         self.thread = None;
         self.draft = DraftState::None;
+        self.start_parameter = None;
+        self.markup_id = 0;
+        self.keyboard = None;
+        self.asked_reply = None;
+        self.commands = None;
+        self.word_generation += 1;
+        self.suggest(&[]);
         if let Some(change) = change {
             relm4::spawn(async move {
                 let _ = drafts::store_draft(chat_id, topic, change).await;
@@ -1134,7 +1334,7 @@ impl Composer {
                 gettext("Edit Message")
             },
             markup: markup::preview(Some(&target.text), &target.summary),
-            emoji: markup::preview_emoji(Some(&target.text)),
+            places: markup::preview_places(Some(&target.text)),
             image: target.image,
             edit: Some(Edit {
                 original: self.text.get(),
@@ -1206,7 +1406,7 @@ impl Composer {
         self.set_state(Event::Forward(ComposeTarget {
             title: forward.title(),
             markup: forward.markup.clone(),
-            emoji: forward.emoji.clone(),
+            places: forward.places.clone(),
             image: forward.image.clone(),
             forward: Some(forward),
             ..Default::default()
@@ -1533,7 +1733,7 @@ fn compose_target(target: ReplyTarget) -> ComposeTarget {
         message_id: target.message_id,
         title: gettext("Reply to {author}").replace("{author}", &target.author),
         markup: markup::preview(text, &target.summary),
-        emoji: markup::preview_emoji(text),
+        places: markup::preview_places(text),
         quote: target.quote,
         image: target.image,
         from_chat_id: target.from_chat_id,

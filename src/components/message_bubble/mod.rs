@@ -25,8 +25,10 @@ use tdlib_rs::types::{File, FormattedText, TextQuote};
 use crate::components::avatar;
 use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
+use crate::components::spoiler::{self, Hidden};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
+use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind};
@@ -61,6 +63,8 @@ const ARRIVAL_TIME: Duration = Duration::from_millis(500);
 const SEND_SPRING_OFFSET: i32 = 48;
 /// Without bubbles: the space between a row's avatar, text and time.
 const LIST_SPACING: i32 = 10;
+/// The buttons under a message without a bubble that would give them a width.
+const LIST_KEYBOARD_WIDTH: i32 = 280;
 const LIST_AVATAR: i32 = 36;
 /// The widest list of bubbles, and the widest message without them.
 const COLUMN_WIDTH: i32 = 800;
@@ -178,6 +182,8 @@ pub struct MessageRow {
     pub reactions: Vec<Reaction>,
     /// Shared with the bound row, like `highlight`.
     pub stats: SharedStats,
+    /// The buttons under a bot's message.
+    pub buttons: inline_keyboard::Rows,
     /// The chat allows reactions: the context menu offers a quick row.
     pub can_react: bool,
     /// Lit for a moment after a jump to the message. Shared with the bound row, which shows a
@@ -204,7 +210,7 @@ pub struct Reply {
     /// One line with its formatting.
     pub markup: String,
     /// The custom emoji in it.
-    pub emoji: Places,
+    pub places: Places,
     /// The part of the message that was quoted, and `markup` shows it.
     pub quote: Option<TextQuote>,
     /// The replied message's picture.
@@ -478,6 +484,9 @@ pub struct MessageRowWidgets {
     avatar_file: Rc<Cell<i32>>,
     bubble: gtk::Box,
     bubble_overlay: gtk::Overlay,
+    /// The bubble and what is as wide as it.
+    block: gtk::Box,
+    keyboard: InlineKeyboard,
     tail: gtk::Image,
     retry: gtk::Button,
     author: gtk::Label,
@@ -586,6 +595,8 @@ impl RelmListItem for MessageRow {
         let rich_root = &rich.root;
         let link = LinkCardView::new();
         let link_root = &link.root;
+        let keyboard = InlineKeyboard::new();
+        let keyboard_root = &keyboard.root;
         let pills = reactions::Pills::new();
         let pills_root = &pills.root;
         relm4::view! {
@@ -682,6 +693,12 @@ impl RelmListItem for MessageRow {
                         #[name = "column"]
                         set_child = &gtk::Box {
                             set_orientation: gtk::Orientation::Vertical,
+
+                            #[name = "block"]
+                            gtk::Box {
+                                set_orientation: gtk::Orientation::Vertical,
+                                // Aligned in `bind`: see `row`.
+                                set_valign: gtk::Align::Start,
 
                             #[name = "bubble_overlay"]
                             gtk::Overlay {
@@ -796,6 +813,10 @@ impl RelmListItem for MessageRow {
                             },
 
                             #[local_ref]
+                            keyboard_root -> gtk::Box {},
+                            },
+
+                            #[local_ref]
                             pills_root -> gtk::Box {},
                         },
                         },
@@ -813,6 +834,8 @@ impl RelmListItem for MessageRow {
             // An `adw::Clamp` centers its child in what it doesn't use.
             clamp.set_halign(gtk::Align::Start);
             clamp.set_valign(gtk::Align::Start);
+            keyboard_root.set_halign(gtk::Align::Start);
+            keyboard_root.set_width_request(LIST_KEYBOARD_WIDTH);
             let starts: [&gtk::Widget; 8] = [
                 author.upcast_ref(),
                 forward.upcast_ref(),
@@ -841,6 +864,14 @@ impl RelmListItem for MessageRow {
         let menu = gio::Menu::new();
         let reaction_target: Rc<Cell<Option<(i64, i64)>>> = Rc::default();
         text_selection::install(&text, shown.clone());
+        let id = message_id.clone();
+        emoji_text.uncover_on_click(move || {
+            let can_uncover = !picking::is_on();
+            if can_uncover {
+                spoiler::uncover(Hidden::Text, id.get());
+            }
+            can_uncover
+        });
         let open_menu = add_context_menu_with(
             &bubble,
             &menu,
@@ -933,6 +964,8 @@ impl RelmListItem for MessageRow {
                 avatar_file: Rc::default(),
                 bubble,
                 bubble_overlay,
+                block,
+                keyboard,
                 tail,
                 retry,
                 author,
@@ -985,7 +1018,16 @@ impl RelmListItem for MessageRow {
         widgets.row.set_halign(align);
         // In a list the message is as wide as its widest part, not as the row.
         let own_align = if is_list { gtk::Align::Start } else { align };
-        widgets.bubble_overlay.set_halign(own_align);
+        let has_buttons = !self.buttons.is_empty();
+        widgets.block.set_halign(own_align);
+        widgets
+            .bubble_overlay
+            .set_halign(if has_buttons && !is_list {
+                gtk::Align::Fill
+            } else {
+                own_align
+            });
+        widgets.keyboard.bind(self.id, &self.buttons);
         widgets.message_id.set(self.id);
         self.place_row(widgets, start, end);
         let message_ids = match &self.album {
@@ -1073,7 +1115,7 @@ impl RelmListItem for MessageRow {
             widgets.reply_author.set_label(&reply.author);
             widgets.reply_author.set_visible(!reply.author.is_empty());
             widgets.reply_text.set_markup(&reply.markup);
-            widgets.reply_emoji.bind(reply.emoji.clone());
+            widgets.reply_emoji.bind(reply.places.clone());
             widgets.reply_thumbnail.show(reply.image.as_ref());
             widgets.reply_quote_icon.set_visible(reply.quote.is_some());
         }
@@ -1091,8 +1133,11 @@ impl RelmListItem for MessageRow {
             .text
             .set_markup(if is_rich { "" } else { self.shown_markup() });
         let emoji = self.shown_formatted_ref().filter(|_| !is_rich);
-        let emoji = emoji.map(custom_emoji::emoji_in);
-        widgets.light.text.bind(emoji.unwrap_or_default());
+        let mut places = emoji.map(custom_emoji::places_in).unwrap_or_default();
+        if spoiler::is_uncovered(Hidden::Text, self.id) {
+            places.hidden.clear();
+        }
+        widgets.light.text.bind(places);
         // The minimum is for wrapping only: it would leave a gap after a short text.
         let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
         widgets
@@ -1131,8 +1176,18 @@ impl RelmListItem for MessageRow {
         widgets.pills.bind(self.id, &self.reactions, own_align);
         // Under the bubble, not under its tail.
         let tail = if is_list { 0 } else { TAIL_WIDTH };
-        widgets.pills.root.set_margin_start(tail);
-        widgets.pills.root.set_margin_end(tail);
+        let below: [&gtk::Widget; 2] = [
+            widgets.pills.root.upcast_ref(),
+            widgets.keyboard.root.upcast_ref(),
+        ];
+        let (start, end) = match own_align {
+            gtk::Align::End => (0, tail),
+            _ => (tail, 0),
+        };
+        for root in below {
+            root.set_margin_start(start);
+            root.set_margin_end(end);
+        }
         widgets
             .reaction_target
             .set(self.can_react.then_some((self.chat_id, self.id)));

@@ -29,7 +29,7 @@ pub struct ChatTileData {
     pub title: String,
     pub subtitle: String,
     /// The custom emoji in the subtitle.
-    pub emoji: Places,
+    pub places: Places,
     pub photo: Option<File>,
     pub special: Option<Special>,
     pub identity: Option<Identity>,
@@ -42,7 +42,7 @@ impl ChatTileData {
         Self {
             title: store.display_title(chat),
             subtitle: String::new(),
-            emoji: Places::new(),
+            places: Places::default(),
             photo: crate::modules::store::chat_photo(chat).cloned(),
             special: store.special(chat),
             identity: store.identity(chat, in_list),
@@ -54,7 +54,7 @@ impl ChatTileData {
         Self {
             title: user_name(user),
             subtitle: user_status(user),
-            emoji: Places::new(),
+            places: Places::default(),
             photo: user.profile_photo.as_ref().map(|photo| photo.small.clone()),
             special: None,
             identity: identity_of_user(user),
@@ -201,7 +201,7 @@ impl ChatTile {
         self.title.set_label(&data.title);
         self.identity.set(data.identity);
         self.subtitle.set_label(&data.subtitle);
-        self.subtitle_emoji.bind(data.emoji.clone());
+        self.subtitle_emoji.bind(data.places.clone());
     }
 }
 

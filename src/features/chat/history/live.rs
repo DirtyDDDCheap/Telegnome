@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Instant;
 
-use tdlib_rs::types::{MessageInteractionInfo, MessageReplyToMessage};
+use tdlib_rs::types::{MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
 
 use super::paging::{group_rows, splice_rows};
 use super::*;
@@ -25,7 +25,7 @@ impl MessageHistory {
                 self.update_row(u.message_id, |row| row.set_content(&u.new_content));
             }
             Update::MessageEdited(u) if self.chat_id == Some(u.chat_id) => {
-                self.update_row(u.message_id, |row| row.is_edited = true);
+                self.update_row(u.message_id, |row| edit_row(row, &u));
             }
             Update::DeleteMessages(u) if u.is_permanent && self.chat_id == Some(u.chat_id) => {
                 u.message_ids.iter().for_each(|&id| self.remove_message(id));
@@ -227,7 +227,7 @@ impl MessageHistory {
         let author = self.store.borrow().full_author(replied);
         let body = MessageBody::of(&replied.content);
         let markup = markup::preview(body.formatted(), &message_body::text_of(replied));
-        let emoji = markup::preview_emoji(body.formatted());
+        let places = markup::preview_places(body.formatted());
         let image = media::media_of(&replied.content).and_then(Media::into_preview);
         self.update_row(message_id, |row| {
             if let Some(reply) = &mut row.reply {
@@ -235,7 +235,7 @@ impl MessageHistory {
                 reply.image = image;
                 if reply.quote.is_none() {
                     reply.markup = markup;
-                    reply.emoji = emoji;
+                    reply.places = places;
                 }
             }
         });
@@ -304,6 +304,7 @@ impl MessageHistory {
             stats: Rc::new(RefCell::new(
                 self.stats_of(message.chat_id, message.interaction_info.as_ref()),
             )),
+            buttons: inline_keyboard::rows_of(message.reply_markup.as_ref()),
             can_react: chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             highlight: Rc::default(),
@@ -348,7 +349,7 @@ impl MessageHistory {
                 message_id: replied_id,
                 author: self.full_name(&row),
                 markup: markup::preview(row.formatted.as_ref(), &row.summary),
-                emoji: markup::preview_emoji(row.formatted.as_ref()),
+                places: markup::preview_places(row.formatted.as_ref()),
                 quote: None,
                 image: row.media.and_then(Media::into_preview),
             };
@@ -370,7 +371,7 @@ impl MessageHistory {
             message_id: replied_id,
             author: String::new(),
             markup: gettext("Message"),
-            emoji: Vec::new(),
+            places: Places::default(),
             quote: None,
             image: None,
         }
@@ -518,7 +519,7 @@ impl MessageHistory {
             }
             Update::MessageEdited(u) => {
                 if let Some(row) = rows.iter_mut().find(|row| row.id == u.message_id) {
-                    row.is_edited = true;
+                    edit_row(row, u);
                 }
             }
             Update::MessageIsPinned(u) => {
@@ -544,6 +545,12 @@ impl MessageHistory {
             _ => {}
         }
     }
+}
+
+/// A bot may change only the buttons, which doesn't make the message an edited one.
+fn edit_row(row: &mut MessageRow, update: &UpdateMessageEdited) {
+    row.is_edited = update.edit_date > 0;
+    row.buttons = inline_keyboard::rows_of(update.reply_markup.as_ref());
 }
 
 /// The chat of an update that changes messages already shown.

@@ -180,7 +180,7 @@ fn picture(kind: &LinkPreviewType) -> Option<Picture<'_>> {
 }
 
 fn small(sizes: &[PhotoSize]) -> Option<File> {
-    media::photo_size_for(sizes, 2 * SIDE).map(|size| size.photo.clone())
+    media::photo_size_for(sizes, SIDE).map(|size| size.photo.clone())
 }
 
 /// The preview in a message's row. Its widgets are made for the first link that the row shows:
@@ -227,7 +227,7 @@ impl LinkCardView {
         content.title.set_label(&card.title);
         content.title.set_visible(!card.title.is_empty());
         content.text.set_markup(&markup::formatted(&card.text));
-        content.emoji.bind(custom_emoji::emoji_in(&card.text));
+        content.emoji.bind(custom_emoji::places_in(&card.text));
         let has_text = !card.text.text.is_empty();
         content.emoji.root.set_visible(has_text);
         content.thumbnail.show(card.image.as_ref());
@@ -265,6 +265,7 @@ impl Content {
             glib::Propagation::Stop
         });
         let emoji = EmojiLabel::new(&text, custom_emoji::SIDE);
+        emoji.uncover_on_click(|| true);
         let texts = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(1)

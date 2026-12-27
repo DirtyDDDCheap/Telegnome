@@ -1,0 +1,55 @@
+/* The buttons that bots add: under a message, and as a keyboard below the message box. */
+button.bot-button {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background-color: var(--bubble-in);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+button.bot-button:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.reply-keyboard button.bot-button {
+  min-height: 38px;
+  border-radius: 12px;
+  background-color: var(--glass);
+  box-shadow: var(--shadow-float);
+}
+
+button.bot-button.primary {
+  background-color: var(--accent-bg);
+  color: var(--accent-on);
+}
+
+button.bot-button.danger {
+  background-color: var(--destructive-bg-color);
+  color: var(--destructive-fg-color);
+}
+
+button.bot-button.success {
+  background-color: var(--success-bg-color);
+  color: var(--success-fg-color);
+}
+
+button.bot-button .corner {
+  margin: 4px -4px 0 0;
+  opacity: 0.6;
+}
+
+popover.suggestions-popover > contents {
+  padding: 6px;
+}
+
+list.suggestions {
+  background: none;
+}
+
+list.suggestions > row {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}

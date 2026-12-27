@@ -28,6 +28,7 @@ struct Preview {
     files: gtk::Box,
     compress: adw::SwitchRow,
     group: adw::SwitchRow,
+    hide: adw::SwitchRow,
     caption: Caption,
 }
 
@@ -62,6 +63,14 @@ pub fn present(
         .title(gettext("Group Images"))
         .active(true)
         .build();
+    let hide = adw::SwitchRow::builder()
+        .title(gettext("Hide with Spoiler"))
+        .build();
+    // A file can't be hidden.
+    compress
+        .bind_property("active", &hide, "sensitive")
+        .sync_create()
+        .build();
     let send = icon_button("ggram-send-symbolic", &gettext("Send"));
     send.add_css_class("send-button");
     let enter = send.downgrade();
@@ -77,6 +86,7 @@ pub fn present(
     let options = adw::PreferencesGroup::new();
     options.add(&compress);
     options.add(&group);
+    options.add(&hide);
     options.add(&add);
 
     let header = adw::HeaderBar::new();
@@ -119,6 +129,7 @@ pub fn present(
         files: vertical(8),
         compress,
         group,
+        hide,
         caption,
     });
     page.append(&preview.images);
@@ -327,6 +338,7 @@ impl Preview {
             images.len() as u32,
         ));
         self.group.set_visible(images.len() > 1);
+        self.hide.set_visible(!images.is_empty());
         if let Some(dialog) = self.dialog.upgrade() {
             let count = items.len();
             let title = if files.is_empty() {
@@ -349,6 +361,7 @@ impl Preview {
             caption: self.caption.text.get(),
             as_photos: self.compress.is_active(),
             is_grouped: self.group.is_active(),
+            is_hidden: self.hide.is_active(),
         }
     }
 }

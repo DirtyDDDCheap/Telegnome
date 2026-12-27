@@ -11,7 +11,7 @@ pub mod viewer;
 
 use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
-use relm4::gtk::prelude::IsA;
+use relm4::gtk::prelude::{Cast, IsA};
 use relm4::gtk::{self, gdk, gio, glib};
 use tdlib_rs::enums::{MessageContent, StickerFormat, TextEntityType};
 use tdlib_rs::types::{
@@ -76,16 +76,22 @@ pub struct Media {
     pub motion: Option<Format>,
     /// The set of a sticker, or 0.
     pub sticker_set: i64,
+    /// Blurred until a click.
+    pub is_hidden: bool,
 }
 
 impl Media {
+    fn hidden_if(self, is_hidden: bool) -> Self {
+        Self { is_hidden, ..self }
+    }
+
     /// The picture for a small preview of the message.
     pub fn into_preview(self) -> Option<File> {
         let has_preview = match self.kind {
             MediaKind::Sticker => false,
             // The album cover.
             MediaKind::Audio => true,
-            kind => kind.is_visual(),
+            kind => kind.is_visual() && !self.is_hidden,
         };
         self.image.filter(|_| has_preview)
     }
@@ -127,9 +133,15 @@ pub fn progress(file: &File) -> f64 {
 
 pub fn media_of(content: &MessageContent) -> Option<Media> {
     match content {
-        MessageContent::MessagePhoto(m) => photo_media(&m.photo),
-        MessageContent::MessageVideo(m) => Some(video_media(&m.video)),
-        MessageContent::MessageAnimation(m) => Some(animation_media(&m.animation)),
+        MessageContent::MessagePhoto(m) => {
+            photo_media(&m.photo).map(|media| media.hidden_if(m.has_spoiler || m.is_secret))
+        }
+        MessageContent::MessageVideo(m) => {
+            Some(video_media(&m.video).hidden_if(m.has_spoiler || m.is_secret))
+        }
+        MessageContent::MessageAnimation(m) => {
+            Some(animation_media(&m.animation).hidden_if(m.has_spoiler || m.is_secret))
+        }
         MessageContent::MessageVideoNote(m) => Some(video_note_media(&m.video_note)),
         MessageContent::MessageSticker(m) => Some(sticker_media(&m.sticker, STICKER_MAX)),
         MessageContent::MessageDocument(m) => Some(document_media(&m.document)),
@@ -309,6 +321,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         waveform: Vec::new(),
         motion: None,
         sticker_set: 0,
+        is_hidden: false,
     }
 }
 
@@ -341,9 +354,10 @@ pub fn preview_text(message: &Message) -> FormattedText {
 
 /// The minithumbnail of a photo, video, animation or video note, for list previews.
 pub fn preview_thumbnail(content: &MessageContent) -> Option<Vec<u8>> {
-    media_of(content)
-        .filter(|media| media.kind.is_visual() && media.kind != MediaKind::Sticker)?
-        .mini
+    let has_picture = |media: &Media| {
+        media.kind.is_visual() && media.kind != MediaKind::Sticker && !media.is_hidden
+    };
+    media_of(content).filter(has_picture)?.mini
 }
 
 fn mini(thumbnail: Option<&tdlib_rs::types::Minithumbnail>) -> Option<Vec<u8>> {
@@ -385,8 +399,9 @@ pub fn encode_waveform(samples: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Decoded pictures kept for scrolling back: about 170 pictures of 432 x 432.
-const TEXTURE_CACHE_BYTES: usize = 128 * 1024 * 1024;
+/// Decoded pictures kept for scrolling back: about 60 pictures of 432 x 432 on a screen with
+/// twice the pixels.
+const TEXTURE_CACHE_BYTES: usize = 192 * 1024 * 1024;
 
 thread_local! {
     static TEXTURES: TextureCache<TextureKey> = TextureCache::new(TEXTURE_CACHE_BYTES);
@@ -402,22 +417,27 @@ enum Source {
 struct TextureKey {
     source: Source,
     size: (i32, i32),
+    /// Pixels per logical pixel, in hundredths.
+    ratio: u32,
 }
 
-/// The picture of a file at exactly `size`, covering it. Returns it when it is decoded
+/// The picture of a file at exactly `size`, covering it, with the pixels of the sharpest
+/// screen. Returns it when it is decoded
 /// already; otherwise starts the download (thumbnail priority) and the decode on a worker
 /// thread and calls `on_ready` once the texture is cached.
 pub fn texture(
     file: &File,
     size: (i32, i32),
     on_ready: impl FnOnce() + 'static,
-) -> Option<gdk::Texture> {
+) -> Option<gdk::Paintable> {
+    let ratio = textures::pixel_ratio();
     let key = TextureKey {
         source: Source::File(file.id),
         size,
+        ratio: (ratio * 100.0) as u32,
     };
     if let Some(texture) = TEXTURES.with(|cache| cache.get(&key)) {
-        return Some(texture);
+        return textures::at_size(&texture, size);
     }
 
     let file = latest(file);
@@ -430,7 +450,7 @@ pub fn texture(
             Some(path) => path,
             None => download_now(file.id).await?,
         };
-        textures::decode_file(path, size).await
+        textures::decode_sharp(path, size, ratio).await
     };
     TEXTURES.with(|cache| cache.load(key, decode, on_ready));
     None
@@ -440,16 +460,17 @@ pub fn mini_texture(
     bytes: &[u8],
     size: (i32, i32),
     on_ready: impl FnOnce() + 'static,
-) -> Option<gdk::Texture> {
+) -> Option<gdk::Paintable> {
     let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
     });
     let key = TextureKey {
         source: Source::Mini(hash),
         size,
+        ratio: 100,
     };
     if let Some(texture) = TEXTURES.with(|cache| cache.get(&key)) {
-        return Some(texture);
+        return Some(texture.upcast());
     }
 
     let bytes = bytes.to_vec();

@@ -1,5 +1,7 @@
 use tdlib_rs::types::PhotoSize;
 
+use crate::libs::textures;
+
 /// Photos, videos and animations never grow past this, like Unigram's `TelegramMediaMax*`.
 const MEDIA_MAX: i32 = 432;
 const MEDIA_MIN: i32 = 96;
@@ -39,9 +41,14 @@ pub fn fit_box(width: i32, height: i32, max: i32) -> (i32, i32) {
     )
 }
 
+/// A size this close to the wanted one saves downloading the next, much bigger one.
+const NEARLY: f64 = 0.9;
+
+/// The smallest size that is sharp at `width` on every screen.
 pub fn photo_size_for(sizes: &[PhotoSize], width: i32) -> Option<&PhotoSize> {
+    let wanted = f64::from(width) * textures::pixel_ratio() * NEARLY;
     sizes
         .iter()
-        .find(|size| size.width >= width)
+        .find(|size| f64::from(size.width) >= wanted)
         .or_else(|| sizes.last())
 }

@@ -2,12 +2,14 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{RelmWidgetExt, gtk};
-use tdlib_rs::types::Message;
+use tdlib_rs::types::{FormattedText, Message};
 
 use super::collect::{Entries, Found, Section};
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE, Places, places_in};
 use crate::libs::format;
 use crate::modules::message_body;
+use crate::modules::rich_text;
 use crate::modules::store;
 use crate::modules::store::Store;
 
@@ -25,7 +27,7 @@ pub fn tile_data(store: &Store, found: Found) -> Option<ChatTileData> {
         ChatTileData {
             title: store::user_name(user),
             subtitle: username,
-            emoji: Vec::new(),
+            places: Places::default(),
             photo: user.profile_photo.as_ref().map(|p| p.small.clone()),
             special: None,
             identity: None,
@@ -64,8 +66,18 @@ pub fn message_row(store: &Store, message: &Message, query: &str) -> Option<gtk:
         format::format_day(message.date),
         format::format_time(message.date)
     );
-    let text = message_body::text_of(message);
-    let excerpt = excerpt(&text, query);
+    let (excerpt, places) = excerpt(&message_body::formatted_of(message), query);
+    let text = gtk::Label::builder()
+        .css_classes(["dim-label"])
+        .use_markup(true)
+        .label(&excerpt)
+        .xalign(0.0)
+        .single_line_mode(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let text = EmojiLabel::new(&text, PREVIEW_SIDE);
+    text.bind(places);
+    let text_root = &text.root;
 
     relm4::view! {
         root = gtk::Box {
@@ -92,14 +104,8 @@ pub fn message_row(store: &Store, message: &Message, query: &str) -> Option<gtk:
                 },
             },
 
-            gtk::Label {
-                add_css_class: "dim-label",
-                set_use_markup: true,
-                set_label: &excerpt,
-                set_xalign: 0.0,
-                set_single_line_mode: true,
-                set_ellipsize: gtk::pango::EllipsizeMode::End,
-            },
+            #[local_ref]
+            text_root -> gtk::Overlay {},
         }
     }
 
@@ -107,14 +113,17 @@ pub fn message_row(store: &Store, message: &Message, query: &str) -> Option<gtk:
 }
 
 /// Pango markup of one line of `text` around the first hit of `query`, the hit in bold.
-fn excerpt(text: &str, query: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
+fn excerpt(text: &FormattedText, query: &str) -> (String, Places) {
+    let text = rich_text::without_spoilers(text);
+    let chars: Vec<char> = text.text.chars().collect();
     let from = find(&chars, query).map_or(0, |at| at.saturating_sub(LEAD_CHARS));
     let rest: String = chars[from..].iter().collect();
-    let line: Vec<char> = message_body::snippet(&rest).chars().collect();
+    let rest = rich_text::part(&text, from, &rest).map(|(rest, _)| rest);
+    let shown = message_body::formatted_snippet(&rest.unwrap_or_default());
+    let line: Vec<char> = shown.text.chars().collect();
     let lead = if from > 0 { "…" } else { "" };
 
-    match find(&line, query) {
+    let markup = match find(&line, query) {
         Some(at) => {
             let end = at + query.chars().count();
             format!(
@@ -125,7 +134,8 @@ fn excerpt(text: &str, query: &str) -> String {
             )
         }
         None => format!("{lead}{}", escape(&line)),
-    }
+    };
+    (markup, places_in(&shown).shifted(lead.len() as u32))
 }
 
 fn escape(chars: &[char]) -> String {

@@ -421,7 +421,7 @@ impl ChatList {
             id: chat_id,
             order,
             tile: ChatTileData {
-                emoji: custom_emoji::emoji_in(&subtitle),
+                places: custom_emoji::places_in(&subtitle),
                 subtitle: subtitle.text,
                 ..ChatTileData::from_chat(&store, chat, true)
             },

@@ -8,8 +8,9 @@ use std::future::Future;
 use relm4::adw::prelude::*;
 use relm4::gtk::gio;
 use relm4::{Component, ComponentParts, ComponentSender, gtk};
-use tdlib_rs::types::{Error, File, Message};
+use tdlib_rs::types::{Error, File, FormattedText, Message};
 
+use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE, places_in};
 use crate::components::widgets::{
     MenuEntry, PlainAction, add_context_menu, confirm, fill_menu, plain_actions,
 };
@@ -25,11 +26,13 @@ pub struct PinnedBar {
     store: SharedStore,
     chat_id: Option<i64>,
     /// Message id, one-line text and the picture to show, newest first.
-    messages: Vec<(i64, String, Option<File>)>,
+    messages: Vec<(i64, FormattedText, Option<File>)>,
     index: usize,
     /// "Hide" on a bar the user can't unpin: gone until the chat is opened again.
     is_hidden: bool,
     thumbnail: gtk::Picture,
+    text: gtk::Label,
+    text_places: EmojiLabel,
     menu: gio::Menu,
 }
 
@@ -145,14 +148,8 @@ impl Component for PinnedBar {
                             set_label: &model.title(),
                         },
 
-                        gtk::Label {
-                            add_css_class: "pinned-text",
-                            set_xalign: 0.0,
-                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                            set_single_line_mode: true,
-                            #[watch]
-                            set_label: model.messages.get(model.index).map_or("", |(_, text, _)| text.as_str()),
-                        },
+                        #[local_ref]
+                        text_root -> gtk::Overlay {},
                     },
                 },
             },
@@ -177,6 +174,12 @@ impl Component for PinnedBar {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let text = gtk::Label::builder()
+            .css_classes(["pinned-text"])
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .build();
         let model = PinnedBar {
             store,
             chat_id: None,
@@ -184,9 +187,12 @@ impl Component for PinnedBar {
             index: 0,
             is_hidden: false,
             thumbnail: gtk::Picture::new(),
+            text_places: EmojiLabel::new(&text, PREVIEW_SIDE),
+            text,
             menu: gio::Menu::new(),
         };
         let thumbnail = &model.thumbnail;
+        let text_root = &model.text_places.root;
         let widgets = view_output!();
 
         let emit = {
@@ -356,8 +362,10 @@ impl PinnedBar {
             .map(|m| {
                 (
                     m.id,
-                    message_body::snippet(&media::preview_text(m).text),
-                    media::media_of(&m.content).and_then(|media| media.image),
+                    message_body::formatted_snippet(&media::preview_text(m)),
+                    media::media_of(&m.content)
+                        .filter(|media| !media.is_hidden)
+                        .and_then(|media| media.image),
                 )
             })
             .collect();
@@ -371,9 +379,17 @@ impl PinnedBar {
         self.sync(sender);
     }
 
-    /// Refreshes the thumbnail and the context menu; nothing else calls it, so scrolling
+    fn show_text(&self) {
+        let message = self.messages.get(self.index);
+        let text = message.map(|(_, text, _)| text.clone()).unwrap_or_default();
+        self.text.set_label(&text.text);
+        self.text_places.bind(places_in(&text));
+    }
+
+    /// Refreshes the text, the thumbnail and the context menu; nothing else calls it, so scrolling
     /// never does.
     fn sync(&self, sender: &ComponentSender<Self>) {
+        self.show_text();
         self.show_thumbnail(sender);
 
         let count = self.messages.len();

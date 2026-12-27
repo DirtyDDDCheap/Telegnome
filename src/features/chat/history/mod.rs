@@ -27,8 +27,11 @@ use crate::components::message_bubble::card::{self, Card};
 use crate::components::message_bubble::picking::{self, PICK_ACTION, Spot};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
+use crate::components::spoiler;
 use crate::components::transition::Transition;
 use crate::components::widgets::id_actions;
+use crate::features::bot::press::{self, Outcome, Pressed};
+use crate::features::bot::{self, inline_keyboard};
 use crate::features::chat::selection::Summary;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
@@ -37,8 +40,9 @@ use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::reactions::{self, Pick};
 use crate::features::readers;
+use crate::features::telegram_link::{self, Destination};
 use crate::libs::format;
-use crate::libs::tdlib::{self, TdError, call};
+use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
 use crate::modules::message_body;
 use crate::modules::rich_text;
@@ -107,6 +111,8 @@ pub struct MessageHistory {
     announced_selection: Option<Summary>,
     /// Lights up once its row is loaded.
     awaits_highlight: Option<Target>,
+    /// What the bot of an empty chat says about itself.
+    bot_about: Option<(i64, String)>,
     lit_row: Option<i64>,
     /// The topmost message of a chat that was left while scrolled up, and how far down it was.
     left_at: HashMap<i64, (i64, f64)>,
@@ -178,11 +184,20 @@ pub enum HistoryMsg {
     Pin(i64),
     Unpin(i64),
     /// A click on a message's picture: the viewer.
+    MediaUncovered(i64),
     OpenMedia(i64),
     /// A click on a card's button, or a video's: download, cancel, play or open.
     MediaAction(i64),
     /// A click on a link in a message.
     Link(String),
+    /// A link to Telegram leads there.
+    Follow {
+        uri: String,
+        destination: Result<Destination, TdError>,
+    },
+    /// A button under a bot's message.
+    PressButton(inline_keyboard::Place),
+    Notice(String),
     /// A click on the preview of a message's link.
     OpenPreview(i64),
     /// The button of a preview that Telegram has the whole page of.
@@ -229,6 +244,12 @@ pub enum HistoryOutput {
     Toast(String),
     Visit(i64),
     OpenProfile(i64),
+    /// A link to a bot.
+    StartBot {
+        chat_id: i64,
+        parameter: String,
+        is_automatic: bool,
+    },
     OpenComments {
         chat_id: i64,
         message_id: i64,
@@ -317,6 +338,10 @@ pub enum HistoryCmd {
         chat_id: i64,
         target: Box<EditTarget>,
     },
+    BotAbout {
+        bot_id: i64,
+        text: String,
+    },
     /// The path of a picture to copy.
     Image(String),
     Notice(String),
@@ -391,8 +416,10 @@ impl Component for MessageHistory {
         },
 
         add_overlay = &adw::StatusPage {
-            set_title: &gettext("No Messages Yet"),
-            set_description: Some(&gettext("Say hello to start the conversation")),
+            #[watch]
+            set_title: &model.greeting().0,
+            #[watch]
+            set_description: Some(&model.greeting().1),
             #[watch]
             set_visible: model.shows_greeting(),
 
@@ -401,6 +428,8 @@ impl Component for MessageHistory {
                 set_tooltip_text: Some(&gettext("Say Hello")),
                 update_property: &[gtk::accessible::Property::Label(&gettext("Say Hello"))],
                 add_css_class: "pill",
+                #[watch]
+                set_visible: !model.is_bot_chat(),
                 connect_clicked => HistoryMsg::SendGreeting,
             },
         },
@@ -468,6 +497,7 @@ impl Component for MessageHistory {
             picking: None,
             announced_selection: None,
             awaits_highlight: None,
+            bot_about: None,
             lit_row: None,
             left_at: HashMap::new(),
             awaits_place: None,
@@ -511,6 +541,15 @@ impl Component for MessageHistory {
             }
         });
         actions.add_action(&link);
+        let place = <inline_keyboard::Place>::static_variant_type();
+        let press = gio::SimpleAction::new("press-button", Some(&place));
+        let press_sender = sender.clone();
+        press.connect_activate(move |_, place| {
+            if let Some(place) = place.and_then(glib::Variant::get) {
+                press_sender.input(HistoryMsg::PressButton(place));
+            }
+        });
+        actions.add_action(&press);
         root.insert_action_group("msg", Some(&actions));
         root.insert_action_group(
             "reaction",
@@ -538,7 +577,10 @@ impl Component for MessageHistory {
         }
 
         match msg {
-            HistoryMsg::Open(chat_id) => self.open(chat_id, &sender),
+            HistoryMsg::Open(chat_id) => {
+                self.open(chat_id, &sender);
+                self.load_bot_about(chat_id, &sender);
+            }
             HistoryMsg::OpenThread(thread) => self.open_thread(thread, &sender),
             HistoryMsg::Return => self.return_to_place(&sender),
             HistoryMsg::Close => self.close(&sender),
@@ -612,11 +654,28 @@ impl Component for MessageHistory {
             HistoryMsg::Unpin(message_id) => {
                 let _ = sender.output(HistoryOutput::Unpin(message_id));
             }
+            // Starts the time of a photo that deletes itself.
+            HistoryMsg::MediaUncovered(message_id) => {
+                if let Some(chat_id) = self.chat_id {
+                    let id = tdlib::client_id();
+                    fire(functions::open_message_content(chat_id, message_id, id));
+                }
+            }
             HistoryMsg::OpenMedia(message_id) => self.open_media(message_id, root, &sender),
             HistoryMsg::MediaAction(message_id) => self.media_action(message_id, root),
             HistoryMsg::OpenPreview(message_id) => self.open_preview(message_id, root, &sender),
             HistoryMsg::OpenInstantView(message_id) => self.open_instant_view(message_id, root),
             HistoryMsg::Link(uri) => self.open_link(&uri, root, &sender),
+            HistoryMsg::Follow { uri, destination } => match destination {
+                Ok(destination) => self.follow(&uri, destination, root, &sender),
+                Err(error) => {
+                    let _ = sender.output(HistoryOutput::Toast(error.to_string()));
+                }
+            },
+            HistoryMsg::PressButton(place) => self.press_button(place, root, &sender),
+            HistoryMsg::Notice(text) => {
+                let _ = sender.output(HistoryOutput::Toast(text));
+            }
             HistoryMsg::ShowEmojiSets(message_id) => {
                 if let Some((_, row)) = self.find_row(message_id) {
                     let sets = custom_emoji::sets_in(&row.shown_formatted());
@@ -741,6 +800,7 @@ impl Component for MessageHistory {
                 }
             }
             HistoryCmd::ReplyElsewhere(target) => self.pick_reply_chat(*target, root, &sender),
+            HistoryCmd::BotAbout { bot_id, text } => self.bot_about = Some((bot_id, text)),
             HistoryCmd::Image(path) => {
                 let _ = sender.output(HistoryOutput::Toast(copy_picture(root, &path)));
             }
@@ -783,6 +843,7 @@ impl MessageHistory {
         self.finish_delete(sender);
         self.end_selection();
         self.transition.cancel();
+        spoiler::cover_all();
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
@@ -980,7 +1041,135 @@ impl MessageHistory {
                     sender.input(HistoryMsg::ShowChat(chat));
                 });
             }
-            None => links::open(root, uri),
+            None if links::is_telegram(uri) => {
+                let (uri, sender) = (uri.to_owned(), sender.clone());
+                relm4::spawn(async move {
+                    let destination = telegram_link::resolve(uri.clone()).await;
+                    sender.input(HistoryMsg::Follow { uri, destination });
+                });
+            }
+            None => links::ask_to_open(root, uri),
+        }
+    }
+
+    fn follow(
+        &self,
+        uri: &str,
+        destination: Destination,
+        root: &gtk::Overlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        match destination {
+            Destination::Chat(chat_id) => {
+                let _ = sender.output(HistoryOutput::Visit(chat_id));
+            }
+            Destination::Message {
+                chat_id,
+                message_id,
+            } => {
+                let target = Target::from(message_id);
+                if self.chat_id == Some(chat_id) && self.thread.is_none() {
+                    sender.input(HistoryMsg::JumpTo(target));
+                } else {
+                    let _ = sender.output(HistoryOutput::OpenMessage { chat_id, target });
+                }
+            }
+            Destination::StartBot {
+                chat_id,
+                parameter,
+                is_automatic,
+            } => {
+                let _ = sender.output(HistoryOutput::StartBot {
+                    chat_id,
+                    parameter,
+                    is_automatic,
+                });
+            }
+            Destination::Invite { link, info } => {
+                let sender = sender.clone();
+                telegram_link::ask_to_join(root, link, &info, move |joined| {
+                    sender.input(match joined {
+                        Ok(chat_id) => HistoryMsg::ShowChat(Ok(chat_id)),
+                        Err(text) => HistoryMsg::Notice(text),
+                    });
+                });
+            }
+            Destination::Stickers(set_id) => {
+                let (on_pick, on_error) = set_handlers(sender);
+                set_dialog::present(root, set_id, Some(on_pick), on_error);
+            }
+            Destination::Elsewhere => links::ask_to_open(root, uri),
+        }
+    }
+
+    fn press_button(
+        &self,
+        (message_id, row, column): inline_keyboard::Place,
+        root: &gtk::Overlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some((_, message)) = self.find_row(message_id) else {
+            return;
+        };
+        let button = message
+            .buttons
+            .get(row as usize)
+            .and_then(|buttons| buttons.get(column as usize));
+        let Some(button) = button else {
+            return;
+        };
+        let store = self.store.borrow();
+        let own_name = store.my_user().map(store::user_name);
+        let pressed = Pressed {
+            chat_id: message.chat_id,
+            message_id,
+            kind: button.r#type.clone(),
+            bot_name: message.author.clone(),
+            own_name: own_name.unwrap_or_default(),
+        };
+        drop(store);
+        let sender = sender.clone();
+        press::press(root.upcast_ref(), pressed, move |outcome| {
+            sender.input(match outcome {
+                Outcome::Toast(text) => HistoryMsg::Notice(text),
+                Outcome::Link(uri) => HistoryMsg::Link(uri),
+            });
+        });
+    }
+
+    fn is_bot_chat(&self) -> bool {
+        let store = self.store.borrow();
+        self.chat_id.is_some_and(|id| bot::is_bot(&store, id))
+    }
+
+    /// The title and text of an empty chat.
+    fn greeting(&self) -> (String, String) {
+        match &self.bot_about {
+            Some((bot_id, text)) if self.chat_id == Some(*bot_id) => (
+                gettext("What can this bot do?"),
+                glib::markup_escape_text(text).into(),
+            ),
+            _ if self.is_bot_chat() => (gettext("No Messages Yet"), String::new()),
+            _ => (
+                gettext("No Messages Yet"),
+                gettext("Say hello to start the conversation"),
+            ),
+        }
+    }
+
+    fn load_bot_about(&self, bot_id: i64, sender: &ComponentSender<Self>) {
+        let is_empty_bot = {
+            let store = self.store.borrow();
+            let chat = store.chats.get(&bot_id);
+            bot::is_bot(&store, bot_id) && chat.is_some_and(|chat| chat.last_message.is_none())
+        };
+        if is_empty_bot {
+            sender.oneshot_command(async move {
+                match bot::description(bot_id).await {
+                    Some(text) => HistoryCmd::BotAbout { bot_id, text },
+                    None => HistoryCmd::Done,
+                }
+            });
         }
     }
 
@@ -1028,16 +1217,13 @@ impl MessageHistory {
         let mut authors: Vec<String> = rows.iter().map(|row| self.full_name(row)).collect();
         authors.dedup();
         let is_album = first.album_id != 0 && rows.iter().all(|r| r.album_id == first.album_id);
-        let mut emoji = Places::new();
+        let mut places = Places::default();
         let markup = if rows.len() == 1 || is_album {
             let shown = captioned.unwrap_or(first);
             let text = markup::preview(shown.formatted.as_ref(), &shown.summary);
             let author = format!("{}: ", authors.join(", "));
             let start = author.len() as u32;
-            emoji = markup::preview_emoji(shown.formatted.as_ref())
-                .into_iter()
-                .map(|(place, id)| (place.start + start..place.end + start, id))
-                .collect();
+            places = markup::preview_places(shown.formatted.as_ref()).shifted(start);
             format!("{}{text}", glib::markup_escape_text(&author))
         } else {
             markup::preview(None, &authors.join(", "))
@@ -1045,7 +1231,7 @@ impl MessageHistory {
         Some(Forward {
             from_chat_id: self.chat_id?,
             markup,
-            emoji,
+            places,
             image: first.media.clone().and_then(Media::into_preview),
             has_caption: rows
                 .iter()

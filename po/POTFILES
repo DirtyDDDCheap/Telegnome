@@ -7,6 +7,7 @@ src/components/chat_header.rs
 src/components/chat_tile.rs
 src/components/composer/attach.rs
 src/components/composer/attach_preview.rs
+src/components/composer/bots.rs
 src/components/composer/camera_dialog.rs
 src/components/composer/caption.rs
 src/components/composer/channel.rs
@@ -36,6 +37,8 @@ src/features/article/formula.rs
 src/features/article/mod.rs
 src/features/article/table.rs
 src/features/auth/mod.rs
+src/features/bot/mod.rs
+src/features/bot/press.rs
 src/features/chat/history/delete.rs
 src/features/chat/history/edit.rs
 src/features/chat/history/jump.rs
@@ -97,6 +100,7 @@ src/features/sidebar/mod.rs
 src/features/sidebar/nav.rs
 src/features/sidebar/quick_switcher.rs
 src/features/sidebar/row_actions/mod.rs
+src/features/telegram_link/mod.rs
 src/libs/camera.rs
 src/libs/format.rs
 src/libs/recorder.rs

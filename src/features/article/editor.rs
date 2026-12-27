@@ -705,7 +705,7 @@ impl Editor {
                     .label(&text.markup)
                     .build();
                 let pictures = EmojiLabel::new(&label, SIDE);
-                pictures.bind(text.emoji);
+                pictures.bind(text.places);
                 pictures.root.upcast()
             }
         };

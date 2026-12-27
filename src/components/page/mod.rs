@@ -17,7 +17,7 @@ use tdlib_rs::types::{
     PageBlockTable, PageBlockTableCell, Photo,
 };
 
-use crate::components::custom_emoji::{EmojiLabel, SIDE};
+use crate::components::custom_emoji::{EmojiLabel, Places, SIDE};
 use crate::components::message_bubble::bubble_media::MediaContent;
 use crate::components::thumbnail::Thumbnail;
 use crate::features::media::viewer;
@@ -321,11 +321,12 @@ impl Builder {
             label.set_max_width_chars(max);
             on_label(&label);
         }
-        let root: gtk::Widget = if text.emoji.is_empty() {
+        let root: gtk::Widget = if text.places == Places::default() {
             label.clone().upcast()
         } else {
             let pictures = EmojiLabel::new(&label, SIDE);
-            pictures.bind(text.emoji.clone());
+            pictures.bind(text.places.clone());
+            pictures.uncover_on_click(|| true);
             pictures.root.upcast()
         };
         for name in &text.anchors {
@@ -367,7 +368,7 @@ impl Builder {
             .ellipsize(pango::EllipsizeMode::End)
             .build();
         let pictures = EmojiLabel::new(&label, SIDE);
-        pictures.bind(text.emoji);
+        pictures.bind(text.places);
         let shown = gtk::Button::builder()
             .child(&pictures.root)
             .css_classes(["page-button"])
@@ -483,7 +484,7 @@ impl Builder {
     fn article(&mut self, article: &PageBlockRelatedArticle) -> gtk::Widget {
         let picture = article.photo.as_ref().map(|photo| {
             let thumbnail = Thumbnail::sized(ARTICLE_PICTURE);
-            let size = media::photo_size_for(&photo.sizes, 2 * ARTICLE_PICTURE);
+            let size = media::photo_size_for(&photo.sizes, ARTICLE_PICTURE);
             thumbnail.show(size.map(|size| &size.photo));
             thumbnail.root.upcast()
         });

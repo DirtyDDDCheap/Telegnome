@@ -19,7 +19,7 @@ pub struct ComposeTarget {
     /// One line about the message.
     pub markup: String,
     /// The custom emoji in it.
-    pub emoji: Places,
+    pub places: Places,
     /// The part of the message that a reply quotes.
     pub quote: Option<InputTextQuote>,
     /// The replied message's picture.
@@ -111,7 +111,7 @@ impl ComposerState {
                 .unwrap_or_default()
         };
         target.markup = glib::markup_escape_text(&text).into();
-        target.emoji.clear();
+        target.places = Places::default();
         edit.new_file = Some(path);
         true
     }

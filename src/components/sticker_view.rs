@@ -109,7 +109,7 @@ impl StickerView {
         }
     }
 
-    fn set_still(&self, texture: &gdk::Texture) {
+    fn set_still(&self, texture: &gdk::Paintable) {
         if !animation::is_playing(&self.root) {
             self.root.set_paintable(Some(texture));
         }
@@ -118,6 +118,7 @@ impl StickerView {
 
 /// Whether there is something to see, not just its place.
 pub fn has_picture(root: &gtk::Picture) -> bool {
+    let empty = gdk::Paintable::new_empty(0, 0).type_();
     let shown = root.paintable();
-    shown.is_some_and(|shown| shown.is::<gdk::Texture>()) || animation::is_playing(root)
+    shown.is_some_and(|shown| shown.type_() != empty) || animation::is_playing(root)
 }

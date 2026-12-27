@@ -42,9 +42,9 @@ pub fn preview(text: Option<&FormattedText>, fallback: &str) -> String {
     }
 }
 
-/// The custom emoji of a [`preview`].
-pub fn preview_emoji(text: Option<&FormattedText>) -> Places {
-    text.map(|text| custom_emoji::emoji_in(&message_body::formatted_snippet(text)))
+/// The custom emoji and hidden parts of a [`preview`].
+pub fn preview_places(text: Option<&FormattedText>) -> Places {
+    text.map(|text| custom_emoji::places_in(&message_body::formatted_snippet(text)))
         .unwrap_or_default()
 }
 

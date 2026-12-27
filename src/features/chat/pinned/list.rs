@@ -1,5 +1,7 @@
 use relm4::gtk::{self, glib, prelude::*};
-use tdlib_rs::types::File;
+use tdlib_rs::types::{File, FormattedText};
+
+use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE, places_in};
 
 const LIST_HEIGHT: i32 = 400;
 
@@ -7,7 +9,7 @@ const LIST_HEIGHT: i32 = 400;
 /// closes it and calls `on_pick` with the row's index.
 pub fn show(
     button: &gtk::Button,
-    messages: &[(i64, String, Option<File>)],
+    messages: &[(i64, FormattedText, Option<File>)],
     on_pick: impl Fn(usize) + 'static,
 ) {
     let count = messages.len();
@@ -15,22 +17,24 @@ pub fn show(
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["navigation-sidebar"])
         .build();
-    for (index, (_, text, _)) in messages.iter().enumerate() {
+    for (index, (_, formatted, _)) in messages.iter().enumerate() {
         let number = gtk::Label::builder()
             .label(format!("#{}", count - index))
             .css_classes(["accent", "numeric"])
             .build();
         let text = gtk::Label::builder()
-            .label(text)
+            .label(&formatted.text)
             .xalign(0.0)
             .hexpand(true)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .max_width_chars(36)
             .build();
+        let text = EmojiLabel::new(&text, PREVIEW_SIDE);
+        text.bind(places_in(formatted));
         let row = gtk::Box::builder().spacing(12).build();
         row.append(&number);
-        row.append(&text);
+        row.append(&text.root);
         list.append(&row);
     }
 

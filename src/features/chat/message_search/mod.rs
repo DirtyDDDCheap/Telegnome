@@ -426,7 +426,7 @@ impl ChatSearch {
                     format::format_day(message.date),
                     format::format_time(message.date)
                 ),
-                text: message_body::snippet(&message_body::text_of(message)),
+                text: message_body::formatted_snippet(&message_body::formatted_of(message)),
             })
             .collect();
         drop(store);

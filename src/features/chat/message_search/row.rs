@@ -1,18 +1,22 @@
 use relm4::adw::prelude::*;
 use relm4::typed_view::list::RelmListItem;
 use relm4::{RelmWidgetExt, gtk};
+use tdlib_rs::types::FormattedText;
+
+use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE, places_in};
 
 pub struct SearchResultRow {
     pub message_id: i64,
     pub author: String,
     pub date: String,
-    pub text: String,
+    pub text: FormattedText,
 }
 
 pub struct SearchResultWidgets {
     author: gtk::Label,
     date: gtk::Label,
     text: gtk::Label,
+    places: EmojiLabel,
 }
 
 impl RelmListItem for SearchResultRow {
@@ -20,6 +24,15 @@ impl RelmListItem for SearchResultRow {
     type Widgets = SearchResultWidgets;
 
     fn setup(_item: &gtk::ListItem) -> (gtk::Box, SearchResultWidgets) {
+        let text = gtk::Label::builder()
+            .css_classes(["dim-label"])
+            .xalign(0.0)
+            .wrap(true)
+            .lines(2)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let places = EmojiLabel::new(&text, PREVIEW_SIDE);
+        let text_root = &places.root;
         relm4::view! {
             root = gtk::Box {
                 set_orientation: gtk::Orientation::Vertical,
@@ -45,23 +58,24 @@ impl RelmListItem for SearchResultRow {
                     },
                 },
 
-                #[name = "text"]
-                gtk::Label {
-                    add_css_class: "dim-label",
-                    set_xalign: 0.0,
-                    set_wrap: true,
-                    set_lines: 2,
-                    set_ellipsize: gtk::pango::EllipsizeMode::End,
-                },
+                #[local_ref]
+                text_root -> gtk::Overlay {},
             }
         }
 
-        (root, SearchResultWidgets { author, date, text })
+        let widgets = SearchResultWidgets {
+            author,
+            date,
+            text,
+            places,
+        };
+        (root, widgets)
     }
 
     fn bind(&mut self, widgets: &mut SearchResultWidgets, _root: &mut gtk::Box) {
         widgets.author.set_label(&self.author);
         widgets.date.set_label(&self.date);
-        widgets.text.set_label(&self.text);
+        widgets.text.set_label(&self.text.text);
+        widgets.places.bind(places_in(&self.text));
     }
 }

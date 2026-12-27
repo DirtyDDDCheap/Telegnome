@@ -6,6 +6,7 @@ use tdlib_rs::types::{InputTextQuote, MessageReplyToMessage};
 
 use super::*;
 use crate::components::composer::ReplyTarget;
+use crate::components::custom_emoji::Places;
 use crate::components::message_bubble::text_selection::{self, Selection};
 use crate::modules::markup;
 use crate::modules::message_body::MessageBody;
@@ -162,14 +163,14 @@ impl MessageHistory {
         let quoted = quote
             .as_ref()
             .map(|quote| Some(&quote.text))
-            .map(|text| (markup::preview(text, ""), markup::preview_emoji(text)));
+            .map(|text| (markup::preview(text, ""), markup::preview_places(text)));
         // Only replies to other chats' messages carry the origin.
         let Some(origin) = &reply.origin else {
             let found = self.find_reply(message, reply.message_id, sender, pending);
             return match quoted {
-                Some((markup, emoji)) => Reply {
+                Some((markup, places)) => Reply {
                     markup,
-                    emoji,
+                    places,
                     quote,
                     ..found
                 },
@@ -180,11 +181,11 @@ impl MessageHistory {
             let body = MessageBody::of(content);
             let text = body.formatted();
             let markup = markup::preview(text, &body.summary());
-            (markup, markup::preview_emoji(text))
+            (markup, markup::preview_places(text))
         });
-        let (markup, emoji) = quoted
+        let (markup, places) = quoted
             .or(content)
-            .unwrap_or_else(|| (gettext("Message"), Vec::new()));
+            .unwrap_or_else(|| (gettext("Message"), Places::default()));
         Reply {
             chat_id: reply.chat_id,
             message_id: reply.message_id,
@@ -195,7 +196,7 @@ impl MessageHistory {
                 .and_then(media::media_of)
                 .and_then(Media::into_preview),
             markup,
-            emoji,
+            places,
             quote,
         }
     }

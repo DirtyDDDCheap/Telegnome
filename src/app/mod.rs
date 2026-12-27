@@ -17,6 +17,7 @@ use tdlib_rs::enums::{AuthorizationState, Update};
 use crate::bench;
 use crate::components::composer;
 use crate::components::crop;
+use crate::components::links;
 use crate::components::widgets::{close_dialogs_on_outside_click, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
@@ -202,6 +203,8 @@ pub enum AppMsg {
     RestoreChat(i64),
     ChatsLoaded,
     ShowChat(i64),
+    /// A link that leads to something inside Telegram.
+    TelegramLink(String),
     /// The message of the song or voice message that plays.
     ShowPlaying,
     CloseChat,
@@ -476,6 +479,13 @@ impl Component for App {
             } => {
                 self.show_chat(chat_id, &widgets.split_view);
                 self.chat_page.emit(ChatPageMsg::JumpTo(message_id));
+            }
+            AppMsg::TelegramLink(uri) => {
+                // It may have been in a dialog that would cover the chat.
+                if let Some(dialog) = root.visible_dialog() {
+                    dialog.close();
+                }
+                self.chat_page.emit(ChatPageMsg::Link(uri));
             }
             AppMsg::ShowPlaying => {
                 if let Some(origin) = player::track().and_then(|track| track.origin) {
@@ -877,6 +887,18 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
         window.add_action(&simple);
         app.set_accels_for_action(&format!("win.{}", action.name), action.accels);
     }
+
+    let link = gio::SimpleAction::new(
+        links::TELEGRAM_ACTION.trim_start_matches("win."),
+        Some(glib::VariantTy::STRING),
+    );
+    let input = sender.input_sender().clone();
+    link.connect_activate(move |_, uri| {
+        if let Some(uri) = uri.and_then(|uri| uri.get::<String>()) {
+            input.emit(AppMsg::TelegramLink(uri));
+        }
+    });
+    window.add_action(&link);
 
     // "Archived Chats" is a check item in the primary menu, so it keeps a boolean state.
     let archived = gio::SimpleAction::new_stateful("archived", None, &false.to_variant());

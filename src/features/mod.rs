@@ -1,5 +1,6 @@
 pub mod article;
 pub mod auth;
+pub mod bot;
 pub mod chat;
 pub mod chat_removal;
 pub mod contacts;
@@ -15,3 +16,4 @@ pub mod reactions;
 pub mod readers;
 pub mod settings;
 pub mod sidebar;
+pub mod telegram_link;

@@ -5,9 +5,11 @@ use relm4::gtk;
 use relm4::gtk::{gdk, prelude::*};
 use tdlib_rs::types::File;
 
+use super::picking;
 use super::stats::Meta;
 use crate::components::cover::Cover;
 use crate::components::media_drag;
+use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
@@ -15,12 +17,18 @@ use crate::features::media::{Media, MediaKind, MediaState};
 use crate::features::player;
 use crate::libs::format;
 
+type Uncover = Box<dyn FnOnce()>;
+
 /// The widgets of a message's media: a picture with overlays, or a card. Both are built
 /// once in `setup` and only shown or hidden in `bind`.
 #[derive(Clone)]
 pub struct MediaContent {
     pub picture_box: gtk::Overlay,
     picture: gtk::Picture,
+    /// Over a picture that is hidden until a click.
+    cover: gtk::DrawingArea,
+    /// Shows the picture; only there while it is covered.
+    uncover: Rc<RefCell<Option<Uncover>>>,
     button: gtk::Image,
     chip: gtk::Label,
     /// The time over a picture without a text.
@@ -29,7 +37,7 @@ pub struct MediaContent {
     pub card: gtk::Box,
     card_button: gtk::Button,
     /// The button's icon, over the album cover of a song.
-    cover: Cover,
+    song_cover: Cover,
     card_title: gtk::Label,
     card_detail: gtk::Label,
     waveform: gtk::DrawingArea,
@@ -48,7 +56,9 @@ impl MediaContent {
         let stamp = Meta::new(&["osd", "media-chip", "numeric"]);
         stamp.root.set_can_target(false);
         let stamp_root = &stamp.root;
-        let cover = Cover::new(CARD_BUTTON);
+        let song_cover = Cover::new(CARD_BUTTON);
+        let cover = spoiler::picture_cover();
+        let grain = &cover;
         relm4::view! {
             #[name = "picture_box"]
             gtk::Overlay {
@@ -62,6 +72,8 @@ impl MediaContent {
                     set_can_shrink: true,
                     set_content_fit: gtk::ContentFit::Cover,
                 },
+
+                add_overlay: grain,
 
                 add_overlay: button = &gtk::Image {
                     add_css_class: "osd",
@@ -101,7 +113,7 @@ impl MediaContent {
                     add_css_class: "suggested-action",
                     add_css_class: "card-button",
                     set_valign: gtk::Align::Center,
-                    set_child: Some(&cover.root),
+                    set_child: Some(&song_cover.root),
                 },
 
                 gtk::Box {
@@ -142,13 +154,15 @@ impl MediaContent {
         let content = MediaContent {
             picture_box,
             picture,
+            cover,
+            uncover: Rc::default(),
             button,
             chip,
             stamp,
             progress,
             card,
             card_button,
-            cover,
+            song_cover,
             card_title,
             card_detail,
             waveform,
@@ -167,6 +181,7 @@ impl MediaContent {
         self.watch.borrow_mut().clear();
         self.playback.take();
         self.media.take();
+        self.uncover.take();
     }
 
     /// Shows the message's media, or hides the media widgets. Returns whether the time is on
@@ -187,6 +202,15 @@ impl MediaContent {
         let Some(media) = media else {
             return false;
         };
+
+        let is_covered = media.is_hidden && !spoiler::is_uncovered(Hidden::Picture, message_id);
+        self.cover.set_visible(is_covered);
+        self.cover.set_opacity(1.0);
+        let (view, shown) = (self.clone(), media.clone());
+        self.uncover.replace(is_covered.then(|| {
+            let uncover = move || view.show_covered(message_id, &shown);
+            Box::new(uncover) as Uncover
+        }));
 
         let has_stamp = media.kind.is_visual() && can_stamp;
         if media.kind.is_visual() {
@@ -219,7 +243,7 @@ impl MediaContent {
     }
 
     fn bind_cover(&self, image: Option<&File>) {
-        self.cover.show(image);
+        self.song_cover.show(image);
         // Else the accent colour shines through at the round edge.
         if let Some(image) = image {
             self.card_button.remove_css_class("suggested-action");
@@ -231,13 +255,29 @@ impl MediaContent {
         }
     }
 
+    fn is_covered(&self) -> bool {
+        self.uncover.borrow().is_some()
+    }
+
+    fn show_covered(&self, message_id: i64, media: &Media) {
+        spoiler::uncover(Hidden::Picture, message_id);
+        self.bind_picture(message_id, media);
+        refresh_media(self, media, &downloads::latest(&media.file));
+        let (cover, uncover) = (self.cover.clone(), self.uncover.clone());
+        // The row may show another covered picture by then.
+        spoiler::fade_out(&self.cover, move || {
+            cover.set_visible(uncover.borrow().is_some());
+        });
+    }
+
     /// The picture's size is final here, before any download: the placeholder paintable
     /// reports it, and textures are decoded to exactly it.
     fn bind_picture(&self, message_id: i64, media: &Media) {
         let size = media.size;
         // The shown picture is another file than the one the viewer opens: interest in it
         // too, so a row scrolled past cancels its pending download.
-        if let Some(image) = &media.image {
+        let image = media.image.clone().filter(|_| !self.is_covered());
+        if let Some(image) = &image {
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
         }
@@ -249,7 +289,7 @@ impl MediaContent {
             _ => &["media"],
         });
         self.picture.set_paintable(Some(&media::placeholder(size)));
-        if let Some(motion) = media.motion {
+        if let Some(motion) = media.motion.filter(|_| !self.is_covered()) {
             let playback = animation::play(&self.picture, &media.file, motion, size);
             self.playback.replace(Some(playback));
         }
@@ -262,7 +302,7 @@ impl MediaContent {
                 has_full.clone(),
             );
             let id = message_id;
-            move |texture: &gdk::Texture, is_full: bool| {
+            move |texture: &gdk::Paintable, is_full: bool| {
                 let is_late = (has_full.get() && !is_full) || animation::is_playing(&picture);
                 if current.get() != id || is_late {
                     return;
@@ -272,7 +312,7 @@ impl MediaContent {
             }
         };
 
-        if let Some(image) = media.image.clone() {
+        if let Some(image) = image {
             let on_full = show.clone();
             let cached = media::texture(&image, size, {
                 let image = image.clone();
@@ -325,6 +365,12 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
     });
     let transfer = format!("{done} / {total}");
 
+    if widgets.is_covered() {
+        widgets.button.set_visible(false);
+        widgets.chip.set_visible(false);
+        widgets.progress.set_visible(false);
+        return;
+    }
     if media.kind.is_visual() {
         let icon = match (media.kind, state) {
             (MediaKind::Photo | MediaKind::Sticker, _) => None,
@@ -356,7 +402,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         (_, MediaState::Open) if is_playing => "ggram-pause-symbolic",
         _ => "ggram-play-symbolic",
     };
-    widgets.cover.set_icon(Some(icon));
+    widgets.song_cover.set_icon(Some(icon));
     widgets
         .card_detail
         .set_label(if is_active { &transfer } else { &media.detail });
@@ -375,10 +421,17 @@ fn connect_media(widgets: &MediaContent) {
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_PRIMARY)
         .build();
-    let id = widgets.message_id.clone();
+    let (id, uncover) = (widgets.message_id.clone(), widgets.uncover.clone());
     click.connect_released(move |gesture, _, _, _| {
         if let Some(widget) = gesture.widget() {
-            let _ = widget.activate_action("msg.open-media", Some(&id.get().to_variant()));
+            let covered = uncover.borrow_mut().take_if(|_| !picking::is_on());
+            let action = if covered.is_some() {
+                "msg.media-uncovered"
+            } else {
+                "msg.open-media"
+            };
+            covered.into_iter().for_each(|uncover| uncover());
+            let _ = widget.activate_action(action, Some(&id.get().to_variant()));
         }
     });
     widgets.picture_box.add_controller(click);

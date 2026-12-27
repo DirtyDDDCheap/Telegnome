@@ -11,7 +11,7 @@ pub struct Forward {
     /// One line about the messages.
     pub markup: String,
     /// The custom emoji in it.
-    pub emoji: Places,
+    pub places: Places,
     pub image: Option<File>,
     pub has_caption: bool,
     pub hides_sender: bool,

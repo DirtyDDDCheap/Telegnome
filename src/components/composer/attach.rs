@@ -29,6 +29,8 @@ pub struct Attachments {
     pub as_photos: bool,
     /// Images go together, in albums of up to `ALBUM_MAX`.
     pub is_grouped: bool,
+    /// Photos stay blurred until a click.
+    pub is_hidden: bool,
 }
 
 impl Attachments {
@@ -44,7 +46,14 @@ impl Attachments {
             messages.push(
                 images
                     .iter()
-                    .map(|path| file_content(path, caption.take(), self.as_photos, is_album))
+                    .map(|path| {
+                        let content = file_content(path, caption.take(), self.as_photos, is_album);
+                        if self.is_hidden {
+                            hidden(content)
+                        } else {
+                            content
+                        }
+                    })
                     .collect(),
             );
         }
@@ -107,6 +116,18 @@ pub fn file_content(
         self_destruct_type: None,
         has_spoiler: false,
     })
+}
+
+fn hidden(content: InputMessageContent) -> InputMessageContent {
+    match content {
+        InputMessageContent::InputMessagePhoto(photo) => {
+            InputMessageContent::InputMessagePhoto(InputMessagePhoto {
+                has_spoiler: true,
+                ..photo
+            })
+        }
+        other => other,
+    }
 }
 
 pub fn is_photo(path: &Path) -> bool {

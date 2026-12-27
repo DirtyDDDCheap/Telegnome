@@ -158,6 +158,15 @@ impl Store {
                 }
                 self.chats.contains_key(&value.value).then_some(value.value)
             }
+            Update::ChatBlockList(u) => {
+                self.chats.get_mut(&u.chat_id)?.block_list = u.block_list;
+                Some(u.chat_id)
+            }
+            Update::ChatReplyMarkup(u) => {
+                self.chats.get_mut(&u.chat_id)?.reply_markup_message_id =
+                    u.reply_markup_message.map_or(0, |message| message.id);
+                Some(u.chat_id)
+            }
             Update::ChatUnreadMentionCount(u) => {
                 self.chats.get_mut(&u.chat_id)?.unread_mention_count = u.unread_mention_count;
                 Some(u.chat_id)

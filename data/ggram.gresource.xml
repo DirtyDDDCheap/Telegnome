@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/dev/ggram/Ggram/icons/scalable/actions">
     <file alias="ggram-code-symbolic.svg">icons/ggram-code-symbolic.svg</file>
+    <file alias="ggram-commands-symbolic.svg">icons/ggram-commands-symbolic.svg</file>
     <file alias="ggram-table-symbolic.svg">icons/ggram-table-symbolic.svg</file>
     <file alias="ggram-formula-symbolic.svg">icons/ggram-formula-symbolic.svg</file>
     <file alias="ggram-highlight-symbolic.svg">icons/ggram-highlight-symbolic.svg</file>
@@ -41,6 +42,7 @@
     <file alias="ggram-info-symbolic.svg">icons/ggram-info-symbolic.svg</file>
     <file alias="ggram-instant-view-symbolic.svg">icons/ggram-instant-view-symbolic.svg</file>
     <file alias="ggram-keyboard-symbolic.svg">icons/ggram-keyboard-symbolic.svg</file>
+    <file alias="ggram-link-out-symbolic.svg">icons/ggram-link-out-symbolic.svg</file>
     <file alias="ggram-lock-symbolic.svg">icons/ggram-lock-symbolic.svg</file>
     <file alias="ggram-menu-symbolic.svg">icons/ggram-menu-symbolic.svg</file>
     <file alias="ggram-mic-symbolic.svg">icons/ggram-mic-symbolic.svg</file>

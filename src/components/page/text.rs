@@ -19,8 +19,7 @@ pub struct Text {
     pub markup: String,
     /// The names of the places in it that links lead to.
     pub anchors: Vec<String>,
-    /// The custom emoji in it.
-    pub emoji: Places,
+    pub places: Places,
     /// The bytes of the text without its tags.
     length: u32,
 }
@@ -33,7 +32,8 @@ impl Text {
         let trimmed = shown.markup.trim_start();
         let cut = (shown.markup.len() - trimmed.len()) as u32;
         shown.markup = trimmed.trim_end().to_owned();
-        for (place, _) in &mut shown.emoji {
+        let Places { emoji, hidden } = &mut shown.places;
+        for place in emoji.iter_mut().map(|(place, _)| place).chain(hidden) {
             *place = place.start.saturating_sub(cut)..place.end.saturating_sub(cut);
         }
         shown
@@ -105,7 +105,9 @@ impl Text {
             RichText::CustomEmoji(emoji) => {
                 let start = self.length;
                 self.push(&emoji.alternative_text);
-                self.emoji.push((start..self.length, emoji.custom_emoji_id));
+                self.places
+                    .emoji
+                    .push((start..self.length, emoji.custom_emoji_id));
             }
             RichText::MathematicalExpression(math) => {
                 let markup = formula::markup(&math.expression);
@@ -117,8 +119,12 @@ impl Text {
                 self.wrap("s", &change.old_text, is_link);
                 self.add(&change.text, is_link);
             }
+            RichText::Spoiler(inner) => {
+                let start = self.length;
+                self.add(&inner.text, is_link);
+                self.places.hidden.push(start..self.length);
+            }
             // Telegram's other clients search for these; here they are plain, as in messages.
-            RichText::Spoiler(inner) => self.add(&inner.text, is_link),
             RichText::DateTime(inner) => self.add(&inner.text, is_link),
             RichText::Hashtag(inner) => self.add(&inner.text, is_link),
             RichText::Cashtag(inner) => self.add(&inner.text, is_link),
@@ -241,7 +247,7 @@ mod tests {
         });
         let shown = Text::of(&several);
         assert_eq!(shown.markup, "a &amp; 😀");
-        assert_eq!(shown.emoji, [(4..8, 7)]);
+        assert_eq!(shown.places.emoji, [(4..8, 7)]);
     }
 
     #[test]

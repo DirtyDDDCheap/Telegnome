@@ -48,6 +48,7 @@ const STYLES: &str = concat!(
     include_str!("features/chat/pinned/pinned.css"),
     "\n",
     include_str!("features/reactions/reactions.css"),
+    include_str!("features/bot/bot.css"),
     include_str!("features/picker/picker.css"),
     include_str!("features/player/player.css"),
     "\n",
@@ -82,6 +83,7 @@ fn load_styles() {
     provider.load_from_string(STYLES);
     if let Some(display) = gdk::Display::default() {
         relm4::gtk::style_context_add_provider_for_display(&display, &provider, STYLE_PRIORITY);
+        libs::textures::follow_screens(&display);
     }
 }
 

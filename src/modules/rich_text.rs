@@ -1,5 +1,6 @@
 //! Cutting and joining Telegram's formatted texts, whose entities count UTF-16 units.
 
+use tdlib_rs::enums::TextEntityType;
 use tdlib_rs::types::{FormattedText, TextEntity};
 
 pub fn plain(text: &str) -> FormattedText {
@@ -55,6 +56,44 @@ pub fn one_line(source: &FormattedText, max_chars: usize) -> FormattedText {
         places.get(offset).copied().unwrap_or(place)
     });
     FormattedText { text, entities }
+}
+
+/// Stands for hidden text in previews, as in Telegram's notifications.
+const DOTS: [char; 5] = ['⠡', '⠔', '⢌', '⠢', '⡑'];
+
+/// Dots in place of the parts that are hidden until a click, which stay marked as hidden.
+pub fn without_spoilers(source: &FormattedText) -> FormattedText {
+    let is_spoiler = |entity: &&TextEntity| entity.r#type == TextEntityType::Spoiler;
+    let hidden: Vec<_> = source
+        .entities
+        .iter()
+        .filter(is_spoiler)
+        .map(|entity| entity.offset..entity.offset + entity.length)
+        .collect();
+    if hidden.is_empty() {
+        return source.clone();
+    }
+
+    let is_hidden = |offset: i32| hidden.iter().any(|range| range.contains(&offset));
+    let (mut text, mut offset) = (String::new(), 0);
+    for c in source.text.chars() {
+        let units = c.len_utf16();
+        if is_hidden(offset) && !c.is_whitespace() {
+            // As many units as before, so all other formatting keeps its place.
+            text.extend((0..units).map(|unit| DOTS[(offset as usize + unit) % DOTS.len()]));
+        } else {
+            text.push(c);
+        }
+        offset += units as i32;
+    }
+    let shown = source.entities.iter();
+    let entities = shown
+        .filter(|entity| is_spoiler(entity) || !is_hidden(entity.offset))
+        .cloned();
+    FormattedText {
+        text,
+        entities: entities.collect(),
+    }
 }
 
 pub fn join(texts: impl IntoIterator<Item = FormattedText>, separator: &str) -> FormattedText {
@@ -121,6 +160,28 @@ mod tests {
         assert_eq!(one_line(&source, 100), bold("🚉 hello bold world", 9, 4));
         assert_eq!(one_line(&source, 10), bold("🚉 hello bo", 9, 2));
         assert_eq!(one_line(&source, 5), plain("🚉 hel"));
+    }
+
+    #[test]
+    fn previews_show_no_spoilers() {
+        let mut source = plain("🚉 my secret 😀, bold");
+        for (offset, length, kind) in [
+            (3, 12, TextEntityType::Spoiler),
+            (3, 2, TextEntityType::Italic),
+            (17, 4, TextEntityType::Bold),
+        ] {
+            source.entities.push(TextEntity {
+                offset,
+                length,
+                r#type: kind,
+            });
+        }
+        let shown = without_spoilers(&source);
+        assert_eq!(shown.text.encode_utf16().count(), 21);
+        assert!(shown.text.starts_with("🚉 ") && shown.text.ends_with(", bold"));
+        assert!(!shown.text.contains("secret") && !shown.text.contains('😀'));
+        assert_eq!(shown.entities.len(), 2);
+        assert_eq!(shown.entities[0], source.entities[0]);
     }
 
     #[test]

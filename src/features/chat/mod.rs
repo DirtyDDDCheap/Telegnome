@@ -98,6 +98,8 @@ pub enum ChatPageMsg {
     /// Log out: also drops the cached history.
     Reset,
     SetCollapsed(bool),
+    /// A link to something inside Telegram.
+    Link(String),
     /// Bubbles were switched on or off.
     MessageStyleChanged,
     Back,
@@ -445,6 +447,7 @@ impl Component for ChatPage {
                 self.history.emit(HistoryMsg::MessageStyleChanged);
             }
             ChatPageMsg::Back => self.back(&sender),
+            ChatPageMsg::Link(uri) => self.history.emit(HistoryMsg::Link(uri)),
             ChatPageMsg::Person(output) => self.on_person(output, &sender),
             ChatPageMsg::Td(update) => self.history.emit(HistoryMsg::Td(update)),
             ChatPageMsg::ChatChanged(chat_id)
@@ -751,6 +754,17 @@ impl ChatPage {
             }
             HistoryOutput::Visit(chat_id) => self.visit(Place::Chat(chat_id), sender),
             HistoryOutput::OpenProfile(chat_id) => self.visit(Place::Profile(chat_id), sender),
+            HistoryOutput::StartBot {
+                chat_id,
+                parameter,
+                is_automatic,
+            } => {
+                let start = ComposerMsg::OfferStart {
+                    parameter,
+                    is_automatic,
+                };
+                self.compose_in(chat_id, start, sender);
+            }
             HistoryOutput::OpenComments {
                 chat_id,
                 message_id,

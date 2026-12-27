@@ -50,7 +50,40 @@ pub fn person(uri: &str) -> Option<Person> {
     is_username.then(|| Person::Username(name.to_owned()))
 }
 
+/// The window opens links to Telegram itself.
+pub const TELEGRAM_ACTION: &str = "win.telegram-link";
+
+/// Whether Telegram may have a place for the link.
+pub fn is_telegram(uri: &str) -> bool {
+    const HOSTS: [&str; 3] = ["t.me", "telegram.me", "telegram.dog"];
+    let Ok(uri) = glib::Uri::parse(uri, glib::UriFlags::NONE) else {
+        return false;
+    };
+    let host = uri.host().unwrap_or_default().to_ascii_lowercase();
+    let is_known = |known: &str| {
+        // Such as name.t.me.
+        host == known
+            || host
+                .strip_suffix(known)
+                .is_some_and(|name| name.ends_with('.'))
+    };
+    match uri.scheme().to_ascii_lowercase().as_str() {
+        "tg" => true,
+        "http" | "https" => HOSTS.into_iter().any(is_known),
+        _ => false,
+    }
+}
+
 pub fn open(parent: &impl IsA<gtk::Widget>, uri: &str) {
+    if is_telegram(uri) {
+        let _ = parent.activate_action(TELEGRAM_ACTION, Some(&uri.to_variant()));
+    } else {
+        ask_to_open(parent, uri);
+    }
+}
+
+/// Leaves this app for the link, after a question.
+pub fn ask_to_open(parent: &impl IsA<gtk::Widget>, uri: &str) {
     if !is_allowed(uri) {
         return;
     }
@@ -96,6 +129,26 @@ mod tests {
             "tg://resolve?domain=durov",
         ] {
             assert_eq!(person(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn telegram_has_its_own_links() {
+        for uri in [
+            "https://t.me/durov/12",
+            "http://name.t.me",
+            "tg://settings",
+            "https://T.me/+a",
+        ] {
+            assert!(is_telegram(uri), "{uri}");
+        }
+        for uri in [
+            "https://not-t.me/a",
+            "https://example.com/t.me",
+            "mailto:a@t.me",
+            "t.me/a",
+        ] {
+            assert!(!is_telegram(uri), "{uri}");
         }
     }
 

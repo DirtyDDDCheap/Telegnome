@@ -20,6 +20,7 @@ pub mod message_bubble;
 pub mod page;
 pub mod pane_resize;
 pub mod range_calendar;
+pub mod spoiler;
 pub mod sticker_view;
 pub mod thumbnail;
 pub mod transition;

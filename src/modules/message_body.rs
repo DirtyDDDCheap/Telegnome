@@ -67,12 +67,14 @@ impl<'a> MessageBody<'a> {
         }
     }
 
-    /// One line: the text, the media kind or name with its caption, or the service text.
+    /// One line without what is hidden: the text, the media kind or name with its caption, or the service text.
     pub fn summary(&self) -> String {
         match self {
-            MessageBody::Text(text) => text.text.clone(),
+            MessageBody::Text(text) => rich_text::without_spoilers(text).text,
             MessageBody::Media { label, caption } if caption.text.is_empty() => label.clone(),
-            MessageBody::Media { label, caption } => format!("{label}, {}", caption.text),
+            MessageBody::Media { label, caption } => {
+                format!("{label}, {}", rich_text::without_spoilers(caption).text)
+            }
             MessageBody::Service(text) => text.clone(),
         }
     }
@@ -80,7 +82,7 @@ impl<'a> MessageBody<'a> {
     pub fn caption_text(&self) -> Option<String> {
         self.caption()
             .filter(|caption| !caption.text.is_empty())
-            .map(|caption| caption.text.clone())
+            .map(|caption| rich_text::without_spoilers(caption).text)
     }
 
     /// [`MessageBody::summary`] with its formatting.
@@ -133,6 +135,14 @@ pub fn text_of(message: &Message) -> String {
     match &message.content {
         MessageContent::MessageCall(call) => call_title(call, message.is_outgoing),
         content => message_text(content),
+    }
+}
+
+/// [`text_of`] with its formatting.
+pub fn formatted_of(message: &Message) -> FormattedText {
+    match &message.content {
+        MessageContent::MessageCall(_) => plain(text_of(message)),
+        content => MessageBody::of(content).formatted_summary(),
     }
 }
 
@@ -211,12 +221,12 @@ pub fn snippet(text: &str) -> String {
 }
 
 pub fn formatted_snippet(text: &FormattedText) -> FormattedText {
-    rich_text::one_line(text, SNIPPET_CHARS)
+    rich_text::one_line(&rich_text::without_spoilers(text), SNIPPET_CHARS)
 }
 
 /// The same for the chat list's two-line previews.
 pub fn two_line_snippet(text: &FormattedText) -> FormattedText {
-    rich_text::one_line(text, 2 * SNIPPET_CHARS)
+    rich_text::one_line(&rich_text::without_spoilers(text), 2 * SNIPPET_CHARS)
 }
 
 fn start_of(text: &str, max_chars: usize) -> String {
