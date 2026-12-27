@@ -4,9 +4,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use relm4::gtk;
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
+use relm4::{adw, gtk};
 
 /// The next three match GtkScrolledWindow.
 const FRICTION: f64 = 4.0;
@@ -17,12 +17,41 @@ const MIN_VELOCITY: f64 = 1.0;
 /// Microseconds. New rows get their final height, and the composer shrinks, within this.
 const FOLLOW_TIME: i64 = 400_000;
 
+/// How far a key moves the list, at most; a page leaves a few lines to go on from.
+const LINE: f64 = 40.0;
+const PAGE_OVERLAP: f64 = 130.0;
+/// The share of the way left that a second would take off, as a power of e.
+const STEP_SPEED: f64 = 16.0;
+
+/// What a key does to the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    LineUp,
+    LineDown,
+    PageUp,
+    PageDown,
+}
+
+impl Step {
+    pub fn of(key: gdk::Key) -> Option<Self> {
+        Some(match key {
+            gdk::Key::Up | gdk::Key::KP_Up => Step::LineUp,
+            gdk::Key::Down | gdk::Key::KP_Down => Step::LineDown,
+            gdk::Key::Page_Up | gdk::Key::KP_Page_Up => Step::PageUp,
+            gdk::Key::Page_Down | gdk::Key::KP_Page_Down => Step::PageDown,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct Glide {
     scroller: gtk::ScrolledWindow,
     /// The running glide or, with `is_following`, the wait at the bottom.
     tick: Rc<RefCell<Option<gtk::TickCallbackId>>>,
     is_following: Rc<Cell<bool>>,
+    /// What is left of the way of a key's step; zero while something else moves the list.
+    way: Rc<Cell<f64>>,
 }
 
 struct Motion {
@@ -39,6 +68,7 @@ impl Glide {
             scroller: scroller.clone(),
             tick: Rc::default(),
             is_following: Rc::default(),
+            way: Rc::default(),
         };
         let controller = gtk::EventControllerScroll::new(
             gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC,
@@ -54,8 +84,10 @@ impl Glide {
         });
         let (weak, tick) = (scroller.downgrade(), glide.tick.clone());
         let is_following = glide.is_following.clone();
+        let way = glide.way.clone();
         controller.connect_decelerate(move |controller, _, velocity| {
             is_following.set(false);
+            way.set(0.0);
             if let Some(scroller) = weak.upgrade() {
                 start(&scroller, &tick, velocity, controller.unit());
             }
@@ -79,6 +111,7 @@ impl Glide {
     /// Keeps the end in view while the list settles. Any scrolling by the user stops it.
     pub fn follow_bottom(&self) {
         self.stop();
+        self.way.set(0.0);
         self.is_following.set(true);
         let (running, is_following) = (self.tick.clone(), self.is_following.clone());
         let started: Cell<Option<i64>> = Cell::new(None);
@@ -92,6 +125,58 @@ impl Glide {
                 return glib::ControlFlow::Continue;
             }
             is_following.set(false);
+            running.take();
+            glib::ControlFlow::Break
+        });
+        self.tick.replace(Some(id));
+    }
+
+    /// Steps add up while a key is held.
+    pub fn step(&self, step: Step) {
+        let adjustment = self.scroller.vadjustment();
+        let page = (adjustment.page_size() - PAGE_OVERLAP).max(LINE);
+        let way = match step {
+            Step::LineUp => -LINE,
+            Step::LineDown => LINE,
+            Step::PageUp => -page,
+            Step::PageDown => page,
+        };
+        self.is_following.set(false);
+        if !adw::is_animations_enabled(&self.scroller) {
+            self.stop();
+            adjustment.set_value(adjustment.value() + way);
+            return;
+        }
+        let is_stepping = self.tick.borrow().is_some();
+        let left = if is_stepping { self.way.get() } else { 0.0 };
+        // Turning around doesn't wait for the rest of the way.
+        self.way
+            .set(if left * way < 0.0 { way } else { left + way });
+        if is_stepping && left != 0.0 {
+            return;
+        }
+        self.stop();
+        cancel_gtk_inertia(&self.scroller);
+        let (running, way) = (self.tick.clone(), self.way.clone());
+        let time: Cell<Option<i64>> = Cell::new(None);
+        let id = self.scroller.add_tick_callback(move |scroller, clock| {
+            let now = clock.frame_time();
+            let Some(before) = time.replace(Some(now)) else {
+                return glib::ControlFlow::Continue;
+            };
+            let left = way.get();
+            let seconds = (now - before) as f64 / 1e6;
+            let share = 1.0 - (-STEP_SPEED * seconds).exp();
+            // Whole pixels: the list rounds what it is set to.
+            let moved = (left * share).abs().max(1.0).min(left.abs()).round() * left.signum();
+            let adjustment = scroller.vadjustment();
+            let value = adjustment.value();
+            adjustment.set_value(value + moved);
+            way.set(left - moved);
+            if (left - moved).abs() >= 1.0 && adjustment.value() != value {
+                return glib::ControlFlow::Continue;
+            }
+            way.set(0.0);
             running.take();
             glib::ControlFlow::Break
         });

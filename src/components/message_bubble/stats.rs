@@ -10,9 +10,9 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{self, glib};
 use tdlib_rs::types::{File, MessageInteractionInfo};
 
-use crate::components::avatar;
+use crate::components::{avatar, receipt};
 use crate::libs::format;
-use crate::modules::message_body;
+use crate::modules::message_body::Receipt;
 use crate::modules::store::Store;
 
 /// Shows the message's current stats.
@@ -69,17 +69,30 @@ impl Stats {
     }
 }
 
+/// When a message was sent and what became of it.
+#[derive(Clone, Debug, Default)]
+pub struct Stamp {
+    pub is_edited: bool,
+    pub receipt: Receipt,
+    pub time: String,
+}
+
 /// The views and the time, in the text row or on a chip over a picture.
 #[derive(Clone)]
 pub struct Meta {
     pub root: gtk::Box,
     eye: gtk::Image,
     views: gtk::Label,
+    edited: gtk::Label,
     date: gtk::Label,
+    receipt: gtk::Image,
+    /// Every part has its place then, also when it is empty.
+    is_column: Cell<bool>,
 }
 
 impl Meta {
     pub fn new(classes: &[&str]) -> Self {
+        let receipt = receipt::image();
         relm4::view! {
             #[name = "root"]
             gtk::Box {
@@ -99,31 +112,53 @@ impl Meta {
                     set_margin_end: 4,
                     set_visible: false,
                 },
+                #[name = "edited"]
+                gtk::Label {
+                    set_visible: false,
+                },
                 #[name = "date"]
                 gtk::Label {},
+                append: &receipt,
             }
         }
         Self {
             root,
             eye,
             views,
+            edited,
             date,
+            receipt,
+            is_column: Cell::default(),
         }
     }
 
-    /// The same width for every message, so that all of them end at one line. Room for an
-    /// edited one with its marks: "edited ✓✓ 00:00".
+    /// The same width for every message, so that all of them end at one line, and the mark
+    /// before the time, so that nothing follows the times.
     pub fn align_in_column(&self) {
-        let widest = gettext("edited").chars().count() + 9;
-        self.date
-            .set_width_chars(i32::try_from(widest).unwrap_or(-1));
+        self.is_column.set(true);
+        self.root
+            .reorder_child_after(&self.date, Some(&self.receipt));
+        let edited = i32::try_from(gettext("edited").chars().count()).unwrap_or(-1);
+        self.edited.set_width_chars(edited);
+        self.edited.set_xalign(1.0);
+        self.receipt.set_width_request(self.receipt.pixel_size());
+        let time = if format::has_12_hours() { 8 } else { 5 };
+        self.date.set_width_chars(time);
         self.date.set_xalign(1.0);
         self.views.set_width_chars(4);
         self.views.set_xalign(0.0);
     }
 
-    pub fn set_date(&self, date: &str) {
-        self.date.set_markup(&message_body::receipt_markup(date));
+    pub fn set_date(&self, stamp: &Stamp) {
+        let is_column = self.is_column.get();
+        self.date.set_label(&stamp.time);
+        let edited = stamp.is_edited.then(|| gettext("edited"));
+        self.edited.set_label(edited.as_deref().unwrap_or_default());
+        self.edited.set_visible(is_column || stamp.is_edited);
+        receipt::show(&self.receipt, stamp.receipt);
+        if is_column {
+            self.receipt.set_visible(true);
+        }
     }
 
     pub fn set_views(&self, count: i32) {

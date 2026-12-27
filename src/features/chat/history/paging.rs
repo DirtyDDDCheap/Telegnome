@@ -1,6 +1,7 @@
 use super::source::{Feed, HistorySource, Part, request_history};
 use super::*;
 use crate::components::message_bubble::id_and_day;
+use crate::modules::message_body::Receipt;
 
 /// Every alive row is re-measured on a width change, so fewer rows open a chat faster:
 /// 50 → 25 took chat switching from 28 to 19 ms p95 (make bench).
@@ -274,17 +275,17 @@ impl MessageHistory {
                 continue;
             };
 
-            if row.receipt == message_body::RECEIPT_READ {
+            if row.receipt == Receipt::Read {
                 break;
             }
-            if row.receipt != message_body::RECEIPT_SENT || row.id > last_read_id {
+            if row.receipt != Receipt::Sent || row.id > last_read_id {
                 continue;
             }
 
             self.set_row(
                 position,
                 MessageRow {
-                    receipt: message_body::RECEIPT_READ,
+                    receipt: Receipt::Read,
                     ..row
                 },
             );
@@ -524,9 +525,11 @@ impl MessageHistory {
         }
         self.regroup(position + count);
 
+        self.note_waiting(messages);
         if marks_read {
-            self.mark_read(messages.iter().map(|m| m.id).collect());
+            self.mark_read(self.waiting.without(messages.iter().map(|m| m.id)));
         }
+        self.look_soon(sender);
     }
 
     /// Replaces the history with the page around `message_id`.
@@ -607,6 +610,7 @@ impl MessageHistory {
             self.load_newer(sender);
         }
 
+        self.look_soon(sender);
         let is_at_bottom = self.is_at_bottom();
         let sticky_day = if value > 0.0 {
             self.top_day()
@@ -632,11 +636,8 @@ impl MessageHistory {
 
     pub(super) fn mark_unread_loaded(&self) {
         let last_read_id = self.last_read_id();
-        let unread: Vec<i64> = self
-            .message_ids()
-            .into_iter()
-            .filter(|&id| id > last_read_id)
-            .collect();
+        let ids = self.message_ids().into_iter();
+        let unread = self.waiting.without(ids.filter(|&id| id > last_read_id));
 
         if !unread.is_empty() {
             self.mark_read(unread);

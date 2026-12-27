@@ -12,7 +12,7 @@ use relm4::typed_view::list::{RelmListItem, TypedListView};
 use relm4::{adw, gtk};
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::components::widgets::MenuEntry;
+use crate::components::widgets::{MenuEntry, leave_search};
 use crate::modules::store;
 use crate::modules::store::Store;
 
@@ -94,6 +94,7 @@ pub fn present(
         .hexpand(true)
         .build();
     let filter_list = Rc::downgrade(&list);
+    entry.connect_stop_search(leave_search);
     entry.connect_search_changed(move |entry| {
         *query.borrow_mut() = entry.text().to_lowercase();
         if let Some(list) = filter_list.upgrade() {

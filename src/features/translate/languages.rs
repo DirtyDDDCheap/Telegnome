@@ -17,6 +17,15 @@ pub fn all() -> Vec<Language> {
     languages
 }
 
+pub fn name(code: &str) -> String {
+    let known = table().into_iter().find(|(other, _)| *other == code);
+    known.map_or_else(|| code.to_owned(), |(_, name)| name)
+}
+
+pub fn is_known(code: &str) -> bool {
+    table().iter().any(|(other, _)| *other == code)
+}
+
 fn table() -> Vec<(&'static str, String)> {
     vec![
         ("af", gettext("Afrikaans")),

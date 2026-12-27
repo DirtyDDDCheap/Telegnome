@@ -8,6 +8,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::User;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::widgets::leave_search;
 use crate::features::contacts::load::{self, Fetched};
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::{SharedStore, user_name};
@@ -94,6 +95,7 @@ impl Component for NewGroup {
                             set_margin_start: 12,
                             set_margin_end: 12,
                             set_margin_bottom: 8,
+                            connect_stop_search: leave_search,
                             connect_search_changed[sender] => move |entry| {
                                 sender.input(NewGroupMsg::Search(entry.text().into()));
                             },

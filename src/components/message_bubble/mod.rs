@@ -12,6 +12,7 @@ pub mod text_selection;
 
 use self::aside::Aside;
 use gettextrs::gettext;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -38,14 +39,14 @@ use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
 use crate::modules::markup;
-use crate::modules::message_body::{self, MessageBody};
+use crate::modules::message_body::{self, MessageBody, Receipt};
 use crate::modules::rich_text;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
 use picking::{PICK_ACTION, PickMark};
 use rich::{Rich, RichView};
-use stats::{Meta, STATS_ACTION, SharedStats, Stats};
+use stats::{Meta, STATS_ACTION, SharedStats, Stamp, Stats};
 
 /// Messages from one sender closer together than this form one visual group.
 const GROUP_GAP_SECONDS: i32 = 300;
@@ -83,6 +84,8 @@ const TIME_ROW_UNDER: i32 = 3;
 const LINK_GAP: i32 = 4;
 /// Shows what is lit in the message now.
 pub const LIGHT_ACTION: &str = "row.light";
+/// Shows the message's text or its translation, whichever is on.
+pub const TEXT_ACTION: &str = "row.text";
 /// Of 65535.
 const QUOTE_HIGHLIGHT_ALPHA: u16 = 26_000;
 /// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
@@ -179,8 +182,7 @@ pub struct MessageRow {
     pub can_reply: bool,
     /// Protected chats can't forward their messages.
     pub can_forward: bool,
-    /// ✓ sent, ✓✓ read, 🕓 sending; empty for incoming messages.
-    pub receipt: &'static str,
+    pub receipt: Receipt,
     /// First message of its day: shows the day separator.
     pub starts_day: bool,
     /// First of a sender's consecutive messages: name above, space above.
@@ -203,7 +205,12 @@ pub struct MessageRow {
     /// Lit for a moment after a jump to the message. Shared with the bound row, which shows a
     /// change on [`LIGHT_ACTION`]: replacing the row would cost the list its place.
     pub highlight: Rc<RefCell<Option<Highlight>>>,
+    /// Shown instead of the text. Shared with the bound row, which shows a change on
+    /// [`TEXT_ACTION`].
+    pub translation: SharedTranslation,
 }
+
+pub type SharedTranslation = Rc<RefCell<Option<FormattedText>>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Highlight {
@@ -245,6 +252,7 @@ impl MessageRow {
 
     pub fn set_content(&mut self, content: &MessageContent) {
         let body = MessageBody::of(content);
+        self.translation = Rc::default();
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
         self.media = media::media_of(content);
         self.transcript = Transcript::of(content);
@@ -327,21 +335,17 @@ impl MessageRow {
             && next.date_unix - self.date_unix <= GROUP_GAP_SECONDS
     }
 
-    fn date_label(&self, is_list: bool) -> String {
-        let edited = if self.is_edited {
-            format!("{} ", gettext("edited"))
-        } else {
-            String::new()
-        };
-        // A failed message shows its mark as the retry button beside the bubble.
-        let receipt = if self.is_failed() { "" } else { self.receipt };
-        // In a list the times are one column, so nothing follows them.
-        let label = if is_list {
-            format!("{edited}{receipt} {}", self.time)
-        } else {
-            format!("{edited}{} {receipt}", self.time)
-        };
-        label.trim().to_owned()
+    fn stamp(&self) -> Stamp {
+        Stamp {
+            is_edited: self.is_edited,
+            // A failed message shows its mark as the retry button beside the bubble.
+            receipt: if self.is_failed() {
+                Receipt::None
+            } else {
+                self.receipt
+            },
+            time: self.time.clone(),
+        }
     }
 
     /// The text to show and copy: the message's own, or its album's caption.
@@ -358,6 +362,22 @@ impl MessageRow {
         }
     }
 
+    /// What the row shows now, which may be a translation.
+    pub fn drawn_formatted(&self) -> FormattedText {
+        let translation = self.shown_translation().borrow().clone();
+        translation.unwrap_or_else(|| self.shown_formatted())
+    }
+
+    pub fn is_translated(&self) -> bool {
+        self.shown_translation().borrow().is_some()
+    }
+
+    fn shown_translation(&self) -> &SharedTranslation {
+        self.album
+            .as_ref()
+            .map_or(&self.translation, |album| &album.translation)
+    }
+
     fn shown_formatted_ref(&self) -> Option<&FormattedText> {
         match &self.album {
             Some(album) => album.formatted.as_ref(),
@@ -371,6 +391,32 @@ impl MessageRow {
         formatted.unwrap_or_else(|| rich_text::plain(&self.plain))
     }
 
+    fn draw_text(&self, emoji: &EmojiLabel, label: &gtk::Label) {
+        let translation = self.shown_translation().borrow();
+        let (markup, length, formatted) = match &*translation {
+            _ if self.rich.is_some() => ("".into(), 0, None),
+            Some(text) => (
+                markup::formatted(text).into(),
+                text.text.chars().count(),
+                Some(text),
+            ),
+            None => (
+                Cow::Borrowed(self.shown_markup()),
+                self.shown_text().chars().count(),
+                self.shown_formatted_ref(),
+            ),
+        };
+        label.set_markup(&markup);
+        let mut places = formatted.map(custom_emoji::places_in).unwrap_or_default();
+        if spoiler::is_uncovered(Hidden::Text, self.id) {
+            places.hidden.clear();
+        }
+        emoji.bind(places);
+        // The minimum is for wrapping only: it would leave a gap after a short text.
+        let is_short = length < 2 * MIN_WIDTH_CHARS as usize;
+        label.set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
+    }
+
     fn shown_markup(&self) -> &str {
         self.album
             .as_ref()
@@ -379,11 +425,11 @@ impl MessageRow {
 
     /// Still on its way to Telegram, or it never got there.
     pub fn is_unsent(&self) -> bool {
-        self.is_failed() || self.receipt == message_body::RECEIPT_PENDING
+        self.is_failed() || self.receipt == Receipt::Pending
     }
 
     pub fn is_failed(&self) -> bool {
-        self.receipt == message_body::RECEIPT_FAILED
+        self.receipt == Receipt::Failed
     }
 
     /// `followed` marks a bubble with the same sender's bubble below it: only the last one
@@ -988,6 +1034,14 @@ impl RelmListItem for MessageRow {
                 }
             }
         };
+        let show_text = {
+            let (emoji, text, shown) = (emoji_text.clone(), text.clone(), shown.clone());
+            move || {
+                if let Some(row) = shown.borrow().as_ref() {
+                    row.draw_text(&emoji, &text);
+                }
+            }
+        };
         let show_picks = {
             let (mark, album) = (mark.clone(), album.clone());
             move || {
@@ -1000,9 +1054,12 @@ impl RelmListItem for MessageRow {
             &bubble,
             message_id.clone(),
             open_menu,
-            show_light,
-            show_stats,
-            show_picks,
+            [
+                (LIGHT_ACTION, Box::new(show_light)),
+                (STATS_ACTION, Box::new(show_stats)),
+                (PICK_ACTION, Box::new(show_picks)),
+                (TEXT_ACTION, Box::new(show_text)),
+            ],
         );
         (
             root,
@@ -1210,24 +1267,11 @@ impl RelmListItem for MessageRow {
         }
 
         let is_rich = self.rich.is_some();
-        widgets
-            .text
-            .set_markup(if is_rich { "" } else { self.shown_markup() });
-        let emoji = self.shown_formatted_ref().filter(|_| !is_rich);
-        let mut places = emoji.map(custom_emoji::places_in).unwrap_or_default();
-        if spoiler::is_uncovered(Hidden::Text, self.id) {
-            places.hidden.clear();
-        }
-        widgets.light.text.bind(places);
-        // The minimum is for wrapping only: it would leave a gap after a short text.
-        let is_short = self.shown_text().chars().count() < 2 * MIN_WIDTH_CHARS as usize;
-        widgets
-            .text
-            .set_width_chars(if is_short { -1 } else { MIN_WIDTH_CHARS });
+        self.draw_text(&widgets.light.text, &widgets.text);
         let has_text = !is_rich && !self.shown_text().is_empty();
         widgets.text.set_visible(has_text);
         // A picture without a caption carries the time on a chip over its corner.
-        let date = self.date_label(is_list);
+        let date = self.stamp();
         widgets.date.set_date(&date);
         let own_media = self.media.as_ref().filter(|_| self.album.is_none());
         let has_stamp =
@@ -1336,21 +1380,17 @@ fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static s
     widget.add_controller(click);
 }
 
-/// The actions for clicks beside the bubble, see [`beside`], [`LIGHT_ACTION`],
-/// [`STATS_ACTION`] and [`PICK_ACTION`].
+type Redraw = Box<dyn Fn()>;
+
+/// The actions for clicks beside the bubble, see [`beside`], and those that draw a part of the
+/// row again.
 fn add_row_actions(
     root: &gtk::Box,
     bubble: &gtk::Box,
     message_id: Rc<Cell<i64>>,
     open_menu: impl Fn(f64, f64) + 'static,
-    show_light: impl Fn() + 'static,
-    show_stats: impl Fn() + 'static,
-    show_picks: impl Fn() + 'static,
+    redraws: [(&str, Redraw); 4],
 ) {
-    let name = PICK_ACTION.trim_start_matches("row.");
-    let pick = gio::SimpleAction::new(name, None);
-    pick.connect_activate(move |_, _| show_picks());
-
     let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();
     reply.connect_activate(move |_, _| {
@@ -1377,17 +1417,12 @@ fn add_row_actions(
         }
     });
 
-    let light = gio::SimpleAction::new("light", None);
-    light.connect_activate(move |_, _| show_light());
-
-    let name = STATS_ACTION.trim_start_matches("row.");
-    let stats = gio::SimpleAction::new(name, None);
-    stats.connect_activate(move |_, _| show_stats());
-
     let actions = gio::SimpleActionGroup::new();
-    actions.add_action(&stats);
-    actions.add_action(&pick);
-    actions.add_action(&light);
+    for (name, redraw) in redraws {
+        let action = gio::SimpleAction::new(name.trim_start_matches("row."), None);
+        action.connect_activate(move |_, _| redraw());
+        actions.add_action(&action);
+    }
     actions.add_action(&reply);
     actions.add_action(&menu);
     root.insert_action_group("row", Some(&actions));

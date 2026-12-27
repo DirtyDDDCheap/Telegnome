@@ -64,7 +64,12 @@ Rules:
 | `src/app/session.rs` | Which account the window shows: `receive` sorts updates by client, `leave_account` closes the chat while the old client is still the shown one (a draft must not go to the next account), `show_account` resets the window and replays `getCurrentState`, `on_closed` handles log outs | — |
 | `src/features/lock/` | The passcode: `passcode.rs` keeps a salted hash in `passcode.ini`, `mod.rs` the lock screen and auto-lock, `settings.rs` its settings page. It locks the window only; the database is protected by the key in the keyring | — |
 | `src/features/proxy/` | The proxies, the same for all accounts: `present` the list, `editor.rs` one of them, `ask_to_add` for a proxy link, `copy` for the client of a new account | — |
-| `src/features/translate/` | The Translate window of a message (`translateMessageText`) and the languages | — |
+| `src/app/keys.rs` | The keys that work wherever the focus is, as in Telegram for macOS: arrows, pages, letters and Tab belong to the open chat, or to the chat list while none is open. `needs` leaves a key to a focused widget that has its own use for it. A window gets no keys while a dialog is open | — |
+| `src/features/sidebar/chat_list/keys.rs`, `src/features/sidebar/recent_switcher.rs` | `Highlight`: the row the arrows are on while no chat is open (chats, topics, communities), neighbours and rows by number; Ctrl+Tab through the chats opened last | — |
+| `src/features/translate/` | The Translate window of a message (`translateMessageText`) and the languages; whole chats: `detect.rs` finds a chat's language on this computer, `bar.rs` the card above the chat, `choice.rs` picks languages. `history/translation.rs` asks for the messages on the screen, a few at a time | — |
+| `src/features/chat/history/attention.rs` | Mentions of the user and reactions to their messages that they haven't seen: the round buttons above the jump button, seen once on the screen. Telegram forgets them with any message reported as viewed, so `without` keeps them out of the report for a loaded page | — |
+| `src/components/receipt.rs` | The ticks of an own message | — |
+| `src/features/profile/block.rs` | Block and unblock in a profile, for people and bots | — |
 | `src/features/settings/data/`, `src/features/settings/privacy/two_step.rs` | Storage used by the files and its limits (TDLib's storage optimizer options); the additional password, its recovery email and resetting it | — |
 | `src/components/form_page.rs` | `FormPage`: a settings page that asks one thing after the other (passcode, password) | — |
 | `src/libs/database.rs` | `open`: gives TDLib its parameters and the key of the database | — |
@@ -183,7 +188,7 @@ Rules:
 - Keep code minimal: no GObject subclasses, use relm4 `view!` and `TypedListView`.
 - To update a list row, remove it and append it again. The sorter places it, and selection is restored by id.
 - In a `gtk::Stack`, put `#[watch] set_visible_child_name` after the `add_named` children, or GTK warns that the child is not found.
-- Escape uses a bubble-phase `ShortcutController`, not an app accel. App accels run in the capture phase and would steal Escape from entries and popovers.
+- Escape uses a bubble-phase `ShortcutController`, not an app accel. App accels run in the capture phase and would steal Escape from entries and popovers. It is `win.escape`: one step back in whatever shows, then the chat closes. `gtk::SearchEntry` keeps Escape to itself, so each one connects `stop-search` to `widgets::leave_search`.
 - Smoothness rules (resize and navigation animations must not drop frames):
   - No decoding on the main thread: `components::avatar` decodes with `gio::spawn_blocking`.
   - History pages go in with one `splice` (`insert_messages`); grouping is computed on the `Vec` first. Never insert row by row.
@@ -214,11 +219,11 @@ Rules:
   - `Scrolled` re-renders only when the jump button or unseen count changes.
   - `Store::apply` returns an id only for chats that exist, so user updates for contacts without a chat don't touch the list.
 - Message rows are immutable once bound: change one with `set_row` (remove + insert). `insert_row` and removals call `refresh_grouping` on the neighbours, which owns the day separator and sender-group flags.
-- Selection mode: the picked ids live in `MessageHistory::selection`; `is_selected` on a row mirrors them and changes only through `update_row` (one `splice` per picked row), so entering or leaving selection never rebuilds the list. Escape leaves it through the chat page's `selection.cancel`, which is enabled only while selecting: otherwise Escape falls through to the window's Close Chat. Bulk delete has no Undo: the rows leave at once and `delete_messages` runs after the confirm. Leaving the chat ends selection.
+- Selection mode: the picked ids live in `MessageHistory::selection`; `is_selected` on a row mirrors them and changes only through `update_row` (one `splice` per picked row), so entering or leaving selection never rebuilds the list. Escape leaves it through the chat page's `selection.cancel`, which is enabled only while selecting: otherwise Escape falls through to `win.escape`. Bulk delete has no Undo: the rows leave at once and `delete_messages` runs after the confirm. Leaving the chat ends selection.
 - Delete with Undo: the message leaves the list at once and is kept in `MessageHistory::pending_delete`. The toast (built in `App`) sends `UndoDelete` on its button and `FinishDelete` when it is dismissed without Undo, so `delete_messages` runs only then. A chat switch or close finishes the pending delete and dismisses the toast; quitting flushes it with the draft (`FlushDraft`). Undo re-inserts the row at its id position and regroups the neighbours.
 - The message context menu is a `gio::Menu` refilled in `bind`, with items targeting `msg.<action>(id)`. `popup_menu` (`components/widgets.rs`) renders it as a plain `gtk::Popover` per right click, not a `PopoverMenu` (GTK draws no icons beside regular menu items): an icon column (`menu_icon`), a separator and red styling before `*.delete`, and a reaction card above the items (`components/menu.css`). The popover is unparented on idle after closing, so the item's action still resolves. `add_context_menu_with` runs an `on_open` hook with the popover and that card's slot when the menu has a `custom` entry: the reaction quick row fills it from the TDLib answer for that opening, plus a chevron that opens GTK's emoji chooser for any reaction.
 - A button's action target is set before its action name; GtkActionable warns on the type mismatch otherwise.
-- Shortcuts live in the `ACTIONS` table in `app.rs`. The Ctrl+? dialog is built from that table, so add new shortcuts there.
+- Shortcuts live in the `ACTIONS` table in `app/mod.rs`. The Ctrl+? dialog is built from that table, so add new shortcuts there.
 - Leaving QR login or the code step (Change Number) has no TDLib request: `log_out`, then the new client starts at the phone step (same as Unigram; its `WaitPhoneNumber` shows the phone form because `asks_qr` is already used). Resend Code calls `resendAuthenticationCode` with `userRequest`; one glib timer per auth page ticks `seconds_left` while the QR or code step is shown.
 
 ## GNOME HIG

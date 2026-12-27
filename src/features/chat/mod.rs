@@ -15,6 +15,7 @@ use tdlib_rs::types::{Error, ForumTopic, ForumTopicInfo};
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
+use crate::components::glide::Step;
 use crate::components::media_drag::{self, DropCard};
 use crate::components::message_bubble::text_selection;
 use crate::components::swipe;
@@ -25,6 +26,7 @@ use crate::features::members::{self, Group};
 use crate::features::picker::dock::Dock;
 use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
+use crate::features::translate::bar::{self, TranslateBar};
 use crate::features::wallpaper::{self, Backdrop};
 use crate::libs::tdlib;
 use crate::modules::preferences;
@@ -54,6 +56,7 @@ const SEARCH_SHOWN_CLASS: &str = "search-shown";
 /// The same for the player.
 const PLAYER_SHOWN_CLASS: &str = "player-shown";
 const REQUESTS_SHOWN_CLASS: &str = "requests-shown";
+const TRANSLATE_SHOWN_CLASS: &str = "translate-shown";
 
 pub struct ChatPage {
     store: SharedStore,
@@ -78,6 +81,8 @@ pub struct ChatPage {
     is_collapsed: bool,
     /// The header shows its back button.
     has_back: bool,
+    /// For the keys of the window.
+    shown: Rc<Cell<Shown>>,
     /// The same or a person's page, for the swipe.
     can_go_back: Rc<Cell<bool>>,
     /// The split view of the picker's panel, the root of this page.
@@ -102,6 +107,7 @@ pub struct ChatPage {
     pending_compose: Option<(i64, ComposerMsg)>,
     drop_card: DropCard,
     requests: RequestBar,
+    translate: TranslateBar,
     /// A message to show in a chat that is about to open.
     pending_jump: Option<(i64, Target)>,
 }
@@ -133,6 +139,7 @@ pub enum ChatPageMsg {
     /// The people who ask to join the group.
     OpenRequests,
     ClearSchedule,
+    Translate(bar::Action),
     TogglePicker,
     CanWrite(bool),
     /// The window got too narrow for the picker's panel, or wide enough.
@@ -149,6 +156,7 @@ pub enum ChatPageMsg {
     /// A click on the chat that is open in the list.
     ScrollToBottom,
     EditLast,
+    Scroll(Step),
     ForwardIn {
         chat_id: i64,
         forward: Box<Forward>,
@@ -160,6 +168,14 @@ pub enum ChatPageMsg {
     },
     DropFiles(Vec<PathBuf>),
     Toast(String),
+    /// Esc: closes what is open in the chat, one thing at a time, and then the chat.
+    Escape,
+    /// The back button, or closing the chat where there is none.
+    StepBack,
+    Step(Step),
+    Type(char),
+    FocusComposer,
+    AttachFiles,
     /// Ctrl+F.
     Search,
     /// Ctrl+R.
@@ -177,6 +193,16 @@ pub enum ChatPageMsg {
     FinishDelete(i64),
     DraftSaved,
     Selection(SelectionOutput),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Shown {
+    #[default]
+    Nothing,
+    Chat,
+    /// Of the search in the chat.
+    Results,
+    Profile,
 }
 
 #[derive(Debug)]
@@ -248,6 +274,7 @@ impl Component for ChatPage {
                 add_top_bar: model.search.widget(),
                 add_top_bar: &player_bar,
                 add_top_bar: &model.requests.root,
+                add_top_bar: &model.translate.root,
 
                 // The pinned bar floats over the history, inset from the edges.
                 #[wrap(Some)]
@@ -324,6 +351,8 @@ impl Component for ChatPage {
                     }
                     ComposerOutput::OpenSchedule => ChatPageMsg::OpenSchedule,
                     ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
+                    ComposerOutput::StepBack => ChatPageMsg::StepBack,
+                    ComposerOutput::Step(step) => ChatPageMsg::Scroll(step),
                     ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
                     ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
                     ComposerOutput::ForwardIn { chat_id, forward } => {
@@ -395,6 +424,7 @@ impl Component for ChatPage {
         ];
 
         let opened = sender.input_sender().clone();
+        let translated = opened.clone();
         let model = ChatPage {
             store,
             chat_id: None,
@@ -411,6 +441,7 @@ impl Component for ChatPage {
             listed_id: None,
             is_collapsed: false,
             has_back: false,
+            shown: Rc::default(),
             can_go_back: Rc::default(),
             panel: root.clone(),
             dock: Dock::new(),
@@ -428,6 +459,9 @@ impl Component for ChatPage {
             pending_compose: None,
             drop_card: DropCard::new(),
             requests: RequestBar::new(move || opened.emit(ChatPageMsg::OpenRequests)),
+            translate: TranslateBar::new(move |action| {
+                translated.emit(ChatPageMsg::Translate(action))
+            }),
             pending_jump: None,
         };
         let player_bar = player::bar::bar();
@@ -449,6 +483,7 @@ impl Component for ChatPage {
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
         mirror_visibility(&model.requests.root, &content, REQUESTS_SHOWN_CLASS);
+        mirror_visibility(&model.translate.root, &content, TRANSLATE_SHOWN_CLASS);
 
         let actions = gio::SimpleActionGroup::new();
         // Capture phase: the message field has the focus.
@@ -576,6 +611,7 @@ impl Component for ChatPage {
                     self.visit(Place::Schedule(chat_id), &sender);
                 }
             }
+            ChatPageMsg::Translate(action) => self.history.emit(HistoryMsg::Translation(action)),
             ChatPageMsg::OpenRequests => self.open_requests(&sender),
             ChatPageMsg::ClearSchedule => self.history.emit(HistoryMsg::ClearSchedule),
             ChatPageMsg::TogglePicker => {
@@ -596,6 +632,22 @@ impl Component for ChatPage {
             }
             ChatPageMsg::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
+            }
+            ChatPageMsg::Escape if self.panel.shows_sidebar() => {
+                sender.input(ChatPageMsg::TogglePicker);
+            }
+            ChatPageMsg::Escape if self.is_searching && self.person_id.is_none() => {
+                self.header.emit(HeaderMsg::SetSearching(false));
+            }
+            ChatPageMsg::Escape | ChatPageMsg::StepBack => self.step_back(&sender),
+            ChatPageMsg::Step(step) => self.composer.emit(ComposerMsg::Step(step)),
+            ChatPageMsg::Scroll(step) => self.history.emit(HistoryMsg::Step(step)),
+            ChatPageMsg::Type(typed) => self.composer.emit(ComposerMsg::Type(typed)),
+            ChatPageMsg::FocusComposer => self.composer.emit(ComposerMsg::Focus),
+            ChatPageMsg::AttachFiles => {
+                if self.chat_id.is_some() && self.person_id.is_none() && self.can_write {
+                    self.composer.emit(ComposerMsg::PickFiles);
+                }
             }
             ChatPageMsg::EditLast => self.history.emit(HistoryMsg::EditLast),
             ChatPageMsg::StepReply { from, is_older } => {
@@ -633,7 +685,10 @@ impl Component for ChatPage {
                 self.search.widget().set_visible(is_searching);
                 self.search.emit(ChatSearchMsg::Activate(is_searching));
             }
-            ChatPageMsg::SearchClosed => self.end_search(),
+            ChatPageMsg::SearchClosed => {
+                self.end_search();
+                self.composer.emit(ComposerMsg::Focus);
+            }
             ChatPageMsg::SearchHasResults(has_results) => self.has_search_results = has_results,
             ChatPageMsg::SearchJump(message_id) => {
                 self.end_search();
@@ -677,6 +732,10 @@ impl Component for ChatPage {
 }
 
 impl ChatPage {
+    pub fn shown(&self) -> Rc<Cell<Shown>> {
+        self.shown.clone()
+    }
+
     fn page(&self) -> &'static str {
         if self.chat_id.is_none() {
             return "empty";
@@ -688,6 +747,12 @@ impl ChatPage {
     }
 
     fn update_back(&mut self) {
+        self.shown.set(match self.page() {
+            _ if self.person_id.is_some() => Shown::Profile,
+            "empty" => Shown::Nothing,
+            "search" => Shown::Results,
+            _ => Shown::Chat,
+        });
         let has_back = self.is_collapsed || !self.trail.is_empty();
         self.can_go_back.set(has_back || self.person_id.is_some());
         if has_back != self.has_back {
@@ -748,6 +813,14 @@ impl ChatPage {
             let _ = sender.output(ChatPageOutput::Back);
         } else {
             self.show_person(None);
+        }
+    }
+
+    fn step_back(&mut self, sender: &ComponentSender<Self>) {
+        if self.trail.is_empty() && self.person_id.is_none() {
+            let _ = sender.output(ChatPageOutput::Back);
+        } else {
+            self.back(sender);
         }
     }
 
@@ -1033,6 +1106,7 @@ impl ChatPage {
             HistoryOutput::PinChanged => self.pinned.emit(PinnedMsg::PinChanged),
             HistoryOutput::PinnedDeleted(ids) => self.pinned.emit(PinnedMsg::Deleted(ids)),
             HistoryOutput::Selection(summary) => self.show_selection(summary),
+            HistoryOutput::Translation(offer) => self.translate.show(offer.as_ref()),
         }
     }
 

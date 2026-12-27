@@ -8,10 +8,10 @@ use relm4::gtk;
 use relm4::gtk::prelude::*;
 use tdlib_rs::types::FormattedText;
 
-use super::MessageRow;
 use super::bubble_media::MediaContent;
 use super::picking;
-use super::stats::SharedStats;
+use super::stats::{SharedStats, Stamp};
+use super::{MessageRow, SharedTranslation};
 use crate::features::media::{Media, MediaKind};
 
 const WIDTH: i32 = 400;
@@ -29,6 +29,7 @@ pub struct Album {
     pub markup: String,
     pub plain: String,
     pub formatted: Option<FormattedText>,
+    pub translation: SharedTranslation,
     /// Of the message that carries the album's comments, or else the first.
     pub stats_id: i64,
     pub stats: SharedStats,
@@ -87,6 +88,7 @@ fn combine_run(run: &mut [MessageRow]) {
             markup: caption.map(|row| row.markup.clone()).unwrap_or_default(),
             plain: caption.map(|row| row.plain.clone()).unwrap_or_default(),
             formatted: caption.and_then(|row| row.formatted.clone()),
+            translation: caption.unwrap_or(&run[0]).translation.clone(),
             stats_id: commented.id,
             stats: commented.stats.clone(),
         }
@@ -200,7 +202,7 @@ impl AlbumContent {
     }
 
     /// Returns whether the time is on the last picture instead of in the text row.
-    pub fn bind(&self, album: Option<&Album>, can_stamp: bool, date: &str) -> bool {
+    pub fn bind(&self, album: Option<&Album>, can_stamp: bool, date: &Stamp) -> bool {
         self.unbind();
         self.root.set_visible(album.is_some());
         let Some(album) = album else {

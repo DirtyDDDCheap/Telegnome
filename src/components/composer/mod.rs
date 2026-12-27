@@ -45,6 +45,7 @@ use tdlib_rs::types::{
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
+use crate::components::glide::Step;
 use crate::components::link_card::LinkCard;
 use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
@@ -187,7 +188,9 @@ pub enum ComposerMsg {
     ToggleForwardCaption,
     ForwardElsewhere,
     /// Arrow up in the empty text: the user's last message.
-    EditLast,
+    /// An arrow or page key while the box is empty, or the focus is elsewhere.
+    Step(Step),
+    Type(char),
     StepReply {
         is_older: bool,
     },
@@ -260,6 +263,9 @@ pub enum ComposerOutput {
         is_older: bool,
     },
     OpenInfo,
+    /// As the back button.
+    StepBack,
+    Step(Step),
     /// Another chat was picked for the messages.
     ForwardIn {
         chat_id: i64,
@@ -894,6 +900,10 @@ impl Component for Composer {
             }
         }
 
+        let opens = matches!(
+            msg,
+            ComposerMsg::Open(_) | ComposerMsg::OpenThread(_) | ComposerMsg::OpenSchedule(_)
+        );
         let mut opens_schedule = false;
         let msg = match msg {
             ComposerMsg::Deliver(delivery, msg) => {
@@ -917,7 +927,6 @@ impl Component for Composer {
             ComposerMsg::OpenSchedule(chat_id) => {
                 self.is_schedule = true;
                 self.open(chat_id, &sender);
-                widgets.composer_view.grab_focus();
             }
             ComposerMsg::SendTake(take) => self.send_take(&take, &sender),
             ComposerMsg::Hold(hold) => self.hold(hold, &sender),
@@ -936,15 +945,11 @@ impl Component for Composer {
                     widgets.composer_view.grab_focus();
                 }
             }
-            ComposerMsg::Open(chat_id) => {
-                self.open(chat_id, &sender);
-                widgets.composer_view.grab_focus();
-            }
+            ComposerMsg::Open(chat_id) => self.open(chat_id, &sender),
             ComposerMsg::OpenThread(thread) => {
                 let chat_id = thread.chat_id;
                 self.thread = Some(thread);
                 self.open(chat_id, &sender);
-                widgets.composer_view.grab_focus();
             }
             ComposerMsg::ThreadChanged(thread) => self.thread = Some(thread),
             ComposerMsg::Close => self.close(),
@@ -979,8 +984,20 @@ impl Component for Composer {
             ComposerMsg::ToggleForwardSender => self.change_forward(Forward::toggle_sender),
             ComposerMsg::ToggleForwardCaption => self.change_forward(Forward::toggle_caption),
             ComposerMsg::ForwardElsewhere => self.forward_elsewhere(root, &sender),
-            ComposerMsg::EditLast => {
-                let _ = sender.output(ComposerOutput::EditLast);
+            ComposerMsg::Step(step) => {
+                let is_free = self.state == ComposerState::Idle && self.text.is_empty();
+                let edits = step == Step::LineUp && is_free && self.recorder.is_none();
+                let _ = sender.output(if edits {
+                    ComposerOutput::EditLast
+                } else {
+                    ComposerOutput::Step(step)
+                });
+            }
+            ComposerMsg::Type(typed) => {
+                if widgets.composer_view.is_mapped() && self.recorder.is_none() {
+                    widgets.composer_view.grab_focus();
+                    self.text.buffer.insert_at_cursor(&typed.to_string());
+                }
             }
             ComposerMsg::StepReply { is_older } => {
                 let from = match &self.state {
@@ -1132,6 +1149,10 @@ impl Component for Composer {
             let _ = sender.output(ComposerOutput::CanWrite(can_write));
         }
         self.update_view(widgets, sender);
+        if opens {
+            // Not before: between two chats it is hidden.
+            widgets.composer_view.grab_focus();
+        }
         widgets.levels_area.queue_draw();
         widgets
             .send_button
@@ -2105,22 +2126,28 @@ fn composer_key(
     }
 
     let is_plain = (state & gtk::accelerator_get_default_mod_mask()).is_empty();
-    let is_up = matches!(key, gdk::Key::Up | gdk::Key::KP_Up);
-    if is_up && is_plain && is_empty && !is_composing.get() {
-        sender.input(ComposerMsg::EditLast);
-        return glib::Propagation::Stop;
+    if is_empty && is_plain {
+        let output = match key {
+            gdk::Key::Right | gdk::Key::KP_Right => Some(ComposerOutput::OpenInfo),
+            gdk::Key::Left | gdk::Key::KP_Left => Some(ComposerOutput::StepBack),
+            _ => None,
+        };
+        if let Some(output) = output {
+            let _ = sender.output(output);
+            return glib::Propagation::Stop;
+        }
+        if let Some(step) = Step::of(key) {
+            sender.input(ComposerMsg::Step(step));
+            return glib::Propagation::Stop;
+        }
     }
 
     let is_control =
         state & gtk::accelerator_get_default_mod_mask() == gdk::ModifierType::CONTROL_MASK;
+    let is_up = matches!(key, gdk::Key::Up | gdk::Key::KP_Up);
     let is_down = matches!(key, gdk::Key::Down | gdk::Key::KP_Down);
     if is_empty && is_control && (is_up || is_down) {
         sender.input(ComposerMsg::StepReply { is_older: is_up });
-        return glib::Propagation::Stop;
-    }
-    let is_right = matches!(key, gdk::Key::Right | gdk::Key::KP_Right);
-    if is_empty && is_plain && is_right {
-        let _ = sender.output(ComposerOutput::OpenInfo);
         return glib::Propagation::Stop;
     }
 

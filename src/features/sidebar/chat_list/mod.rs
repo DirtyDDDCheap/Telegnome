@@ -1,4 +1,5 @@
 mod drop;
+mod keys;
 mod lists;
 pub(super) mod row;
 mod swipe_buttons;
@@ -10,14 +11,13 @@ use std::rc::Rc;
 
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
-use relm4::typed_view::list::TypedListView;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 use tdlib_rs::functions;
 
 use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
-use super::{SWITCH_MS, SelectDirection};
+use super::{RowKey, SWITCH_MS};
 use crate::features::communities as communities_ui;
 use crate::features::folder_editor;
 use crate::libs::tdlib;
@@ -25,6 +25,7 @@ use crate::libs::tdlib::{TdError, call};
 use crate::modules::communities;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
+pub(super) use keys::Highlight;
 use lists::ListPage;
 use row::ChatRow;
 use swipe_buttons::SwipeButtons;
@@ -73,7 +74,7 @@ pub enum ChatListMsg {
     /// A click on the chat that is open already.
     ClickedOpen,
     Unselect,
-    Select(SelectDirection),
+    Key(RowKey),
     /// Open a chat found by search; it may not be in the list.
     OpenChat(i64),
     ShowList(TdChatList),
@@ -251,7 +252,10 @@ impl SimpleComponent for ChatList {
                 self.open_chat_id = None;
                 self.select_open();
             }
-            ChatListMsg::Select(direction) => self.select_neighbour(direction),
+            ChatListMsg::Key(key) => {
+                let page = self.shown_page();
+                page.highlight.press(&page.rows, key);
+            }
             ChatListMsg::OpenChat(chat_id) => {
                 self.open_chat_id = Some(chat_id);
                 self.select_open();
@@ -299,6 +303,7 @@ impl ChatList {
         for index in 0..self.pages.len() {
             let row = self.build_row(chat_id, &self.pages[index].list);
             let is_open = self.open_row_id(&self.pages[index].list) == Some(chat_id);
+            let is_shown = self.pages[index].list == *self.shown.borrow();
             let page = &mut self.pages[index];
             let is_at_top = page
                 .rows
@@ -316,6 +321,9 @@ impl ChatList {
 
             if is_open {
                 page.select(Some(chat_id));
+            }
+            if is_shown {
+                page.highlight.keep(&page.rows, chat_id);
             }
             // ListView keeps its anchor row in view: a row sorted in above it at the top
             // would push the list down.
@@ -467,29 +475,4 @@ impl ChatList {
             .filter(|_| communities::is_grouped_in(list));
         Some(community.map_or(chat_id, communities::row_id))
     }
-
-    fn select_neighbour(&self, direction: SelectDirection) {
-        select_neighbour(&self.shown_page().rows, direction);
-    }
-}
-
-pub(super) fn select_neighbour(
-    rows: &TypedListView<ChatRow, gtk::SingleSelection>,
-    direction: SelectDirection,
-) {
-    let count = rows.selection_model.n_items();
-    let selected = rows.selection_model.selected();
-
-    if count == 0 {
-        return;
-    }
-
-    let position = match (direction, selected == gtk::INVALID_LIST_POSITION) {
-        (_, true) => 0,
-        (SelectDirection::Next, false) => (selected + 1).min(count - 1),
-        (SelectDirection::Previous, false) => selected.saturating_sub(1),
-    };
-    rows.selection_model.set_selected(position);
-    rows.view
-        .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
 }

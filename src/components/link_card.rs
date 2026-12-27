@@ -12,6 +12,7 @@ use tdlib_rs::types::{File, FormattedText, LinkPreview, Photo, PhotoSize};
 
 use super::custom_emoji::{self, EmojiLabel};
 use super::message_bubble::bubble_media::MediaContent;
+use super::message_bubble::stats::Stamp;
 use super::thumbnail::Thumbnail;
 use crate::features::media::{self, Media, MediaKind};
 use crate::modules::markup;
@@ -233,7 +234,7 @@ impl LinkCardView {
         content.thumbnail.show(card.image.as_ref());
         content
             .media
-            .bind(message_id, card.media.as_ref(), false, "");
+            .bind(message_id, card.media.as_ref(), false, &Stamp::default());
         let picture = &content.media.picture_box;
         if card.is_media_first {
             self.root.reorder_child_after(picture, None::<&gtk::Widget>);

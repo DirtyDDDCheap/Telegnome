@@ -32,6 +32,7 @@ src/components/message_bubble/rich.rs
 src/components/message_bubble/stats.rs
 src/components/page/mod.rs
 src/components/range_calendar.rs
+src/components/receipt.rs
 src/components/username_field.rs
 src/components/widgets.rs
 src/features/article/cell.rs
@@ -43,6 +44,7 @@ src/features/article/table.rs
 src/features/auth/mod.rs
 src/features/bot/mod.rs
 src/features/bot/press.rs
+src/features/chat/history/attention.rs
 src/features/chat/history/delete.rs
 src/features/chat/history/edit.rs
 src/features/chat/history/jump.rs
@@ -51,6 +53,7 @@ src/features/chat/history/menu.rs
 src/features/chat/history/mod.rs
 src/features/chat/history/reply.rs
 src/features/chat/history/schedule.rs
+src/features/chat/history/translation.rs
 src/features/chat/message_search/mod.rs
 src/features/chat/message_search/sender_picker.rs
 src/features/chat/mod.rs
@@ -112,6 +115,7 @@ src/features/picker/status_chooser.rs
 src/features/player/bar.rs
 src/features/player/mod.rs
 src/features/player/playlist.rs
+src/features/profile/block.rs
 src/features/profile/edit.rs
 src/features/profile/mod.rs
 src/features/profile/rows.rs
@@ -144,12 +148,15 @@ src/features/sidebar/global_search/row.rs
 src/features/sidebar/mod.rs
 src/features/sidebar/nav.rs
 src/features/sidebar/quick_switcher.rs
+src/features/sidebar/recent_switcher.rs
 src/features/sidebar/row_actions/mod.rs
 src/features/sidebar/topics/editor.rs
 src/features/sidebar/topics/menu.rs
 src/features/sidebar/topics/mod.rs
 src/features/telegram_link/mod.rs
 src/features/transcript/mod.rs
+src/features/translate/bar.rs
+src/features/translate/choice.rs
 src/features/translate/languages.rs
 src/features/translate/mod.rs
 src/features/wallpaper/picker.rs

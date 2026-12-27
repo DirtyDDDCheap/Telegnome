@@ -21,6 +21,7 @@ pub mod message_bubble;
 pub mod page;
 pub mod pane_resize;
 pub mod range_calendar;
+pub mod receipt;
 pub mod spoiler;
 pub mod sticker_view;
 pub mod swipe;

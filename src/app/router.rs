@@ -67,21 +67,28 @@ impl App {
             | Update::ForumTopicInfo(_) => {
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
+            Update::MessageUnreadReactions(_) | Update::MessageMentionRead(_) => {
+                self.chat_page
+                    .emit(ChatPageMsg::Td(Box::new(update.clone())));
+                self.apply_to_chat(update);
+            }
             Update::DefaultBackground(_) | Update::EmojiChatThemes(_) => {
                 self.store.borrow_mut().apply(update);
                 self.chat_page.emit(ChatPageMsg::LookChanged);
             }
-            _ => {
-                let Some(chat_id) = self.store.borrow_mut().apply(update) else {
-                    return;
-                };
-                self.sidebar.emit(SidebarMsg::Changed(chat_id));
-                if let Some(id) = communities::from_row_id(chat_id) {
-                    self.load_community(id);
-                } else {
-                    self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
-                }
-            }
+            _ => self.apply_to_chat(update),
+        }
+    }
+
+    fn apply_to_chat(&self, update: Update) {
+        let Some(chat_id) = self.store.borrow_mut().apply(update) else {
+            return;
+        };
+        self.sidebar.emit(SidebarMsg::Changed(chat_id));
+        if let Some(id) = communities::from_row_id(chat_id) {
+            self.load_community(id);
+        } else {
+            self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
         }
     }
 

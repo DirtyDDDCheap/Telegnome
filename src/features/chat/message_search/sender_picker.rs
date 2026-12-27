@@ -10,6 +10,7 @@ use tdlib_rs::enums::{ChatMembers, MessageSender};
 use tdlib_rs::functions;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::widgets::leave_search;
 use crate::libs::tdlib::{self, call};
 use crate::modules::store::{SharedStore, Store};
 
@@ -37,6 +38,7 @@ impl SenderPicker {
         let entry = gtk::SearchEntry::builder()
             .placeholder_text(gettext("Search members"))
             .build();
+        entry.connect_stop_search(leave_search);
         let list = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();

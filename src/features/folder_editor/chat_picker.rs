@@ -14,6 +14,7 @@ use tdlib_rs::functions;
 
 use super::ensure_chats;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::widgets::leave_search;
 use crate::libs::tdlib::{self, call};
 use crate::modules::store::{self, SharedStore};
 
@@ -106,6 +107,7 @@ pub fn present(
         .margin_end(8)
         .build();
     let filtered = Rc::downgrade(&list);
+    search.connect_stop_search(leave_search);
     search.connect_search_changed(move |search| {
         *query.borrow_mut() = search.text().trim().to_lowercase();
         if let Some(list) = filtered.upgrade() {

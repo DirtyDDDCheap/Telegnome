@@ -13,14 +13,16 @@ use tdlib_rs::types::Chat;
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::custom_emoji;
+use crate::components::receipt;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{MenuEntry, add_context_menu, fill_menu};
 use crate::features::chat_removal;
 use crate::features::media;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
+use crate::modules::communities;
+use crate::modules::message_body::{self, Receipt};
 use crate::modules::store::{self, Store};
-use crate::modules::{communities, message_body};
 
 const THUMBNAIL_SIZE: i32 = 36;
 const TOPIC_ICON_SIZE: i32 = 36;
@@ -35,7 +37,9 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) thumbnail: Option<Vec<u8>>,
     pub(in crate::features::sidebar) is_typing: bool,
     pub(in crate::features::sidebar) is_draft: bool,
-    /// Delivery mark and time of the last message: "✓✓ 14:05".
+    /// What became of the last message, when the user sent it.
+    pub(in crate::features::sidebar) receipt: Receipt,
+    /// The time of the last message.
     pub(in crate::features::sidebar) date: String,
     pub(in crate::features::sidebar) unread_count: i32,
     /// Muted chats get a grey unread badge.
@@ -72,17 +76,19 @@ impl ChatRow {
     ) -> Self {
         let last_message = chat.last_message.as_ref();
         let draft = store::draft_text(chat).filter(|_| activity.is_none());
-        let (preview_author, preview, date) = match draft {
+        let (preview_author, preview, receipt, date) = match draft {
             Some((text, date)) => (
                 Some(gettext("Draft")),
                 Some(message_body::two_line_snippet(text)),
+                Receipt::None,
                 format_date(date),
             ),
             None => (
                 last_message.and_then(|m| store.preview_author(chat, m)),
                 last_message.map(|m| message_body::two_line_snippet(&media::preview_text(m))),
+                last_message.map_or(Receipt::None, |m| message_body::receipt(chat, m)),
                 last_message
-                    .map(|m| format!("{} {}", message_body::receipt(chat, m), format_date(m.date)))
+                    .map(|m| format_date(m.date))
                     .unwrap_or_default(),
             ),
         };
@@ -109,7 +115,8 @@ impl ChatRow {
             is_draft: draft.is_some(),
             preview_author,
             thumbnail,
-            date: date.trim().to_owned(),
+            receipt,
+            date,
             unread_count: chat.unread_count,
             is_muted: store.is_muted(chat),
             is_pinned,
@@ -224,6 +231,7 @@ pub struct ChatRowWidgets {
     topic: Option<TopicIcon>,
     lock: gtk::Image,
     mute: gtk::Image,
+    receipt: gtk::Image,
     date: gtk::Label,
     preview_author: gtk::Label,
     thumbnail: gtk::Picture,
@@ -266,7 +274,12 @@ impl RelmListItem for ChatRow {
         let date = gtk::Label::builder()
             .css_classes(["caption", "dim-label", "numeric"])
             .build();
-        tile.add_title_end(&date);
+        let receipt = receipt::image();
+        receipt.add_css_class("dim-label");
+        let sent = gtk::Box::builder().spacing(3).build();
+        sent.append(&receipt);
+        sent.append(&date);
+        tile.add_title_end(&sent);
 
         let preview_author = gtk::Label::builder()
             .css_classes(["accent"])
@@ -321,6 +334,7 @@ impl RelmListItem for ChatRow {
                 topic: None,
                 lock,
                 mute,
+                receipt,
                 date,
                 preview_author,
                 thumbnail,
@@ -357,9 +371,8 @@ impl RelmListItem for ChatRow {
             &["unread-badge", "reaction"]
         });
         widgets.mute.set_visible(self.is_muted);
-        widgets
-            .date
-            .set_markup(&crate::modules::message_body::receipt_markup(&self.date));
+        receipt::show(&widgets.receipt, self.receipt);
+        widgets.date.set_label(&self.date);
         let author = self.preview_author.as_deref().filter(|_| !self.is_typing);
         widgets.preview_author.set_label(author.unwrap_or_default());
         widgets.preview_author.set_visible(author.is_some());

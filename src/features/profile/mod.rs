@@ -1,3 +1,4 @@
+mod block;
 pub mod edit;
 mod rows;
 mod shared_media;
@@ -8,7 +9,8 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{
-    Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
+    Component, ComponentController, ComponentParts, ComponentSender, Controller, RelmWidgetExt,
+    adw, gtk,
 };
 
 use crate::components::avatar;
@@ -26,6 +28,7 @@ use crate::modules::identity::Identity;
 use crate::modules::store::{self, SharedStore};
 use tdlib_rs::enums::MessageSender;
 
+use block::Action;
 use shared_media::{SharedMedia, SharedMediaMsg, SharedMediaOutput};
 
 /// As wide as the pages of the settings.
@@ -43,6 +46,7 @@ pub struct Profile {
     can_search: bool,
     has_photo: bool,
     can_edit: bool,
+    block: Option<Action>,
     badge: IdentityBadge,
     identity: Option<Identity>,
     shared: Controller<SharedMedia>,
@@ -66,6 +70,7 @@ pub enum ProfileMsg {
     Hide,
     ShowEmojiSet,
     ShowPhotos,
+    Block,
     Edit,
     /// The bio, description or username was changed here.
     Edited,
@@ -268,6 +273,22 @@ impl Component for Profile {
                                 set_orientation: gtk::Orientation::Vertical,
                                 set_spacing: 12,
                             },
+
+                            adw::PreferencesGroup {
+                                #[watch]
+                                set_visible: model.block.is_some(),
+
+                                adw::ButtonRow {
+                                    #[watch]
+                                    set_title: &model.block.map(Action::label).unwrap_or_default(),
+                                    #[watch]
+                                    set_class_active: (
+                                        "destructive-action",
+                                        model.block.is_some_and(Action::is_blocking),
+                                    ),
+                                    connect_activated => ProfileMsg::Block,
+                                },
+                            },
                         },
 
                     append: model.shared.widget(),
@@ -307,6 +328,7 @@ impl Component for Profile {
             avatar: None,
             has_photo: false,
             can_edit: false,
+            block: None,
             is_muted: false,
             can_search: false,
             shared,
@@ -375,6 +397,11 @@ impl Component for Profile {
                 let _ = sender.output(ProfileOutput::Hide);
             }
             ProfileMsg::ShowPhotos => self.show_photos(&widgets.photo, &sender),
+            ProfileMsg::Block => {
+                if let (Some(chat_id), Some(action)) = (self.chat_id, self.block) {
+                    action.run(chat_id, &self.title, root, &sender);
+                }
+            }
             ProfileMsg::Edit => {
                 if let Some(chat_id) = self.chat_id {
                     let saved = sender.clone();
@@ -413,6 +440,7 @@ impl Profile {
         self.is_muted = store.is_muted(chat);
         self.has_photo = chat.photo.is_some();
         self.can_edit = store.can_edit_info(chat) || members::manage::is_manager(&store, chat.id);
+        self.block = Action::of(&store, chat);
         self.identity = store.identity(chat, false);
         self.badge.set(self.identity);
         let sender = sender.clone();
@@ -433,9 +461,13 @@ impl Profile {
             return;
         };
 
-        let group = adw::PreferencesGroup::new();
+        let group = adw::PreferencesGroup::builder().visible(false).build();
+        group
+            .bind_property("visible", info, "visible")
+            .sync_create()
+            .build();
         for (label, value) in store.profile_details(chat) {
-            group.add(&rows::detail_row(label, &value, toasts));
+            rows::add(&group, &rows::detail_row(label, &value, toasts));
         }
         rows::add_about(&group, chat, toasts);
         let sender = sender.clone();

@@ -13,6 +13,7 @@ use tdlib_rs::types::User;
 
 use super::load;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::widgets::leave_search;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::{SharedStore, user_name};
 
@@ -100,6 +101,7 @@ impl PickerDialog {
             .margin_end(12)
             .margin_bottom(8)
             .build();
+        search.connect_stop_search(leave_search);
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["boxed-list"])

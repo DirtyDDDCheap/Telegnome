@@ -5,6 +5,7 @@ use relm4::typed_view::list::TypedListView;
 use relm4::{ComponentSender, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
 
+use super::keys::Highlight;
 use super::row::ChatRow;
 use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click};
 use crate::modules::communities;
@@ -15,6 +16,7 @@ pub(super) struct ListPage {
     pub(super) list: TdChatList,
     pub(super) rows: TypedListView<ChatRow, gtk::SingleSelection>,
     pub(super) root: gtk::ScrolledWindow,
+    pub(super) highlight: Highlight,
     pub(super) is_loading: bool,
     /// TDLib answered 404: every chat of the list is loaded.
     pub(super) has_all_chats: bool,
@@ -60,6 +62,7 @@ impl ListPage {
             list,
             rows,
             root,
+            highlight: Highlight::default(),
             is_loading: false,
             has_all_chats: false,
         }
@@ -99,6 +102,9 @@ impl ChatList {
         self.add_page(&list, sender);
         *self.shown.borrow_mut() = list;
         self.swipe_buttons.close_now();
+        for page in &self.pages {
+            page.highlight.clear(&page.rows);
+        }
         let root = &self.shown_page().root;
         self.stack.set_transition_type(transition);
         self.stack.set_visible_child(root);

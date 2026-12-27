@@ -1,5 +1,8 @@
 //! Messages in another language, translated by Telegram's servers.
 
+pub mod bar;
+pub mod choice;
+pub mod detect;
 mod languages;
 
 use gettextrs::gettext;
@@ -33,14 +36,49 @@ pub fn menu_entry(row: &MessageRow) -> Option<MenuEntry> {
 }
 
 /// The language to translate to: the one picked last, else that of the app.
-fn language_code() -> String {
+pub fn language_code() -> String {
     let picked = preferences::load().translate_to;
     if !picked.is_empty() {
         return picked;
     }
+    app_language()
+}
+
+fn app_language() -> String {
     let names = glib::language_names();
-    let name = names.first().map_or("", |name| name.as_str());
-    name.split(['_', '.', '@']).next().unwrap_or("").to_owned()
+    names.first().map_or_else(String::new, |name| code_of(name))
+}
+
+fn code_of(locale: &str) -> String {
+    locale
+        .split(['_', '.', '@'])
+        .next()
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// The languages that the user reads: picked in the settings, or else that of the app and that
+/// of the system.
+pub fn kept_languages() -> Vec<String> {
+    if let Some(kept) = preferences::load().kept_languages {
+        return kept;
+    }
+    let system = std::env::var("LANG").map_or_else(|_| String::new(), |locale| code_of(&locale));
+    let mut kept = vec![app_language()];
+    if !kept.contains(&system) {
+        kept.push(system);
+    }
+    kept.retain(|code| languages::is_known(code));
+    kept
+}
+
+/// For the settings.
+pub fn kept_names() -> String {
+    let names: Vec<String> = kept_languages()
+        .iter()
+        .map(|code| languages::name(code))
+        .collect();
+    names.join(", ")
 }
 
 #[derive(Clone)]

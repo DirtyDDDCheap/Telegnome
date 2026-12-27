@@ -1,0 +1,17 @@
+/* Ctrl+Tab. */
+.recent-chats {
+  padding: 18px;
+  border-spacing: 6px;
+}
+
+.recent-chat {
+  min-width: 80px;
+  padding: 9px 6px;
+  border-radius: 12px;
+}
+
+.recent-chat.picked {
+  background-color: var(--hover);
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}

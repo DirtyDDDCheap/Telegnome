@@ -207,6 +207,10 @@ impl Store {
                 }
                 self.chats.contains_key(&value.value).then_some(value.value)
             }
+            Update::ChatIsTranslatable(u) => {
+                self.chats.get_mut(&u.chat_id)?.is_translatable = u.is_translatable;
+                Some(u.chat_id)
+            }
             Update::ChatBlockList(u) => {
                 self.chats.get_mut(&u.chat_id)?.block_list = u.block_list;
                 Some(u.chat_id)
@@ -222,6 +226,10 @@ impl Store {
             }
             Update::MessageMentionRead(u) => {
                 self.chats.get_mut(&u.chat_id)?.unread_mention_count = u.unread_mention_count;
+                Some(u.chat_id)
+            }
+            Update::MessageUnreadReactions(u) => {
+                self.chats.get_mut(&u.chat_id)?.unread_reaction_count = u.unread_reaction_count;
                 Some(u.chat_id)
             }
             Update::ChatUnreadReactionCount(u) => {

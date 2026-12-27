@@ -22,6 +22,7 @@ qrcode = { version = "0.15", default-features = false }
 relm4 = { version = "0.11", features = ["libadwaita", "gnome_50"] }
 sha2 = "0.11"
 tdlib-rs = { version = "1.4", features = ["local-tdlib"] }
+whatlang = "0.18"
 
 [build-dependencies]
 tdlib-rs = { version = "1.4", features = ["local-tdlib"] }

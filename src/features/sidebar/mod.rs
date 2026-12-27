@@ -1,9 +1,10 @@
 mod chat_list;
 mod community;
 mod folders;
-mod global_search;
+pub mod global_search;
 mod nav;
 pub mod quick_switcher;
+pub mod recent_switcher;
 mod row_actions;
 mod topics;
 
@@ -35,10 +36,21 @@ use topics::{TopicList, TopicListMsg, TopicListOutput};
 
 pub use nav::Page;
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum SelectDirection {
     Next,
     Previous,
+}
+
+/// What a key does to the rows of the shown list.
+#[derive(Clone, Copy, Debug)]
+pub enum RowKey {
+    Highlight(SelectDirection),
+    OpenHighlighted,
+    Unhighlight,
+    OpenNeighbour(SelectDirection),
+    /// Counts from 0.
+    OpenAt(u32),
 }
 
 /// Milliseconds a switch of folders takes, for the tabs and the chat list alike.
@@ -98,7 +110,12 @@ pub enum SidebarMsg {
     FromCommunity(CommunityListOutput),
     TopicUpdate(Box<Update>),
     FromTopics(TopicListOutput),
-    Select(SelectDirection),
+    Key(RowKey),
+    /// Text typed while no chat is open.
+    TypeSearch(char),
+    /// One step out of what the list shows.
+    Escape,
+    AccountMenu,
     ShowArchive(bool),
     ShowPage(Page),
     Collapsed(bool),
@@ -146,6 +163,7 @@ pub enum SidebarOutput {
     NewChannel,
     /// The bottom bar picked a page.
     Page(Page),
+    LeaveArchive,
     Toast(String),
 }
 
@@ -326,6 +344,7 @@ impl SimpleComponent for Sidebar {
                 FoldersOutput::Changed(lists) => SidebarMsg::FolderLists(lists),
                 FoldersOutput::Select(list) => SidebarMsg::SelectList(list),
                 FoldersOutput::ScrollToTop => SidebarMsg::ScrollToTop,
+                FoldersOutput::NoTab(position) => SidebarMsg::Key(RowKey::OpenAt(position)),
                 FoldersOutput::Toast(text) => SidebarMsg::Toast(text),
             },
         );
@@ -386,12 +405,18 @@ impl SimpleComponent for Sidebar {
         let activate = search.sender().clone();
         search_entry.connect_activate(move |_| activate.emit(GlobalSearchMsg::Activate));
         let keys = gtk::EventControllerKey::new();
-        let focus_first = search.sender().clone();
-        keys.connect_key_pressed(move |_, key, _, _| {
-            if key != gtk::gdk::Key::Down {
+        let input = sender.input_sender().clone();
+        keys.connect_key_pressed(move |_, key, _, state| {
+            use gtk::gdk::Key;
+            let direction = match key {
+                Key::Down | Key::KP_Down => SelectDirection::Next,
+                Key::Up | Key::KP_Up => SelectDirection::Previous,
+                _ => return glib::Propagation::Proceed,
+            };
+            if !(state & gtk::accelerator_get_default_mod_mask()).is_empty() {
                 return glib::Propagation::Proceed;
             }
-            focus_first.emit(GlobalSearchMsg::FocusFirst);
+            input.emit(SidebarMsg::Key(RowKey::Highlight(direction)));
             glib::Propagation::Stop
         });
         search_entry.add_controller(keys);
@@ -491,9 +516,11 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::ScrollToTop => self.chat_list.emit(ChatListMsg::ScrollToTop),
             SidebarMsg::SelectFolder(position) => {
                 self.show_page(Page::Chats, &sender);
+                if self.forum_id.is_some() && !self.shows_results() {
+                    return self.press(RowKey::OpenAt(position as u32));
+                }
                 // Search results would hide the folder.
                 self.end_search();
-                self.close_topics(&sender);
                 self.close_community();
                 self.folders.emit(FoldersMsg::Select(position));
             }
@@ -522,15 +549,15 @@ impl SimpleComponent for Sidebar {
                 self.topics.emit(TopicListMsg::Unselect);
                 self.community.emit(CommunityListMsg::Mark(None));
             }
-            SidebarMsg::Select(direction) => {
-                if self.forum_id.is_some() {
-                    self.topics.emit(TopicListMsg::Select(direction));
-                } else if self.community_id.is_some() {
-                    self.community.emit(CommunityListMsg::Select(direction));
-                } else {
-                    self.chat_list.emit(ChatListMsg::Select(direction));
-                }
+            SidebarMsg::Key(key) => self.press(key),
+            SidebarMsg::TypeSearch(typed) => {
+                self.search_entry.grab_focus();
+                self.search_entry
+                    .set_text(&format!("{}{typed}", self.search_entry.text()));
+                self.search_entry.set_position(-1);
             }
+            SidebarMsg::Escape => self.escape(&sender),
+            SidebarMsg::AccountMenu => self.bottom_bar.show_accounts(),
             SidebarMsg::OpenTopics(chat_id) => {
                 self.forum_id = Some(chat_id);
                 self.leave_community_without(chat_id);
@@ -640,6 +667,38 @@ impl SimpleComponent for Sidebar {
 }
 
 impl Sidebar {
+    pub fn search_entry(&self) -> gtk::SearchEntry {
+        self.search_entry.clone()
+    }
+
+    fn press(&self, key: RowKey) {
+        if self.shows_results() {
+            self.search.emit(GlobalSearchMsg::Key(key));
+        } else if self.forum_id.is_some() {
+            self.topics.emit(TopicListMsg::Key(key));
+        } else if self.community_id.is_some() {
+            self.community.emit(CommunityListMsg::Key(key));
+        } else {
+            self.chat_list.emit(ChatListMsg::Key(key));
+        }
+    }
+
+    fn escape(&mut self, sender: &ComponentSender<Self>) {
+        if self.is_searching {
+            self.end_search();
+        } else if self.forum_id.is_some() {
+            self.close_topics(sender);
+        } else if self.community_id.is_some() {
+            self.close_community();
+        } else if self.is_archive_shown {
+            let _ = sender.output(SidebarOutput::LeaveArchive);
+        } else if self.list != TdChatList::Main {
+            self.folders.emit(FoldersMsg::SelectMain);
+        } else {
+            self.press(RowKey::Unhighlight);
+        }
+    }
+
     fn shows_results(&self) -> bool {
         !self.query.is_empty() || (self.is_searching && self.has_recent)
     }

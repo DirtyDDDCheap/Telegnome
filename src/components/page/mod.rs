@@ -19,6 +19,7 @@ use tdlib_rs::types::{
 
 use crate::components::custom_emoji::{EmojiLabel, Places, SIDE};
 use crate::components::message_bubble::bubble_media::MediaContent;
+use crate::components::message_bubble::stats::Stamp;
 use crate::components::thumbnail::Thumbnail;
 use crate::features::media::viewer;
 use crate::features::media::{self, Media, MediaKind};
@@ -428,7 +429,7 @@ impl Builder {
         let view = MediaContent::new();
         // The actions on it carry its number.
         let number = self.shown.media.len() as i64 + 1;
-        view.bind(number, Some(&media), false, "");
+        view.bind(number, Some(&media), false, &Stamp::default());
         let widget: gtk::Widget = if media.kind.is_visual() {
             view.picture_box.set_size_request(-1, -1);
             view.picture_box.set_cursor_from_name(Some("pointer"));

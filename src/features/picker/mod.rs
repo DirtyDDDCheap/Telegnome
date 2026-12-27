@@ -25,7 +25,7 @@ use tdlib_rs::types::{
 };
 
 use crate::components::custom_emoji;
-use crate::components::widgets::popup_menu;
+use crate::components::widgets::{leave_search, popup_menu};
 use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
 use board::{Board, Icon, Item, Section, Shape};
@@ -236,6 +236,7 @@ impl Picker {
             }
         });
         let this = Rc::downgrade(self);
+        self.search.connect_stop_search(leave_search);
         self.search.connect_search_changed(move |_| {
             if let Some(this) = this.upgrade() {
                 this.refresh();

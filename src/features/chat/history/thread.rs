@@ -146,6 +146,8 @@ impl MessageHistory {
         self.newest_comment_id = thread.last_message_id;
         self.thread = Some(thread);
         self.generation += 1;
+        self.load_waiting(sender);
+        self.begin_translation();
 
         if last_read_id == 0 && !is_topic {
             self.jump_to(post_id, sender);

@@ -8,7 +8,7 @@ use tdlib_rs::types::File;
 
 use super::MessageRow;
 use super::picking;
-use super::stats::Meta;
+use super::stats::{Meta, Stamp};
 use crate::components::cover::Cover;
 use crate::components::media_drag;
 use crate::components::spoiler::{self, Hidden};
@@ -213,7 +213,7 @@ impl MediaContent {
         message_id: i64,
         media: Option<&Media>,
         can_stamp: bool,
-        date: &str,
+        date: &Stamp,
     ) -> bool {
         self.message_id.set(message_id);
         self.watch.borrow_mut().clear();

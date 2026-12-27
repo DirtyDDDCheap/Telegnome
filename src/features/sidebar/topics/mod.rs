@@ -16,9 +16,9 @@ use tdlib_rs::enums::{ForumTopic as OneTopic, ForumTopics, MessageLink, MessageS
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, ForumTopic};
 
-use super::SelectDirection;
+use super::RowKey;
 use super::chat_list::row::{ChatRow, TopicPart};
-use super::chat_list::{open_row_click, select_neighbour};
+use super::chat_list::{Highlight, open_row_click};
 use crate::components::chat_tile::{bind_avatar, skeleton_rows};
 use crate::components::topic_icon::TopicMark;
 use crate::components::widgets::{
@@ -47,6 +47,7 @@ pub struct TopicList {
     is_refresh_due: bool,
     /// The topic that is open as a chat.
     open_id: Option<i32>,
+    highlight: Highlight,
     rows: TypedListView<ChatRow, gtk::SingleSelection>,
     name: String,
     avatar: adw::Avatar,
@@ -91,7 +92,7 @@ pub enum TopicListMsg {
     ClickedOpen,
     /// The chat page shows something else.
     Unselect,
-    Select(SelectDirection),
+    Key(RowKey),
     Create,
     Made(i32),
     Menu,
@@ -216,6 +217,7 @@ impl Component for TopicList {
             is_list_stale: false,
             is_refresh_due: false,
             open_id: None,
+            highlight: Highlight::default(),
             rows,
             name: String::new(),
             avatar: adw::Avatar::builder().size(32).show_initials(true).build(),
@@ -293,7 +295,7 @@ impl Component for TopicList {
                 self.open_id = None;
                 self.select_open();
             }
-            TopicListMsg::Select(direction) => select_neighbour(&self.rows, direction),
+            TopicListMsg::Key(key) => self.highlight.press(&self.rows, key),
             TopicListMsg::Create => {
                 if let Some(chat_id) = self.chat_id {
                     let input = sender.input_sender().clone();

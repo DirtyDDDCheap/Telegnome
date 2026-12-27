@@ -155,7 +155,8 @@ impl MessageHistory {
             self.end_highlight();
         }
 
-        let quoted = target.quote.as_ref().and_then(|quote| {
+        let quote = target.quote.as_ref().filter(|_| !row.is_translated());
+        let quoted = quote.and_then(|quote| {
             find_quote(row.shown_text(), &quote.text.text, quote.position).map(Highlight::Text)
         });
         let highlight = quoted.unwrap_or(if row.album.is_some() {
@@ -271,7 +272,7 @@ pub(super) fn activate_row(view: &gtk::ListView, id: i64, action: &str) {
 }
 
 /// Ids of the rows in the view, and how far down each starts.
-fn visible_rows(view: &gtk::ListView) -> Vec<(i64, f64)> {
+pub(super) fn visible_rows(view: &gtk::ListView) -> Vec<(i64, f64)> {
     let height = view.height() as f32;
     std::iter::successors(view.first_child(), |item| item.next_sibling())
         .filter(|item| item.is_mapped() && item.height() > 0)

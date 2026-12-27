@@ -161,6 +161,10 @@ pub struct Preferences {
     pub autoplay_gifs: bool,
     /// Where messages are translated to: a code of Telegram's, empty for the app's language.
     pub translate_to: String,
+    /// The languages that need no translation; `None` until the user picks them.
+    pub kept_languages: Option<Vec<String>>,
+    /// The chats that are shown translated.
+    pub translated_chats: Vec<i64>,
 }
 
 impl Default for Preferences {
@@ -182,8 +186,14 @@ impl Default for Preferences {
             volume: 100,
             autoplay_gifs: true,
             translate_to: String::new(),
+            kept_languages: None,
+            translated_chats: Vec::new(),
         }
     }
+}
+
+fn listed(text: &str) -> impl Iterator<Item = &str> {
+    text.split(',').filter(|part| !part.is_empty())
 }
 
 fn path() -> PathBuf {
@@ -242,6 +252,15 @@ pub fn load() -> Preferences {
         translate_to: file
             .string(DATA, "translate-to")
             .map_or(defaults.translate_to, |code| code.to_string()),
+        kept_languages: file
+            .string(DATA, "kept-languages")
+            .ok()
+            .map(|codes| listed(&codes).map(str::to_owned).collect()),
+        translated_chats: file
+            .string(DATA, "translated-chats")
+            .map_or(defaults.translated_chats, |ids| {
+                listed(&ids).filter_map(|id| id.parse().ok()).collect()
+            }),
     }
 }
 
@@ -271,5 +290,14 @@ pub fn save(preferences: &Preferences) {
     file.set_integer(PLAYER, "volume", preferences.volume);
     file.set_boolean(DATA, "autoplay-gifs", preferences.autoplay_gifs);
     file.set_string(DATA, "translate-to", &preferences.translate_to);
+    if let Some(kept) = &preferences.kept_languages {
+        file.set_string(DATA, "kept-languages", &kept.join(","));
+    }
+    let chats: Vec<String> = preferences
+        .translated_chats
+        .iter()
+        .map(i64::to_string)
+        .collect();
+    file.set_string(DATA, "translated-chats", &chats.join(","));
     let _ = file.save_to_file(path());
 }

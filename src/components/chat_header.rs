@@ -19,7 +19,7 @@ use crate::features::chat::history::thread::{Kind, Thread};
 use crate::features::chat_removal;
 use crate::features::wallpaper;
 use crate::libs::format;
-use crate::libs::tdlib::{self, call};
+use crate::libs::tdlib::{self, call, fire};
 use crate::modules::chats;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
@@ -69,6 +69,8 @@ pub enum HeaderMsg {
     Theme,
     Schedule,
     ClearSchedule,
+    /// Brings the translation bar back.
+    Translate,
     ViewAsTopics,
 }
 
@@ -304,6 +306,14 @@ impl Component for Header {
             HeaderMsg::Schedule => {
                 let _ = sender.output(HeaderOutput::Schedule);
             }
+            HeaderMsg::Translate => {
+                if let Some(chat_id) = self.chat_id {
+                    let client_id = tdlib::client_id();
+                    fire(functions::toggle_chat_is_translatable(
+                        chat_id, true, client_id,
+                    ));
+                }
+            }
             HeaderMsg::ViewAsTopics => self.view_as_topics(&sender),
             HeaderMsg::ClearSchedule => {
                 let _ = sender.output(HeaderOutput::ClearSchedule);
@@ -422,6 +432,10 @@ impl Header {
                 entries.push(entry(gettext("Change Wallpaper"), "header.wallpaper"));
             }
             entries.push(entry(gettext("Select Theme"), "header.theme"));
+        }
+        // Hidden from the bar itself. Without Premium there is no bar.
+        if !self.is_schedule && !chat.is_translatable && store.is_premium() {
+            entries.push(entry(gettext("Translate"), "header.translate"));
         }
         if self.is_schedule {
             entries.push(entry(gettext("Clear All"), "header.delete"));
@@ -555,6 +569,10 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     PlainAction {
         name: "delete",
         msg: || HeaderMsg::ClearSchedule,
+    },
+    PlainAction {
+        name: "translate",
+        msg: || HeaderMsg::Translate,
     },
     PlainAction {
         name: "topics",

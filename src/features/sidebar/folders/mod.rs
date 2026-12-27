@@ -42,8 +42,9 @@ struct Tab {
 #[derive(Debug)]
 pub enum FoldersMsg {
     Refresh,
-    /// Counts the tabs from 0; the tabs are hidden in the archive, so nothing happens there.
+    /// Counts the tabs from 0.
     Select(i32),
+    SelectMain,
     ArchiveShown(bool),
     Clear,
 }
@@ -53,6 +54,8 @@ pub enum FoldersOutput {
     /// The lists with a tab changed.
     Changed(Vec<TdChatList>),
     Select(TdChatList),
+    /// No tab has this number, or no tabs show.
+    NoTab(u32),
     /// The selected tab was clicked once more.
     ScrollToTop,
     Toast(String),
@@ -154,15 +157,23 @@ impl SimpleComponent for Folders {
     fn update(&mut self, msg: FoldersMsg, sender: ComponentSender<Self>) {
         match msg {
             FoldersMsg::Refresh => self.refresh(&sender),
-            FoldersMsg::Select(position) if !self.is_archive_shown => {
-                let tab = usize::try_from(position)
-                    .ok()
-                    .and_then(|i| self.tabs.get(i));
-                if let Some(tab) = tab {
+            FoldersMsg::Select(position) => {
+                let Ok(position) = u32::try_from(position) else {
+                    return;
+                };
+                let tab = self.tabs.get(position as usize);
+                match tab.filter(|_| !self.is_archive_shown) {
+                    Some(tab) => tab.button.emit_clicked(),
+                    None => {
+                        let _ = sender.output(FoldersOutput::NoTab(position));
+                    }
+                }
+            }
+            FoldersMsg::SelectMain => {
+                if let Some(tab) = self.tabs.iter().find(|tab| tab.list == TdChatList::Main) {
                     tab.button.emit_clicked();
                 }
             }
-            FoldersMsg::Select(_) => {}
             FoldersMsg::ArchiveShown(is_shown) => self.is_archive_shown = is_shown,
             FoldersMsg::Clear => {
                 self.selected = TdChatList::Main;

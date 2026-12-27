@@ -13,6 +13,7 @@ use tdlib_rs::enums::{
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
+use super::{RowKey, SelectDirection};
 use crate::components::chat_tile::skeleton_rows;
 use crate::components::filter_button::FilterButton;
 use crate::components::range_calendar::RangeCalendar;
@@ -112,7 +113,7 @@ pub enum GlobalSearchMsg {
     ShowList(ChatList),
     Clear,
     Activate,
-    FocusFirst,
+    Key(RowKey),
     SetTab(SearchTab),
     /// The position in the list of chat types.
     SetChatType(u32),
@@ -346,12 +347,8 @@ impl SimpleComponent for GlobalSearch {
                 self.calendar.show(None);
                 self.dates.show(None);
             }
-            GlobalSearchMsg::Activate => self.open_result(0, &sender),
-            GlobalSearchMsg::FocusFirst => {
-                if let Some(row) = self.results.row_at_index(0) {
-                    row.grab_focus();
-                }
-            }
+            GlobalSearchMsg::Activate => self.open_picked(&sender),
+            GlobalSearchMsg::Key(key) => self.press(key, &sender),
             GlobalSearchMsg::SetTab(tab) => self.set_tab(tab, &sender),
             GlobalSearchMsg::SetChatType(position) => {
                 let picked = CHAT_TYPES.get(position as usize);
@@ -633,6 +630,69 @@ impl GlobalSearch {
             }
         }
         *self.entries.borrow_mut() = entries;
+    }
+
+    /// The first one, unless the arrows picked another.
+    fn open_picked(&self, sender: &ComponentSender<Self>) {
+        let picked = self.results.selected_row();
+        let index = picked.and_then(|row| usize::try_from(row.index()).ok());
+        self.open_result(index.unwrap_or_default(), sender);
+    }
+
+    /// The focus stays in the search field.
+    fn press(&mut self, key: RowKey, sender: &ComponentSender<Self>) {
+        match key {
+            RowKey::Highlight(direction) => {
+                self.pick(direction, false, sender);
+            }
+            RowKey::OpenNeighbour(direction) => {
+                if let Some(index) = self.pick(direction, true, sender) {
+                    self.open_result(index, sender);
+                }
+            }
+            RowKey::OpenHighlighted => self.open_picked(sender),
+            RowKey::OpenAt(position) => self.open_result(position as usize, sender),
+            RowKey::Unhighlight => {}
+        }
+    }
+
+    fn pick(
+        &mut self,
+        direction: SelectDirection,
+        wraps: bool,
+        sender: &ComponentSender<Self>,
+    ) -> Option<usize> {
+        let count = if self.searches_messages() {
+            self.hits.len()
+        } else {
+            self.entries.borrow().len()
+        };
+        let last = count.checked_sub(1)?;
+        let picked = self.results.selected_row();
+        let picked = picked.and_then(|row| usize::try_from(row.index()).ok());
+        let next = match (direction, picked) {
+            (SelectDirection::Next, None) => 0,
+            (SelectDirection::Next, Some(index)) if index < last => index + 1,
+            (SelectDirection::Next, Some(_)) if wraps => 0,
+            (SelectDirection::Previous, Some(index)) if index > 0 => index - 1,
+            (SelectDirection::Previous, Some(_)) if wraps => last,
+            _ => return None,
+        };
+        let row = self.results.row_at_index(next as i32)?;
+        self.results.select_row(Some(&row));
+        if let Some(viewport) = self.results.parent().and_downcast::<gtk::Viewport>() {
+            viewport.scroll_to(&row, None);
+            // Its header would stay hidden above the first row.
+            if next == 0
+                && let Some(adjustment) = viewport.vadjustment()
+            {
+                adjustment.set_value(0.0);
+            }
+        }
+        if next == last {
+            self.load_more(sender);
+        }
+        Some(next)
     }
 
     fn open_result(&self, index: usize, sender: &ComponentSender<Self>) {

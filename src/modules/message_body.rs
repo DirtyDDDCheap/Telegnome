@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 
 use gettextrs::gettext;
-use relm4::gtk::glib;
 use tdlib_rs::enums::{
     CallDiscardReason, ChatTheme, MessageContent, MessageSender, MessageSendingState,
 };
@@ -9,30 +8,28 @@ use tdlib_rs::types::{Audio, Chat, FormattedText, Message, MessageCall};
 
 use crate::modules::{rich_message, rich_text};
 
-pub const RECEIPT_PENDING: &str = "🕓";
-pub const RECEIPT_SENT: &str = "✓";
-pub const RECEIPT_READ: &str = "✓✓";
-/// The two marks overlap like one glyph: Adwaita Sans has no ✓, and the fallback font's
-/// advance leaves a wide gap between them (-0.35 em in Pango units of 1/1024 pt at 12 px).
-const RECEIPT_READ_MARKUP: &str = "<span letter_spacing=\"-3200\">✓</span>✓";
-
-/// Pango markup for a label that may hold a receipt: the text escaped, ✓✓ drawn tight.
-pub fn receipt_markup(text: &str) -> String {
-    glib::markup_escape_text(text).replace(RECEIPT_READ, RECEIPT_READ_MARKUP)
+/// What became of a message the user sent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Receipt {
+    /// It came in, or its mark is elsewhere.
+    #[default]
+    None,
+    Pending,
+    Sent,
+    Read,
+    Failed,
 }
-pub const RECEIPT_FAILED: &str = "!";
 
-/// Delivery mark for an outgoing message, empty for incoming ones.
-pub fn receipt(chat: &Chat, message: &Message) -> &'static str {
+pub fn receipt(chat: &Chat, message: &Message) -> Receipt {
     if !message.is_outgoing {
-        return "";
+        return Receipt::None;
     }
 
     match message.sending_state {
-        Some(MessageSendingState::Pending(_)) => RECEIPT_PENDING,
-        Some(MessageSendingState::Failed(_)) => RECEIPT_FAILED,
-        None if message.id <= chat.last_read_outbox_message_id => RECEIPT_READ,
-        None => RECEIPT_SENT,
+        Some(MessageSendingState::Pending(_)) => Receipt::Pending,
+        Some(MessageSendingState::Failed(_)) => Receipt::Failed,
+        None if message.id <= chat.last_read_outbox_message_id => Receipt::Read,
+        None => Receipt::Sent,
     }
 }
 

@@ -66,7 +66,7 @@ dark style.
 - **Look and motion:** chat themes and wallpapers, reactions that burst, swipe gestures, GIFs that
   play in the chat
 - **Account:** up to four accounts, a passcode lock, a two-step verification password, storage use,
-  proxies, message translation
+  proxies, translation of messages and whole chats
 - **Desktop:** light, dark and AMOLED themes, the system's accent color, notifications, layouts
   from a phone's width up, English and Ukrainian
 
@@ -121,6 +121,10 @@ Cmd on macOS is Ctrl here. The most useful ones:
 | Keys | What they do |
 |---|---|
 | Ctrl+K | Jump to a chat |
+| Ctrl+Tab | Go through the chats you opened last |
+| Alt+↑ / Alt+↓ | The chat above or below |
+| ↑ / ↓ and Enter | Pick a chat while none is open |
+| ← or Escape | One step back |
 | Ctrl+F | Search in the open chat |
 | Ctrl+Shift+F | Search everywhere |
 | Ctrl+1 … 9 | Switch folders |

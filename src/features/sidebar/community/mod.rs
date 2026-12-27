@@ -12,9 +12,9 @@ use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
 use tdlib_rs::enums::{ChatList as TdChatList, ChatType};
 use tdlib_rs::types::{Chat, CommunityChat};
 
-use super::SelectDirection;
+use super::RowKey;
 use super::chat_list::row::ChatRow;
-use super::chat_list::{open_row_click, select_neighbour};
+use super::chat_list::{Highlight, open_row_click};
 use super::row_actions::row_actions;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout, bind_avatar};
 use crate::components::widgets::{
@@ -32,6 +32,7 @@ pub struct CommunityList {
     /// The chats the user isn't in, below the rows.
     others: gtk::Box,
     open_chat_id: Option<i64>,
+    highlight: Highlight,
     is_refresh_due: bool,
     name: String,
     avatar: adw::Avatar,
@@ -52,7 +53,7 @@ pub enum CommunityListMsg {
     Mark(Option<i64>),
     SelectionChanged,
     ClickedOpen,
-    Select(SelectDirection),
+    Key(RowKey),
     /// A chat the user isn't in.
     Look {
         chat_id: i64,
@@ -237,6 +238,7 @@ impl Component for CommunityList {
             rows,
             others: gtk::Box::new(gtk::Orientation::Vertical, 0),
             open_chat_id: None,
+            highlight: Highlight::default(),
             is_refresh_due: false,
             name: String::new(),
             avatar: adw::Avatar::builder().size(32).show_initials(true).build(),
@@ -296,7 +298,7 @@ impl Component for CommunityList {
                     let _ = sender.output(CommunityListOutput::Open(chat_id));
                 }
             }
-            CommunityListMsg::Select(direction) => select_neighbour(&self.rows, direction),
+            CommunityListMsg::Key(key) => self.highlight.press(&self.rows, key),
             CommunityListMsg::Look { chat_id, can_view } => {
                 let _ = sender.output(if can_view {
                     CommunityListOutput::Open(chat_id)

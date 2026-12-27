@@ -16,6 +16,7 @@ use relm4::{ComponentParts, ComponentSender, Sender, SimpleComponent, adw, gtk};
 
 use crate::components::widgets::{icon_button, sidebar_button};
 use crate::features::player;
+use crate::features::translate;
 use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
@@ -31,6 +32,7 @@ pub use accounts::{AccountRow, LIMIT as ACCOUNT_LIMIT};
 pub use appearance::{apply as apply_appearance, follow_system_accent};
 
 pub struct Settings {
+    navigation: adw::NavigationView,
     is_collapsed: bool,
     profile: Profile,
     accounts: Accounts,
@@ -47,6 +49,8 @@ pub enum SettingsMsg {
     FoldersChanged,
     Accounts(Vec<AccountRow>),
     SetCollapsed(bool),
+    /// Out of the open section, or of the settings.
+    Back,
     Toast(String),
     MessageStyleChanged,
     /// Another wallpaper.
@@ -113,6 +117,7 @@ impl SimpleComponent for Settings {
     ) -> ComponentParts<Self> {
         let toast = sender.input_sender().clone();
         let model = Settings {
+            navigation: root.clone(),
             is_collapsed: false,
             profile: Profile::new(store.clone(), toast.clone()),
             accounts: Accounts::new(),
@@ -165,6 +170,7 @@ impl SimpleComponent for Settings {
             sections.add(&row);
         }
         sections.add(&language_row(&toast));
+        sections.add(&kept_languages_row());
         widgets.page.add(&sections);
         widgets.page.add(&account_group());
 
@@ -180,6 +186,11 @@ impl SimpleComponent for Settings {
                 self.data.load();
                 self.devices.load();
                 self.folders.load();
+            }
+            SettingsMsg::Back => {
+                if !self.navigation.pop() {
+                    let _ = sender.output(SettingsOutput::Back);
+                }
             }
             SettingsMsg::FoldersChanged => self.folders.rebuild(),
             SettingsMsg::Accounts(rows) => self.accounts.show(rows),
@@ -306,6 +317,22 @@ fn language_row(toast: &Sender<SettingsMsg>) -> adw::ComboRow {
         toast.emit(SettingsMsg::Toast(gettext("Restart to apply")));
     });
 
+    row
+}
+
+/// Chats in these languages are never offered to be translated.
+fn kept_languages_row() -> adw::ActionRow {
+    let row = section_row("insert-text-symbolic", &gettext("Do Not Translate"));
+    // The bar above a chat adds languages too.
+    row.connect_map(|row| row.set_subtitle(&translate::kept_names()));
+    row.connect_activated(|row| {
+        let shown = row.downgrade();
+        translate::choice::pick_kept(row, move || {
+            if let Some(row) = shown.upgrade() {
+                row.set_subtitle(&translate::kept_names());
+            }
+        });
+    });
     row
 }
 

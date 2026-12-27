@@ -8,7 +8,7 @@ use super::paging::{group_rows, splice_rows};
 use super::*;
 use crate::features::schedule;
 use crate::modules::markup;
-use crate::modules::message_body::MessageBody;
+use crate::modules::message_body::{self, MessageBody, Receipt};
 use crate::modules::permissions::is_channel;
 
 impl MessageHistory {
@@ -24,6 +24,7 @@ impl MessageHistory {
             }
             Update::MessageContent(u) if self.chat_id == Some(u.chat_id) => {
                 self.update_row(u.message_id, |row| row.set_content(&u.new_content));
+                self.look_soon(sender);
             }
             Update::MessageEdited(u) if self.chat_id == Some(u.chat_id) => {
                 self.update_row(u.message_id, |row| edit_row(row, &u));
@@ -35,6 +36,13 @@ impl MessageHistory {
             Update::MessageIsPinned(u) if self.chat_id == Some(u.chat_id) => {
                 self.update_row(u.message_id, |row| row.is_pinned = u.is_pinned);
                 let _ = sender.output(HistoryOutput::PinChanged);
+            }
+            Update::MessageUnreadReactions(u) if self.chat_id == Some(u.chat_id) => {
+                let is_waiting = !u.unread_reactions.is_empty();
+                self.set_waiting(Attention::Reaction, u.message_id, is_waiting, sender);
+            }
+            Update::MessageMentionRead(u) if self.chat_id == Some(u.chat_id) => {
+                self.set_waiting(Attention::Mention, u.message_id, false, sender);
             }
             Update::MessageInteractionInfo(u) if self.chat_id == Some(u.chat_id) => {
                 let reactions = reactions::from_info(u.interaction_info.as_ref());
@@ -63,6 +71,9 @@ impl MessageHistory {
             return;
         }
         self.newest_comment_id = self.newest_comment_id.max(message.id);
+        if message.contains_unread_mention {
+            self.add_waiting(Attention::Mention, vec![message.id], sender);
+        }
         // The loaded page ends before the newest messages: appending would leave a gap.
         if self.has_newer {
             if message.is_outgoing {
@@ -79,7 +90,10 @@ impl MessageHistory {
         self.messages.insert(position, row);
         self.regroup(position.saturating_sub(1));
         self.regroup(position);
-        self.mark_read(vec![message.id]);
+        if !message.contains_unread_mention {
+            self.mark_read(vec![message.id]);
+        }
+        self.look_soon(sender);
 
         if should_scroll {
             self.scroll_to_bottom();
@@ -282,7 +296,7 @@ impl MessageHistory {
             Some(chat) if is_sent || message.sending_state.is_some() => {
                 message_body::receipt(chat, message)
             }
-            _ => "",
+            _ => Receipt::None,
         };
 
         let mut row = MessageRow {
@@ -336,6 +350,7 @@ impl MessageHistory {
             can_react: is_sent && chat.is_some_and(reactions::allowed_in),
             chat_id: message.chat_id,
             highlight: Rc::default(),
+            translation: Rc::default(),
         };
         row.set_content(&message.content);
         row
@@ -567,7 +582,7 @@ impl MessageHistory {
             Update::MessageSendFailed(u) => {
                 if let Some(row) = rows.iter_mut().find(|row| row.id == u.old_message_id) {
                     row.id = u.message.id;
-                    row.receipt = message_body::RECEIPT_FAILED;
+                    row.receipt = Receipt::Failed;
                 }
             }
             _ => {}

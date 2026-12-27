@@ -1,4 +1,5 @@
 mod accounts;
+mod keys;
 mod last_chat;
 mod notifications;
 mod router;
@@ -7,6 +8,7 @@ mod session;
 mod sidebar_resize;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -23,7 +25,7 @@ use crate::components::crop;
 use crate::components::links;
 use crate::components::widgets::{close_dialogs_on_outside_click, confirm, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
-use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput};
+use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput, Shown};
 use crate::features::chat_removal::{self, Removal};
 use crate::features::communities;
 use crate::features::lock;
@@ -34,13 +36,15 @@ use crate::features::picker::dock;
 use crate::features::player;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{
-    Page, SelectDirection, Sidebar, SidebarMsg, SidebarOutput, quick_switcher,
+    Page, RowKey, SelectDirection, Sidebar, SidebarMsg, SidebarOutput, global_search,
+    quick_switcher, recent_switcher,
 };
 use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib, video_note};
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;
 use accounts::Accounts;
+use recent_switcher::RecentSwitcher;
 use scheduled::Scheduled;
 use session::{Replay, Target};
 
@@ -67,7 +71,7 @@ const ACTIONS: &[WindowAction] = &[
     WindowAction {
         name: "shortcuts",
         title: || gettext("Keyboard Shortcuts"),
-        accels: &["<Control>question"],
+        accels: &["<Control>question", "<Control>slash"],
         msg: || AppMsg::ShowShortcuts,
     },
     WindowAction {
@@ -127,7 +131,7 @@ const ACTIONS: &[WindowAction] = &[
     WindowAction {
         name: "back",
         title: || gettext("Back"),
-        accels: &["<Alt>Left"],
+        accels: &["<Alt>Left", "<Control>bracketleft"],
         msg: || AppMsg::Back,
     },
     WindowAction {
@@ -141,6 +145,36 @@ const ACTIONS: &[WindowAction] = &[
         title: || gettext("Previous Chat"),
         accels: &["<Alt>Up"],
         msg: || AppMsg::SelectChat(SelectDirection::Previous),
+    },
+    WindowAction {
+        name: "recent-chats",
+        title: || gettext("Recent Chats"),
+        accels: &["<Control>Tab"],
+        msg: || AppMsg::RecentChats(SelectDirection::Next),
+    },
+    WindowAction {
+        name: "recent-chats-back",
+        title: || gettext("Recent Chats, Backwards"),
+        accels: &["<Control><Shift>Tab"],
+        msg: || AppMsg::RecentChats(SelectDirection::Previous),
+    },
+    WindowAction {
+        name: "saved-messages",
+        title: || gettext("Saved Messages"),
+        accels: &["<Control>0"],
+        msg: || AppMsg::SavedMessages,
+    },
+    WindowAction {
+        name: "attach-files",
+        title: || gettext("Attach File"),
+        accels: &["<Control>o"],
+        msg: || AppMsg::AttachFiles,
+    },
+    WindowAction {
+        name: "account-menu",
+        title: || gettext("Accounts"),
+        accels: &["<Control><Shift>m"],
+        msg: || AppMsg::AccountMenu,
     },
     WindowAction {
         name: "new-group",
@@ -182,6 +216,10 @@ impl AppMsg {
                 | AppMsg::SearchMessages
                 | AppMsg::QuickSearch
                 | AppMsg::Record
+                | AppMsg::SavedMessages
+                | AppMsg::AttachFiles
+                | AppMsg::AccountMenu
+                | AppMsg::OpenChatAt(_)
                 | AppMsg::ShowSettings
         )
     }
@@ -221,6 +259,9 @@ pub struct App {
     /// The chats that go once their toasts are gone.
     removals: Vec<(Removal, adw::Toast)>,
     scheduled: Scheduled,
+    /// The chats opened last, the latest first.
+    recent: Vec<i64>,
+    recent_switcher: Option<Rc<RecentSwitcher>>,
 }
 
 #[derive(Debug)]
@@ -267,6 +308,19 @@ pub enum AppMsg {
     /// The message of the song or voice message that plays.
     ShowPlaying,
     CloseChat,
+    Escape,
+    /// The left arrow, as the back button of the page that shows.
+    StepBack,
+    RecentChats(SelectDirection),
+    PickRecentChat,
+    /// Those of other devices and earlier runs.
+    RecentLoaded(Vec<i64>),
+    SavedMessages,
+    AttachFiles,
+    AccountMenu,
+    /// Counts from 0.
+    OpenChatAt(u32),
+    LeaveArchive,
     /// To the chat or profile that was open before.
     Back,
     Collapsed(bool),
@@ -435,6 +489,7 @@ impl Component for App {
                 SidebarOutput::NewGroup => AppMsg::NewGroup,
                 SidebarOutput::NewChannel => AppMsg::NewChannel,
                 SidebarOutput::Page(page) => AppMsg::Page(page),
+                SidebarOutput::LeaveArchive => AppMsg::LeaveArchive,
                 SidebarOutput::Toast(text) => AppMsg::Toast(text),
             },
         );
@@ -491,6 +546,8 @@ impl Component for App {
             delete_toast: None,
             removals: Vec::new(),
             scheduled: Scheduled::new(),
+            recent: Vec::new(),
+            recent_switcher: None,
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
@@ -510,6 +567,20 @@ impl Component for App {
             panel_breakpoint,
         );
         add_actions(&root, &sender);
+        let shown = model.chat_page.model().shown();
+        keys::install(
+            &root,
+            keys::Keys {
+                split_view: widgets.split_view.clone(),
+                settings: model.settings.widget().clone().upcast(),
+                chat_page: model.chat_page.widget().clone().upcast(),
+                search_entry: model.sidebar.model().search_entry(),
+                shown,
+                app: sender.input_sender().clone(),
+                sidebar: model.sidebar.sender().clone(),
+                chat: model.chat_page.sender().clone(),
+            },
+        );
         let (input, toasts) = (sender.input_sender().clone(), sender.input_sender().clone());
         let removal = chat_removal::actions(
             &root,
@@ -580,6 +651,9 @@ impl Component for App {
                     self.log_out_everywhere();
                 }
                 lock::unlock(root);
+                if !self.shows_list(&widgets.split_view) {
+                    self.chat_page.emit(ChatPageMsg::FocusComposer);
+                }
                 if let Some((id, chat_id)) = self.after_unlock.take() {
                     sender.input(AppMsg::ShowAccountChat(id, chat_id));
                 }
@@ -687,9 +761,62 @@ impl Component for App {
                 self.open_chat = None;
                 self.is_sidebar_hidden = false;
                 widgets.split_view.set_show_sidebar(true);
+                // It would go to the search field, which has other uses for the arrows.
+                gtk::prelude::GtkWindowExt::set_focus(root, None::<&gtk::Widget>);
+            }
+            AppMsg::Escape | AppMsg::StepBack if self.page == Page::Settings => {
+                self.settings.emit(SettingsMsg::Back);
+            }
+            AppMsg::Escape if self.page != Page::Chats => {
+                self.sidebar.emit(SidebarMsg::ShowPage(Page::Chats));
+            }
+            AppMsg::Escape if self.shows_list(&widgets.split_view) => {
+                self.sidebar.emit(SidebarMsg::Escape);
+            }
+            AppMsg::Escape => self.chat_page.emit(ChatPageMsg::Escape),
+            AppMsg::StepBack => self.chat_page.emit(ChatPageMsg::StepBack),
+            AppMsg::RecentChats(direction) => self.go_through_recent(direction, root, &sender),
+            AppMsg::PickRecentChat => {
+                if let Some(switcher) = self.recent_switcher.take().filter(|it| it.is_open()) {
+                    switcher.open_picked();
+                }
+            }
+            AppMsg::RecentLoaded(ids) => {
+                for id in ids {
+                    if !self.recent.contains(&id) {
+                        self.recent.push(id);
+                    }
+                }
+            }
+            AppMsg::SavedMessages => {
+                let my_id = self.store.borrow().my_user().map(|user| user.id);
+                if let Some(my_id) = my_id {
+                    let input = sender.input_sender().clone();
+                    relm4::spawn_local(async move {
+                        input.emit(match global_search::open_found(my_id, true).await {
+                            Ok(chat_id) => AppMsg::OpenChat(chat_id),
+                            Err(error) => AppMsg::Toast(error),
+                        });
+                    });
+                }
+            }
+            AppMsg::AttachFiles if self.is_chat_seen(&widgets.split_view) => {
+                self.chat_page.emit(ChatPageMsg::AttachFiles);
+            }
+            AppMsg::AttachFiles => {}
+            AppMsg::AccountMenu => {
+                self.reveal_sidebar(&widgets.split_view);
+                self.sidebar.emit(SidebarMsg::AccountMenu);
+            }
+            AppMsg::OpenChatAt(position) => {
+                self.sidebar.emit(SidebarMsg::Key(RowKey::OpenAt(position)));
+            }
+            AppMsg::LeaveArchive => {
+                let _ = gtk::prelude::WidgetExt::activate_action(root, "win.archived", None);
             }
             AppMsg::Back => self.chat_page.emit(ChatPageMsg::Back),
             AppMsg::Page(page) => {
+                let was_away = self.page != Page::Chats;
                 self.page = page;
                 self.shows_settings = page == Page::Settings;
                 match page {
@@ -704,6 +831,9 @@ impl Component for App {
                             && !widgets.split_view.is_collapsed()
                         {
                             self.sidebar.emit(SidebarMsg::Mark(chat_id));
+                            if was_away {
+                                self.chat_page.emit(ChatPageMsg::FocusComposer);
+                            }
                         }
                     }
                     Page::Contacts | Page::Calls => {}
@@ -735,7 +865,10 @@ impl Component for App {
                 self.settings.emit(SettingsMsg::SetCollapsed(is_collapsed));
                 self.sidebar.emit(SidebarMsg::Collapsed(is_collapsed));
             }
-            AppMsg::SelectChat(direction) => self.sidebar.emit(SidebarMsg::Select(direction)),
+            AppMsg::SelectChat(direction) => {
+                self.sidebar
+                    .emit(SidebarMsg::Key(RowKey::OpenNeighbour(direction)));
+            }
             AppMsg::SelectFolder(position) => {
                 self.reveal_sidebar(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::SelectFolder(position));
@@ -867,6 +1000,28 @@ impl App {
             && (self.shows_chat || !split_view.is_collapsed())
     }
 
+    fn shows_list(&self, split_view: &adw::OverlaySplitView) -> bool {
+        (split_view.is_collapsed() && split_view.shows_sidebar())
+            || self.chat_page.model().shown().get() == Shown::Nothing
+    }
+
+    fn go_through_recent(
+        &mut self,
+        direction: SelectDirection,
+        root: &adw::ApplicationWindow,
+        sender: &ComponentSender<Self>,
+    ) {
+        if let Some(switcher) = self.recent_switcher.as_ref().filter(|it| it.is_open()) {
+            switcher.step(direction);
+        } else if self.is_ready && !lock::is_locked() && root.visible_dialog().is_none() {
+            let input = sender.input_sender().clone();
+            self.recent_switcher =
+                RecentSwitcher::present(root, &self.store, &self.recent, move |chat_id| {
+                    input.emit(AppMsg::OpenChat(chat_id));
+                });
+        }
+    }
+
     fn search(&mut self, split_view: &adw::OverlaySplitView) {
         self.reveal_sidebar(split_view);
         if split_view.is_collapsed() {
@@ -920,6 +1075,8 @@ impl App {
 
     fn note_open(&mut self, chat_id: i64) {
         self.open_chat = Some(chat_id);
+        self.recent.retain(|id| *id != chat_id);
+        self.recent.insert(0, chat_id);
         self.dismiss_delete_toast();
         last_chat::save(chat_id);
         self.withdraw_notification(chat_id);
@@ -1026,6 +1183,13 @@ impl App {
                 let chat_id = last_chat::load().filter(|_| self.pending_chat.is_none());
                 self.sidebar.emit(SidebarMsg::Restore(chat_id));
                 load_main_chat_list(sender);
+                self.recent.clear();
+                let input = sender.input_sender().clone();
+                relm4::spawn_local(async move {
+                    input.emit(AppMsg::RecentLoaded(
+                        quick_switcher::opened_last(recent_switcher::LIMIT as i32).await,
+                    ));
+                });
                 // The answer is only their ids: each comes as an update, which the router takes.
                 relm4::spawn_local(async {
                     if let Err(error) = communities::load_joined().await {
@@ -1164,11 +1328,29 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
             &[&format!("<Control>{number}")],
         );
     }
+    let numbered = gio::SimpleAction::new("open-chat-at", Some(glib::VariantTy::UINT32));
+    let input = sender.input_sender().clone();
+    numbered.connect_activate(move |_, position| {
+        if let Some(position) = position.and_then(|v| v.get::<u32>()) {
+            input.emit(AppMsg::OpenChatAt(position));
+        }
+    });
+    window.add_action(&numbered);
+    for number in 1..=9 {
+        app.set_accels_for_action(
+            &format!("win.open-chat-at(uint32 {})", number - 1),
+            &[&format!("<Control><Alt>{number}")],
+        );
+    }
+    let escape = gio::SimpleAction::new("escape", None);
+    let input = sender.input_sender().clone();
+    escape.connect_activate(move |_, _| input.emit(AppMsg::Escape));
+    window.add_action(&escape);
 
     // Escape goes through a bubble-phase controller so focused entries and popovers handle it first.
     let escape = gtk::Shortcut::new(
         gtk::ShortcutTrigger::parse_string("Escape"),
-        Some(gtk::NamedAction::new("win.close-chat")),
+        Some(gtk::NamedAction::new("win.escape")),
     );
     let controller = gtk::ShortcutController::new();
     controller.add_shortcut(escape);
@@ -1199,7 +1381,19 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
         &gettext("Switch Account"),
         "<Alt>1...4",
     ));
-    chats.add(adw::ShortcutsItem::new(&gettext("Back"), "Escape"));
+    chats.add(adw::ShortcutsItem::new(
+        &gettext("Open Chat by Its Number"),
+        "<Control><Alt>1...9",
+    ));
+    chats.add(adw::ShortcutsItem::new(
+        &gettext("Go Through Chats While None Is Open"),
+        "Up Down",
+    ));
+    chats.add(adw::ShortcutsItem::new(&gettext("Back"), "Left Escape"));
+    chats.add(adw::ShortcutsItem::new(
+        &gettext("Scroll Messages"),
+        "Down Page_Up Page_Down",
+    ));
     chats.add(adw::ShortcutsItem::new(&gettext("Open Info"), "Right"));
     composer_section.add(adw::ShortcutsItem::new(&gettext("Send Message"), "Return"));
     composer_section.add(adw::ShortcutsItem::new(

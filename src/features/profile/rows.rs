@@ -41,6 +41,12 @@ pub fn detail_row(key: &str, value: &str, toasts: &adw::ToastOverlay) -> adw::Ac
     row
 }
 
+/// The group shows from its first row on: an empty one would leave a gap.
+pub fn add(group: &adw::PreferencesGroup, row: &impl IsA<gtk::Widget>) {
+    group.add(row);
+    group.set_visible(true);
+}
+
 /// Adds the bio or description once TDLib answers; the group may already be off screen.
 pub fn add_about(group: &adw::PreferencesGroup, chat: &Chat, toasts: &adw::ToastOverlay) {
     let Some((label, request)) = about_request(&chat.r#type) else {
@@ -51,7 +57,7 @@ pub fn add_about(group: &adw::PreferencesGroup, chat: &Chat, toasts: &adw::Toast
         let Some(text) = request.await.filter(|text| !text.text.is_empty()) else {
             return;
         };
-        group.add(&about_row(&label, &text, &toasts));
+        add(&group, &about_row(&label, &text, &toasts));
     });
 }
 
@@ -93,7 +99,7 @@ pub fn add_community(
         row.add_prefix(&gtk::Image::from_icon_name("ggram-users-symbolic"));
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         row.connect_activated(move |_| on_open(id));
-        group.add(&row);
+        add(&group, &row);
     });
 }
 

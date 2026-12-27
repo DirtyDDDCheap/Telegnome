@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::components::composer::{EditTarget, MediaTarget};
+use crate::components::glide::Step;
 use crate::features::article;
 
 impl MessageHistory {
@@ -9,7 +10,7 @@ impl MessageHistory {
     pub(super) fn edit_last(&self, sender: &ComponentSender<Self>) {
         // The user's last message isn't loaded after a jump to older ones.
         if self.has_newer || self.selection.is_some() {
-            return;
+            return self.glide.step(Step::LineUp);
         }
         let last = (0..self.messages.len())
             .rev()
@@ -18,6 +19,8 @@ impl MessageHistory {
         if let Some(row) = last {
             let id = self.captioned(row.id).map_or(row.id, |row| row.id);
             self.start_edit(id, sender);
+        } else {
+            self.glide.step(Step::LineUp);
         }
     }
 

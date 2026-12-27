@@ -75,7 +75,7 @@ pub fn current() -> Option<Selection> {
             message_id: row.id,
             start,
             text,
-            source: row.shown_formatted(),
+            source: row.drawn_formatted(),
         })
     })
 }

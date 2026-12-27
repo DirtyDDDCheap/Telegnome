@@ -13,6 +13,7 @@ use tdlib_rs::enums;
 use tdlib_rs::functions;
 
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout, skeleton_rows};
+use crate::components::widgets::leave_search;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::store::SharedStore;
 use load::Fetched;
@@ -108,6 +109,7 @@ impl Component for Contacts {
                 set_margin_start: 12,
                 set_margin_end: 12,
                 set_margin_bottom: 8,
+                connect_stop_search: leave_search,
                 connect_search_changed[sender] => move |entry| {
                     sender.input(ContactsMsg::Search(entry.text().into()));
                 },

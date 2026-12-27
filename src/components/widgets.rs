@@ -76,7 +76,9 @@ fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
         "chat.pin" | "topic.pin" => "ggram-pin-symbolic",
         "chat.mute" | "header.mute" | "topic.mute" | "community.mute" => "ggram-bell-symbolic",
-        "chat.read" | "topic.read" => "ggram-double-check-symbolic",
+        "chat.read" | "topic.read" | "attention.read-mentions" | "attention.read-reactions" => {
+            "ggram-double-check-symbolic"
+        }
         "chat.archive" => "ggram-archive-symbolic",
         "chat.folders" => "ggram-folder-symbolic",
         "header.schedule" | "send.later" | "msg.reschedule" => "ggram-calendar-symbolic",
@@ -106,7 +108,9 @@ fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.reply" | "msg.reply-elsewhere" => "ggram-reply-symbolic",
         "msg.copy" | "msg.copy-image" => "ggram-copy-symbolic",
         "msg.emoji-sets" => "ggram-emoji-symbolic",
-        "msg.translate" => "ggram-globe-symbolic",
+        "msg.translate" | "header.translate" | "translation.language" => "ggram-globe-symbolic",
+        "translation.keep" => "ggram-check-symbolic",
+        "translation.hide" => "ggram-close-symbolic",
         "msg.transcribe" => "insert-text-symbolic",
         "msg.copy-transcript" => "ggram-copy-symbolic",
         "msg.save-gif" | "msg.save-as" => "ggram-download-symbolic",
@@ -425,6 +429,22 @@ pub fn close_dialogs_on_outside_click(window: &adw::ApplicationWindow) {
         }
     });
     window.add_controller(click);
+}
+
+/// A search field keeps Escape to itself: for its `stop-search`, to do what the key does
+/// elsewhere.
+pub fn leave_search(entry: &gtk::SearchEntry) {
+    if let Some(popover) = entry.ancestor(gtk::Popover::static_type()) {
+        let _ = popover
+            .downcast::<gtk::Popover>()
+            .map(|popover| popover.popdown());
+    } else if let Some(dialog) = entry.ancestor(adw::Dialog::static_type()) {
+        let _ = dialog
+            .downcast::<adw::Dialog>()
+            .map(|dialog| dialog.close());
+    } else {
+        let _ = entry.activate_action("win.escape", None);
+    }
 }
 
 /// The open dialog, if the point is outside of it and that should close it.

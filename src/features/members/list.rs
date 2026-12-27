@@ -12,7 +12,7 @@ use super::rights::{self, Powers};
 use super::{Group, add, admin, own_place, restrict};
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout, skeleton_rows};
 use crate::components::widgets::{
-    IdAction, MenuEntry, add_context_menu, confirm, fill_menu, id_actions,
+    IdAction, MenuEntry, add_context_menu, confirm, fill_menu, id_actions, leave_search,
 };
 use crate::features::contacts;
 use crate::libs::tdlib::{TdError, call, client_id};
@@ -113,6 +113,7 @@ impl Component for MemberList {
                 set_margin_end: 12,
                 set_margin_bottom: 6,
                 set_visible: model.has_search,
+                connect_stop_search: leave_search,
                 connect_search_changed[sender] => move |entry| {
                     sender.input(MemberListMsg::Search(entry.text().trim().to_owned()));
                 },

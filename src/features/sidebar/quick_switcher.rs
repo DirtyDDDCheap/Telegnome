@@ -266,7 +266,11 @@ impl Switcher {
             let (recent, popular) = if bench::is_enabled() {
                 Default::default()
             } else {
-                (opened_last().await, written_most().await)
+                // One more: the open chat is among them.
+                (
+                    opened_last(RECENT_COUNT as i32 + 1).await,
+                    written_most().await,
+                )
             };
             if let Some(this) = this.upgrade().filter(|this| this.run.get() == run) {
                 this.show_suggestions(recent, popular);
@@ -350,9 +354,7 @@ fn chat_row(data: &ChatTileData) -> gtk::ListBoxRow {
     gtk::ListBoxRow::builder().child(&tile.root).build()
 }
 
-async fn opened_last() -> Vec<i64> {
-    // One more: the open chat is among them.
-    let limit = RECENT_COUNT as i32 + 1;
+pub async fn opened_last(limit: i32) -> Vec<i64> {
     ids(functions::get_recently_opened_chats(limit, tdlib::client_id()).await)
 }
 

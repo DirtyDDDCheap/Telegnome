@@ -7,6 +7,13 @@
   background-color: var(--hover);
 }
 
+/* The row the arrow keys are on while no chat is open. */
+.chat-list.highlighting > row:focus {
+  background-color: var(--hover);
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}
+
 /* Telegram's desktop apps mark the open chat with the accent. */
 .chat-list > row:selected,
 .chat-list > row:selected:hover,

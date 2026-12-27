@@ -113,7 +113,9 @@ impl MessageHistory {
         {
             row = captioned;
         }
+        // The server knows only the original's words.
         let quote = selection
+            .filter(|_| !row.is_translated())
             .zip(row.formatted.as_ref())
             .and_then(|(selection, text)| quote(text, &selection));
         text_selection::clear();

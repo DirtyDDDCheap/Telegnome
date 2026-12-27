@@ -22,7 +22,7 @@ use crate::components::badge::Badge;
 use crate::components::clipboard;
 use crate::components::composer::{EditTarget, ReplyTarget};
 use crate::components::custom_emoji::{self, Places};
-use crate::components::glide::Glide;
+use crate::components::glide::{Glide, Step};
 use crate::components::link_card::LinkCard;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::beside::{self, Press};
@@ -32,7 +32,7 @@ use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
 use crate::components::spoiler;
 use crate::components::transition::Transition;
-use crate::components::widgets::id_actions;
+use crate::components::widgets::{id_actions, plain_actions};
 use crate::features::bot::press::{self, Outcome, Pressed};
 use crate::features::bot::{self, inline_keyboard};
 use crate::features::chat::selection::Summary;
@@ -47,20 +47,22 @@ use crate::features::reactions::{self, Pick};
 use crate::features::readers;
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
-use crate::features::translate;
+use crate::features::translate::{self, bar};
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
-use crate::modules::message_body;
 use crate::modules::rich_text;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
+use attention::{Attention, Waiting};
 use cache::HistoryCache;
 use delete::DeleteChoice;
 use jump::Target;
 use menu::MESSAGE_ACTIONS;
 use thread::Thread;
+use translation::ChatTranslation;
 
+mod attention;
 mod cache;
 mod delete;
 mod edit;
@@ -73,6 +75,7 @@ mod schedule;
 mod source;
 mod swipe_reply;
 pub mod thread;
+mod translation;
 
 /// A chat TDLib answers from its database at once never flashes the placeholder bubbles.
 const SKELETON_DELAY: Duration = Duration::from_millis(300);
@@ -108,6 +111,10 @@ pub struct MessageHistory {
     is_at_bottom: bool,
     /// Messages that arrived while scrolled up.
     unseen_count: u32,
+    waiting: Waiting,
+    translation: ChatTranslation,
+    /// A look at the visible rows is due.
+    looks_soon: bool,
     /// Day of the topmost visible message, pinned over the list while scrolled.
     sticky_day: String,
     cache: HistoryCache<MessageRow>,
@@ -175,10 +182,19 @@ pub enum HistoryMsg {
     MessageStyleChanged,
     SkeletonDue(u64),
     ScrollToBottom,
+    /// To the oldest message that waits.
+    GoTo(Attention),
+    ReadAll(Attention),
+    /// At the visible rows, once they have their places.
+    Look,
+    Translation(bar::Action),
+    LanguagePicked,
     Reply(i64),
     ReplyElsewhere(i64),
     Edit(i64),
+    /// Or a step up when there is none to edit.
     EditLast,
+    Step(Step),
     /// Replies to the message next to `from`, or to the newest one.
     StepReply {
         from: Option<i64>,
@@ -307,6 +323,8 @@ pub enum HistoryOutput {
     Unpin(i64),
     PinChanged,
     PinnedDeleted(Vec<i64>),
+    /// `None` for a chat that needs no translation.
+    Translation(Option<bar::Offer>),
     /// `None` once selection mode ends.
     Selection(Option<Summary>),
 }
@@ -359,6 +377,17 @@ pub enum HistoryCmd {
     OpenMessage {
         chat_id: i64,
         target: Target,
+    },
+    Waiting {
+        chat_id: i64,
+        kind: Attention,
+        message_ids: Vec<i64>,
+    },
+    Translated {
+        /// Chat, message and language.
+        key: (i64, i64, String),
+        original: String,
+        result: Result<FormattedText, TdError>,
     },
     DeleteChoice(DeleteChoice),
     /// Scheduled messages of the chat got another time.
@@ -464,10 +493,42 @@ impl Component for MessageHistory {
             },
         },
 
-        add_overlay = &gtk::Overlay {
+        add_overlay = &gtk::Box {
+            set_orientation: gtk::Orientation::Vertical,
+            set_spacing: 4,
             set_halign: gtk::Align::End,
             set_valign: gtk::Align::End,
             set_margin_all: 16,
+
+        #[local_ref]
+        reactions_button -> gtk::Overlay {
+            #[watch]
+            set_visible: !model.waiting.of(Attention::Reaction).is_empty(),
+
+            add_overlay = &Badge {
+                set_halign: gtk::Align::Center,
+                set_valign: gtk::Align::Start,
+                set_can_target: false,
+                #[watch]
+                set_count: model.waiting.of(Attention::Reaction).len() as i32,
+            },
+        },
+
+        #[local_ref]
+        mentions_button -> gtk::Overlay {
+            #[watch]
+            set_visible: !model.waiting.of(Attention::Mention).is_empty(),
+
+            add_overlay = &Badge {
+                set_halign: gtk::Align::Center,
+                set_valign: gtk::Align::Start,
+                set_can_target: false,
+                #[watch]
+                set_count: model.waiting.of(Attention::Mention).len() as i32,
+            },
+        },
+
+        gtk::Overlay {
             #[watch]
             set_visible: !model.is_at_bottom || model.has_newer,
 
@@ -488,6 +549,7 @@ impl Component for MessageHistory {
                 #[watch]
                 set_count: model.unseen_count as i32,
             },
+        },
         },
         }
     }
@@ -520,6 +582,9 @@ impl Component for MessageHistory {
             has_newer: false,
             is_at_bottom: true,
             unseen_count: 0,
+            waiting: Waiting::default(),
+            translation: ChatTranslation::default(),
+            looks_soon: false,
             sticky_day: String::new(),
             cache: HistoryCache::default(),
             pending_delete: None,
@@ -549,6 +614,8 @@ impl Component for MessageHistory {
             .build();
         scroller.set_child(Some(&column));
         let transition = &model.transition;
+        let reactions_button = &attention::button(Attention::Reaction, &sender);
+        let mentions_button = &attention::button(Attention::Mention, &sender);
         let widgets = view_output!();
 
         let pick_sender = sender.clone();
@@ -583,6 +650,13 @@ impl Component for MessageHistory {
         });
         actions.add_action(&press);
         root.insert_action_group("msg", Some(&actions));
+        let attention_sender = sender.clone();
+        root.insert_action_group(
+            "attention",
+            Some(&plain_actions(attention::ACTIONS, move |msg| {
+                attention_sender.input(msg)
+            })),
+        );
         root.insert_action_group(
             "reaction",
             Some(&reactions::actions(move |pick| {
@@ -656,10 +730,21 @@ impl Component for MessageHistory {
             }
             HistoryMsg::OpenReply(message_id) => self.open_reply(message_id, &sender),
             HistoryMsg::ScrollToBottom => self.jump_to_latest(&sender),
+            HistoryMsg::GoTo(kind) => self.go_to(kind, &sender),
+            HistoryMsg::ReadAll(kind) => self.read_all(kind),
+            HistoryMsg::Look => {
+                self.looks_soon = false;
+                self.see_waiting();
+                self.find_language();
+                self.translate_visible(&sender);
+            }
+            HistoryMsg::Translation(action) => self.act_on_translation(action, root, &sender),
+            HistoryMsg::LanguagePicked => self.change_language(),
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
             HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
             HistoryMsg::EditLast => self.edit_last(&sender),
+            HistoryMsg::Step(step) => self.glide.step(step),
             HistoryMsg::StepReply { from, is_older } => self.step_reply(from, is_older, &sender),
             HistoryMsg::Forward(message_id) => {
                 self.pick_forward_target(self.album_ids(message_id), root, &sender)
@@ -799,6 +884,7 @@ impl Component for MessageHistory {
         }
 
         self.announce_selection(&sender);
+        self.announce_translation(&sender);
         self.update_view(widgets, sender);
     }
 
@@ -850,6 +936,20 @@ impl Component for MessageHistory {
                 self.open_message(chat_id, target, &sender)
             }
             HistoryCmd::ScheduleChanged(chat_id) => self.reload_schedule(chat_id, &sender),
+            HistoryCmd::Waiting {
+                chat_id,
+                kind,
+                message_ids,
+            } => {
+                if self.chat_id == Some(chat_id) {
+                    self.add_waiting(kind, message_ids, &sender);
+                }
+            }
+            HistoryCmd::Translated {
+                key,
+                original,
+                result,
+            } => self.take_translation(key, original, result, &sender),
             HistoryCmd::DeleteChoice(choice) => delete::present(root, choice, &sender),
             HistoryCmd::Edit { chat_id, target } => {
                 if self.chat_id == Some(chat_id) {
@@ -894,6 +994,8 @@ impl MessageHistory {
         self.chat_id = Some(chat_id);
         self.generation += 1;
         self.open_history(chat_id, sender);
+        self.load_waiting(sender);
+        self.begin_translation();
     }
 
     fn close(&mut self, sender: &ComponentSender<Self>) {
@@ -904,6 +1006,7 @@ impl MessageHistory {
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
+        self.waiting = Waiting::default();
         if self.thread.take().is_some() || std::mem::take(&mut self.is_schedule) {
             self.reset_history();
             return;
@@ -918,6 +1021,7 @@ impl MessageHistory {
                 .map(|row| MessageRow {
                     arrived: None,
                     highlight: Rc::default(),
+                    translation: Rc::default(),
                     ..row
                 })
                 .collect();
@@ -1366,7 +1470,7 @@ impl MessageHistory {
             return;
         };
 
-        clipboard::copy(&root.clipboard(), row.shown_formatted());
+        clipboard::copy(&root.clipboard(), row.drawn_formatted());
         let _ = sender.output(HistoryOutput::Toast(gettext("Message copied")));
     }
 

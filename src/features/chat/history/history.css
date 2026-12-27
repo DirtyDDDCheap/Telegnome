@@ -126,45 +126,49 @@ overlay.messages {
   --requests-inset: 56px;
 }
 
+.translate-shown {
+  --translate-inset: 56px;
+}
+
 .pinned-slot {
-  margin-top: calc(63px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(63px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .search-shown .pinned-slot {
-  margin-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 listview.messages {
-  padding-top: calc(63px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  padding-top: calc(63px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .sticky-day {
-  margin-top: calc(71px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(71px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .pinned-shown listview.messages {
-  padding-top: calc(119px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  padding-top: calc(119px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .pinned-shown .sticky-day {
-  margin-top: calc(127px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(127px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .search-shown listview.messages,
 listview.search-results {
-  padding-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  padding-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .search-shown .sticky-day {
-  margin-top: calc(126px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(126px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .search-shown.pinned-shown listview.messages {
-  padding-top: calc(174px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  padding-top: calc(174px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .search-shown.pinned-shown .sticky-day {
-  margin-top: calc(182px + var(--player-inset, 0px) + var(--requests-inset, 0px));
+  margin-top: calc(182px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px));
 }
 
 .history-scroller > undershoot.top,
