@@ -16,10 +16,15 @@ pub struct Summary {
     pub can_copy: bool,
 }
 
-pub fn menu_entry(message_id: i64) -> MenuEntry {
+/// `is_picture`: only this one of its album.
+pub fn menu_entry(message_id: i64, is_picture: bool) -> MenuEntry {
     MenuEntry {
         label: gettext("Select"),
-        action: "msg.select",
+        action: if is_picture {
+            "msg.select-picture"
+        } else {
+            "msg.select"
+        },
         target: Some(message_id),
     }
 }

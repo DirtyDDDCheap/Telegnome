@@ -24,7 +24,7 @@ use crate::components::link_card::LinkCard;
 use crate::components::links::{self, Person};
 use crate::components::message_bubble::beside::{self, Press};
 use crate::components::message_bubble::card::{self, Card};
-use crate::components::message_bubble::picking::{self, PICK_ACTION};
+use crate::components::message_bubble::picking::{self, PICK_ACTION, Spot};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
 use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
 use crate::components::transition::Transition;
@@ -67,7 +67,7 @@ const SKELETON_DELAY: Duration = Duration::from_millis(300);
 const GREETING: &str = "👋";
 
 struct PickDrag {
-    anchor: i64,
+    anchor: Spot,
     is_adding: bool,
     /// What was picked before.
     before: HashSet<i64>,
@@ -101,7 +101,7 @@ pub struct MessageHistory {
     /// Selection mode: the picked message ids. `None` outside selection mode.
     selection: Option<HashSet<i64>>,
     /// The message pressed last, from which Shift picks a range.
-    pick_anchor: Option<i64>,
+    pick_anchor: Option<Spot>,
     picking: Option<PickDrag>,
     /// The selection summary the page was last told about.
     announced_selection: Option<Summary>,
@@ -207,6 +207,8 @@ pub enum HistoryMsg {
     React(Pick),
     /// The message menu's Select: enters selection mode with the message picked.
     Select(i64),
+    /// The same on one picture of an album.
+    SelectPicture(i64),
     Press(Press),
     CancelSelection,
     ForwardSelected,
@@ -652,7 +654,14 @@ impl Component for MessageHistory {
             HistoryMsg::Retry(message_id) => self.retry(message_id, &sender),
             HistoryMsg::SendGreeting => self.send_greeting(&sender),
             HistoryMsg::React(pick) => self.react(pick, &sender),
-            HistoryMsg::Select(message_id) => self.select(message_id),
+            HistoryMsg::Select(message_id) => self.select(Spot {
+                message_id,
+                is_picture: false,
+            }),
+            HistoryMsg::SelectPicture(message_id) => self.select(Spot {
+                message_id,
+                is_picture: true,
+            }),
             HistoryMsg::Press(press) => self.press(press),
             HistoryMsg::CancelSelection => self.end_selection(),
             HistoryMsg::ForwardSelected => {
@@ -1071,10 +1080,10 @@ impl MessageHistory {
         });
     }
 
-    fn select(&mut self, message_id: i64) {
-        let ids = self.album_ids(message_id);
+    fn select(&mut self, spot: Spot) {
+        let ids = self.ids_between(spot, spot);
         self.selection.get_or_insert_default().extend(ids);
-        self.pick_anchor = Some(message_id);
+        self.pick_anchor = Some(spot);
         self.show_picked();
     }
 
@@ -1082,21 +1091,22 @@ impl MessageHistory {
     /// way back they become what they were.
     fn press(&mut self, press: Press) {
         let to = match press {
-            Press::Start {
-                message_id,
-                is_range,
-            } => {
+            Press::Start { spot, is_range } => {
                 let before = self.selection.clone().unwrap_or_default();
+                let is_picked = self
+                    .ids_between(spot, spot)
+                    .iter()
+                    .all(|id| before.contains(id));
                 let anchor = self.pick_anchor.filter(|_| is_range);
                 self.picking = Some(PickDrag {
-                    anchor: anchor.unwrap_or(message_id),
-                    is_adding: anchor.is_some() || !before.contains(&message_id),
+                    anchor: anchor.unwrap_or(spot),
+                    is_adding: anchor.is_some() || !is_picked,
                     before,
                 });
-                self.pick_anchor = Some(message_id);
-                message_id
+                self.pick_anchor = Some(spot);
+                spot
             }
-            Press::To(message_id) => message_id,
+            Press::To(spot) => spot,
             Press::End => {
                 self.picking = None;
                 if self.selection.as_ref().is_some_and(HashSet::is_empty) {
@@ -1109,6 +1119,15 @@ impl MessageHistory {
             return;
         };
 
+        // Between two pictures of an album, not the whole album.
+        if drag.anchor.is_picture
+            && !to.is_picture
+            && self
+                .album_ids(to.message_id)
+                .contains(&drag.anchor.message_id)
+        {
+            return;
+        }
         let passed = self.ids_between(drag.anchor, to);
         let mut picked = drag.before.clone();
         if drag.is_adding {
@@ -1120,9 +1139,17 @@ impl MessageHistory {
         self.show_picked();
     }
 
-    /// Both messages and all between them, with the whole albums at the ends.
-    fn ids_between(&self, one: i64, other: i64) -> Vec<i64> {
-        let run = |id| Some(self.album_run(self.messages.find(|row| row.id == id)?));
+    /// Both messages and all between them, with the whole albums at the ends unless a single
+    /// picture is meant.
+    fn ids_between(&self, one: Spot, other: Spot) -> Vec<i64> {
+        let run = |spot: Spot| {
+            let position = self.messages.find(|row| row.id == spot.message_id)?;
+            Some(if spot.is_picture {
+                position..position + 1
+            } else {
+                self.album_run(position)
+            })
+        };
         let (Some(one), Some(other)) = (run(one), run(other)) else {
             return Vec::new();
         };

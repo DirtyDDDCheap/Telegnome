@@ -14,6 +14,23 @@
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
+/* On a picture of an album: white, whatever the picture is. */
+.messages .album-tile .selection-check {
+  margin: 6px;
+  border-color: white;
+  background-color: rgb(0 0 0 / 30%);
+  opacity: 0;
+  transition: opacity 200ms ease-out, background-color 150ms ease-out;
+}
+
+.messages .album-tile .selection-check.shown {
+  opacity: 1;
+}
+
+.messages .album-tile .selection-check.picked {
+  background-color: var(--accent-bg);
+}
+
 .messages .selection-check.picked {
   border-color: var(--accent-bg);
   background-color: var(--accent-bg);

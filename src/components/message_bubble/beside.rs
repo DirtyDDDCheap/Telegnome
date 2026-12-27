@@ -9,7 +9,8 @@ use relm4::gtk;
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib, graphene};
 
-use super::{id_and_day, picking};
+use super::picking::{self, Spot};
+use super::{album, id_and_day};
 
 /// The actions of a message's row. The menu's takes the click's place in the row.
 pub const REPLY: &str = "row.reply";
@@ -26,13 +27,13 @@ const SCROLL_SPEED: f64 = 0.2;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Press {
-    /// Pressed on this message; with Shift all from the last one pressed.
+    /// Pressed here; with Shift all from the last one pressed.
     Start {
-        message_id: i64,
+        spot: Spot,
         is_range: bool,
     },
-    /// Dragged to this one.
-    To(i64),
+    /// Dragged to here.
+    To(Spot),
     End,
 }
 
@@ -86,9 +87,9 @@ struct Picking {
     on_pick: Box<dyn Fn(Press)>,
     is_active: Cell<bool>,
     /// Pressed beside a message: picks once dragged on.
-    waiting: Cell<Option<i64>>,
-    /// The message the drag is on.
-    last: Cell<Option<i64>>,
+    waiting: Cell<Option<Spot>>,
+    /// Where the drag is.
+    last: Cell<Option<Spot>>,
     pointer: Cell<(f64, f64)>,
     scrolling: RefCell<Option<gtk::TickCallbackId>>,
 }
@@ -124,21 +125,35 @@ fn install_picking(
 }
 
 impl Picking {
-    fn message_at(&self, x: f64, y: f64) -> Option<i64> {
+    fn message_at(&self, x: f64, y: f64) -> Option<Spot> {
         let (area, list) = (self.area.upgrade()?, self.list.upgrade()?);
         let y = y.clamp(0.0, f64::from(area.height()) - 1.0);
         let (row, _) = row_at(&list, area.upcast_ref(), x, y)?;
-        id_and_day(&row).map(|(id, _)| id)
+        id_and_day(&row).map(|(message_id, _)| Spot {
+            message_id,
+            is_picture: false,
+        })
     }
 
-    fn start(&self, gesture: &gtk::GestureDrag, message_id: i64, is_range: bool) {
+    /// In selection mode the pictures of an album are picked one by one.
+    fn spot_at(&self, x: f64, y: f64) -> Option<Spot> {
+        let area = self.area.upgrade()?;
+        let picked = area.pick(x, y, gtk::PickFlags::DEFAULT);
+        std::iter::successors(picked, |widget| widget.parent())
+            .take_while(|widget| widget != area.upcast_ref::<gtk::Widget>())
+            .find_map(|widget| album::tile_message(&widget))
+            .map(|message_id| Spot {
+                message_id,
+                is_picture: true,
+            })
+            .or_else(|| self.message_at(x, y))
+    }
+
+    fn start(&self, gesture: &gtk::GestureDrag, spot: Spot, is_range: bool) {
         gesture.set_state(gtk::EventSequenceState::Claimed);
         self.is_active.set(true);
-        self.last.set(Some(message_id));
-        (self.on_pick)(Press::Start {
-            message_id,
-            is_range,
-        });
+        self.last.set(Some(spot));
+        (self.on_pick)(Press::Start { spot, is_range });
     }
 
     fn press(&self, gesture: &gtk::GestureDrag, x: f64, y: f64) {
@@ -150,7 +165,12 @@ impl Picking {
         if is_on(area, x, y, |widget| widget.is::<gtk::Scrollbar>()) {
             return;
         }
-        let Some(message_id) = self.message_at(x, y) else {
+        let spot = if picking::is_on() {
+            self.spot_at(x, y)
+        } else {
+            self.message_at(x, y)
+        };
+        let Some(spot) = spot else {
             return;
         };
 
@@ -158,9 +178,9 @@ impl Picking {
         if picking::is_on() || is_on(area, x, y, |widget| widget.has_css_class(TIME_CLASS)) {
             let state = gesture.current_event_state();
             let is_range = state.contains(gdk::ModifierType::SHIFT_MASK);
-            self.start(gesture, message_id, is_range);
+            self.start(gesture, spot, is_range);
         } else if !is_touch(gesture) && !is_on(area, x, y, is_part_of_message) {
-            self.waiting.set(Some(message_id));
+            self.waiting.set(Some(spot));
         }
     }
 
@@ -169,8 +189,8 @@ impl Picking {
             return;
         };
         self.pointer.set((x + dx, y + dy));
-        if let Some(message_id) = self.waiting.take() {
-            self.start(gesture, message_id, false);
+        if let Some(spot) = self.waiting.take() {
+            self.start(gesture, spot, false);
         }
         if self.is_active.get() {
             self.follow();
@@ -180,12 +200,9 @@ impl Picking {
 
     fn follow(&self) {
         let (x, y) = self.pointer.get();
-        let message_id = self.message_at(x, y);
-        if message_id.is_some() && self.last.replace(message_id) != message_id {
-            message_id
-                .map(Press::To)
-                .into_iter()
-                .for_each(&self.on_pick);
+        let spot = self.spot_at(x, y);
+        if spot.is_some() && self.last.replace(spot) != spot {
+            spot.map(Press::To).into_iter().for_each(&self.on_pick);
         }
     }
 

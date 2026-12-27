@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use gettextrs::gettext;
 use relm4::gtk::glib;
 use tdlib_rs::enums::{CallDiscardReason, MessageContent, MessageSender, MessageSendingState};
-use tdlib_rs::types::{Chat, FormattedText, Message, MessageCall};
+use tdlib_rs::types::{Audio, Chat, FormattedText, Message, MessageCall};
 
 use crate::modules::{rich_message, rich_text};
 
@@ -56,15 +56,18 @@ impl<'a> MessageBody<'a> {
             }
             MessageContent::MessagePhoto(m) => media(gettext("Photo"), &m.caption),
             MessageContent::MessageVideo(m) => media(gettext("Video"), &m.caption),
-            MessageContent::MessageDocument(m) => media(gettext("File"), &m.caption),
+            MessageContent::MessageDocument(m) => {
+                let name = Some(m.document.file_name.clone()).filter(|name| !name.is_empty());
+                media(name.unwrap_or_else(|| gettext("File")), &m.caption)
+            }
             MessageContent::MessageAnimation(m) => media(gettext("GIF"), &m.caption),
-            MessageContent::MessageAudio(m) => media(gettext("Audio"), &m.caption),
+            MessageContent::MessageAudio(m) => media(song_name(&m.audio), &m.caption),
             MessageContent::MessageVoiceNote(m) => media(gettext("Voice message"), &m.caption),
             other => MessageBody::Service(service_text(other)),
         }
     }
 
-    /// One line: the text, the media kind with its caption, or the service text.
+    /// One line: the text, the media kind or name with its caption, or the service text.
     pub fn summary(&self) -> String {
         match self {
             MessageBody::Text(text) => text.text.clone(),
@@ -105,6 +108,16 @@ impl<'a> MessageBody<'a> {
             MessageBody::Media { caption, .. } => Some(caption),
             _ => None,
         }
+    }
+}
+
+/// "Artist – Title", or the file's name.
+pub fn song_name(audio: &Audio) -> String {
+    match (audio.performer.is_empty(), audio.title.is_empty()) {
+        (_, true) if audio.file_name.is_empty() => gettext("Audio"),
+        (_, true) => audio.file_name.clone(),
+        (true, false) => audio.title.clone(),
+        (false, false) => format!("{} – {}", audio.performer, audio.title),
     }
 }
 
@@ -225,5 +238,47 @@ pub fn sender_key(sender: &MessageSender) -> i64 {
     match sender {
         MessageSender::User(s) => s.user_id,
         MessageSender::Chat(s) => s.chat_id,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tdlib_rs::types::{Document, File, MessageAudio, MessageDocument};
+
+    fn song(performer: &str, title: &str) -> String {
+        message_text(&MessageContent::MessageAudio(MessageAudio {
+            audio: Audio {
+                duration: 0,
+                title: title.into(),
+                performer: performer.into(),
+                file_name: "a.mp3".into(),
+                mime_type: String::new(),
+                album_cover_minithumbnail: None,
+                album_cover_thumbnail: None,
+                external_album_covers: Vec::new(),
+                audio: File::default(),
+            },
+            caption: plain(String::new()),
+        }))
+    }
+
+    #[test]
+    fn songs_and_files_go_by_their_names() {
+        assert_eq!(song("Band", "Song"), "Band – Song");
+        assert_eq!(song("", "Song"), "Song");
+        assert_eq!(song("Band", ""), "a.mp3");
+
+        let file = message_text(&MessageContent::MessageDocument(MessageDocument {
+            document: Document {
+                file_name: "report.pdf".into(),
+                mime_type: String::new(),
+                minithumbnail: None,
+                thumbnail: None,
+                document: File::default(),
+            },
+            caption: plain(String::new()),
+        }));
+        assert_eq!(file, "report.pdf");
     }
 }

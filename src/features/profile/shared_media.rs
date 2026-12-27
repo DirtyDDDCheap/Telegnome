@@ -11,9 +11,10 @@ use tdlib_rs::enums::{FoundChatMessages, MessageContent, SearchMessagesFilter};
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
+use crate::components::cover::Cover;
 use crate::components::links;
 use crate::features::media::downloads::{self, Watch};
-use crate::features::media::{self as media, Media, viewer};
+use crate::features::media::{self as media, Media, MediaKind, viewer};
 use crate::features::player::Origin;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
@@ -23,6 +24,7 @@ use crate::modules::message_body::{self, MessageBody};
 const PAGE_SIZE: i32 = 50;
 const GRID_COLUMNS: u32 = 3;
 const THUMB: i32 = 112;
+const COVER: i32 = 40;
 /// The tabs and two rows of pictures.
 const MIN_HEIGHT: i32 = 300;
 /// How far a wheel click moves the page.
@@ -518,6 +520,7 @@ impl SharedRow {
 
 pub struct SharedRowWidgets {
     icon: gtk::Image,
+    cover: Cover,
     title: gtk::Label,
     detail: gtk::Label,
 }
@@ -527,6 +530,8 @@ impl RelmListItem for SharedRow {
     type Widgets = SharedRowWidgets;
 
     fn setup(_item: &gtk::ListItem) -> (gtk::Box, SharedRowWidgets) {
+        let cover = Cover::new(COVER);
+        let cover_root = &cover.root;
         relm4::view! {
             root = gtk::Box {
                 set_spacing: 12,
@@ -537,6 +542,8 @@ impl RelmListItem for SharedRow {
                     set_pixel_size: 24,
                     set_valign: gtk::Align::Center,
                 },
+
+                append: cover_root,
 
                 gtk::Box {
                     set_orientation: gtk::Orientation::Vertical,
@@ -564,6 +571,7 @@ impl RelmListItem for SharedRow {
             root,
             SharedRowWidgets {
                 icon,
+                cover,
                 title,
                 detail,
             },
@@ -571,7 +579,17 @@ impl RelmListItem for SharedRow {
     }
 
     fn bind(&mut self, widgets: &mut SharedRowWidgets, _root: &mut gtk::Box) {
+        let song = self
+            .media
+            .as_ref()
+            .filter(|media| media.kind == MediaKind::Audio);
+        let image = song.and_then(|song| song.image.as_ref());
         widgets.icon.set_icon_name(Some(self.icon));
+        widgets.icon.set_visible(song.is_none());
+        widgets.cover.root.set_visible(song.is_some());
+        widgets.cover.show(image);
+        // The place of a song without a cover, so all titles begin on one line.
+        widgets.cover.set_icon(image.is_none().then_some(self.icon));
         widgets.title.set_label(&self.title);
         widgets.detail.set_label(&self.detail);
     }

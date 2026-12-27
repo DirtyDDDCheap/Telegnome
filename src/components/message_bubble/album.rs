@@ -10,6 +10,7 @@ use tdlib_rs::types::FormattedText;
 
 use super::MessageRow;
 use super::bubble_media::MediaContent;
+use super::picking;
 use super::stats::SharedStats;
 use crate::features::media::{Media, MediaKind};
 
@@ -31,6 +32,16 @@ pub struct Album {
     /// Of the message that carries the album's comments, or else the first.
     pub stats_id: i64,
     pub stats: SharedStats,
+}
+
+/// One picture of an album, in whose place a press picks only that one.
+const TILE_CLASS: &str = "album-tile";
+
+/// The message whose picture `widget` is, if it is one of an album.
+pub fn tile_message(widget: &gtk::Widget) -> Option<i64> {
+    widget
+        .has_css_class(TILE_CLASS)
+        .then(|| widget.widget_name().parse().ok())?
 }
 
 /// Whether both belong to one album that is drawn as a grid. Albums of files stay separate cards.
@@ -131,11 +142,44 @@ fn layout(sizes: &[(i32, i32)]) -> Vec<Vec<(i32, i32)>> {
         .collect()
 }
 
+#[derive(Clone)]
+struct Tile {
+    content: MediaContent,
+    check: gtk::Image,
+}
+
+impl Tile {
+    fn new() -> Self {
+        let content = MediaContent::new();
+        let check = gtk::Image::builder()
+            .icon_name("ggram-check-symbolic")
+            .pixel_size(14)
+            .css_classes(["selection-check"])
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
+            .can_target(false)
+            .build();
+        content.picture_box.add_overlay(&check);
+        Self { content, check }
+    }
+
+    fn show_pick(&self) {
+        let is_picked = picking::is_picked(self.content.message_id.get());
+        for (class, is_set) in [("shown", picking::is_on()), ("picked", is_picked)] {
+            if is_set {
+                self.check.add_css_class(class);
+            } else {
+                self.check.remove_css_class(class);
+            }
+        }
+    }
+}
+
 /// The grid's widgets. The tiles are reused by the messages that this row shows later.
 #[derive(Clone)]
 pub struct AlbumContent {
     pub root: gtk::Box,
-    tiles: Rc<RefCell<Vec<MediaContent>>>,
+    tiles: Rc<RefCell<Vec<Tile>>>,
 }
 
 impl AlbumContent {
@@ -165,7 +209,7 @@ impl AlbumContent {
 
         let mut tiles = self.tiles.borrow_mut();
         while tiles.len() < album.items.len() {
-            tiles.push(MediaContent::new());
+            tiles.push(Tile::new());
         }
         let sizes: Vec<(i32, i32)> = album.items.iter().map(|(_, media)| media.size).collect();
         let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
@@ -178,9 +222,13 @@ impl AlbumContent {
                     ..media.clone()
                 };
                 let is_last = index + 1 == album.items.len();
-                tile.bind(*id, Some(&media), is_last && has_stamp, date);
-                tile.picture_box.set_hexpand(true);
-                row.append(&tile.picture_box);
+                let content = &tile.content;
+                content.bind(*id, Some(&media), is_last && has_stamp, date);
+                content.picture_box.set_hexpand(true);
+                content.picture_box.add_css_class(TILE_CLASS);
+                content.picture_box.set_widget_name(&id.to_string());
+                tile.show_pick();
+                row.append(&content.picture_box);
             }
             self.root.append(&row);
         }
@@ -192,26 +240,32 @@ impl AlbumContent {
         self.tiles
             .borrow()
             .iter()
+            .map(|tile| &tile.content)
             .find(|tile| widget.is_ancestor(&tile.picture_box) || widget == &tile.picture_box)
             .map(|tile| tile.message_id.get())
     }
 
     pub fn set_views(&self, count: i32) {
         for tile in self.tiles.borrow().iter() {
-            tile.stamp.set_views(count);
+            tile.content.stamp.set_views(count);
         }
+    }
+
+    /// Shows which pictures are picked now.
+    pub fn show_picks(&self) {
+        self.tiles.borrow().iter().for_each(Tile::show_pick);
     }
 
     /// Lights up the picture of one message, or none.
     pub fn light_up(&self, message_id: Option<i64>) {
-        for tile in self.tiles.borrow().iter() {
+        for Tile { content: tile, .. } in self.tiles.borrow().iter() {
             let is_lit = message_id == Some(tile.message_id.get());
             super::set_lit(&tile.picture_box, is_lit);
         }
     }
 
     pub fn unbind(&self) {
-        for tile in self.tiles.borrow().iter() {
+        for Tile { content: tile, .. } in self.tiles.borrow().iter() {
             tile.unbind();
             if let Some(row) = tile.picture_box.parent().and_downcast::<gtk::Box>() {
                 row.remove(&tile.picture_box);

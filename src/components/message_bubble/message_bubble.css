@@ -188,6 +188,25 @@ window.dark .bubble.outgoing .waveform {
   padding: 0;
 }
 
+.card-button .cover,
+.card-button .cover .reply-thumbnail {
+  border-radius: 999px;
+}
+
+.cover,
+.cover .reply-thumbnail {
+  border-radius: 6px;
+}
+
+.cover.with-picture > image {
+  color: white;
+  background-color: rgb(0 0 0 / 35%);
+}
+
+.card-button:hover .cover.with-picture > image {
+  background-color: rgb(0 0 0 / 45%);
+}
+
 /* An album's corners are the grid's; its tiles are square. */
 .album {
   border-radius: 10px;

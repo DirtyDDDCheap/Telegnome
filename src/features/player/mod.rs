@@ -57,7 +57,7 @@ impl Track {
             artist: media.artist.clone(),
             seconds: media.duration,
             is_music: media.kind == MediaKind::Audio,
-            cover: None,
+            cover: media.image.clone(),
         }
     }
 
@@ -76,10 +76,6 @@ impl Track {
                 Self {
                     title: title.unwrap_or_else(|| gettext("Untitled")),
                     artist: audio.performer.clone(),
-                    cover: audio
-                        .album_cover_thumbnail
-                        .as_ref()
-                        .map(|cover| cover.file.clone()),
                     ..Self::of_media(&media::audio_media(audio))
                 }
             }

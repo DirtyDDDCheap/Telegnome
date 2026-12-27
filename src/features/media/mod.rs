@@ -62,7 +62,7 @@ pub struct Media {
     pub size: (i32, i32),
     /// The file the user opens: the biggest photo, the video, the document.
     pub file: File,
-    /// The file the picture shows: a photo size, a video thumbnail, a sticker.
+    /// The file the picture shows: a photo size, a video thumbnail, a sticker, an album cover.
     pub image: Option<File>,
     /// Decoded minithumbnail (a tiny JPEG), the placeholder until `image` is local.
     pub mini: Option<Vec<u8>>,
@@ -81,10 +81,18 @@ pub struct Media {
 impl Media {
     /// The picture for a small preview of the message.
     pub fn into_preview(self) -> Option<File> {
-        self.image
-            .filter(|_| self.kind.is_visual() && self.kind != MediaKind::Sticker)
+        let has_preview = match self.kind {
+            MediaKind::Sticker => false,
+            // The album cover.
+            MediaKind::Audio => true,
+            kind => kind.is_visual(),
+        };
+        self.image.filter(|_| has_preview)
     }
 }
+
+/// Sharp on a song's button on a screen with twice the pixels.
+const COVER_WIDTH: i32 = 96;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaState {
@@ -179,15 +187,11 @@ pub fn document_media(document: &Document) -> Media {
 }
 
 pub fn audio_media(audio: &Audio) -> Media {
-    let title = match (audio.performer.is_empty(), audio.title.is_empty()) {
-        (_, true) => audio.file_name.clone(),
-        (true, false) => audio.title.clone(),
-        (false, false) => format!("{} – {}", audio.performer, audio.title),
-    };
     Media {
         duration: audio.duration,
-        title,
+        title: message_body::song_name(audio),
         artist: audio.performer.clone(),
+        image: album_cover(audio),
         detail: format!(
             "{}, {}",
             format_duration(audio.duration),
@@ -195,6 +199,22 @@ pub fn audio_media(audio: &Audio) -> Media {
         ),
         ..base(MediaKind::Audio, (0, 0), &audio.audio)
     }
+}
+
+/// The cover the sender's app added, else the one Telegram knows for the song.
+fn album_cover(audio: &Audio) -> Option<File> {
+    let known = &audio.external_album_covers;
+    audio
+        .album_cover_thumbnail
+        .as_ref()
+        .or_else(|| {
+            known
+                .iter()
+                .filter(|cover| cover.width >= COVER_WIDTH)
+                .min_by_key(|cover| cover.width)
+        })
+        .or_else(|| known.iter().max_by_key(|cover| cover.width))
+        .map(|cover| cover.file.clone())
 }
 
 pub fn voice_media(note: &VoiceNote) -> Media {

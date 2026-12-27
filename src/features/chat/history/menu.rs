@@ -13,6 +13,8 @@ use crate::features::media::MediaKind;
 /// The message a menu opened on.
 pub struct Clicked {
     pub row: MessageRow,
+    /// On one picture of an album: the row is that one's.
+    pub is_picture: bool,
     /// A part of its text is selected.
     pub has_selection: bool,
 }
@@ -49,7 +51,11 @@ fn item(label: String, action: &'static str, row: &MessageRow) -> Option<MenuEnt
     })
 }
 
-fn reply(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+fn reply(
+    Clicked {
+        row, has_selection, ..
+    }: &Clicked,
+) -> Option<MenuEntry> {
     let label = if *has_selection {
         gettext("Quote and Reply")
     } else {
@@ -58,7 +64,11 @@ fn reply(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
     item(label, "msg.reply", row).filter(|_| row.can_reply)
 }
 
-fn reply_elsewhere(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+fn reply_elsewhere(
+    Clicked {
+        row, has_selection, ..
+    }: &Clicked,
+) -> Option<MenuEntry> {
     let label = if *has_selection {
         gettext("Quote in Another Chat")
     } else {
@@ -81,7 +91,11 @@ fn retract_vote(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Retract Vote"), "msg.retract-vote", row).filter(|_| has_vote)
 }
 
-fn copy(Clicked { row, has_selection }: &Clicked) -> Option<MenuEntry> {
+fn copy(
+    Clicked {
+        row, has_selection, ..
+    }: &Clicked,
+) -> Option<MenuEntry> {
     let label = if *has_selection {
         gettext("Copy Selected Text")
     } else {
@@ -114,8 +128,8 @@ fn pin(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     pinned::menu_entry(row.id, row.is_pinned, row.can_pin)
 }
 
-fn select(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
-    Some(selection::menu_entry(row.id))
+fn select(clicked: &Clicked) -> Option<MenuEntry> {
+    Some(selection::menu_entry(clicked.row.id, clicked.is_picture))
 }
 
 fn delete(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
@@ -229,5 +243,9 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "select",
         msg: HistoryMsg::Select,
+    },
+    IdAction {
+        name: "select-picture",
+        msg: HistoryMsg::SelectPicture,
     },
 ];

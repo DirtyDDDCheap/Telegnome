@@ -5,12 +5,14 @@ use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 
 use super::{Change, Status, playlist};
+use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::icon_button;
 use crate::libs::format::format_duration;
 
 /// The speed and the volume need this much room besides the name.
 const WIDE: f64 = 480.0;
 const HEIGHT: i32 = 48;
+const COVER: i32 = 36;
 
 /// A new bar; it shows itself while there is a sound.
 pub fn bar() -> gtk::Widget {
@@ -32,8 +34,12 @@ pub fn bar() -> gtk::Widget {
         .build();
     names.append(&title);
     names.append(&artist);
+    let cover = Thumbnail::sized(COVER);
+    let song = gtk::Box::builder().spacing(8).build();
+    song.append(&cover.root);
+    song.append(&names);
     let track = gtk::Button::builder()
-        .child(&names)
+        .child(&song)
         .hexpand(true)
         .action_name("win.show-playing")
         .tooltip_text(gettext("Show in Chat"))
@@ -96,6 +102,7 @@ pub fn bar() -> gtk::Widget {
                 root.set_visible(false);
                 return;
             };
+            cover.show(playing.cover.as_ref());
             title.set_label(&playing.title);
             title.set_visible(!playing.title.is_empty());
             artist.set_label(&playing.artist);

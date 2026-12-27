@@ -905,6 +905,13 @@ impl RelmListItem for MessageRow {
                 }
             }
         };
+        let show_picks = {
+            let (mark, album) = (mark.clone(), album.clone());
+            move || {
+                mark.update();
+                album.show_picks();
+            }
+        };
         add_row_actions(
             &root,
             &bubble,
@@ -912,7 +919,7 @@ impl RelmListItem for MessageRow {
             open_menu,
             show_light,
             show_stats,
-            mark.clone(),
+            show_picks,
         );
         (
             root,
@@ -981,7 +988,11 @@ impl RelmListItem for MessageRow {
         widgets.bubble_overlay.set_halign(own_align);
         widgets.message_id.set(self.id);
         self.place_row(widgets, start, end);
-        widgets.mark.bind(self.id, end);
+        let message_ids = match &self.album {
+            Some(album) => album.items.iter().map(|(id, _)| *id).collect(),
+            None => vec![self.id],
+        };
+        widgets.mark.bind(message_ids, end);
         let gap = match (self.starts_group, is_list) {
             (true, false) => GROUP_MARGIN,
             (true, true) => 12,
@@ -1110,6 +1121,7 @@ impl RelmListItem for MessageRow {
             || self.reply.is_some()
             || self.link.is_some()
             || self.is_captioned_media()
+            || !has_text
             || has_comments;
         widgets.date.root.set_hexpand(is_at_end && !is_list);
         widgets
@@ -1161,7 +1173,11 @@ fn clicked(mut row: MessageRow, picture: Option<i64>) -> Clicked {
     }
     let has_selection =
         text_selection::current().is_some_and(|selection| selection.message_id == row.id);
-    Clicked { row, has_selection }
+    Clicked {
+        row,
+        is_picture: picture.is_some(),
+        has_selection,
+    }
 }
 
 fn add_click(widget: &gtk::Widget, message_id: Rc<Cell<i64>>, action: &'static str) {
@@ -1185,12 +1201,11 @@ fn add_row_actions(
     open_menu: impl Fn(f64, f64) + 'static,
     show_light: impl Fn() + 'static,
     show_stats: impl Fn() + 'static,
-    mark: PickMark,
+    show_picks: impl Fn() + 'static,
 ) {
     let name = PICK_ACTION.trim_start_matches("row.");
     let pick = gio::SimpleAction::new(name, None);
-    let picked_id = message_id.clone();
-    pick.connect_activate(move |_, _| mark.update(picked_id.get()));
+    pick.connect_activate(move |_, _| show_picks());
 
     let reply = gio::SimpleAction::new("reply", None);
     let weak = root.downgrade();

@@ -22,6 +22,13 @@ thread_local! {
     static PICKED: RefCell<Option<HashSet<i64>>> = const { RefCell::new(None) };
 }
 
+/// What a press picks: a message, with its whole album, or one picture of the album.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub message_id: i64,
+    pub is_picture: bool,
+}
+
 pub fn set(picked: Option<HashSet<i64>>) {
     PICKED.set(picked);
 }
@@ -30,7 +37,7 @@ pub fn is_on() -> bool {
     PICKED.with_borrow(Option::is_some)
 }
 
-fn is_picked(message_id: i64) -> bool {
+pub fn is_picked(message_id: i64) -> bool {
     PICKED.with_borrow(|picked| picked.as_ref().is_some_and(|ids| ids.contains(&message_id)))
 }
 
@@ -40,6 +47,8 @@ pub struct PickMark {
     line: gtk::Overlay,
     row: gtk::Box,
     check: gtk::Image,
+    /// The row's message, or all of its album.
+    message_ids: Rc<RefCell<Vec<i64>>>,
     /// The row's end margin outside selection mode.
     margin: Rc<Cell<i32>>,
     /// A message with enough free space beside it stays where it is.
@@ -65,6 +74,7 @@ impl PickMark {
             line: line.clone(),
             row: row.clone(),
             check,
+            message_ids: Rc::default(),
             margin: Rc::default(),
             has_space: Rc::default(),
             shown: Rc::default(),
@@ -72,19 +82,20 @@ impl PickMark {
         }
     }
 
-    pub fn bind(&self, message_id: i64, margin: i32) {
+    pub fn bind(&self, message_ids: Vec<i64>, margin: i32) {
+        self.message_ids.replace(message_ids);
         self.margin.set(margin);
         self.has_space.set(margin >= SPACE);
         self.slide.take();
-        self.mark(message_id);
+        self.mark();
         // Not in general: a sent message springs in by its margin.
         if is_on() || self.shown.get() > 0.0 {
             self.show(f64::from(u8::from(is_on())));
         }
     }
 
-    pub fn update(&self, message_id: i64) {
-        self.mark(message_id);
+    pub fn update(&self) {
+        self.mark();
         let target = f64::from(u8::from(is_on()));
         if self.shown.get() == target {
             return;
@@ -119,8 +130,8 @@ impl PickMark {
         }
     }
 
-    fn mark(&self, message_id: i64) {
-        let is_picked = is_picked(message_id);
+    fn mark(&self) {
+        let is_picked = self.message_ids.borrow().iter().all(|id| is_picked(*id));
         for widget in [
             self.line.upcast_ref::<gtk::Widget>(),
             self.check.upcast_ref(),

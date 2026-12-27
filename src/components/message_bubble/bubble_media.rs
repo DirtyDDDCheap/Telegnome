@@ -6,6 +6,7 @@ use relm4::gtk::{gdk, prelude::*};
 use tdlib_rs::types::File;
 
 use super::stats::Meta;
+use crate::components::cover::Cover;
 use crate::components::media_drag;
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
@@ -27,6 +28,8 @@ pub struct MediaContent {
     progress: gtk::ProgressBar,
     pub card: gtk::Box,
     card_button: gtk::Button,
+    /// The button's icon, over the album cover of a song.
+    cover: Cover,
     card_title: gtk::Label,
     card_detail: gtk::Label,
     waveform: gtk::DrawingArea,
@@ -45,6 +48,7 @@ impl MediaContent {
         let stamp = Meta::new(&["osd", "media-chip", "numeric"]);
         stamp.root.set_can_target(false);
         let stamp_root = &stamp.root;
+        let cover = Cover::new(CARD_BUTTON);
         relm4::view! {
             #[name = "picture_box"]
             gtk::Overlay {
@@ -97,6 +101,7 @@ impl MediaContent {
                     add_css_class: "suggested-action",
                     add_css_class: "card-button",
                     set_valign: gtk::Align::Center,
+                    set_child: Some(&cover.root),
                 },
 
                 gtk::Box {
@@ -143,6 +148,7 @@ impl MediaContent {
             progress,
             card,
             card_button,
+            cover,
             card_title,
             card_detail,
             waveform,
@@ -188,6 +194,7 @@ impl MediaContent {
             self.stamp.set_date(date);
         } else {
             self.card.set_visible(true);
+            self.bind_cover(media.image.as_ref());
             self.card_title.set_label(&media.title);
             let is_voice = media.kind == MediaKind::VoiceNote;
             self.card_title.set_visible(!is_voice);
@@ -209,6 +216,19 @@ impl MediaContent {
             downloads::download(&media.file);
         }
         has_stamp
+    }
+
+    fn bind_cover(&self, image: Option<&File>) {
+        self.cover.show(image);
+        // Else the accent colour shines through at the round edge.
+        if let Some(image) = image {
+            self.card_button.remove_css_class("suggested-action");
+            // A row scrolled past cancels its pending download.
+            let watch = downloads::watch(image, |_| {});
+            self.watch.borrow_mut().push(watch);
+        } else {
+            self.card_button.add_css_class("suggested-action");
+        }
     }
 
     /// The picture's size is final here, before any download: the placeholder paintable
@@ -287,6 +307,7 @@ impl MediaContent {
 /// Narrow enough for a voice card to fit the chat pane at its smallest width.
 const WAVEFORM_WIDTH: i32 = 96;
 const WAVEFORM_HEIGHT: i32 = 24;
+const CARD_BUTTON: i32 = 48;
 const BAR_WIDTH: f64 = 3.0;
 pub(crate) const BAR_STEP: i32 = 5;
 const MIN_BAR_HEIGHT: f64 = 4.0;
@@ -335,7 +356,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         (_, MediaState::Open) if is_playing => "ggram-pause-symbolic",
         _ => "ggram-play-symbolic",
     };
-    widgets.card_button.set_icon_name(icon);
+    widgets.cover.set_icon(Some(icon));
     widgets
         .card_detail
         .set_label(if is_active { &transfer } else { &media.detail });

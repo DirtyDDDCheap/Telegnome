@@ -6,11 +6,13 @@ use relm4::gtk::{self, glib, prelude::*};
 use super::bar::popover_button;
 use super::queue::Order;
 use super::{Repeat, Status, Track};
+use crate::components::cover::Cover;
 use crate::components::widgets::icon_button;
 use crate::libs::format::format_duration;
 
 const WIDTH: i32 = 320;
 const MAX_HEIGHT: i32 = 360;
+const COVER: i32 = 36;
 
 pub fn button() -> gtk::MenuButton {
     let list = gtk::ListBox::builder()
@@ -166,6 +168,7 @@ fn fill(list: &gtk::ListBox) {
         let image = row
             .child()
             .and_then(|content| content.first_child())
+            .and_then(|cover| cover.last_child())
             .and_downcast::<gtk::Image>();
         if let Some(image) = image {
             image.set_icon_name(Some(if is_current {
@@ -201,7 +204,10 @@ fn row(track: &Track, id: &str) -> gtk::ListBoxRow {
     names.append(&label(&track.artist, "player-artist"));
 
     let content = gtk::Box::builder().spacing(12).build();
-    content.append(&gtk::Image::from_icon_name("ggram-play-symbolic"));
+    let cover = Cover::new(COVER);
+    cover.show(track.cover.as_ref());
+    cover.set_icon(Some("ggram-play-symbolic"));
+    content.append(&cover.root);
     content.append(&names);
     content.append(&label(&format_duration(track.seconds), "player-artist"));
     let row = gtk::ListBoxRow::builder().child(&content).build();
