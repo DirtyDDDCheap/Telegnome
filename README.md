@@ -53,7 +53,8 @@ dark style.
 
 - **Chats:** folders with an editor, archive, pinned chats in any order, muting for as long as you
   like, drafts, clearing the history, deleting or leaving with an Undo, search in one chat (by
-  person and date) or everywhere, a quick switcher
+  person and date) or everywhere, a quick switcher,
+  Telegram links from the browser (`tg://`)
 - **Messages:** replies with quotes, editing, forwarding with or without the sender's name,
   reactions, formatting as you type, polls, albums, comments, link previews, Instant View, rich text
   articles, spoilers, big emoji, bots with their buttons and commands, and bots used inside any
@@ -65,8 +66,8 @@ dark style.
 - **Sending:** photos that can be cropped, drawn and written on, decorated with stickers and
   adjusted in light and color, videos that can be trimmed, cropped, compressed,
   silenced or sent as GIFs, dragged into any order, with the text above or below them, files, the
-  camera, voice messages that can be paused and trimmed, round video messages, locations,
-  contacts, scheduled and silent messages, reminders, suggestions while typing `:emoji` or `#hashtag`
+  camera, voice and round video messages that can be paused and trimmed, locations, contacts,
+  scheduled and silent messages, reminders, suggestions while typing `:emoji` or `#hashtag`
 - **Media:** a photo viewer, videos with playback speed, full screen and picture-in-picture, times
   in texts that start a video there, a player for songs and voice messages that listens to the
   media keys, animated stickers, custom emoji, saved GIFs, voice messages as text

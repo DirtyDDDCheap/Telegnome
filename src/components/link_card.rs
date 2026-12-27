@@ -4,6 +4,7 @@ use std::cell::OnceCell;
 use std::rc::Rc;
 
 use gettextrs::gettext;
+use relm4::adw;
 use relm4::gtk;
 use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
@@ -193,7 +194,8 @@ pub struct LinkCardView {
 }
 
 struct Content {
-    head: gtk::Box,
+    /// Keeps the texts from being wider than a picture below them.
+    head: adw::Clamp,
     site: gtk::Label,
     title: gtk::Label,
     text: gtk::Label,
@@ -235,6 +237,23 @@ impl LinkCardView {
         content
             .media
             .bind(message_id, card.media.as_ref(), false, &Stamp::default());
+        let framed = card.media.as_ref().filter(|media| {
+            matches!(
+                media.kind,
+                MediaKind::Photo | MediaKind::Video | MediaKind::Animation | MediaKind::Embed
+            )
+        });
+        let width = framed.map_or(i32::MAX, |media| media::captioned_width(media.size.0));
+        content.head.set_maximum_size(width);
+        content.head.set_tightening_threshold(width);
+        // Else the box would go on beside the picture, below a longer message.
+        self.root.set_halign(
+            if framed.is_some() || super::message_bubble::is_list_mode() {
+                gtk::Align::Start
+            } else {
+                gtk::Align::Fill
+            },
+        );
         let picture = &content.media.picture_box;
         if card.is_media_first {
             self.root.reorder_child_after(picture, None::<&gtk::Widget>);
@@ -297,6 +316,7 @@ impl Content {
             }
         });
         head.add_controller(click);
+        let head = adw::Clamp::builder().child(&head).build();
 
         let label = gtk::Box::builder()
             .spacing(6)

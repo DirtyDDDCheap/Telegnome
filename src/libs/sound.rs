@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gstreamer as gst;
@@ -234,17 +235,25 @@ fn frame_sink(on_frame: OnFrame) -> Option<gst::Element> {
         .property("drop", true)
         .build()
         .ok()?;
-    sink.connect("new-sample", false, move |values| {
-        let frame = values[0]
-            .get::<gst::Element>()
-            .ok()
-            .and_then(|sink| sink.emit_by_name::<Option<gst::Sample>>("pull-sample", &[]))
-            .and_then(|sample| read_frame(&sample));
-        if let Some(frame) = frame {
-            on_frame(frame);
-        }
-        Some(gst::FlowReturn::Ok.to_value())
-    });
+    let on_frame = Arc::new(on_frame);
+    // The second one is for a jump while paused.
+    for (signal, pull) in [
+        ("new-sample", "pull-sample"),
+        ("new-preroll", "pull-preroll"),
+    ] {
+        let on_frame = on_frame.clone();
+        sink.connect(signal, false, move |values| {
+            let frame = values[0]
+                .get::<gst::Element>()
+                .ok()
+                .and_then(|sink| sink.emit_by_name::<Option<gst::Sample>>(pull, &[]))
+                .and_then(|sample| read_frame(&sample));
+            if let Some(frame) = frame {
+                on_frame(frame);
+            }
+            Some(gst::FlowReturn::Ok.to_value())
+        });
+    }
     Some(sink)
 }
 

@@ -2,6 +2,7 @@ mod accounts;
 mod keys;
 mod last_chat;
 mod notifications;
+pub mod outside_links;
 mod router;
 mod scheduled;
 mod session;
@@ -237,6 +238,8 @@ pub struct App {
     pending_chat: Option<i64>,
     /// The account and chat of a notification that was clicked while the app was locked.
     after_unlock: Option<(u32, i64)>,
+    /// A link from another app that came before the chats, or while the app was locked.
+    waiting_link: Option<String>,
     auth: Controller<AuthPage>,
     sidebar: Controller<Sidebar>,
     chat_page: Controller<ChatPage>,
@@ -537,6 +540,7 @@ impl Component for App {
             replay: None,
             pending_chat: None,
             after_unlock: None,
+            waiting_link: None,
             auth,
             sidebar,
             chat_page,
@@ -666,6 +670,7 @@ impl Component for App {
                 if let Some((id, chat_id)) = self.after_unlock.take() {
                     sender.input(AppMsg::ShowAccountChat(id, chat_id));
                 }
+                self.follow_waiting_link(&sender);
             }
             AppMsg::ShowAccountChat(id, chat_id) if lock::is_locked() => {
                 root.present();
@@ -728,7 +733,12 @@ impl Component for App {
                 self.show_chat(chat_id, &widgets.split_view);
                 self.chat_page.emit(ChatPageMsg::JumpTo(message_id));
             }
+            AppMsg::TelegramLink(uri) if !self.is_ready || lock::is_locked() => {
+                root.present();
+                self.waiting_link = Some(uri);
+            }
             AppMsg::TelegramLink(uri) => {
+                root.present();
                 // It may have been in a dialog that would cover the chat.
                 if let Some(dialog) = root.visible_dialog() {
                     dialog.close();
@@ -748,7 +758,10 @@ impl Component for App {
                 self.sidebar.emit(SidebarMsg::Unselect);
             }
             AppMsg::RestoreChat(chat_id) => self.open_chat(chat_id),
-            AppMsg::ChatsLoaded => self.sidebar.emit(SidebarMsg::Loaded),
+            AppMsg::ChatsLoaded => {
+                self.sidebar.emit(SidebarMsg::Loaded);
+                self.follow_waiting_link(&sender);
+            }
             AppMsg::ShowChat(chat_id) => {
                 root.present();
                 if self.store.borrow().shows_topics(chat_id) {
@@ -1049,6 +1062,12 @@ impl App {
     }
 
     /// The narrow layout shows the chat instead of the list.
+    fn follow_waiting_link(&mut self, sender: &ComponentSender<Self>) {
+        if let Some(uri) = self.waiting_link.take() {
+            sender.input(AppMsg::TelegramLink(uri));
+        }
+    }
+
     fn show_chat(&mut self, chat_id: i64, split_view: &adw::OverlaySplitView) {
         viewer::dismiss();
         self.open_chat(chat_id);

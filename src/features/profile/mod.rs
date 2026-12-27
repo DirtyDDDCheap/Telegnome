@@ -477,6 +477,7 @@ impl Profile {
         for (label, value) in store.profile_details(chat) {
             rows::add(&group, &rows::detail_row(label, &value, toasts));
         }
+        rows::add_location_access(&group, chat, &store);
         rows::add_about(&group, chat, toasts);
         let sender = sender.clone();
         rows::add_community(&group, chat, &self.store, move |id| {

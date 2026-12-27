@@ -234,10 +234,14 @@ impl MessageHistory {
         let (markup, places) = quoted
             .or(content)
             .unwrap_or_else(|| (gettext("Message"), Places::default()));
+        let store = self.store.borrow();
+        let source = Store::origin_sender(origin);
         Reply {
             chat_id: reply.chat_id,
             message_id: reply.message_id,
-            author: self.store.borrow().origin_name(origin),
+            author: store.origin_name(origin),
+            accent: source.as_ref().map(|sender| store.sender_accent(sender)),
+            sender: source,
             image: reply
                 .content
                 .as_ref()

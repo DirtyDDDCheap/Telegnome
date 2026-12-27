@@ -13,7 +13,8 @@ use gstreamer::prelude::*;
 use relm4::gtk::glib;
 
 use crate::libs::camera::{Frame, read_frame};
-use crate::libs::{paths, recorder};
+use crate::libs::paths;
+use crate::libs::recorder::{self, Clip};
 
 /// The cache directory of the recordings.
 pub const DIRECTORY: &str = "video-notes";
@@ -38,14 +39,8 @@ pub enum Event {
         elapsed: Duration,
     },
     /// The file is complete after `stop`.
-    Done(VideoClip),
+    Done(Clip),
     Failed(String),
-}
-
-#[derive(Debug)]
-pub struct VideoClip {
-    pub path: PathBuf,
-    pub seconds: i32,
 }
 
 /// Where picture and sound come from, as GStreamer writes them.
@@ -168,8 +163,7 @@ impl Drop for VideoRecorder {
 
 fn description(sources: &Sources) -> Result<String, String> {
     let Sources { camera, microphone } = sources;
-    let video = first_available(&VIDEO_ENCODERS)?;
-    let audio = first_available(&AUDIO_ENCODERS)?;
+    let (video, audio) = encoders()?;
     Ok(format!(
         "{camera} ! queue ! videoconvert ! aspectratiocrop aspect-ratio=1/1 ! videoscale \
          ! videorate skip-to-first=true \
@@ -182,6 +176,14 @@ fn description(sources: &Sources) -> Result<String, String> {
          {microphone} ! queue ! audioconvert ! audioresample ! identity name=sound ! level \
          ! {audio} ! aacparse ! queue ! mux. \
          mp4mux name=mux faststart=true ! filesink name=file"
+    ))
+}
+
+/// For the pictures and for the sound.
+pub fn encoders() -> Result<(&'static str, &'static str), String> {
+    Ok((
+        first_available(&VIDEO_ENCODERS)?,
+        first_available(&AUDIO_ENCODERS)?,
     ))
 }
 
@@ -258,6 +260,7 @@ fn watch_bus(
 ) -> Result<gst::bus::BusWatchGuard, glib::BoolError> {
     let mut start = None;
     let mut elapsed = Duration::ZERO;
+    let mut levels = Vec::new();
     bus.add_watch_local(move |_, message| match message.view() {
         gst::MessageView::Element(_) => {
             let reading = message
@@ -266,14 +269,16 @@ fn watch_bus(
                 .and_then(recorder::reading);
             if let Some((level, end)) = reading {
                 elapsed = end.saturating_sub(*start.get_or_insert(end));
+                levels.push(level);
                 on_event(Event::Level { level, elapsed });
             }
             glib::ControlFlow::Continue
         }
         gst::MessageView::Eos(_) => {
-            on_event(Event::Done(VideoClip {
+            on_event(Event::Done(Clip {
                 path: path.clone(),
-                seconds: (elapsed.as_secs_f64().round() as i32).max(1),
+                length: elapsed,
+                levels: std::mem::take(&mut levels),
             }));
             glib::ControlFlow::Break
         }
@@ -327,7 +332,8 @@ mod tests {
         main_loop.run();
 
         let clip = clip.take().unwrap();
-        assert_eq!(clip.seconds, 2);
+        assert_eq!(clip.length.as_secs_f64().round(), 2.0);
+        assert!(!clip.levels.is_empty());
         assert!(std::fs::metadata(&clip.path).unwrap().len() > 10_000);
         if let Ok(kept) = std::env::var("KEEP_VIDEO_NOTE") {
             std::fs::copy(&clip.path, kept).unwrap();

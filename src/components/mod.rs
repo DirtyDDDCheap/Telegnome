@@ -20,6 +20,7 @@ pub mod links;
 pub mod media_drag;
 pub mod message_bubble;
 pub mod movable;
+pub mod name_colors;
 pub mod page;
 pub mod pane_resize;
 pub mod range_calendar;

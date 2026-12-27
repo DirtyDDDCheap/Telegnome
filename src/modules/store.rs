@@ -16,8 +16,9 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::types::{
     AccentColor, Background, BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage,
-    EmojiChatTheme, File, FormattedText, Message, ScopeNotificationSettings, Supergroup,
-    UpdateChatAction, UpdateScopeNotificationSettings, User, Usernames,
+    EmojiChatTheme, File, FormattedText, Message, MessageSenderChat, MessageSenderUser,
+    ScopeNotificationSettings, Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
+    Usernames,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -482,20 +483,12 @@ impl Store {
         }
     }
 
-    /// Telegram's name color index (0 red … 6 pink) for group sender names.
+    /// The index of Telegram's color for the name.
     pub fn sender_accent(&self, sender: &MessageSender) -> i32 {
-        self.built_in_accent(match sender {
+        match sender {
             MessageSender::User(s) => self.users.get(&s.user_id).map_or(0, |u| u.accent_color_id),
             MessageSender::Chat(s) => self.chats.get(&s.chat_id).map_or(0, |c| c.accent_color_id),
-        })
-    }
-
-    /// The nearest of the first seven colors.
-    pub fn built_in_accent(&self, id: i32) -> i32 {
-        let mut colors = self.accent_colors.iter();
-        colors
-            .find(|color| color.id == id)
-            .map_or(id, |color| color.built_in_accent_color_id)
+        }
     }
 
     /// The user's own place in a group or channel.
@@ -670,6 +663,19 @@ impl Store {
         self.supergroups
             .get(&t.supergroup_id)
             .is_some_and(|group| group.has_direct_messages_group)
+    }
+
+    /// `None` for who hides the account.
+    pub fn origin_sender(origin: &MessageOrigin) -> Option<MessageSender> {
+        let chat = |chat_id| MessageSender::Chat(MessageSenderChat { chat_id });
+        Some(match origin {
+            MessageOrigin::User(o) => MessageSender::User(MessageSenderUser {
+                user_id: o.sender_user_id,
+            }),
+            MessageOrigin::HiddenUser(_) => return None,
+            MessageOrigin::Chat(o) => chat(o.sender_chat_id),
+            MessageOrigin::Channel(o) => chat(o.chat_id),
+        })
     }
 
     pub fn origin_name(&self, origin: &MessageOrigin) -> String {

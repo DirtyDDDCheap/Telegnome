@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use relm4::gtk::prelude::*;
 use relm4::{adw, gtk};
@@ -12,6 +13,7 @@ use super::camera_dialog::save;
 use super::record::{Event, Take};
 use crate::features::player::screen::draw_ring;
 use crate::libs::camera::{self, Frame};
+use crate::libs::sound::OnFrame;
 use crate::libs::video_note::{self, MAX_DURATION, Sources, VideoRecorder};
 
 const RING_SIDE: i32 = 282;
@@ -77,11 +79,11 @@ impl VideoCircle {
         }
     }
 
-    /// Turns the camera on. The first use asks for access to it.
-    pub fn record(&self, on_event: impl Fn(Event) + 'static) -> VideoSession {
+    /// Turns the camera on, `so_far` into the message. The first use asks for access to it.
+    pub fn record(&self, so_far: Duration, on_event: impl Fn(Event) + 'static) -> VideoSession {
         self.picture.set_paintable(None::<&gtk::gdk::Paintable>);
         self.spinner.set_visible(true);
-        self.show_progress(0.0);
+        self.show_progress(part_of_longest(so_far));
         self.root.set_visible(true);
 
         let session = VideoSession {
@@ -105,7 +107,7 @@ impl VideoCircle {
                             &sources,
                             remote,
                             move |frame| sender.emit(frame),
-                            move |event| on_event(circle.translate(event, &last)),
+                            move |event| on_event(circle.translate(event, so_far, &last)),
                         )
                     })
                 }
@@ -128,15 +130,35 @@ impl VideoCircle {
         session
     }
 
-    fn show_progress(&self, progress: f64) {
+    /// Shows a recording that is paused.
+    pub fn review(&self) -> OnFrame {
+        self.spinner.set_visible(false);
+        self.show_progress(0.0);
+        self.root.set_visible(true);
+        let (sender, receiver) = relm4::channel::<Frame>();
+        let picture = self.picture.clone();
+        relm4::spawn_local(async move {
+            while let Some(frame) = receiver.recv().await {
+                picture.set_paintable(Some(&frame.texture()));
+            }
+        });
+        Box::new(move |frame| sender.emit(frame))
+    }
+
+    pub fn show_progress(&self, progress: f64) {
         self.progress.set(progress);
         self.ring.queue_draw();
     }
 
-    fn translate(&self, event: video_note::Event, last: &RefCell<Option<Frame>>) -> Event {
+    fn translate(
+        &self,
+        event: video_note::Event,
+        so_far: Duration,
+        last: &RefCell<Option<Frame>>,
+    ) -> Event {
         match event {
             video_note::Event::Level { level, elapsed } => {
-                self.show_progress(elapsed.div_duration_f64(MAX_DURATION).min(1.0));
+                self.show_progress(part_of_longest(so_far + elapsed));
                 Event::Level { level, elapsed }
             }
             video_note::Event::Done(clip) => {
@@ -147,6 +169,10 @@ impl VideoCircle {
             video_note::Event::Failed(error) => Event::Failed(error),
         }
     }
+}
+
+fn part_of_longest(elapsed: Duration) -> f64 {
+    elapsed.div_duration_f64(MAX_DURATION).min(1.0)
 }
 
 /// One video message in the making. Dropping it turns the camera off and hides the circle.

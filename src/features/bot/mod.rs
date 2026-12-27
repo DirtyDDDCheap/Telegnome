@@ -3,6 +3,7 @@
 pub mod commands;
 pub mod inline_keyboard;
 pub mod inline_query;
+pub mod location_access;
 pub mod press;
 pub mod reply_keyboard;
 

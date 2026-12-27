@@ -152,22 +152,37 @@ window {
   opacity: 1;
 }
 
-/* Telegram's base name colors, from the libadwaita palette. */
-.name-red { color: var(--red-4); }
-.name-orange { color: var(--orange-5); }
-.name-purple { color: var(--purple-3); }
-.name-green { color: var(--green-5); }
-.name-teal { color: color-mix(in srgb, var(--green-5), var(--blue-4)); }
-.name-blue { color: var(--blue-4); }
-.name-pink { color: color-mix(in srgb, var(--red-3), var(--purple-2)); }
+/* Telegram's base name colors, from the libadwaita palette; the others come from the server, see
+ * components/name_colors.rs. */
+.name-0 { --name: var(--red-4); }
+.name-1 { --name: var(--orange-5); }
+.name-2 { --name: var(--purple-3); }
+.name-3 { --name: var(--green-5); }
+.name-4 { --name: color-mix(in srgb, var(--green-5), var(--blue-4)); }
+.name-5 { --name: var(--blue-4); }
+.name-6 { --name: color-mix(in srgb, var(--red-3), var(--purple-2)); }
 
-window.dark .name-red { color: var(--red-1); }
-window.dark .name-orange { color: var(--orange-2); }
-window.dark .name-purple { color: var(--purple-1); }
-window.dark .name-green { color: var(--green-1); }
-window.dark .name-teal { color: color-mix(in srgb, var(--green-1), var(--blue-1)); }
-window.dark .name-blue { color: var(--blue-1); }
-window.dark .name-pink { color: color-mix(in srgb, var(--red-1), var(--purple-1)); }
+window.dark .name-0 { --name: var(--red-1); }
+window.dark .name-1 { --name: var(--orange-2); }
+window.dark .name-2 { --name: var(--purple-1); }
+window.dark .name-3 { --name: var(--green-1); }
+window.dark .name-4 { --name: color-mix(in srgb, var(--green-1), var(--blue-1)); }
+window.dark .name-5 { --name: var(--blue-1); }
+window.dark .name-6 { --name: color-mix(in srgb, var(--red-1), var(--purple-1)); }
+
+.named {
+  --name-tint: color-mix(in srgb, var(--name) 14%, transparent);
+  --name-bar: linear-gradient(var(--name), var(--name));
+}
+
+window.dark .named { --name-tint: color-mix(in srgb, var(--name) 20%, transparent); }
+
+/* Of nobody in particular, also inside of what has a color. */
+.unnamed {
+  --name: var(--accent);
+  --name-tint: var(--accent-tint);
+  --name-bar: linear-gradient(var(--accent-bg), var(--accent-bg));
+}
 
 /* Avatar colours: libadwaita's fourteen avatar.colorN classes map onto seven Telegram-like
  * gradients with white initials, by (N - 1) % 7. */

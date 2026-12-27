@@ -1,13 +1,15 @@
 /* Like a reply's bar, only taller. */
 .link-card {
-  padding: 6px 10px 8px 9px;
-  border-left: 3px solid var(--accent-bg);
+  padding: 6px 10px 8px 12px;
   border-radius: 6px;
-  background-color: var(--accent-tint);
+  background-color: var(--name-tint);
+  background-image: var(--name-bar);
+  background-size: 3px 100%;
+  background-repeat: no-repeat;
 }
 
 .link-card-site {
-  color: var(--accent);
+  color: var(--name);
   font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }
@@ -29,7 +31,7 @@
 .link-card-button {
   min-height: 24px;
   padding: 4px 8px;
-  color: var(--accent);
+  color: var(--name);
   font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }

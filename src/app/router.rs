@@ -2,8 +2,10 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{ComponentController, ComponentSender, adw};
 use tdlib_rs::enums::{ConnectionState, Update};
+use tdlib_rs::types::User;
 
 use super::App;
+use crate::components::name_colors;
 use crate::features::chat::ChatPageMsg;
 use crate::features::communities as communities_ui;
 use crate::features::media::{self, viewer::pip};
@@ -83,12 +85,27 @@ impl App {
                 self.store.borrow_mut().apply(update);
                 self.settings.emit(SettingsMsg::StickersChanged);
             }
+            Update::AccentColors(ref u) => {
+                name_colors::load(&u.colors);
+                self.store.borrow_mut().apply(update);
+            }
+            Update::User(ref u) if self.has_new_color(&u.user) => {
+                self.apply_to_chat(update);
+                self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
+            }
             Update::DefaultBackground(_) | Update::EmojiChatThemes(_) => {
                 self.store.borrow_mut().apply(update);
                 self.chat_page.emit(ChatPageMsg::LookChanged);
             }
             _ => self.apply_to_chat(update),
         }
+    }
+
+    /// The user picked another color for the own name.
+    fn has_new_color(&self, user: &User) -> bool {
+        let store = self.store.borrow();
+        let me = store.my_user().filter(|me| me.id == user.id);
+        me.is_some_and(|me| me.accent_color_id != user.accent_color_id)
     }
 
     fn apply_to_chat(&self, update: Update) {

@@ -7,7 +7,7 @@ use tdlib_rs::enums::{
     User as AnyUser, UserType, Users,
 };
 use tdlib_rs::functions;
-use tdlib_rs::types::{File, InlineQueryResultsButton, Thumbnail};
+use tdlib_rs::types::{File, InlineQueryResultsButton, Location, Thumbnail};
 
 use crate::features::media::{self, Media};
 use crate::libs::format;
@@ -37,9 +37,17 @@ impl Asked {
     }
 }
 
-/// The user id of the bot. `None` for a free name, a person, or a bot that doesn't answer
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bot {
+    pub id: i64,
+    pub name: String,
+    /// It wants to know where the user is.
+    pub needs_location: bool,
+}
+
+/// The bot of this name. `None` for a free name, a person, or a bot that doesn't answer
 /// this way.
-pub async fn find(username: String) -> Result<Option<i64>, TdError> {
+pub async fn find(username: String) -> Result<Option<Bot>, TdError> {
     let chat = match call(functions::search_public_chat(username, client_id())).await {
         Ok(Chat::Chat(chat)) => chat,
         Err(TdError::NotFound | TdError::Other { code: 400, .. }) => return Ok(None),
@@ -50,7 +58,11 @@ pub async fn find(username: String) -> Result<Option<i64>, TdError> {
     }
     let AnyUser::User(user) = call(functions::get_user(chat.id, client_id())).await?;
     Ok(match user.r#type {
-        UserType::Bot(bot) if bot.is_inline => Some(user.id),
+        UserType::Bot(bot) if bot.is_inline => Some(Bot {
+            id: user.id,
+            name: user.first_name,
+            needs_location: bot.need_location,
+        }),
         _ => None,
     })
 }
@@ -76,7 +88,7 @@ pub async fn offered(query: &str) -> Vec<i64> {
             if username.to_lowercase().starts_with(&query)
                 && let Ok(Some(bot)) = find(username).await
             {
-                bots.push(bot);
+                bots.push(bot.id);
             }
         }
     }
@@ -110,9 +122,15 @@ pub struct Page {
     pub next: String,
 }
 
-pub async fn ask(bot: i64, chat_id: i64, query: String, offset: String) -> Result<Page, TdError> {
+pub async fn ask(
+    bot: i64,
+    chat_id: i64,
+    location: Option<Location>,
+    query: String,
+    offset: String,
+) -> Result<Page, TdError> {
     let request =
-        functions::get_inline_query_results(bot, chat_id, None, query, offset, client_id());
+        functions::get_inline_query_results(bot, chat_id, location, query, offset, client_id());
     let InlineQueryResults::InlineQueryResults(page) = call(request).await?;
     Ok(Page {
         query_id: page.inline_query_id,

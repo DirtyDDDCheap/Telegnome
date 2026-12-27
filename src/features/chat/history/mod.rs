@@ -778,6 +778,7 @@ impl Component for MessageHistory {
             HistoryMsg::Scrolled => {}
             HistoryMsg::MessageStyleChanged => {
                 text_selection::clear();
+                self.refresh_shown_colors();
                 let column = self.messages.view.parent();
                 if let Some(column) = column.and_downcast::<adw::ClampScrollable>() {
                     column.set_maximum_size(message_bubble::column_width());
@@ -1443,6 +1444,10 @@ impl MessageHistory {
                 proxy::ask_to_add(root, found, move |error| {
                     let _ = sender.output(HistoryOutput::Toast(error.to_string()));
                 });
+            }
+            Destination::Elsewhere if links::comes_back(uri) => {
+                let text = gettext("Telegnome can't open this kind of link yet");
+                let _ = sender.output(HistoryOutput::Toast(text));
             }
             Destination::Elsewhere => links::ask_to_open(root, uri),
         }

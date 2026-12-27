@@ -80,6 +80,7 @@ fn main() {
     use_chosen_language(language);
     init_translations(language);
     let app = relm4::RelmApp::new(APP_ID);
+    app::outside_links::accept();
     relm4::main_application().connect_startup(|_| {
         libs::fonts::follow_desktop();
         load_styles();

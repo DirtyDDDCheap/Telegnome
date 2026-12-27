@@ -15,7 +15,9 @@ use tdlib_rs::enums::ChatEvents;
 use tdlib_rs::functions;
 
 use crate::components::chat_tile::{ChatTileData, bind_avatar, skeleton_rows};
+use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::{icon_button, leave_search};
+use crate::features::media::{Media, MediaKind, viewer};
 use crate::features::members::{Frame, id_of, know_person, tile};
 use crate::libs::format;
 use crate::libs::tdlib::{call, client_id};
@@ -26,6 +28,7 @@ const PAGE_SIZE: i32 = 50;
 const AVATAR: i32 = 36;
 /// A deleted message can be a whole article.
 const QUOTE_LINES: i32 = 8;
+const PICTURE: i32 = 56;
 
 struct Log {
     frame: Frame,
@@ -263,6 +266,8 @@ struct Row {
 
 struct QuoteBox {
     root: gtk::Box,
+    thumbnail: Thumbnail,
+    media: Rc<RefCell<Option<Media>>>,
     title: gtk::Label,
     text: gtk::Label,
 }
@@ -286,12 +291,36 @@ fn wrapping_label() -> gtk::Label {
         .build()
 }
 
+fn can_open(media: &Media) -> bool {
+    media.kind != MediaKind::Sticker
+}
+
 impl QuoteBox {
     fn new() -> Self {
         let root = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
             .css_classes(["action-quote"])
             .build();
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        let thumbnail = Thumbnail::sized(PICTURE);
+        thumbnail.root.set_valign(gtk::Align::Start);
+        thumbnail.root.set_can_target(true);
+        let media: Rc<RefCell<Option<Media>>> = Rc::default();
+        let click = gtk::GestureClick::new();
+        let shown = media.clone();
+        click.connect_released(move |gesture, _, _, _| {
+            // Else the row opens the profile of who did it.
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let media = shown.borrow().clone().filter(can_open);
+            if let (Some(widget), Some(media)) = (gesture.widget(), media) {
+                viewer::present_page(&widget, vec![media], 0);
+            }
+        });
+        thumbnail.root.add_controller(click);
         let title = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["caption", "dim-label"])
@@ -299,9 +328,17 @@ impl QuoteBox {
         let text = wrapping_label();
         text.set_lines(QUOTE_LINES);
         text.set_ellipsize(pango::EllipsizeMode::End);
-        root.append(&title);
-        root.append(&text);
-        Self { root, title, text }
+        column.append(&title);
+        column.append(&text);
+        root.append(&thumbnail.root);
+        root.append(&column);
+        Self {
+            root,
+            thumbnail,
+            media,
+            title,
+            text,
+        }
     }
 
     fn show(&self, quote: Option<&Quote>) {
@@ -309,8 +346,23 @@ impl QuoteBox {
         let title = quote.and_then(|quote| quote.title.as_deref());
         self.title.set_visible(title.is_some());
         self.title.set_label(title.unwrap_or_default());
-        self.text
-            .set_label(quote.map_or("", |quote| quote.text.as_str()));
+        let text = quote.map_or("", |quote| quote.text.as_str());
+        self.text.set_visible(!text.is_empty());
+        self.text.set_label(text);
+
+        let media = quote.and_then(|quote| quote.media.clone());
+        self.thumbnail.set_round(
+            media
+                .as_ref()
+                .is_some_and(|it| it.kind == MediaKind::VideoNote),
+        );
+        self.thumbnail
+            .show(media.as_ref().and_then(|media| media.image.as_ref()));
+        let cursor = media.as_ref().filter(|media| can_open(media));
+        self.thumbnail
+            .root
+            .set_cursor_from_name(cursor.map(|_| "pointer"));
+        self.media.replace(media);
     }
 }
 

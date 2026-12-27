@@ -30,6 +30,7 @@ use crate::components::avatar;
 use crate::components::custom_emoji::{self, EmojiLabel, PREVIEW_SIDE, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::links;
+use crate::components::name_colors;
 use crate::components::spoiler::{self, Hidden};
 use crate::components::text_blocks;
 use crate::components::thumbnail::Thumbnail;
@@ -100,17 +101,6 @@ pub const LIGHT_ACTION: &str = "row.light";
 pub const TEXT_ACTION: &str = "row.text";
 /// Of 65535.
 const QUOTE_HIGHLIGHT_ALPHA: u16 = 26_000;
-/// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
-pub const NAME_COLORS: [&str; 7] = [
-    "name-red",
-    "name-orange",
-    "name-purple",
-    "name-green",
-    "name-teal",
-    "name-blue",
-    "name-pink",
-];
-
 /// Of a text whose `text_size` is 15, as the design has it.
 const EMOJI_PER_TEXT: f64 = custom_emoji::SIDE as f64 / 15.0;
 /// Telegram for macOS counts from its text of 13.
@@ -267,6 +257,9 @@ pub struct Reply {
     pub message_id: i64,
     /// Empty until the replied message is loaded.
     pub author: String,
+    /// Whose color the reply has.
+    pub sender: Option<MessageSender>,
+    pub accent: Option<i32>,
     /// One line with its formatting.
     pub markup: String,
     /// The custom emoji in it.
@@ -985,6 +978,7 @@ impl RelmListItem for MessageRow {
 
                                     #[name = "author"]
                                     gtk::Label {
+                                        add_css_class: "message-author",
                                         set_xalign: 0.0,
                                         set_ellipsize: gtk::pango::EllipsizeMode::End,
                                     },
@@ -1372,6 +1366,9 @@ impl RelmListItem for MessageRow {
         widgets
             .bubble
             .set_css_classes(&self.bubble_classes(is_list));
+        // The user's own bubbles have a color already.
+        let has_name_colors = is_list || !self.is_outgoing;
+        dress(&widgets.bubble, has_name_colors.then_some(self.accent));
         if self.is_new() {
             // A class that stayed would animate each time the row is shown again.
             let bubble = widgets.bubble.downgrade();
@@ -1423,9 +1420,7 @@ impl RelmListItem for MessageRow {
         avatar::bind(&widgets.avatar, &widgets.avatar_file, photo);
 
         widgets.author.set_label(&self.author);
-        widgets
-            .author
-            .set_css_classes(&["message-author", name_color(self.accent)]);
+        dress(&widgets.author, Some(self.accent));
         widgets
             .author
             .set_visible(self.has_author_line() || (is_list && self.starts_group));
@@ -1448,6 +1443,7 @@ impl RelmListItem for MessageRow {
 
         widgets.reply.set_visible(self.reply.is_some());
         if let Some(reply) = &self.reply {
+            dress(&widgets.reply, reply.accent.filter(|_| has_name_colors));
             widgets.reply_author.set_label(&reply.author);
             widgets.reply_author.set_visible(!reply.author.is_empty());
             widgets.reply_text.set_markup(&reply.markup);
@@ -1702,6 +1698,18 @@ fn send_spring(row: &gtk::Box, from: i32, to: i32) -> adw::SpringAnimation {
     spring
 }
 
-fn name_color(accent: i32) -> &'static str {
-    NAME_COLORS[accent.rem_euclid(7) as usize]
+/// Gives a widget the color of a name, `None` for the app's accent.
+fn dress(widget: &impl IsA<gtk::Widget>, accent: Option<i32>) {
+    let mut classes: Vec<String> = widget
+        .css_classes()
+        .iter()
+        .map(ToString::to_string)
+        .filter(|class| !class.starts_with("name") && class != "unnamed")
+        .collect();
+    match accent {
+        Some(accent) => classes.extend(name_colors::classes(accent)),
+        None => classes.push("unnamed".to_owned()),
+    }
+    let classes: Vec<&str> = classes.iter().map(String::as_str).collect();
+    widget.set_css_classes(&classes);
 }

@@ -6,9 +6,10 @@ use gettextrs::gettext;
 use tdlib_rs::enums::{ChatEventAction as Action, ChatMemberStatus};
 use tdlib_rs::types::{
     ChatAdministratorRights, ChatEventMemberPromoted, ChatEventMemberRestricted, ChatInviteLink,
-    ChatPermissions,
+    ChatPermissions, ChatPhoto, Message,
 };
 
+use crate::features::media::{self, Media, photos};
 use crate::features::members::rights::{self, Right};
 use crate::features::members::{Frame, id_of};
 use crate::libs::format;
@@ -20,6 +21,8 @@ pub struct Quote {
     /// Set where the text alone doesn't say what it is.
     pub title: Option<String>,
     pub text: String,
+    /// Something with a picture.
+    pub media: Option<Media>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -36,21 +39,27 @@ impl Entry {
         }
     }
 
-    fn with(mut self, text: impl Into<String>) -> Self {
-        let text = text.into();
-        if !text.is_empty() {
-            self.quotes.push(Quote { title: None, text });
-        }
-        self
+    fn with(self, text: impl Into<String>) -> Self {
+        self.quoting(None, text.into(), None)
     }
 
-    fn before(mut self, title: String, text: impl Into<String>) -> Self {
-        let text = text.into();
-        if !text.is_empty() {
-            self.quotes.push(Quote {
-                title: Some(title),
-                text,
-            });
+    fn before(self, title: String, text: impl Into<String>) -> Self {
+        self.quoting(Some(title), text.into(), None)
+    }
+
+    fn with_message(self, title: Option<String>, message: &Message) -> Self {
+        let media = media::media_of(&message.content).filter(|media| !media.is_hidden);
+        self.quoting(title, message_body::text_of(message), media)
+    }
+
+    fn with_photo(self, title: Option<String>, photo: Option<&ChatPhoto>) -> Self {
+        self.quoting(title, String::new(), photo.and_then(photos::media))
+    }
+
+    fn quoting(mut self, title: Option<String>, text: String, media: Option<Media>) -> Self {
+        let media = media.filter(|media| media.kind.is_visual() && media.image.is_some());
+        if !text.is_empty() || media.is_some() {
+            self.quotes.push(Quote { title, text, media });
         }
         self
     }
@@ -81,24 +90,21 @@ pub fn entry_of(frame: &Frame, action: &Action) -> Entry {
     let is_channel = frame.group.is_channel;
     match action {
         Action::ChatEventMessageEdited(event) => Entry::new(gettext("Edited a message"))
-            .with(message_body::text_of(&event.new_message))
-            .before(
-                gettext("Original message"),
-                message_body::text_of(&event.old_message),
-            ),
+            .with_message(None, &event.new_message)
+            .with_message(Some(gettext("Original message")), &event.old_message),
         Action::ChatEventMessageDeleted(event) => Entry::new(named(
             gettext("Deleted a message of {name}"),
             id_of(&event.message.sender_id),
         ))
-        .with(message_body::text_of(&event.message)),
+        .with_message(None, &event.message),
         Action::ChatEventMessagePinned(event) => {
-            Entry::new(gettext("Pinned the message")).with(message_body::text_of(&event.message))
+            Entry::new(gettext("Pinned the message")).with_message(None, &event.message)
         }
         Action::ChatEventMessageUnpinned(event) => {
-            Entry::new(gettext("Unpinned a message")).with(message_body::text_of(&event.message))
+            Entry::new(gettext("Unpinned a message")).with_message(None, &event.message)
         }
         Action::ChatEventPollStopped(event) => {
-            Entry::new(gettext("Stopped a poll")).with(message_body::text_of(&event.message))
+            Entry::new(gettext("Stopped a poll")).with_message(None, &event.message)
         }
         Action::ChatEventMemberJoined if is_channel => Entry::new(gettext("Joined the channel")),
         Action::ChatEventMemberJoined => Entry::new(gettext("Joined this group")),
@@ -145,9 +151,11 @@ pub fn entry_of(frame: &Frame, action: &Action) -> Entry {
             usernames(&event.old_usernames, &event.new_usernames)
         }
         Action::ChatEventPhotoChanged(event) if event.new_photo.is_none() => {
-            Entry::new(gettext("Removed the photo"))
+            Entry::new(gettext("Removed the photo")).with_photo(None, event.old_photo.as_ref())
         }
-        Action::ChatEventPhotoChanged(_) => Entry::new(gettext("Changed the photo")),
+        Action::ChatEventPhotoChanged(event) => Entry::new(gettext("Changed the photo"))
+            .with_photo(None, event.new_photo.as_ref())
+            .with_photo(Some(gettext("Previous photo")), event.old_photo.as_ref()),
         Action::ChatEventPermissionsChanged(event) => {
             Entry::new(gettext("Changed the default permissions")).with(changes(
                 &rights::permissions(frame.group),

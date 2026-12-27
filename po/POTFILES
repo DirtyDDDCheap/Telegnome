@@ -46,6 +46,7 @@ src/features/article/formula.rs
 src/features/article/mod.rs
 src/features/article/table.rs
 src/features/auth/mod.rs
+src/features/bot/location_access.rs
 src/features/bot/mod.rs
 src/features/bot/press.rs
 src/features/chat/history/attention.rs

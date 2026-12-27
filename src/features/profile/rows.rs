@@ -5,12 +5,13 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{adw, gtk};
-use tdlib_rs::enums::{self, ChatType};
+use tdlib_rs::enums::{self, ChatType, UserType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, FormattedText};
 
+use crate::features::bot::location_access;
 use crate::libs::tdlib;
-use crate::modules::store::SharedStore;
+use crate::modules::store::{SharedStore, Store};
 use crate::modules::{markup, phone};
 
 /// Centres the 16 px icon in a row of two lines.
@@ -101,6 +102,26 @@ pub fn add_community(
         row.connect_activated(move |_| on_open(id));
         add(&group, &row);
     });
+}
+
+/// For a bot that asks for the location, whether it gets it.
+pub fn add_location_access(group: &adw::PreferencesGroup, chat: &Chat, store: &Store) {
+    let ChatType::Private(ref private) = chat.r#type else {
+        return;
+    };
+    let id = private.user_id;
+    let user = store.users.get(&id).map(|user| &user.r#type);
+    if !matches!(user, Some(UserType::Bot(bot)) if bot.is_inline && bot.need_location) {
+        return;
+    }
+    let row = adw::SwitchRow::builder()
+        .title(gettext("Share My Location"))
+        .subtitle(gettext("Each time you ask the bot something from any chat"))
+        .active(location_access::of(id) == Some(true))
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name("ggram-location-symbolic"));
+    row.connect_active_notify(move |row| location_access::set(id, row.is_active()));
+    add(group, &row);
 }
 
 fn spawn_phone_format(row: &adw::ActionRow, phone: &str) {

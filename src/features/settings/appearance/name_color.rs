@@ -11,7 +11,7 @@ use tdlib_rs::types::AccentColor;
 
 use super::preview::Preview;
 use super::{SettingsMsg, card_row, choice_buttons, section_page};
-use crate::components::message_bubble::NAME_COLORS;
+use crate::components::name_colors;
 use crate::features::wallpaper;
 use crate::libs::tdlib::{call, client_id};
 use crate::modules::store::SharedStore;
@@ -22,7 +22,7 @@ pub fn page(store: &SharedStore, toast: &Sender<SettingsMsg>) -> adw::Navigation
     let (own, ids, colors) = {
         let store = store.borrow();
         let ids = if store.own_accent_ids.is_empty() {
-            (0..NAME_COLORS.len() as i32).collect()
+            (0..name_colors::BASE_COUNT).collect()
         } else {
             store.own_accent_ids.clone()
         };
@@ -32,8 +32,7 @@ pub fn page(store: &SharedStore, toast: &Sender<SettingsMsg>) -> adw::Navigation
     let emoji = own.map_or(0, |user| user.background_custom_emoji_id);
 
     let preview = Rc::new(Preview::new(store));
-    let built_in = |store: &SharedStore, id: i32| store.borrow().built_in_accent(id);
-    preview.update(current.map(|id| built_in(store, id)));
+    preview.update(current);
 
     let grid = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -52,11 +51,11 @@ pub fn page(store: &SharedStore, toast: &Sender<SettingsMsg>) -> adw::Navigation
     }
     let is_busy = Rc::new(Cell::new(false));
     let selected = ids.iter().position(|id| Some(*id) == current);
-    let (store, toast) = (store.clone(), toast.clone());
+    let toast = toast.clone();
     let shown = preview.clone();
     choice_buttons(&buttons, selected, move |index| {
         let Some(&id) = ids.get(index) else { return };
-        shown.update(Some(built_in(&store, id)));
+        shown.update(Some(id));
         if is_busy.replace(true) {
             return;
         }
@@ -91,8 +90,8 @@ fn swatch(id: i32, color: Option<&AccentColor>) -> gtk::Button {
         .content_width(SWATCH)
         .content_height(SWATCH)
         .build();
-    if let Some(class) = NAME_COLORS.get(id as usize) {
-        area.add_css_class(class);
+    for class in name_colors::classes(id) {
+        area.add_css_class(&class);
     }
     let shades = color.map(|color| {
         if wallpaper::is_dark() {

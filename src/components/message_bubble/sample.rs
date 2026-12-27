@@ -75,6 +75,8 @@ fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
             chat_id: 0,
             message_id: 0,
             author: quoted.author.clone(),
+            sender: None,
+            accent: Some(quoted.accent),
             markup: markup::preview(None, &quoted.text),
             places: Places::default(),
             quote: None,

@@ -106,6 +106,14 @@ pub fn open(parent: &impl IsA<gtk::Widget>, uri: &str) {
     }
 }
 
+/// Whether the system would hand the link to this very app.
+pub fn comes_back(uri: &str) -> bool {
+    let scheme = glib::Uri::peek_scheme(uri);
+    let app = scheme.and_then(|scheme| gio::AppInfo::default_for_uri_scheme(&scheme));
+    let id = app.and_then(|app| app.id());
+    id.is_some_and(|id| id.trim_end_matches(".desktop") == crate::APP_ID)
+}
+
 /// Leaves this app for the link, after a question.
 pub fn ask_to_open(parent: &impl IsA<gtk::Widget>, uri: &str) {
     if !is_allowed(uri) {

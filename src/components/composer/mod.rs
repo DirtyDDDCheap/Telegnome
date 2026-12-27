@@ -49,7 +49,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
     InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
-    Message, MessageSendOptions, SupergroupFullInfo, User,
+    Location, Message, MessageSendOptions, SupergroupFullInfo, User,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -71,9 +71,9 @@ use crate::features::media::{self, Media, Preview};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
 use crate::features::schedule::{self, Purpose, Question};
+use crate::libs::recording_edit::Piece;
 use crate::libs::tdlib;
 use crate::libs::video_note::MAX_DURATION;
-use crate::libs::voice_edit::Piece;
 use crate::modules::chats;
 use crate::modules::delivery::Delivery;
 use crate::modules::markup;
@@ -155,6 +155,8 @@ pub struct Composer {
     pauses: bool,
     /// What was recorded before the last pause.
     so_far: Option<Piece>,
+    /// Of the paused video message.
+    film_thumbnail: Option<PathBuf>,
     /// The parts of the recording are being put together.
     is_joining: bool,
     review: Review,
@@ -277,6 +279,9 @@ pub enum ComposerMsg {
     FindWord(u64),
     /// The same for a question to a bot.
     AskBot(u64),
+    /// Whether the bot may know where the user is.
+    MayLocate(bool),
+    Located(Option<Location>),
     Inline(inline_results::Event),
     /// Puts this in place of what is written.
     Write(String),
@@ -844,7 +849,7 @@ impl Component for Composer {
                             add_css_class: "flat",
                             add_css_class: "composer-button",
                             #[watch]
-                            set_visible: !model.is_held && !model.records_video,
+                            set_visible: !model.is_held,
                             connect_clicked => ComposerMsg::PauseRecording,
                         },
                     },
@@ -871,7 +876,8 @@ impl Component for Composer {
                         review_root -> gtk::Box {},
 
                         gtk::Button {
-                            set_icon_name: "ggram-mic-symbolic",
+                            #[watch]
+                            set_icon_name: if model.records_video { ButtonMode::Video } else { ButtonMode::Voice }.icon(),
                             set_tooltip_text: Some(&gettext("Continue Recording")),
                             update_property: &[gtk::accessible::Property::Label(&gettext("Continue Recording"))],
                             set_valign: gtk::Align::Center,
@@ -944,6 +950,7 @@ impl Component for Composer {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let circle = VideoCircle::new();
         let target_label = gtk::Label::builder()
             .css_classes(["caption", "dim-label"])
             .xalign(0.0)
@@ -978,11 +985,12 @@ impl Component for Composer {
             recorder: None,
             pauses: false,
             so_far: None,
+            film_thumbnail: None,
             is_joining: false,
-            review: Review::new(),
+            review: Review::new(circle.clone()),
             is_held: false,
             can_hold: Rc::default(),
-            circle: VideoCircle::new(),
+            circle,
             lock_hint: hold::lock_hint(),
             is_recording: Rc::new(Cell::new(false)),
             levels: Rc::default(),
@@ -1172,7 +1180,9 @@ impl Component for Composer {
                 self.set_forward(*forward);
                 widgets.composer_view.grab_focus();
             }
-            ComposerMsg::AskBot(generation) => self.ask_bot(generation, &sender),
+            ComposerMsg::AskBot(generation) => self.ask_bot(generation, root, &sender),
+            ComposerMsg::MayLocate(is_allowed) => self.may_locate(is_allowed, root, &sender),
+            ComposerMsg::Located(location) => self.located(location, &sender),
             ComposerMsg::Inline(event) => self.on_inline(event, &sender),
             ComposerMsg::Write(text) => self.write(&text, &sender),
             ComposerMsg::ToggleTextPlace => {
@@ -1292,7 +1302,11 @@ impl Component for Composer {
             }
             ComposerMsg::SendFiles(attachments) => self.send_files(attachments, &sender),
             ComposerMsg::SendButton => {
-                if self.recorder.is_some() {
+                if self.is_at_pause() && self.recorder.is_some() {
+                    self.drop_recorder();
+                    self.review_so_far();
+                    self.send_reviewed(&sender);
+                } else if self.recorder.is_some() {
                     self.stop_recording(&sender);
                 } else if self.has_recording() {
                     self.send_reviewed(&sender);
@@ -1306,8 +1320,13 @@ impl Component for Composer {
             }
             ComposerMsg::CancelRecording => self.discard_recording(),
             ComposerMsg::PauseRecording => {
-                self.pauses = true;
-                self.stop_recording(&sender);
+                if self.is_at_pause() {
+                    self.drop_recorder();
+                    self.review_so_far();
+                } else {
+                    self.pauses = true;
+                    self.stop_recording(&sender);
+                }
             }
             ComposerMsg::ResumeRecording => self.resume_recording(&sender),
             ComposerMsg::ToggleMute => self.toggle_mute(),
@@ -1382,7 +1401,7 @@ impl Component for Composer {
             .update_property(&[gtk::accessible::Property::Label(&self.button.label())]);
     }
 
-    fn update_cmd(&mut self, cmd: ComposerCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
+    fn update_cmd(&mut self, cmd: ComposerCmd, sender: ComponentSender<Self>, root: &Self::Root) {
         match cmd {
             ComposerCmd::DraftReply {
                 chat_id,
@@ -1440,7 +1459,7 @@ impl Component for Composer {
                 }
             }
             ComposerCmd::Joined(joined) => self.joined(joined, &sender),
-            ComposerCmd::Answered(answer) => self.show_answer(*answer),
+            ComposerCmd::Answered(answer) => self.show_answer(*answer, root, &sender),
             ComposerCmd::Suggested { generation, found } => {
                 if self.word_generation == generation {
                     self.suggest(&found);
@@ -2208,7 +2227,7 @@ impl Composer {
         *self.levels.borrow_mut() = VecDeque::from([0; LEVEL_BARS]);
         let input = sender.input_sender().clone();
         let on_event = move |event| input.emit(ComposerMsg::Recorded(event));
-        match Recording::start(is_video, &self.circle, on_event) {
+        match Recording::start(is_video, &self.circle, self.elapsed, on_event) {
             Ok(recorder) => {
                 self.recorder = Some(recorder);
                 self.ask_whether_welcome(sender);
@@ -2257,6 +2276,10 @@ impl Composer {
     fn discard_recording(&mut self) {
         self.is_held = false;
         self.discard_review();
+        self.drop_recorder();
+    }
+
+    fn drop_recorder(&mut self) {
         if let Some(recorder) = self.recorder.take() {
             recorder.cancel();
             self.stop_typing();
@@ -2287,7 +2310,7 @@ impl Composer {
                     let topic = self.topic();
                     self.typing.on_recording(chat_id, topic, is_video);
                 }
-                if is_video && elapsed >= MAX_DURATION {
+                if is_video && self.elapsed >= MAX_DURATION {
                     self.is_held = false;
                     self.stop_recording(sender);
                 }
@@ -2297,14 +2320,17 @@ impl Composer {
                 self.is_held = false;
                 self.stop_typing();
                 match take {
-                    Take::Voice(clip) if self.pauses || self.so_far.is_some() => {
-                        self.add_recording(clip, sender);
+                    take if self.pauses || self.so_far.is_some() => {
+                        self.add_recording(take, sender);
                     }
                     take => sender.input(ComposerMsg::SendTake(take)),
                 }
             }
             record::Event::Failed(error) => {
-                self.discard_recording();
+                self.drop_recorder();
+                if !self.review_so_far() {
+                    self.discard_recording();
+                }
                 let _ = sender.output(ComposerOutput::Toast(error));
             }
         }

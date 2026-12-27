@@ -52,7 +52,7 @@
 .message-text.big-emoji { line-height: normal; }
 
 /* The color of the bars and boxes. */
-.text-blocks { color: var(--accent); }
+.text-blocks { color: var(--name); }
 
 /* caption: 12/16. */
 .message-meta {
@@ -65,12 +65,7 @@
   color: var(--bubble-out-meta);
 }
 
-.bubble.incoming link,
-.bubble.listed link {
-  color: var(--accent);
-}
-
-.bubble.outgoing link {
+.bubble link {
   color: var(--accent);
   text-decoration-line: none;
 }
@@ -80,29 +75,22 @@
   color: var(--accent);
 }
 
-window.dark .bubble.outgoing .message-author {
-  color: var(--bubble-out-fg);
-}
-
-window.dark .bubble.outgoing link {
-  color: var(--bubble-out-fg);
-  text-decoration-line: underline;
-}
-
 .forwarded {
   font-size: calc(var(--message-size) - 1px);
 }
 
 .reply-quote {
-  padding: 4px 8px;
-  border-left: 3px solid var(--accent-bg);
+  padding: 4px 8px 4px 11px;
   border-radius: 6px;
-  background-color: var(--accent-tint);
+  background-color: var(--name-tint);
+  background-image: var(--name-bar);
+  background-size: 3px 100%;
+  background-repeat: no-repeat;
   font-size: calc(var(--message-size) - 1px);
 }
 
 .reply-author {
-  color: var(--accent);
+  color: var(--name);
   font-weight: 600;
 }
 
@@ -138,7 +126,7 @@ window.dark .bubble.outgoing .waveform {
 
 .bubble.captioned > .reply-quote {
   margin: 8px 12px 2px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 11px;
 }
 
 .bubble.captioned .media {
@@ -230,6 +218,8 @@ window.dark .bubble.outgoing .waveform {
   background-color: var(--bubble-in);
   box-shadow: var(--shadow-card);
 }
+
+.aside > .reply-quote { padding-left: 11px; }
 
 .bubble.big-emoji .text-row > .message-meta,
 .bubble.round-video .text-row > .message-meta {

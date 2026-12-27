@@ -176,7 +176,7 @@ fn item(photo: &ChatPhoto) -> Option<Item> {
     })
 }
 
-fn media(photo: &ChatPhoto) -> Option<Media> {
+pub fn media(photo: &ChatPhoto) -> Option<Media> {
     let biggest = photo.sizes.last()?;
     let natural = natural_size(&photo.sizes, photo.minithumbnail.as_ref());
     let size = media_size(natural.0, natural.1);

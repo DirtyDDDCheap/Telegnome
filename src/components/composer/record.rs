@@ -15,7 +15,7 @@ use super::video_circle::{VideoCircle, VideoSession};
 use crate::features::media::encode_waveform;
 use crate::libs::format::format_duration;
 use crate::libs::recorder::{self, Clip, Recorder, WAVEFORM_SAMPLES, resample};
-use crate::libs::video_note::{self, VideoClip};
+use crate::libs::video_note;
 
 /// Letting go earlier than this was no message.
 pub const SHORTEST: Duration = Duration::from_millis(700);
@@ -25,7 +25,7 @@ pub const SHORTEST: Duration = Duration::from_millis(700);
 pub enum Take {
     Voice(Clip),
     Video {
-        clip: VideoClip,
+        clip: Clip,
         thumbnail: Option<PathBuf>,
     },
 }
@@ -46,10 +46,11 @@ impl Recording {
     pub fn start(
         is_video: bool,
         circle: &VideoCircle,
+        so_far: Duration,
         on_event: impl Fn(Event) + 'static,
     ) -> Result<Self, String> {
         if is_video {
-            return Ok(Self::Video(circle.record(on_event)));
+            return Ok(Self::Video(circle.record(so_far, on_event)));
         }
         Recorder::start(move |event| {
             on_event(match event {
@@ -104,7 +105,7 @@ impl Take {
                             width: video_note::SIDE,
                             height: video_note::SIDE,
                         }),
-                        duration: clip.seconds,
+                        duration: (clip.length.as_secs_f64().round() as i32).max(1),
                         length: video_note::SIDE,
                     },
                     self_destruct_type: None,

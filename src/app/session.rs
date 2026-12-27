@@ -9,6 +9,7 @@ use super::accounts;
 use super::{App, AppMsg, last_chat};
 use crate::components::{avatar, custom_emoji};
 use crate::features::auth::AuthMsg;
+use crate::features::bot::location_access;
 use crate::features::chat::ChatPageMsg;
 use crate::features::media::{self, viewer};
 use crate::features::settings::{ACCOUNT_LIMIT, SettingsMsg};
@@ -132,6 +133,7 @@ impl App {
             Some(other) if was_logged_in || !is_shown => {
                 if is_shown {
                     last_chat::forget();
+                    location_access::forget_all();
                     self.show_account(other, window, sender);
                 }
                 self.forget_account(id);
@@ -139,6 +141,7 @@ impl App {
             // The login starts over: the QR code and the phone number swap this way.
             _ => {
                 last_chat::forget();
+                location_access::forget_all();
                 self.reset_session(window);
                 if was_logged_in {
                     self.auth.emit(AuthMsg::Reset);

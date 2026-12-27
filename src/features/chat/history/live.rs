@@ -245,7 +245,11 @@ impl MessageHistory {
         if self.chat_id != Some(chat_id) {
             return;
         }
-        let author = self.store.borrow().full_author(replied);
+        let (author, accent) = {
+            let store = self.store.borrow();
+            let accent = store.sender_accent(&replied.sender_id);
+            (store.full_author(replied), accent)
+        };
         let body = MessageBody::of(&replied.content);
         let markup = markup::preview(body.formatted(), &message_body::text_of(replied));
         let places = markup::preview_places(body.formatted());
@@ -253,6 +257,8 @@ impl MessageHistory {
         self.update_row(message_id, |row| {
             if let Some(reply) = &mut row.reply {
                 reply.author = author;
+                reply.accent = Some(accent);
+                reply.sender = Some(replied.sender_id.clone());
                 reply.image = image;
                 if reply.quote.is_none() {
                     reply.markup = markup;
@@ -411,6 +417,8 @@ impl MessageHistory {
                 chat_id: row.chat_id,
                 message_id: replied_id,
                 author: self.full_name(&row),
+                accent: Some(row.accent),
+                sender: Some(row.sender),
                 markup: markup::preview(row.formatted.as_ref(), &row.summary),
                 places: markup::preview_places(row.formatted.as_ref()),
                 quote: None,
@@ -433,6 +441,8 @@ impl MessageHistory {
             chat_id,
             message_id: replied_id,
             author: String::new(),
+            sender: None,
+            accent: None,
             markup: gettext("Message"),
             places: Places::default(),
             quote: None,
@@ -545,13 +555,31 @@ impl MessageHistory {
     /// change while the chat is closed.
     pub(super) fn refresh_senders(&self, rows: &mut [MessageRow]) {
         let store = self.store.borrow();
-        for row in rows {
+        for row in rows.iter_mut() {
             let name = store.sender_name(&row.sender);
             if !name.is_empty() {
                 row.author = name;
             }
             row.photo = store.sender_photo(&row.sender).cloned();
-            row.accent = store.sender_accent(&row.sender);
+        }
+        drop(store);
+        rows.iter_mut().for_each(|row| self.refresh_colors(row));
+    }
+
+    fn refresh_colors(&self, row: &mut MessageRow) {
+        let store = self.store.borrow();
+        row.accent = store.sender_accent(&row.sender);
+        if let Some(reply) = &mut row.reply
+            && let Some(sender) = &reply.sender
+        {
+            reply.accent = Some(store.sender_accent(sender));
+        }
+    }
+
+    /// The rows change where they are: the list makes them anew anyway.
+    pub(super) fn refresh_shown_colors(&self) {
+        for item in (0..self.messages.len()).filter_map(|position| self.messages.get(position)) {
+            self.refresh_colors(&mut item.borrow_mut());
         }
     }
 
