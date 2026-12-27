@@ -9,6 +9,7 @@ use crate::features::media;
 use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
+use crate::features::transcript;
 
 impl App {
     pub(super) fn route(
@@ -18,6 +19,7 @@ impl App {
         sender: &ComponentSender<Self>,
     ) {
         self.track_scheduled(&update, window.is_active(), sender);
+        transcript::follow(&update);
         match update {
             Update::AuthorizationState(u) => {
                 self.set_authorization_state(u.authorization_state, window, sender)

@@ -38,12 +38,14 @@ use crate::features::bot::{self, inline_keyboard};
 use crate::features::chat::selection::Summary;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
+use crate::features::location;
 use crate::features::media::{self, Media, MediaKind, viewer};
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::reactions::{self, Pick};
 use crate::features::readers;
 use crate::features::telegram_link::{self, Destination};
+use crate::features::transcript::{self, Transcript};
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
@@ -192,6 +194,11 @@ pub enum HistoryMsg {
     OpenSender(i64),
     /// The button on a contact message.
     OpenContact(i64),
+    OpenPlace(i64),
+    Transcribe(i64),
+    /// The request itself failed, so there is nothing to wait for.
+    NotTranscribed(i64, TdError),
+    CopyTranscript(i64),
     RetractVote(i64),
     ShowProfile(Result<i64, TdError>),
     ShowChat(Result<i64, TdError>),
@@ -655,6 +662,20 @@ impl Component for MessageHistory {
             }
             HistoryMsg::ReplyBeside(message_id) => self.reply_beside(message_id, &sender),
             HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
+            HistoryMsg::OpenPlace(message_id) => self.open_place(message_id, root),
+            HistoryMsg::Transcribe(message_id) => self.transcribe(message_id, &sender),
+            HistoryMsg::NotTranscribed(message_id, error) => {
+                self.update_row(message_id, |row| row.is_transcript_open = false);
+                let _ = sender.output(HistoryOutput::Toast(error.to_string()));
+            }
+            HistoryMsg::CopyTranscript(message_id) => {
+                if let Some((_, row)) = self.find_row(message_id)
+                    && let Some(text) = transcript::text_to_copy(&row)
+                {
+                    root.clipboard().set_text(text);
+                    let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
+                }
+            }
             HistoryMsg::RetractVote(message_id) => self.retract_vote(message_id),
             HistoryMsg::OpenComments(message_id) => {
                 if let (None, Some(chat_id)) = (&self.selection, self.chat_id) {
@@ -1004,6 +1025,54 @@ impl MessageHistory {
             && let Some(Card::Contact(contact)) = row.card
         {
             self.open_user(contact.user_id, HistoryMsg::ShowProfile, sender);
+        }
+    }
+
+    /// Opens or closes the text of a voice message, and asks for it the first time.
+    fn transcribe(&mut self, message_id: i64, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), Some((_, row))) = (self.chat_id, self.find_row(message_id)) else {
+            return;
+        };
+        let is_open = row.is_transcript_open;
+        let is_known = matches!(
+            row.transcript,
+            Some(Transcript::Pending(_) | Transcript::Text(_))
+        );
+        if !is_open && !is_known {
+            if let Some(refusal) = transcript::refusal() {
+                let _ = sender.output(HistoryOutput::Toast(refusal));
+                return;
+            }
+            let (input, output) = (
+                sender.input_sender().clone(),
+                sender.output_sender().clone(),
+            );
+            relm4::spawn_local(async move {
+                let request = functions::recognize_speech(chat_id, message_id, tdlib::client_id());
+                match call(request).await {
+                    Ok(_) => {
+                        if let Some(remaining) = transcript::remaining() {
+                            let _ = output.send(HistoryOutput::Toast(remaining));
+                        }
+                    }
+                    Err(error) => input.emit(HistoryMsg::NotTranscribed(message_id, error)),
+                }
+            });
+        }
+        self.update_row(message_id, |row| {
+            row.is_transcript_open = !is_open;
+            // Asked again, so the old failure is out of date.
+            if !is_known {
+                row.transcript = None;
+            }
+        });
+    }
+
+    fn open_place(&self, message_id: i64, root: &impl IsA<gtk::Widget>) {
+        if let Some((_, row)) = self.find_row(message_id)
+            && let Some(Card::Place(place)) = row.card
+        {
+            location::preview::present(root, &place);
         }
     }
 

@@ -52,6 +52,7 @@ const STYLES: &str = concat!(
     include_str!("features/bot/bot.css"),
     include_str!("features/picker/picker.css"),
     include_str!("features/player/player.css"),
+    include_str!("features/location/location.css"),
     "\n",
     "\n",
     include_str!("features/profile/profile.css"),
@@ -64,7 +65,7 @@ fn main() {
     let language = preferences::load().language;
     use_chosen_language(language);
     init_translations(language);
-    let app = relm4::RelmApp::new("dev.ggram.Ggram");
+    let app = relm4::RelmApp::new(APP_ID);
     relm4::main_application().connect_startup(|_| {
         libs::fonts::follow_desktop();
         load_styles();
@@ -74,6 +75,8 @@ fn main() {
     add_adwaita_icon_fallback();
     app.run::<app::App>(());
 }
+
+pub const APP_ID: &str = "dev.ggram.Ggram";
 
 /// Above the user's `~/.config/gtk-4.0/gtk.css` (USER priority): themes like Fluent install a
 /// full stylesheet there, which otherwise overrides the design wherever it sets a property.

@@ -39,8 +39,9 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, InputMessageText, InputTextQuote,
-    KeyboardButton, LinkPreviewOptions, Message, MessageSendOptions,
+    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, InputMessageLocation,
+    InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions, Message,
+    MessageSendOptions,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -55,6 +56,7 @@ use crate::features::bot::{self, Gate};
 use crate::features::chat::history::thread::Thread;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
+use crate::features::location;
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, Preview};
 use crate::features::picker::{self, Pick};
@@ -205,6 +207,7 @@ pub enum ComposerMsg {
     Camera,
     Poll,
     Contact,
+    Location,
     Article,
     /// One was sent as the reply that the chat was waiting for.
     ArticleSent(i64),
@@ -1000,6 +1003,15 @@ impl Component for Composer {
                     sender.input(ComposerMsg::SendContent(Box::new(poll)));
                 });
             }
+            ComposerMsg::Location => {
+                let input = sender.input_sender().clone();
+                location::picker::present(root, move |location| {
+                    let content = InputMessageContent::InputMessageLocation(InputMessageLocation {
+                        location,
+                    });
+                    input.emit(ComposerMsg::SendContent(Box::new(content)));
+                });
+            }
             ComposerMsg::Contact => {
                 let sender = sender.clone();
                 attach::pick_contact(root, &self.store, move |contact| {
@@ -1750,6 +1762,7 @@ impl Composer {
         if self.takes_polls() {
             menu.append(Some(&gettext("Poll")), Some("attach.poll"));
         }
+        menu.append(Some(&gettext("Location")), Some("attach.location"));
         menu.append(Some(&gettext("Contact")), Some("attach.contact"));
         // Its window sends by itself, without asking for a time.
         if !self.is_schedule {
@@ -2133,6 +2146,7 @@ fn add_menu_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Compo
         ("files", || ComposerMsg::PickFiles),
         ("camera", || ComposerMsg::Camera),
         ("poll", || ComposerMsg::Poll),
+        ("location", || ComposerMsg::Location),
         ("contact", || ComposerMsg::Contact),
         ("article", || ComposerMsg::Article),
     ];

@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use relm4::gtk;
 use relm4::gtk::{gdk, prelude::*};
+use relm4::{adw, gtk};
 use tdlib_rs::types::File;
 
+use super::MessageRow;
 use super::picking;
 use super::stats::Meta;
 use crate::components::cover::Cover;
@@ -15,6 +16,7 @@ use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{Media, MediaKind, MediaState};
 use crate::features::player::{self, screen};
+use crate::features::transcript::Transcript;
 use crate::libs::format;
 
 type Uncover = Box<dyn FnOnce()>;
@@ -43,6 +45,8 @@ pub struct MediaContent {
     card_title: gtk::Label,
     card_detail: gtk::Label,
     waveform: gtk::DrawingArea,
+    /// Shows a voice message as text.
+    transcribe: gtk::Button,
     waveform_data: Rc<RefCell<Vec<u8>>>,
     /// The message the recycled widgets show now; late results for other rows are dropped.
     pub message_id: Rc<Cell<i64>>,
@@ -154,6 +158,14 @@ impl MediaContent {
                         set_single_line_mode: true,
                     },
                 },
+
+                #[name = "transcribe"]
+                gtk::Button {
+                    add_css_class: "transcribe",
+                    set_valign: gtk::Align::Center,
+                    set_margin_start: 4,
+                    set_visible: false,
+                },
             },
         }
 
@@ -173,6 +185,7 @@ impl MediaContent {
             card_title,
             card_detail,
             waveform,
+            transcribe,
             waveform_data: Rc::default(),
             message_id: Rc::default(),
             watch: Rc::default(),
@@ -262,6 +275,31 @@ impl MediaContent {
             downloads::download(&media.file);
         }
         has_stamp
+    }
+
+    /// `label` names the button, which is only there for a voice message.
+    pub fn offer_transcript(&self, label: Option<String>, row: &MessageRow) {
+        let is_voice = row
+            .media
+            .as_ref()
+            .is_some_and(|media| media.kind == MediaKind::VoiceNote);
+        let label = label.filter(|_| is_voice);
+        self.transcribe.set_visible(label.is_some());
+        let Some(label) = label else {
+            return;
+        };
+        self.transcribe.set_tooltip_text(Some(&label));
+        self.transcribe
+            .update_property(&[gtk::accessible::Property::Label(&label)]);
+        let is_pending =
+            row.is_transcript_open && matches!(row.transcript, None | Some(Transcript::Pending(_)));
+        if is_pending {
+            self.transcribe.set_child(Some(&adw::Spinner::new()));
+        } else if row.is_transcript_open {
+            self.transcribe.set_icon_name("ggram-up-symbolic");
+        } else {
+            self.transcribe.set_icon_name("insert-text-symbolic");
+        }
     }
 
     fn bind_cover(&self, image: Option<&File>) {
@@ -490,6 +528,10 @@ fn connect_media(widgets: &MediaContent) {
     let id = widgets.message_id.clone();
     widgets.card_button.connect_clicked(move |button| {
         let _ = button.activate_action("msg.media-action", Some(&id.get().to_variant()));
+    });
+    let id = widgets.message_id.clone();
+    widgets.transcribe.connect_clicked(move |button| {
+        let _ = button.activate_action("msg.transcribe", Some(&id.get().to_variant()));
     });
 }
 

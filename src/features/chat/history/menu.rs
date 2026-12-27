@@ -9,6 +9,7 @@ use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
 use crate::features::media::MediaKind;
+use crate::features::transcript;
 
 /// The message a menu opened on.
 pub struct Clicked {
@@ -30,6 +31,8 @@ const ENTRIES: &[EntryOf] = &[
     copy,
     copy_image,
     save_gif,
+    transcribe,
+    copy_transcript,
     pin,
     forward,
     profile,
@@ -128,6 +131,14 @@ fn save_gif(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
         .as_ref()
         .is_some_and(|media| media.kind == MediaKind::Animation);
     item(gettext("Save GIF"), "msg.save-gif", row).filter(|_| is_gif && row.can_forward)
+}
+
+fn transcribe(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    transcript::menu_entry(row)
+}
+
+fn copy_transcript(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    transcript::copy_entry(row)
 }
 
 fn edit(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
@@ -233,6 +244,18 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "contact",
         msg: HistoryMsg::OpenContact,
+    },
+    IdAction {
+        name: "place",
+        msg: HistoryMsg::OpenPlace,
+    },
+    IdAction {
+        name: "transcribe",
+        msg: HistoryMsg::Transcribe,
+    },
+    IdAction {
+        name: "copy-transcript",
+        msg: HistoryMsg::CopyTranscript,
     },
     IdAction {
         name: "retract-vote",

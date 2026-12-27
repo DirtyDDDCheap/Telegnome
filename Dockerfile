@@ -32,6 +32,9 @@ RUN dnf install -y --setopt=install_weak_deps=False weston && dnf clean all
 # Draws animated (TGS) stickers.
 RUN dnf install -y --setopt=install_weak_deps=False thorvg-devel && dnf clean all
 
+# The map for picking a location.
+RUN dnf install -y --setopt=install_weak_deps=False libshumate-devel && dnf clean all
+
 # Faster linking: mold through clang, set up in .cargo/config.toml.
 RUN dnf install -y --setopt=install_weak_deps=False mold clang && dnf clean all
 

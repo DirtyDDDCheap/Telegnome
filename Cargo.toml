@@ -15,6 +15,7 @@ static-tdlib = ["tdlib-rs/static"]
 [dependencies]
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
 gstreamer = "0.25"
+libshumate = "0.8"
 oo7 = "0.7.3"
 qrcode = { version = "0.15", default-features = false }
 relm4 = { version = "0.11", features = ["libadwaita", "gnome_50"] }

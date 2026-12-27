@@ -5,7 +5,7 @@ use super::{App, last_chat};
 use crate::components::avatar;
 use crate::features::chat::ChatPageMsg;
 use crate::features::sidebar::SidebarMsg;
-use crate::features::{media, player};
+use crate::features::{location, media, player};
 use crate::libs::tdlib;
 use crate::modules::store;
 
@@ -18,6 +18,7 @@ impl App {
         player::stop();
         avatar::clear();
         media::clear();
+        location::snapshot::clear();
         last_chat::forget();
         self.chat_page.emit(ChatPageMsg::Reset);
         self.sidebar.emit(SidebarMsg::Clear);

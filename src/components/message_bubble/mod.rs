@@ -36,6 +36,7 @@ use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, MediaKind, Preview};
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
+use crate::features::transcript::{self, Transcript};
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
 use crate::modules::rich_text;
@@ -163,6 +164,9 @@ pub struct MessageRow {
     pub day: String,
     pub time: String,
     pub is_edited: bool,
+    /// A voice or video message as text, as far as Telegram recognized it.
+    pub transcript: Option<Transcript>,
+    pub is_transcript_open: bool,
     pub is_pinned: bool,
     /// The user may pin and unpin messages in this chat.
     pub can_pin: bool,
@@ -237,6 +241,7 @@ impl MessageRow {
         let body = MessageBody::of(content);
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
         self.media = media::media_of(content);
+        self.transcript = Transcript::of(content);
         self.card = Card::of(content, self.is_outgoing);
         self.link = LinkCard::of(content);
         self.rich = Rich::of(content);
@@ -364,6 +369,11 @@ impl MessageRow {
         self.album
             .as_ref()
             .map_or(&self.markup, |album| &album.markup)
+    }
+
+    /// Still on its way to Telegram, or it never got there.
+    pub fn is_unsent(&self) -> bool {
+        self.is_failed() || self.receipt == message_body::RECEIPT_PENDING
     }
 
     pub fn is_failed(&self) -> bool {
@@ -525,6 +535,7 @@ pub struct MessageRowWidgets {
     media: MediaContent,
     album: AlbumContent,
     card: gtk::Box,
+    transcript: gtk::Label,
     rich: RichView,
     link: LinkCardView,
     pills: reactions::Pills,
@@ -793,6 +804,17 @@ impl RelmListItem for MessageRow {
                                     #[local_ref]
                                     file_card -> gtk::Box {},
 
+                                    #[name = "transcript"]
+                                    gtk::Label {
+                                        add_css_class: "transcript",
+                                        set_xalign: 0.0,
+                                        set_wrap: true,
+                                        set_wrap_mode: gtk::pango::WrapMode::WordChar,
+                                        set_max_width_chars: 40,
+                                        set_width_chars: MIN_WIDTH_CHARS,
+                                        set_visible: false,
+                                    },
+
                                     #[name = "card"]
                                     gtk::Box {
                                         add_css_class: "message-card",
@@ -859,13 +881,14 @@ impl RelmListItem for MessageRow {
             clamp.set_valign(gtk::Align::Start);
             keyboard_root.set_halign(gtk::Align::Start);
             keyboard_root.set_width_request(LIST_KEYBOARD_WIDTH);
-            let starts: [&gtk::Widget; 8] = [
+            let starts: [&gtk::Widget; 9] = [
                 author.upcast_ref(),
                 forward.upcast_ref(),
                 reply.upcast_ref(),
                 picture_box.upcast_ref(),
                 album_root.upcast_ref(),
                 file_card.upcast_ref(),
+                transcript.upcast_ref(),
                 card.upcast_ref(),
                 rich_root.upcast_ref(),
             ];
@@ -1006,6 +1029,7 @@ impl RelmListItem for MessageRow {
                 media,
                 album,
                 card,
+                transcript,
                 rich,
                 link,
                 pills,
@@ -1201,6 +1225,13 @@ impl RelmListItem for MessageRow {
                 .bind(self.id, own_media, self.plain.is_empty() && !is_list, &date)
                 | widgets.album.bind(self.album.as_ref(), !is_list, &date);
         widgets.light.show(self.highlight.borrow().as_ref());
+        let transcript = transcript::shown_text(self);
+        widgets.transcript.set_visible(transcript.is_some());
+        widgets
+            .transcript
+            .set_label(transcript.as_deref().unwrap_or_default());
+        let offer = transcript::is_offered(self).then(|| transcript::label(self));
+        widgets.media.offer_transcript(offer, self);
         card::bind(&widgets.card, self.chat_id, self.id, self.card.as_ref());
         widgets.rich.bind(self.chat_id, self.id, self.rich.as_ref());
         widgets.link.bind(self.id, self.link.as_ref());

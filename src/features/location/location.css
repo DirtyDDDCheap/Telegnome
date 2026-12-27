@@ -1,0 +1,48 @@
+/* The standard map has light colours only. */
+window.dark .map-tiles {
+  filter: invert(1) hue-rotate(180deg) saturate(0.4) brightness(0.9) contrast(0.9);
+}
+
+.map-button {
+  background-color: var(--popover-bg);
+  box-shadow: var(--shadow-card);
+}
+
+.map-pin {
+  color: var(--accent-bg);
+  -gtk-icon-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.map-pin-hole {
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 9999px;
+  background-color: white;
+}
+
+.location-dot {
+  min-width: 14px;
+  min-height: 14px;
+  border: 3px solid white;
+  border-radius: 9999px;
+  background-color: var(--accent-bg);
+  box-shadow: var(--shadow-card);
+}
+
+.location-icon {
+  padding: 8px;
+  border-radius: 9999px;
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+.place-button,
+.place-button:hover {
+  padding: 0;
+  background: none;
+  font-weight: normal;
+}
+
+.map-snapshot {
+  border-radius: 10px;
+}

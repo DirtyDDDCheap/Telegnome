@@ -4,6 +4,7 @@ pub mod day_range;
 pub mod emoji;
 pub mod fonts;
 pub mod format;
+pub mod geolocation;
 pub mod keyboard_layout;
 pub mod keyring;
 pub mod lottie;

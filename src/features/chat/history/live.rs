@@ -315,6 +315,8 @@ impl MessageHistory {
             time,
             scheduled,
             is_edited: message.edit_date > 0,
+            transcript: None,
+            is_transcript_open: false,
             is_pinned: message.is_pinned,
             can_pin: is_sent && chat.is_some_and(|chat| store.can_pin(chat)),
             can_reply: is_sent && chat.is_some_and(|chat| !store.is_read_only(chat)),

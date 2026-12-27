@@ -172,6 +172,7 @@ fn service_text(content: &MessageContent) -> String {
             gettext("{emoji} Sticker").replace("{emoji}", &m.sticker.emoji)
         }
         MessageContent::MessageLocation(_) => gettext("Location"),
+        MessageContent::MessageLiveLocation(_) => gettext("Live Location"),
         MessageContent::MessageContact(m) => gettext("Contact: {name}").replace(
             "{name}",
             format!("{} {}", m.contact.first_name, m.contact.last_name).trim(),

@@ -268,6 +268,14 @@ pub fn format_duration(seconds: i32) -> String {
 }
 
 /// "512 B", "1.5 KB", "3.2 MB".
+pub fn format_distance(meters: f64) -> String {
+    if meters < 1000.0 {
+        gettext("{count} m").replace("{count}", &format!("{:.0}", meters.max(1.0)))
+    } else {
+        gettext("{count} km").replace("{count}", &format!("{:.1}", meters / 1000.0))
+    }
+}
+
 pub fn format_file_size(bytes: i64) -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
 

@@ -67,6 +67,10 @@ src/features/forward/mod.rs
 src/features/forward/pending.rs
 src/features/forward/request.rs
 src/features/instant_view/mod.rs
+src/features/location/map.rs
+src/features/location/mod.rs
+src/features/location/picker.rs
+src/features/location/preview.rs
 src/features/media/mod.rs
 src/features/media/playback.rs
 src/features/media/viewer.rs
@@ -105,6 +109,7 @@ src/features/sidebar/nav.rs
 src/features/sidebar/quick_switcher.rs
 src/features/sidebar/row_actions/mod.rs
 src/features/telegram_link/mod.rs
+src/features/transcript/mod.rs
 src/libs/camera.rs
 src/libs/format.rs
 src/libs/recorder.rs

@@ -81,6 +81,8 @@ Rules:
 | `src/features/player/screen.rs` | Shows the frames of the video message that plays in its row, and the ring of its progress | — |
 | `src/components/message_bubble/aside.rs` | What a sticker or a round video message replies to or was forwarded from, beside the picture (bubbles only; a list keeps it above) | — |
 | `src/components/composer/send_menu.rs` | The menu of a send button (right click, long press, Menu key): without sound, later, when online | — |
+| `src/features/transcript/` | Voice and video messages as text (`recognizeSpeech`): `follow` learns the account's limits from updates, `is_offered` decides about the button and the menu item, and the result arrives as the message's new content | — |
+| `src/features/location/`, `src/libs/geolocation.rs` | Places in messages: the still map in a bubble, drawn by Telegram's servers (`snapshot.rs`), a map to move around on a click (`preview.rs`) and the attach menu's picker (`picker.rs`). The movable `Map` is libshumate with OpenStreetMap's tiles; `Locator` follows the position from GeoClue while the picker is open | — |
 | `src/features/chat/history/schedule.rs` | The scheduled messages of a chat as a page of their own (`Place::Schedule`); `is_schedule` in the page, header, history and composer | — |
 | `src/app/scheduled.rs` | A notification when a scheduled message went out: Telegram only deletes it and sends the real one | — |
 | `src/components/spoiler.rs` | Grain over hidden texts (`EmojiLabel::hide`) and pictures (`bubble_media.rs`), and what the user uncovered in the open chat. Previews get `rich_text::without_spoilers` | — |

@@ -257,6 +257,27 @@ window.dark .bubble.outgoing .waveform {
   border-radius: 0;
 }
 
+.transcribe {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 9999px;
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+.transcribe:hover {
+  background-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* On the wallpaper it needs a ground of its own. */
+.bubble.round-video > .transcript {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: var(--bubble-in);
+  box-shadow: var(--shadow-card);
+}
+
 .message-card {
   min-width: 240px;
   padding: 4px 2px;

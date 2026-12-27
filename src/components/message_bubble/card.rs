@@ -8,6 +8,7 @@ use tdlib_rs::enums::{CallDiscardReason, MessageContent, PollType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Contact, MessageCall, Poll};
 
+use crate::features::location::{Place, map, snapshot};
 use crate::libs::format::format_duration;
 use crate::libs::tdlib::{self, fire};
 use crate::modules::message_body;
@@ -16,11 +17,13 @@ use crate::modules::message_body;
 const CARD_WIDTH: i32 = 256;
 /// Leaves room for the avatar and the time in the narrowest window.
 const LIST_CARD_WIDTH: i32 = 216;
+const MAP_HEIGHT: i32 = 140;
 
 #[derive(Clone)]
 pub enum Card {
     Poll(Box<Poll>),
     Contact(Box<Contact>),
+    Place(Box<Place>),
     Call {
         call: MessageCall,
         is_outgoing: bool,
@@ -36,7 +39,7 @@ impl Card {
                 call: call.clone(),
                 is_outgoing,
             }),
-            _ => None,
+            content => Place::of(content).map(|place| Card::Place(Box::new(place))),
         }
     }
 
@@ -49,7 +52,7 @@ impl Card {
                     && matches!(poll.r#type, PollType::Regular)
                     && poll.options.iter().any(|option| option.is_chosen)
             }
-            Card::Contact(_) | Card::Call { .. } => false,
+            Card::Contact(_) | Card::Place(_) | Card::Call { .. } => false,
         }
     }
 }
@@ -69,6 +72,7 @@ pub fn bind(root: &gtk::Box, chat_id: i64, message_id: i64, card: Option<&Card>)
     match card {
         Some(Card::Poll(poll)) => fill_poll(root, chat_id, message_id, poll),
         Some(Card::Contact(contact)) => fill_contact(root, message_id, contact),
+        Some(Card::Place(place)) => fill_place(root, chat_id, message_id, place),
         Some(Card::Call { call, is_outgoing }) => fill_call(root, call, *is_outgoing),
         None => {}
     }
@@ -288,6 +292,46 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
     {
         root.append(&label(&quiz.explanation.text, &["dim-label"]));
     }
+}
+
+fn fill_place(root: &gtk::Box, chat_id: i64, message_id: i64, place: &Place) {
+    let width = if super::IS_LIST.get() {
+        LIST_CARD_WIDTH
+    } else {
+        CARD_WIDTH
+    };
+    let size = (width, MAP_HEIGHT);
+    let picture = gtk::Picture::builder()
+        .can_shrink(false)
+        .css_classes(["map-snapshot"])
+        .overflow(gtk::Overflow::Hidden)
+        .build();
+    snapshot::show(&picture, &place.location, size, chat_id);
+    let map = gtk::Overlay::builder().child(&picture).build();
+    map.add_overlay(&map::pin());
+
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    content.append(&map);
+    if !place.title.is_empty() {
+        content.append(&label(&place.title, &["heading"]));
+    }
+    if !place.address.is_empty() {
+        content.append(&label(&place.address, &["dim-label"]));
+    }
+    let button = gtk::Button::builder()
+        .child(&content)
+        .css_classes(["flat", "place-button"])
+        .halign(gtk::Align::Start)
+        .action_target(&message_id.to_variant())
+        .action_name("msg.place")
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&gettext(
+        "Show Location on a Map",
+    ))]);
+    root.append(&button);
 }
 
 fn fill_contact(root: &gtk::Box, message_id: i64, contact: &Contact) {
