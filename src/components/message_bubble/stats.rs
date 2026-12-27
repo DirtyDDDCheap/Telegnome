@@ -10,6 +10,7 @@ use relm4::gtk::{self, glib};
 use tdlib_rs::types::MessageInteractionInfo;
 
 use crate::components::faces::{self, Face, MAX_FACES};
+use crate::components::new_row::part;
 use crate::components::receipt;
 use crate::libs::format;
 use crate::modules::message_body::Receipt;
@@ -86,7 +87,7 @@ impl Meta {
         let receipt = receipt::image();
         relm4::view! {
             #[name = "root"]
-            gtk::Box {
+            part().build() -> gtk::Box {
                 set_css_classes: classes,
                 set_spacing: 3,
                 set_halign: gtk::Align::End,
@@ -180,7 +181,7 @@ pub fn bind_comments(slot: &gtk::Box, message_id: i64, comments: Option<&Comment
         return;
     };
 
-    let content = gtk::Box::builder().spacing(8).build();
+    let content = part().spacing(8).build();
     let avatars = faces::stack();
     faces::fill(&avatars, &comments.repliers, FACE);
     let text = if comments.count > 0 {
@@ -194,7 +195,7 @@ pub fn bind_comments(slot: &gtk::Box, message_id: i64, comments: Option<&Comment
         .hexpand(true)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
-    let dot = gtk::Box::builder()
+    let dot = part()
         .css_classes(["unread-dot"])
         .valign(gtk::Align::Center)
         .visible(comments.has_unread)

@@ -77,6 +77,7 @@ impl MessageHistory {
     pub(super) fn find_language(&mut self) {
         let count = self.messages.len();
         if self.translation.from.is_some()
+            || self.arriving.is_some()
             || count < MIN_ROWS
             || count == self.translation.checked
             || !self.is_translatable()

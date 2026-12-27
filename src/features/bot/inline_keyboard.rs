@@ -9,6 +9,7 @@ use tdlib_rs::types::InlineKeyboardButton;
 
 use super::style_class;
 use crate::components::custom_emoji::{CustomEmoji, SIDE};
+use crate::components::new_row::part;
 
 /// `(message, row, column)` of the pressed button.
 pub const PRESS_ACTION: &str = "msg.press-button";
@@ -33,7 +34,7 @@ pub struct InlineKeyboard {
 
 impl InlineKeyboard {
     pub fn new() -> Self {
-        let root = gtk::Box::builder()
+        let root = part()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["inline-keyboard"])
             .spacing(GAP)
@@ -58,7 +59,7 @@ impl InlineKeyboard {
             self.root.remove(&row);
         }
         for (row, buttons) in (0..).zip(rows.iter()) {
-            let line = gtk::Box::builder().homogeneous(true).spacing(GAP).build();
+            let line = part().homogeneous(true).spacing(GAP).build();
             for (column, button) in (0..).zip(buttons) {
                 line.append(&widget(button, (message_id, row, column)));
             }
@@ -75,10 +76,7 @@ fn widget(button: &InlineKeyboardButton, place: Place) -> gtk::Button {
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
         .build();
-    let content = gtk::Box::builder()
-        .spacing(4)
-        .halign(gtk::Align::Center)
-        .build();
+    let content = part().spacing(4).halign(gtk::Align::Center).build();
     if button.icon_custom_emoji_id != 0 {
         let emoji = CustomEmoji::new(SIDE);
         emoji.show(button.icon_custom_emoji_id);

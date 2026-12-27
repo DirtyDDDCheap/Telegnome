@@ -205,7 +205,7 @@ impl MessageHistory {
             self.insert_messages(position, &pick(&ids), true, sender);
         }
         if !missing.older.is_empty() {
-            self.insert_messages(0, &pick(&missing.older), true, sender);
+            self.insert_gradually(End::Top, &pick(&missing.older), true, sender);
         }
         !missing.newer.is_empty()
     }
@@ -238,6 +238,7 @@ impl MessageHistory {
 
     pub(super) fn reset_history(&mut self) {
         self.glide.stop();
+        self.arriving = None;
         self.messages.clear();
         self.generation += 1;
         self.shows_skeleton = false;
@@ -269,6 +270,9 @@ impl MessageHistory {
             .unwrap_or_default();
 
         let is_due = |row: &MessageRow| row.receipt == Receipt::Sent && row.id <= last_read_id;
+        for row in self.waiting_rows().filter(|row| is_due(row)) {
+            row.receipt = Receipt::Read;
+        }
         // Every change of the chat comes here: most find nothing to do and copy no row.
         for position in (0..self.messages.len()).rev() {
             let Some(item) = self.messages.get(position) else {
@@ -295,7 +299,7 @@ impl MessageHistory {
         let Some(chat_id) = self.chat_id else {
             return;
         };
-        if self.is_loading || !self.has_more {
+        if self.is_loading || self.arriving.is_some() || !self.has_more {
             return;
         }
 
@@ -324,7 +328,7 @@ impl MessageHistory {
         let Some(newest_id) = self.newest_id() else {
             return;
         };
-        if self.is_loading || !self.has_newer {
+        if self.is_loading || self.arriving.is_some() || !self.has_newer {
             return;
         }
 
@@ -362,8 +366,9 @@ impl MessageHistory {
             self.hold_view();
         }
 
-        self.insert_messages(0, &messages, true, sender);
+        self.insert_gradually(End::Top, &messages, true, sender);
         if !self.has_more {
+            self.settle();
             self.insert_post(sender);
         }
 
@@ -396,7 +401,7 @@ impl MessageHistory {
 
         // Messages below the viewport stay unread until the user scrolls to the bottom.
         let reaches_latest = newer.iter().any(|m| m.id >= self.last_message_id());
-        self.insert_messages(self.messages.len(), &newer, reaches_latest, sender);
+        self.insert_gradually(End::Bottom, &newer, reaches_latest, sender);
         self.has_newer = self.newest_id() < Some(self.last_message_id());
     }
 
@@ -504,15 +509,7 @@ impl MessageHistory {
         marks_read: bool,
         sender: &ComponentSender<Self>,
     ) {
-        let mut rows: Vec<MessageRow> = Vec::with_capacity(messages.len());
-        for message in messages.iter().rev() {
-            let row = self.build_row(message, sender, false, &rows);
-            rows.push(row);
-        }
-
-        let previous = position.checked_sub(1).and_then(|p| self.row_at(p));
-        let next = self.row_at(position);
-        group_rows(&mut rows, previous.as_ref(), next.as_ref());
+        let rows = self.page_rows(position, messages, sender);
         let count = u32::try_from(rows.len()).unwrap_or_default();
         if position == 0 {
             self.glide.leave_top();
@@ -523,7 +520,34 @@ impl MessageHistory {
             self.regroup(previous);
         }
         self.regroup(position + count);
+        self.note_page(messages, marks_read, sender);
+    }
 
+    /// The rows of a page with the look they have at `position`.
+    pub(super) fn page_rows(
+        &self,
+        position: u32,
+        messages: &[Message],
+        sender: &ComponentSender<Self>,
+    ) -> Vec<MessageRow> {
+        let mut rows: Vec<MessageRow> = Vec::with_capacity(messages.len());
+        for message in messages.iter().rev() {
+            let row = self.build_row(message, sender, false, &rows);
+            rows.push(row);
+        }
+
+        let previous = position.checked_sub(1).and_then(|p| self.row_at(p));
+        let next = self.row_at(position);
+        group_rows(&mut rows, previous.as_ref(), next.as_ref());
+        rows
+    }
+
+    pub(super) fn note_page(
+        &mut self,
+        messages: &[Message],
+        marks_read: bool,
+        sender: &ComponentSender<Self>,
+    ) {
         self.note_waiting(messages);
         if marks_read {
             self.mark_read(self.waiting.without(messages.iter().map(|m| m.id)));
@@ -645,13 +669,31 @@ impl MessageHistory {
 
     /// Day of the row under the top edge.
     pub(super) fn top_day(&self) -> String {
-        let view = &self.messages.view;
-        let x = f64::from(view.width()) / 2.0;
-
-        view.pick(x, 8.0, gtk::PickFlags::DEFAULT)
-            .and_then(|widget| row_root(&widget, view))
+        self.find_top_row()
             .and_then(|row| Some(id_and_day(&row)?.1))
             .unwrap_or_default()
+    }
+
+    /// `pick` gives every row it passes its style, too early to share it with other rows, so
+    /// it only runs once the last one left the top.
+    fn find_top_row(&self) -> Option<gtk::Widget> {
+        const EDGE: f32 = 8.0;
+        let view = &self.messages.view;
+        let is_at_top = |row: &gtk::Widget| {
+            row.is_mapped()
+                && row
+                    .compute_point(view, &gtk::graphene::Point::zero())
+                    .is_some_and(|top| (top.y()..top.y() + row.height() as f32).contains(&EDGE))
+        };
+        if let Some(row) = self.top_row.upgrade().filter(is_at_top) {
+            return Some(row);
+        }
+
+        let x = f64::from(view.width()) / 2.0;
+        let widget = view.pick(x, f64::from(EDGE), gtk::PickFlags::DEFAULT)?;
+        let row = row_root(&widget, view)?;
+        self.top_row.set(Some(&row));
+        Some(row)
     }
 
     pub(super) fn is_at_bottom(&self) -> bool {

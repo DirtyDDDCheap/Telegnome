@@ -9,6 +9,7 @@ use tdlib_rs::types::{Chat, File, User};
 
 use crate::components::avatar;
 use crate::components::custom_emoji::{CustomEmoji, EmojiLabel, PREVIEW_SIDE, Places};
+use crate::components::new_row::part;
 use crate::features::media::animation::set_resting;
 use crate::modules::identity::{Identity, Special};
 use crate::modules::store::{Store, identity_of_user, user_name, user_status};
@@ -86,7 +87,7 @@ impl ChatTile {
             .size(layout.avatar_size)
             .show_initials(true)
             .build();
-        let online = gtk::Box::builder()
+        let online = part()
             .css_classes(["online-dot"])
             .halign(gtk::Align::End)
             .valign(gtk::Align::End)
@@ -101,7 +102,7 @@ impl ChatTile {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
         title.set_css_classes(if layout.is_heading { &["heading"] } else { &[] });
-        let title_row = gtk::Box::builder().spacing(8).build();
+        let title_row = part().spacing(8).build();
         title_row.append(&title);
         title_row.append(&identity.root);
 
@@ -112,16 +113,14 @@ impl ChatTile {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let subtitle_column = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .build();
+        let subtitle_column = part().orientation(gtk::Orientation::Vertical).build();
         let subtitle_emoji = EmojiLabel::new(&subtitle, PREVIEW_SIDE);
         set_resting(&subtitle_emoji.root, true);
         subtitle_column.append(&subtitle_emoji.root);
-        let subtitle_row = gtk::Box::builder().spacing(4).build();
+        let subtitle_row = part().spacing(4).build();
         subtitle_row.append(&subtitle_column);
 
-        let column = gtk::Box::builder()
+        let column = part()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .spacing(layout.row_spacing)
@@ -132,7 +131,7 @@ impl ChatTile {
             column.append(&subtitle_row);
         }
 
-        let root = gtk::Box::builder().spacing(12).build();
+        let root = part().spacing(12).build();
         root.append(&overlay);
         root.append(&column);
 
@@ -216,30 +215,27 @@ impl ChatTile {
 /// Static placeholders for a list that is still loading.
 pub fn skeleton_rows() -> gtk::Box {
     const ROWS: usize = 6;
-    let column = gtk::Box::builder()
+    let column = part()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Start)
         .can_target(false)
         .build();
     for _ in 0..ROWS {
-        let row = gtk::Box::builder()
-            .css_classes(["skeleton-row"])
-            .spacing(12)
-            .build();
-        let lines = gtk::Box::builder()
+        let row = part().css_classes(["skeleton-row"]).spacing(12).build();
+        let lines = part()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .spacing(8)
             .build();
         for width in [150, 210] {
-            let bar = gtk::Box::builder()
+            let bar = part()
                 .css_classes(["skeleton-bar"])
                 .halign(gtk::Align::Start)
                 .build();
             bar.set_size_request(width, 12);
             lines.append(&bar);
         }
-        let circle = gtk::Box::builder().css_classes(["skeleton-circle"]).build();
+        let circle = part().css_classes(["skeleton-circle"]).build();
         circle.set_size_request(48, 48);
         row.append(&circle);
         row.append(&lines);
@@ -289,10 +285,7 @@ impl IdentityBadge {
         icon.add_css_class("identity-badge");
         let chip = gtk::Label::builder().visible(false).build();
         chip.add_css_class("identity-chip");
-        let root = gtk::Box::builder()
-            .valign(gtk::Align::Center)
-            .visible(false)
-            .build();
+        let root = part().valign(gtk::Align::Center).visible(false).build();
         // A list of moving badges would never let the screen rest.
         set_resting(&root, true);
         let emoji = CustomEmoji::new(BADGE_EMOJI);

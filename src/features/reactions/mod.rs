@@ -18,6 +18,7 @@ use tdlib_rs::types::{
 
 use crate::components::custom_emoji::CustomEmoji;
 use crate::components::faces::{self, Face, MAX_FACES};
+use crate::components::new_row::part;
 use crate::features::picker::reaction_chooser;
 use crate::features::readers;
 use crate::libs::emoji::as_picture;
@@ -256,7 +257,7 @@ impl Pill {
     fn new() -> Self {
         let picture = CustomEmoji::new(PILL_EMOJI);
         let label = gtk::Label::new(None);
-        let content = gtk::Box::builder().spacing(5).build();
+        let content = part().spacing(5).build();
         content.append(picture.root());
         content.append(&label);
         let faces = faces::stack();

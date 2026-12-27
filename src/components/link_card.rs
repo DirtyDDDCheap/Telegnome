@@ -15,6 +15,7 @@ use super::custom_emoji::{self, EmojiLabel};
 use super::message_bubble::bubble_media::MediaContent;
 use super::message_bubble::stats::Stamp;
 use super::thumbnail::Thumbnail;
+use crate::components::new_row::part;
 use crate::features::media::{self, Media, MediaKind};
 use crate::modules::{markup, rich_text};
 
@@ -215,7 +216,7 @@ struct Content {
 impl LinkCardView {
     pub fn new() -> Self {
         Self {
-            root: gtk::Box::builder()
+            root: part()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(6)
                 .css_classes(["link-card"])
@@ -304,7 +305,7 @@ impl Content {
         });
         let emoji = EmojiLabel::new(&text, custom_emoji::SIDE);
         emoji.uncover_on_click(|| true);
-        let texts = gtk::Box::builder()
+        let texts = part()
             .orientation(gtk::Orientation::Vertical)
             .spacing(1)
             .hexpand(true)
@@ -316,7 +317,7 @@ impl Content {
         let thumbnail = Thumbnail::sized(SIDE);
         thumbnail.root.set_valign(gtk::Align::Start);
         thumbnail.root.set_margin_top(2);
-        let head = gtk::Box::builder().spacing(10).build();
+        let head = part().spacing(10).build();
         head.append(&texts);
         head.append(&thumbnail.root);
         head.set_cursor_from_name(Some("pointer"));
@@ -336,10 +337,7 @@ impl Content {
         head.add_controller(click);
         let (texts, head) = (head.clone(), adw::Clamp::builder().child(&head).build());
 
-        let label = gtk::Box::builder()
-            .spacing(6)
-            .halign(gtk::Align::Center)
-            .build();
+        let label = part().spacing(6).halign(gtk::Align::Center).build();
         label.append(&gtk::Image::from_icon_name("ggram-instant-view-symbolic"));
         label.append(&gtk::Label::new(Some(&gettext("Instant View"))));
         let instant_view = gtk::Button::builder()

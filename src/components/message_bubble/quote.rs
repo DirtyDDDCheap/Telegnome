@@ -8,6 +8,7 @@ use relm4::gtk::{self, gdk, prelude::*};
 
 use super::{Reply, dress};
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
+use crate::components::new_row::part;
 use crate::components::thumbnail::Thumbnail;
 use crate::features::media::animation::set_resting;
 
@@ -32,7 +33,7 @@ struct Content {
 
 impl ReplyQuote {
     pub(super) fn new(is_list: bool) -> Self {
-        let root = gtk::Box::builder()
+        let root = part()
             .css_classes(["reply-quote"])
             .spacing(8)
             .visible(false)
@@ -88,7 +89,7 @@ impl Content {
             .build();
         let emoji = EmojiLabel::new(&text, PREVIEW_SIDE);
         set_resting(&emoji.root, true);
-        let lines = gtk::Box::builder()
+        let lines = part()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .hexpand(true)

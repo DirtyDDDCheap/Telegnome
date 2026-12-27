@@ -32,6 +32,7 @@ use crate::components::custom_emoji::{self, EmojiLabel, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::links;
 use crate::components::name_colors;
+use crate::components::new_row::{self, part};
 use crate::components::spoiler::{self, Hidden};
 use crate::components::text_blocks;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
@@ -949,7 +950,7 @@ impl RelmListItem for MessageRow {
 
         relm4::view! {
             // The column width limit is an adw::ClampScrollable around the whole list.
-            root = gtk::Box {
+            root = part().build() -> gtk::Box {
                     set_orientation: gtk::Orientation::Vertical,
 
                     #[name = "day"]
@@ -965,7 +966,7 @@ impl RelmListItem for MessageRow {
                     gtk::Overlay {
                     #[wrap(Some)]
                     #[name = "row"]
-                    set_child = &gtk::Box {
+                    set_child = &part().build() -> gtk::Box {
                         set_spacing: ROW_SPACING,
                         // An aligned widget that fills vertically is measured width-for-height,
                         // and a wrapping GtkLabel answers that with a binary search of Pango
@@ -984,11 +985,11 @@ impl RelmListItem for MessageRow {
 
                         #[wrap(Some)]
                         #[name = "column"]
-                        set_child = &gtk::Box {
+                        set_child = &part().build() -> gtk::Box {
                             set_orientation: gtk::Orientation::Vertical,
 
                             #[name = "block"]
-                            gtk::Box {
+                            part().build() -> gtk::Box {
                                 set_orientation: gtk::Orientation::Vertical,
                                 // Aligned in `bind`: see `row`.
                                 set_valign: gtk::Align::Start,
@@ -999,7 +1000,7 @@ impl RelmListItem for MessageRow {
                                 set_valign: gtk::Align::Start,
 
                                 #[name = "bubble"]
-                                gtk::Box {
+                                part().build() -> gtk::Box {
                                     set_orientation: gtk::Orientation::Vertical,
                                     set_spacing: 4,
 
@@ -1044,7 +1045,7 @@ impl RelmListItem for MessageRow {
                                     },
 
                                     #[name = "card"]
-                                    gtk::Box {
+                                    part().build() -> gtk::Box {
                                         add_css_class: "message-card",
                                         set_orientation: gtk::Orientation::Vertical,
                                         set_spacing: 6,
@@ -1070,7 +1071,7 @@ impl RelmListItem for MessageRow {
                                     },
 
                                     #[name = "comments"]
-                                    gtk::Box {
+                                    part().build() -> gtk::Box {
                                         add_css_class: "comments",
                                         set_visible: false,
                                     },
@@ -1262,6 +1263,7 @@ impl RelmListItem for MessageRow {
     }
 
     fn bind(&mut self, widgets: &mut MessageRowWidgets, root: &mut gtk::Box) {
+        new_row::enter_quietly(root);
         root.set_widget_name(&format!("{} {}", self.id, self.day));
         if self.can_reply {
             root.add_css_class(CAN_REPLY_CLASS);

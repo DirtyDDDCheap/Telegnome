@@ -12,6 +12,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::RichMessage;
 
 use super::{MessageRow, text_selection};
+use crate::components::new_row::part;
 use crate::components::page::{self, Builder, Shown};
 use crate::libs::tdlib::{call, client_id};
 
@@ -49,7 +50,7 @@ pub struct RichView {
 
 impl RichView {
     pub fn new(row: Rc<RefCell<Option<MessageRow>>>) -> Self {
-        let root = gtk::Box::builder()
+        let root = part()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["rich-message"])
             .visible(false)
@@ -67,7 +68,7 @@ impl RichView {
         let Some(rich) = rich else { return };
 
         let message = rich.shown();
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let content = part().orientation(gtk::Orientation::Vertical).build();
         if message.is_rtl {
             content.set_direction(gtk::TextDirection::Rtl);
         }

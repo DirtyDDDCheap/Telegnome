@@ -11,6 +11,7 @@ use tdlib_rs::types::Chat;
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::custom_emoji;
+use crate::components::new_row::{self, part};
 use crate::components::receipt;
 use crate::components::thumbnail::Thumbnail;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
@@ -315,7 +316,7 @@ impl RelmListItem for ChatRow {
             .build();
         let receipt = receipt::image();
         receipt.add_css_class("dim-label");
-        let sent = gtk::Box::builder().spacing(3).build();
+        let sent = part().spacing(3).build();
         sent.append(&receipt);
         sent.append(&date);
         tile.add_title_end(&sent);
@@ -382,6 +383,7 @@ impl RelmListItem for ChatRow {
     }
 
     fn bind(&mut self, widgets: &mut ChatRowWidgets, root: &mut gtk::Box) {
+        new_row::enter_quietly(root);
         // Files dropped on the list find their chat by it.
         root.set_widget_name(&self.id.to_string());
         widgets.tile.bind(&self.tile);

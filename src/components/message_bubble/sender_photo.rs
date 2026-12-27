@@ -48,21 +48,26 @@ impl SenderPhoto {
             }
             return;
         };
-        let avatar = self.avatar.get_or_init(|| self.make());
+        let avatar = self.avatar.get_or_init(|| self.make(&message.author));
         avatar.set_visible(true);
         avatar.set_text(Some(&message.author));
         avatar::bind(avatar, &self.file, message.photo.as_ref());
     }
 
-    fn make(&self) -> adw::Avatar {
-        let avatar = adw::Avatar::builder().show_initials(true).build();
-        if self.is_list {
-            avatar.set_size(LIST_AVATAR);
-            avatar.set_valign(gtk::Align::Start);
+    /// It gets its name before its place: measuring the letters asks for a style, and that of
+    /// the whole row with it.
+    fn make(&self, name: &str) -> adw::Avatar {
+        let (size, valign) = if self.is_list {
+            (LIST_AVATAR, gtk::Align::Start)
         } else {
-            avatar.set_size(BUBBLE_AVATAR);
-            avatar.set_valign(gtk::Align::End);
-        }
+            (BUBBLE_AVATAR, gtk::Align::End)
+        };
+        let avatar = adw::Avatar::builder()
+            .size(size)
+            .valign(valign)
+            .show_initials(true)
+            .text(name)
+            .build();
         add_click(avatar.upcast_ref(), self.message_id.clone(), "msg.profile");
         add_person_menu(&avatar, &self.row, self.shown.clone());
         self.row.prepend(&avatar);

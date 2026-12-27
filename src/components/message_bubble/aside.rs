@@ -1,6 +1,7 @@
 //! What a sticker or a round video message replies to, or was forwarded from, stands beside it:
 //! there is no bubble to hold it.
 
+use crate::components::new_row::part;
 use std::cell::OnceCell;
 
 use relm4::gtk;
@@ -40,7 +41,12 @@ pub struct Parts<'a> {
 
 impl Boxes {
     fn new() -> Self {
-        let vertical = |spacing: i32| gtk::Box::new(gtk::Orientation::Vertical, spacing);
+        let vertical = |spacing: i32| {
+            part()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(spacing)
+                .build()
+        };
         let notes = vertical(4);
         notes.set_valign(gtk::Align::Start);
         notes.add_css_class("aside");

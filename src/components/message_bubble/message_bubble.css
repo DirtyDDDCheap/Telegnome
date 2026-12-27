@@ -119,7 +119,7 @@ window.dark .bubble.outgoing .waveform {
   padding: 6px 12px 0;
 }
 
-.bubble.captioned > box,
+.bubble.captioned > part,
 .bubble.captioned > grid {
   padding: 0 12px 6px;
 }

@@ -12,6 +12,7 @@ use super::bubble_media::MediaContent;
 use super::picking;
 use super::stats::{SharedStats, Stamp};
 use super::{MessageRow, SharedTranslation};
+use crate::components::new_row::part;
 use crate::features::media::{Media, MediaKind};
 
 pub const WIDTH: i32 = 400;
@@ -189,7 +190,7 @@ pub struct AlbumContent {
 
 impl AlbumContent {
     pub fn new() -> Self {
-        let root = gtk::Box::builder()
+        let root = part()
             .orientation(gtk::Orientation::Vertical)
             .spacing(GAP)
             .css_classes(["album"])
@@ -220,7 +221,7 @@ impl AlbumContent {
         let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
         let has_stamp = can_stamp && (album.plain.is_empty() || album.is_text_above);
         for row_sizes in layout(&sizes, WIDTH) {
-            let row = gtk::Box::builder().spacing(GAP).build();
+            let row = part().spacing(GAP).build();
             for (size, (index, ((id, media), tile))) in row_sizes.into_iter().zip(&mut tiles) {
                 let media = Media {
                     size,

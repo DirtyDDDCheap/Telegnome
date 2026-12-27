@@ -483,6 +483,9 @@ impl MessageHistory {
     }
 
     pub(super) fn update_row(&mut self, id: i64, change: impl FnOnce(&mut MessageRow)) {
+        if let Some(row) = self.waiting_rows().find(|row| row.id == id) {
+            return change(row);
+        }
         let Some((position, mut row)) = self.find_row(id) else {
             return;
         };
@@ -509,8 +512,13 @@ impl MessageHistory {
     pub(super) fn regroup(&mut self, position: u32) {
         let run = self.album_run(position);
         let old: Vec<MessageRow> = run.clone().filter_map(|p| self.row_at(p)).collect();
-        let previous = run.start.checked_sub(1).and_then(|p| self.row_at(p));
-        let next = self.row_at(run.end);
+        let previous = match run.start.checked_sub(1) {
+            Some(position) => self.row_at(position),
+            None => self.waiting_beside(End::Top).cloned(),
+        };
+        let next = self
+            .row_at(run.end)
+            .or_else(|| self.waiting_beside(End::Bottom).cloned());
 
         let mut rows = old.clone();
         group_rows(&mut rows, previous.as_ref(), next.as_ref());
@@ -654,7 +662,7 @@ fn edit_row(row: &mut MessageRow, update: &UpdateMessageEdited) {
 }
 
 /// The chat of an update that changes messages already shown.
-fn chat_of(update: &Update) -> Option<i64> {
+pub(super) fn chat_of(update: &Update) -> Option<i64> {
     match update {
         Update::MessageContent(u) => Some(u.chat_id),
         Update::MessageEdited(u) => Some(u.chat_id),

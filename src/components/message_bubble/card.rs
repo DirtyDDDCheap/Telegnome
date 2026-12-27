@@ -8,6 +8,7 @@ use tdlib_rs::enums::{CallDiscardReason, MessageContent, PollType};
 use tdlib_rs::functions;
 use tdlib_rs::types::{Contact, MessageCall, Poll};
 
+use crate::components::new_row::part;
 use crate::features::location::{Place, map, snapshot};
 use crate::libs::format::format_duration;
 use crate::libs::tdlib::{self, fire};
@@ -97,7 +98,7 @@ fn fill_call(root: &gtk::Box, call: &MessageCall, is_outgoing: bool) {
         icon.add_css_class("failed");
     }
 
-    let texts = gtk::Box::builder()
+    let texts = part()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)
         .build();
@@ -109,7 +110,7 @@ fn fill_call(root: &gtk::Box, call: &MessageCall, is_outgoing: bool) {
         let duration = format_duration(call.duration);
         texts.append(&label(&duration, &["caption", "numeric", "dim-label"]));
     }
-    let line = gtk::Box::builder().spacing(10).build();
+    let line = part().spacing(10).build();
     line.append(&icon);
     line.append(&texts);
     root.append(&line);
@@ -237,7 +238,7 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
         let is_correct = correct.is_some_and(|ids| ids.contains(&(index as i32)));
         let is_wrong = correct.is_some() && option.is_chosen && !is_correct;
 
-        let line = gtk::Box::builder().spacing(8).build();
+        let line = part().spacing(8).build();
         let percent = gtk::Label::builder()
             .label(format!("{}%", option.vote_percentage))
             .css_classes(["numeric", "caption-heading"])
@@ -273,7 +274,7 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
         if is_wrong {
             bar.add_css_class("error");
         }
-        let item = gtk::Box::builder()
+        let item = part()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
             .width_request(if super::IS_LIST.get() {
@@ -310,7 +311,7 @@ fn fill_place(root: &gtk::Box, chat_id: i64, message_id: i64, place: &Place) {
     let map = gtk::Overlay::builder().child(&picture).build();
     map.add_overlay(&map::pin());
 
-    let content = gtk::Box::builder()
+    let content = part()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
         .build();
@@ -337,7 +338,7 @@ fn fill_place(root: &gtk::Box, chat_id: i64, message_id: i64, place: &Place) {
 fn fill_contact(root: &gtk::Box, message_id: i64, contact: &Contact) {
     let name = format!("{} {}", contact.first_name, contact.last_name);
     let name = name.trim();
-    let names = gtk::Box::builder()
+    let names = part()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)
         .build();
@@ -349,7 +350,7 @@ fn fill_contact(root: &gtk::Box, message_id: i64, contact: &Contact) {
         number.set_selectable(true);
         names.append(&number);
     }
-    let line = gtk::Box::builder().spacing(10).build();
+    let line = part().spacing(10).build();
     line.append(&adw::Avatar::new(44, Some(name), true));
     line.append(&names);
     root.append(&line);

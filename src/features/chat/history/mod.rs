@@ -58,6 +58,7 @@ use crate::modules::markup;
 use crate::modules::rich_text;
 use crate::modules::store;
 use crate::modules::store::{SharedStore, Store};
+use arriving::{Arriving, End};
 use attention::{Attention, Waiting};
 use cache::HistoryCache;
 use delete::DeleteChoice;
@@ -66,6 +67,7 @@ use menu::MESSAGE_ACTIONS;
 use thread::Thread;
 use translation::ChatTranslation;
 
+mod arriving;
 mod attention;
 mod cache;
 mod day_menu;
@@ -104,6 +106,8 @@ pub struct MessageHistory {
     is_schedule: bool,
     newest_comment_id: i64,
     messages: TypedListView<MessageRow, gtk::NoSelection>,
+    /// The rest of a page that is on its way into the list.
+    arriving: Option<Arriving>,
     glide: Glide,
     is_loading: bool,
     shows_skeleton: bool,
@@ -123,6 +127,8 @@ pub struct MessageHistory {
     looks_soon: bool,
     /// Day of the topmost visible message, pinned over the list while scrolled.
     sticky_day: String,
+    /// The row that `sticky_day` is from.
+    top_row: glib::WeakRef<gtk::Widget>,
     /// The date clicked last.
     pressed_day: Option<DayRange>,
     cache: HistoryCache<MessageRow>,
@@ -186,6 +192,8 @@ pub enum HistoryMsg {
     /// A click on the quote above a message.
     OpenReply(i64),
     Scrolled,
+    /// The next frame has time for more of a loaded page.
+    InsertSome,
     /// Bubbles were switched on or off.
     MessageStyleChanged,
     SkeletonDue(u64),
@@ -613,6 +621,7 @@ impl Component for MessageHistory {
             is_schedule: false,
             newest_comment_id: 0,
             messages: TypedListView::new(),
+            arriving: None,
             glide: Glide::install(scroller),
             is_loading: false,
             shows_skeleton: false,
@@ -627,6 +636,7 @@ impl Component for MessageHistory {
             translation: ChatTranslation::default(),
             looks_soon: false,
             sticky_day: String::new(),
+            top_row: glib::WeakRef::new(),
             pressed_day: None,
             cache: HistoryCache::default(),
             pending_delete: None,
@@ -751,6 +761,12 @@ impl Component for MessageHistory {
             }
             return;
         }
+        if let HistoryMsg::InsertSome = msg {
+            return self.insert_some(&sender);
+        }
+        if self.needs_all_rows(&msg) {
+            self.settle();
+        }
 
         match msg {
             HistoryMsg::Open(chat_id) => {
@@ -774,7 +790,7 @@ impl Component for MessageHistory {
             }
             HistoryMsg::Td(update) => self.apply(*update, &sender),
             HistoryMsg::ChatChanged => self.refresh_receipts(),
-            HistoryMsg::Scrolled => {}
+            HistoryMsg::Scrolled | HistoryMsg::InsertSome => {}
             HistoryMsg::MessageStyleChanged => {
                 text_selection::clear();
                 self.refresh_shown_colors();
@@ -974,6 +990,10 @@ impl Component for MessageHistory {
     }
 
     fn update_cmd(&mut self, cmd: HistoryCmd, sender: ComponentSender<Self>, root: &Self::Root) {
+        // The replied messages of a page follow right behind it.
+        if !matches!(cmd, HistoryCmd::ReplyLoaded { .. } | HistoryCmd::Done) {
+            self.settle();
+        }
         match cmd {
             HistoryCmd::History {
                 chat_id,
@@ -1142,10 +1162,11 @@ impl MessageHistory {
             return;
         }
         self.remember_place(chat_id);
+        let misses_newer = self.waiting_beside(End::Bottom).is_some();
 
         // A range away from the latest message would leave a gap above the next sync page;
         // a quote still loading would stay a placeholder, its answer finds no open row.
-        if !self.has_newer && !self.has_pending_reply() {
+        if !self.has_newer && !misses_newer && !self.has_pending_reply() {
             let rows = (0..self.messages.len())
                 .filter_map(|position| self.row_at(position))
                 .map(|row| MessageRow {

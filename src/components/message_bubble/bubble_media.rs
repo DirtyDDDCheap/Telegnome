@@ -12,6 +12,7 @@ use super::picking;
 use super::stats::{Meta, Stamp};
 use crate::components::cover::Cover;
 use crate::components::media_drag;
+use crate::components::new_row::part;
 use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
@@ -167,7 +168,7 @@ impl CardParts {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let texts = gtk::Box::builder()
+        let texts = part()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .build();
@@ -202,7 +203,7 @@ impl MediaContent {
             // Rounds the corners: GTK clips to the border radius.
             .overflow(gtk::Overflow::Hidden)
             .build();
-        let card = gtk::Box::builder().spacing(8).visible(false).build();
+        let card = part().spacing(8).visible(false).build();
         Self(Rc::new(Parts {
             picture_box,
             card,

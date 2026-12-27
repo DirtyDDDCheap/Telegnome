@@ -10,6 +10,7 @@ use tdlib_rs::enums::MessageSender;
 use tdlib_rs::types::File;
 
 use crate::components::avatar;
+use crate::components::new_row::part;
 use crate::modules::store::Store;
 
 pub const MAX_FACES: usize = 3;
@@ -30,7 +31,7 @@ impl Face {
 }
 
 pub fn stack() -> gtk::Box {
-    gtk::Box::builder()
+    part()
         .css_classes(["faces"])
         .valign(gtk::Align::Center)
         .visible(false)
