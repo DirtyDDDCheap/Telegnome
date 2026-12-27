@@ -12,6 +12,7 @@ use super::{Pick, Symbol};
 use crate::components::widgets::animations_enabled;
 use crate::features::media::{self, animation};
 use crate::libs::tdlib;
+use crate::modules::power::{self, Motion};
 
 const SIDE: i32 = 110;
 /// The message is rebuilt with its new reaction once Telegram has answered.
@@ -26,7 +27,7 @@ pub(super) fn pill_name(message_id: i64, symbol: &Symbol) -> String {
 
 /// Plays over `stage`, which the message is in. Without an effect the reaction only pops.
 pub fn play(stage: &gtk::Overlay, pick: &Pick) {
-    if pick.is_chosen || !animations_enabled() {
+    if pick.is_chosen || !animations_enabled() || !power::allows(Motion::ReactionEffects) {
         return;
     }
     let (stage, symbol) = (stage.clone(), pick.symbol.clone());

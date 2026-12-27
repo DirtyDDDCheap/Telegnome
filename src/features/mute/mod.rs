@@ -9,7 +9,9 @@ use tdlib_rs::enums::MessageSchedulingState;
 use crate::components::submenu::{self, Level};
 use crate::components::widgets::MenuParts;
 use crate::features::schedule::{self, Purpose, Question};
+use crate::features::settings::present_for_chat;
 use crate::libs::tdlib::MUTE_FOREVER_S;
+use crate::modules::store;
 
 const HOUR: i32 = 60 * 60;
 const DAY: i32 = 24 * HOUR;
@@ -29,8 +31,8 @@ pub fn action(on_pick: impl Fn(i64, i32) + 'static) -> gio::SimpleAction {
 }
 
 /// The widget that the menu hangs on has the actions. "Unmute" is another action, so it has no
-/// times.
-pub fn attach_to(menu: &MenuParts, line_action: &str) {
+/// times. `chat_id` gives the menu a line for all other settings of the chat.
+pub fn attach_to(menu: &MenuParts, line_action: &str, chat_id: Option<i64>) {
     let (Some(line), Some((group, _)), Some(parent)) = (
         submenu::line_of(&menu.items, line_action),
         line_action.split_once('.'),
@@ -59,6 +61,20 @@ pub fn attach_to(menu: &MenuParts, line_action: &str) {
         let forever = (id, MUTE_FOREVER_S).to_variant();
         let forever = lines.add(&gettext("Forever"), &pick, Some(&forever));
         submenu::set_icon(&forever, "ggram-muted-symbolic");
+
+        if let Some(chat_id) = chat_id {
+            lines.separate();
+            let own = lines.add_plain(&gettext("Customize…"), "ggram-settings-symbolic");
+            let (menu, parent) = (lines.menu.downgrade(), parent.clone());
+            own.connect_clicked(move |_| {
+                if let Some(menu) = menu.upgrade() {
+                    menu.popdown();
+                }
+                if let (Some(parent), Some(store)) = (parent.upgrade(), store::shared()) {
+                    present_for_chat(&parent, &store, chat_id, || {});
+                }
+            });
+        }
 
         let menu = lines.menu.downgrade();
         until.connect_clicked(move |_| {

@@ -8,18 +8,18 @@
 
 .link-card-site {
   color: var(--accent);
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }
 
 .link-card-title {
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }
 
 .link-card-text {
-  font-size: 14px;
-  line-height: 19px;
+  font-size: calc(var(--message-size) - 1px);
+  line-height: 1.35;
 }
 
 .bubble .link-card .media {
@@ -30,6 +30,6 @@
   min-height: 24px;
   padding: 4px 8px;
   color: var(--accent);
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }

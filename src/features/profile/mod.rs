@@ -1,4 +1,5 @@
 mod block;
+mod common_groups;
 pub mod edit;
 mod rows;
 mod shared_media;
@@ -77,6 +78,7 @@ pub enum ProfileMsg {
     Link(String),
     /// A member of the group.
     Person(i64),
+    Chat(i64),
     Toast(String),
 }
 
@@ -89,6 +91,8 @@ pub enum ProfileOutput {
     /// A link in the bio or description.
     Link(String),
     Person(MessageSender),
+    /// A group in common.
+    Chat(i64),
     /// Its chats show in the sidebar.
     Community(i64),
     Toast(String),
@@ -309,6 +313,7 @@ impl Component for Profile {
                 .launch(store.clone())
                 .forward(sender.input_sender(), |output| match output {
                     SharedMediaOutput::Person(id) => ProfileMsg::Person(id),
+                    SharedMediaOutput::Chat(id) => ProfileMsg::Chat(id),
                     SharedMediaOutput::Toast(text) => ProfileMsg::Toast(text),
                 });
         let info = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -382,6 +387,9 @@ impl Component for Profile {
             }
             ProfileMsg::Link(uri) => {
                 let _ = sender.output(ProfileOutput::Link(uri));
+            }
+            ProfileMsg::Chat(id) => {
+                let _ = sender.output(ProfileOutput::Chat(id));
             }
             ProfileMsg::Person(id) => {
                 let _ = sender.output(ProfileOutput::Person(members::sender_of(id)));

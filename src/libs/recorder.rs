@@ -36,12 +36,18 @@ pub enum Event {
     Failed(String),
 }
 
-/// A finished recording: the Ogg Opus file, its length in whole seconds and the waveform.
-#[derive(Debug)]
+/// A finished recording: the Ogg Opus file, its length and the meter readings.
+#[derive(Clone, Debug)]
 pub struct Clip {
     pub path: PathBuf,
-    pub seconds: i32,
-    pub waveform: Vec<u8>,
+    pub length: Duration,
+    pub levels: Vec<u8>,
+}
+
+impl Clip {
+    pub fn delete(&self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 /// A recording in progress. Dropping it stops the pipeline; `cancel` also deletes the file.
@@ -138,8 +144,8 @@ fn watch_bus(
             gst::MessageView::Eos(_) => {
                 on_event(Event::Done(Clip {
                     path: path.clone(),
-                    seconds: i32::try_from(elapsed.as_secs()).unwrap_or(i32::MAX),
-                    waveform: resample(&levels, WAVEFORM_SAMPLES),
+                    length: elapsed,
+                    levels: std::mem::take(&mut levels),
                 }));
                 return glib::ControlFlow::Break;
             }

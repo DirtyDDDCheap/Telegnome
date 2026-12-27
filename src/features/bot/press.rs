@@ -5,11 +5,12 @@ use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 use tdlib_rs::enums::{
     CallbackQueryAnswer, CallbackQueryPayload, HttpUrl, InlineKeyboardButtonType as Kind,
-    LoginUrlInfo,
+    LoginUrlInfo, TargetChat,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    CallbackQueryPayloadData, CallbackQueryPayloadDataWithPassword, LoginUrlInfoRequestConfirmation,
+    CallbackQueryPayloadData, CallbackQueryPayloadDataWithPassword,
+    LoginUrlInfoRequestConfirmation, TargetChatTypes,
 };
 
 use crate::components::links;
@@ -31,6 +32,12 @@ pub enum Outcome {
     Toast(String),
     /// To open like a link in the message's text.
     Link(String),
+    /// A question to this bot, for the message box.
+    Ask {
+        query: String,
+        /// `None` asks in the open chat.
+        elsewhere: Option<TargetChatTypes>,
+    },
 }
 
 pub fn unsupported() -> String {
@@ -63,7 +70,21 @@ pub fn press(parent: &gtk::Widget, pressed: Pressed, emit: impl Fn(Outcome) + Cl
             log_in(parent, pressed, id, url, emit);
         }
         Kind::Disabled => {}
-        Kind::WebApp(_) | Kind::CallbackGame | Kind::SwitchInline(_) | Kind::Buy => {
+        Kind::SwitchInline(switch) => {
+            let query = switch.query.clone();
+            emit(match &switch.target_chat {
+                TargetChat::Current => Outcome::Ask {
+                    query,
+                    elsewhere: None,
+                },
+                TargetChat::Chosen(chosen) => Outcome::Ask {
+                    query,
+                    elsewhere: Some(chosen.types.clone()),
+                },
+                TargetChat::InternalLink(_) => Outcome::Toast(unsupported()),
+            });
+        }
+        Kind::WebApp(_) | Kind::CallbackGame | Kind::Buy => {
             emit(Outcome::Toast(unsupported()));
         }
     }

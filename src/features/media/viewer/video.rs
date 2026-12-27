@@ -27,6 +27,7 @@ struct Controls {
     time: gtk::Label,
     line: gtk::Scale,
     length: gtk::Label,
+    full: gtk::Button,
     speed: Speed,
     volume: Volume,
     idle: RefCell<Option<glib::SourceId>>,
@@ -37,6 +38,7 @@ pub fn page(
     film: &Rc<Film>,
     first: Option<&gdk::Paintable>,
     on_small_window: impl Fn() + 'static,
+    on_full: Option<Rc<dyn Fn()>>,
 ) -> gtk::Widget {
     let root = gtk::Overlay::builder()
         .css_name("video")
@@ -53,6 +55,8 @@ pub fn page(
     let line = seek_line(film);
     let small_window = icon_button("ggram-pip-symbolic", &gettext("Picture-in-Picture"));
     small_window.connect_clicked(move |_| on_small_window());
+    let full = icon_button("ggram-full-screen-symbolic", &gettext("Full Screen"));
+    full.set_visible(on_full.is_some());
     let speed_film = Rc::downgrade(film);
     let controls = Rc::new(Controls {
         film: film.clone(),
@@ -66,6 +70,7 @@ pub fn page(
         time: numbers(),
         line,
         length: numbers(),
+        full,
         speed: Speed::new(film::rate, move |rate| {
             film::store_rate(rate);
             if let Some(film) = speed_film.upgrade() {
@@ -95,6 +100,20 @@ pub fn page(
         bar.append(&controls.volume.root);
     }
     bar.append(&small_window);
+    bar.append(&controls.full);
+    if let Some(on_full) = on_full {
+        let run = on_full.clone();
+        controls.full.connect_clicked(move |_| run());
+        let click = gtk::GestureClick::new();
+        click.connect_pressed(move |click, presses, _, _| {
+            if presses == 2 {
+                click.set_state(gtk::EventSequenceState::Claimed);
+                on_full();
+            }
+        });
+        root.child()
+            .inspect(|picture| picture.add_controller(click));
+    }
     controls.revealer.set_child(Some(&bar));
     root.add_overlay(&controls.big_play);
     root.add_overlay(&controls.revealer);
@@ -231,10 +250,30 @@ impl Controls {
             self.speed.show(film::rate());
             self.wake();
         }
+        self.show_full();
         if self.revealer.reveals_child() {
             self.time.set_label(&time_text(self.film.position()));
             self.length.set_label(&time_text(self.film.duration()));
             self.line.set_value(fraction(&self.film));
+        }
+    }
+
+    /// The window may leave full screen without this button.
+    fn show_full(&self) {
+        let window = self.full.root().and_downcast::<gtk::Window>();
+        let (icon, name) = if window.is_some_and(|window| window.is_fullscreen()) {
+            (
+                "ggram-full-screen-leave-symbolic",
+                gettext("Leave Full Screen"),
+            )
+        } else {
+            ("ggram-full-screen-symbolic", gettext("Full Screen"))
+        };
+        if self.full.icon_name().as_deref() != Some(icon) {
+            self.full.set_icon_name(icon);
+            self.full.set_tooltip_text(Some(&name));
+            self.full
+                .update_property(&[gtk::accessible::Property::Label(&name)]);
         }
     }
 
@@ -264,6 +303,7 @@ impl Controls {
     /// Shows the controls, and hides them again when nothing happens for a while.
     fn wake(self: &Rc<Self>) {
         self.revealer.set_reveal_child(true);
+        self.show_full();
         self.set_cursor(None);
         if let Some(idle) = self.idle.take() {
             idle.remove();

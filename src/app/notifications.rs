@@ -5,10 +5,10 @@ use relm4::gtk::{gio, glib};
 use tdlib_rs::types::{Chat, Message};
 
 use super::{App, AppMsg};
-use crate::features::lock;
+use crate::features::{chime, lock};
 use crate::modules::message_body;
 use crate::modules::preferences;
-use crate::modules::store::{self, Store};
+use crate::modules::store::{self, DEFAULT_SOUND, Store};
 
 impl App {
     /// A message for an account that isn't shown.
@@ -19,14 +19,22 @@ impl App {
         let Some((chat, title, author)) = to_tell(&session.store, message) else {
             return;
         };
+        if !preferences::load().notifies_all_accounts {
+            return;
+        }
         let title = format!("{title} → {}", session.name);
-        show(account, chat, &title, message, author);
+        show(account, &session.store, chat, &title, message, author);
+        // The sounds of its own belong to an account that isn't shown.
+        if session.store.notification_sound(chat) != 0 {
+            chime::ring(DEFAULT_SOUND);
+        }
     }
 
     pub(super) fn notify(&self, message: &Message) {
         let store = self.store.borrow();
         if let Some((chat, title, author)) = to_tell(&store, message) {
             self.show_notification(chat, &title, message, author);
+            chime::ring(store.notification_sound(chat));
         }
     }
 
@@ -37,7 +45,8 @@ impl App {
         message: &Message,
         author: Option<String>,
     ) {
-        show(self.accounts.current(), chat, title, message, author);
+        let account = self.accounts.current();
+        show(account, &self.store.borrow(), chat, title, message, author);
     }
 
     pub(super) fn withdraw_notification(&self, chat_id: i64) {
@@ -61,7 +70,14 @@ fn notification_id(account: u32, chat_id: i64) -> String {
     format!("{account}:{chat_id}")
 }
 
-fn show(account: u32, chat: &Chat, title: &str, message: &Message, author: Option<String>) {
+fn show(
+    account: u32,
+    store: &Store,
+    chat: &Chat,
+    title: &str,
+    message: &Message,
+    author: Option<String>,
+) {
     let preferences = preferences::load();
     if !preferences.show_notifications {
         return;
@@ -69,7 +85,7 @@ fn show(account: u32, chat: &Chat, title: &str, message: &Message, author: Optio
     // Behind the lock nobody shall see who writes.
     let is_hidden = lock::is_locked();
     let title = if is_hidden { "Telegnome" } else { title };
-    let body = if is_hidden || !preferences.show_preview {
+    let body = if is_hidden || !preferences.show_preview || !store.shows_preview(chat) {
         gettext("New message")
     } else {
         let text = message_body::text_of(message);

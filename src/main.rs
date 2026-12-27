@@ -57,6 +57,7 @@ const STYLES: &str = concat!(
     include_str!("features/bot/bot.css"),
     include_str!("features/picker/picker.css"),
     include_str!("features/player/player.css"),
+    include_str!("features/player/floating.css"),
     include_str!("features/media/cut/cut.css"),
     include_str!("features/photo_editor/photo_editor.css"),
     include_str!("features/media/viewer/viewer.css"),
@@ -68,6 +69,7 @@ const STYLES: &str = concat!(
     "\n",
     include_str!("features/profile/profile.css"),
     include_str!("features/members/members.css"),
+    include_str!("features/recent_actions/recent_actions.css"),
     "\n",
     include_str!("features/auth/auth.css"),
 );

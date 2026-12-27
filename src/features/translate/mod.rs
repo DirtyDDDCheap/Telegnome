@@ -41,12 +41,7 @@ pub fn language_code() -> String {
     if !picked.is_empty() {
         return picked;
     }
-    app_language()
-}
-
-fn app_language() -> String {
-    let names = glib::language_names();
-    names.first().map_or_else(String::new, |name| code_of(name))
+    preferences::app_language()
 }
 
 fn code_of(locale: &str) -> String {
@@ -64,7 +59,7 @@ pub fn kept_languages() -> Vec<String> {
         return kept;
     }
     let system = std::env::var("LANG").map_or_else(|_| String::new(), |locale| code_of(&locale));
-    let mut kept = vec![app_language()];
+    let mut kept = vec![preferences::app_language()];
     if !kept.contains(&system) {
         kept.push(system);
     }

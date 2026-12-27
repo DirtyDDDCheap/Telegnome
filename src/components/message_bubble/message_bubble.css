@@ -45,9 +45,11 @@
 
 /* body: 15/21. */
 .message-text {
-  font-size: 15px;
-  line-height: 21px;
+  font-size: var(--message-size);
+  line-height: 1.4;
 }
+
+.message-text.big-emoji { line-height: normal; }
 
 /* The color of the bars and boxes. */
 .text-blocks { color: var(--accent); }
@@ -73,13 +75,22 @@
   text-decoration-line: none;
 }
 
+/* A channel that the user writes as: its own color would be lost on the bubble's. */
+.bubble.outgoing .message-author {
+  color: var(--accent);
+}
+
+window.dark .bubble.outgoing .message-author {
+  color: var(--bubble-out-fg);
+}
+
 window.dark .bubble.outgoing link {
   color: var(--bubble-out-fg);
   text-decoration-line: underline;
 }
 
 .forwarded {
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
 }
 
 .reply-quote {
@@ -87,7 +98,7 @@ window.dark .bubble.outgoing link {
   border-left: 3px solid var(--accent-bg);
   border-radius: 6px;
   background-color: var(--accent-tint);
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
 }
 
 .reply-author {
@@ -188,7 +199,11 @@ window.dark .bubble.outgoing .waveform {
   border-radius: 18px;
 }
 
-/* Stickers and round videos have no bubble. */
+/* Stickers, round videos and emoji alone have no bubble. */
+.bubble.big-emoji,
+.bubble.incoming.big-emoji,
+.bubble.outgoing.big-emoji,
+.bubble.big-emoji:hover,
 .bubble.round-video,
 .bubble.incoming.round-video,
 .bubble.outgoing.round-video,
@@ -216,6 +231,7 @@ window.dark .bubble.outgoing .waveform {
   box-shadow: var(--shadow-card);
 }
 
+.bubble.big-emoji .text-row > .message-meta,
 .bubble.round-video .text-row > .message-meta {
   padding: 1px 6px;
   border-radius: 10px;

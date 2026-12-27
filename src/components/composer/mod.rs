@@ -7,15 +7,20 @@ mod channel;
 mod drafts;
 mod edit;
 pub mod emoji_pictures;
+mod emoticons;
 pub mod format;
 mod hold;
+mod inline_bot;
+mod inline_results;
 mod join;
 pub mod keep_cursor;
 mod link;
 pub mod paste;
 mod poll_dialog;
 mod record;
+mod review;
 pub mod rich_text;
+mod send_as;
 mod send_menu;
 mod slow_mode;
 mod state;
@@ -37,11 +42,12 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{
-    ChatType, DraftMessageContent, InputMessageContent, InputMessageReplyTo, MessageTopic, UserType,
+    ChatType, DraftMessageContent, InputMessageContent, InputMessageReplyTo, MessageSender,
+    MessageTopic, UserType,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
+    Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
     InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
     Message, MessageSendOptions, SupergroupFullInfo,
 };
@@ -67,6 +73,7 @@ use crate::features::player;
 use crate::features::schedule::{self, Purpose, Question};
 use crate::libs::tdlib;
 use crate::libs::video_note::MAX_DURATION;
+use crate::libs::voice_edit::Piece;
 use crate::modules::chats;
 use crate::modules::delivery::Delivery;
 use crate::modules::markup;
@@ -79,8 +86,11 @@ use drafts::{DraftChange, DraftState, draft_change, parse_markdown};
 use edit::Edit;
 pub use edit::{EditTarget, MediaTarget};
 use hold::Hold;
+use inline_bot::{Answer, InlineBots};
 use record::{ButtonMode, Recording, Take, elapsed_label};
+use review::{Joined, Review};
 use rich_text::RichText;
+use send_as::SendAs;
 use send_menu::Ways;
 use slow_mode::SlowMode;
 use state::{ComposeTarget, ComposerState, Event};
@@ -109,6 +119,7 @@ pub struct Composer {
     store: SharedStore,
     chat_id: Option<i64>,
     slow_mode: SlowMode,
+    send_as: SendAs,
     /// The same for the picker, which outlives a chat.
     open_chat: Rc<Cell<i64>>,
     /// Made when its button is first pressed, not at startup.
@@ -140,6 +151,13 @@ pub struct Composer {
     /// The mode of `button` while there is nothing to send.
     records_video: bool,
     recorder: Option<Recording>,
+    /// The recording is to be paused, not sent, once it has stopped.
+    pauses: bool,
+    /// What was recorded before the last pause.
+    so_far: Option<Piece>,
+    /// The parts of the recording are being put together.
+    is_joining: bool,
+    review: Review,
     /// The recording goes on only as long as the button is held down.
     is_held: bool,
     /// Mirrors `is_mic()` for the button's gesture.
@@ -163,6 +181,9 @@ pub struct Composer {
     /// Of the open chat's bots, once they are loaded.
     commands: Option<Vec<Command>>,
     suggestions: Option<Suggestions>,
+    inline: InlineBots,
+    /// Where the user brought back the characters of an emoji.
+    kept_emoticon: Option<i32>,
     /// Counts the changes of the word at the cursor, so late answers don't open a list.
     word_generation: u64,
 }
@@ -234,6 +255,8 @@ pub enum ComposerMsg {
     /// recording, sends otherwise.
     SendButton,
     CancelRecording,
+    PauseRecording,
+    ResumeRecording,
     ToggleMute,
     /// Opens the chat with the channel's admins.
     DirectMessages,
@@ -251,7 +274,12 @@ pub enum ComposerMsg {
     SharePhoneNumber,
     ShowCommands,
     /// The word at the cursor is settled, unless it changed since this generation.
-    FindPeople(u64),
+    FindWord(u64),
+    /// The same for a question to a bot.
+    AskBot(u64),
+    Inline(inline_results::Event),
+    /// Puts this in place of what is written.
+    Write(String),
     Accept(Suggestion, Accept),
     /// Of a user or a chat, by its id.
     Mention(i64),
@@ -259,6 +287,12 @@ pub enum ComposerMsg {
     SlowMode {
         chat_id: i64,
         info: Box<SupergroupFullInfo>,
+    },
+    SendAsMenu,
+    /// Another one writes in this chat from now on.
+    SendAs {
+        sender: MessageSender,
+        is_locked: bool,
     },
     /// A message of the user arrived in the open chat.
     MessageSent,
@@ -274,6 +308,10 @@ pub enum ComposerOutput {
     CanWrite(bool),
     OpenChat(i64),
     OpenSchedule,
+    StartBot {
+        chat_id: i64,
+        parameter: String,
+    },
     EditLast,
     StepReply {
         from: Option<i64>,
@@ -318,11 +356,25 @@ pub enum ComposerCmd {
     },
     People {
         generation: u64,
+        query: String,
+        /// Those that answer in any chat.
+        bots: Vec<i64>,
         user_ids: Vec<i64>,
+    },
+    Answered(Box<Answer>),
+    Joined(Joined),
+    Suggested {
+        generation: u64,
+        found: Vec<Suggestion>,
     },
     SlowMode {
         chat_id: i64,
         info: Box<SupergroupFullInfo>,
+    },
+    /// Who the user can write as.
+    Senders {
+        chat_id: i64,
+        senders: Vec<ChatMessageSender>,
     },
 }
 
@@ -422,7 +474,7 @@ impl Component for Composer {
                     set_margin_end: 16,
                     set_margin_top: 8,
                     #[watch]
-                    set_visible: model.link.card.is_some() && model.recorder.is_none(),
+                    set_visible: model.link.card.is_some() && !model.has_recording(),
 
                     gtk::Image {
                         add_css_class: "accent",
@@ -575,6 +627,12 @@ impl Component for Composer {
                         },
                     },
 
+                    #[local_ref]
+                    send_as_button -> gtk::Button {
+                        #[watch]
+                        set_visible: model.has_sender_choice(),
+                    },
+
                     #[name = "attach_button"]
                     gtk::Button {
                         set_tooltip_text: Some(&gettext("Attach")),
@@ -583,7 +641,7 @@ impl Component for Composer {
                         add_css_class: "flat",
                         add_css_class: "composer-button",
                         #[watch]
-                        set_visible: model.recorder.is_none(),
+                        set_visible: !model.has_recording(),
                         connect_clicked => ComposerMsg::AttachMenu,
 
                         gtk::Image {
@@ -599,7 +657,7 @@ impl Component for Composer {
                         add_css_class: "flat",
                         add_css_class: "composer-button",
                         #[watch]
-                        set_visible: model.recorder.is_none() && model.has_command_menu(),
+                        set_visible: !model.has_recording() && model.has_command_menu(),
                         // Not on a click, which would take the focus from the text first.
                         set_focus_on_click: false,
                         connect_clicked => ComposerMsg::ShowCommands,
@@ -616,7 +674,7 @@ impl Component for Composer {
                         add_css_class: "composer-field",
                         set_hexpand: true,
                         #[watch]
-                        set_visible: model.recorder.is_none(),
+                        set_visible: !model.has_recording(),
 
                     gtk::Overlay {
                         set_hexpand: true,
@@ -661,7 +719,7 @@ impl Component for Composer {
                             add_css_class: "flat",
                             add_css_class: "composer-button",
                             #[watch]
-                            set_visible: model.recorder.is_none(),
+                            set_visible: !model.has_recording(),
 
                             #[wrap(Some)]
                             set_child = &gtk::Image {
@@ -718,6 +776,9 @@ impl Component for Composer {
                             #[watch]
                             set_label: &model.placeholder(),
                             add_css_class: "dim-label",
+                            set_ellipsize: gtk::pango::EllipsizeMode::End,
+                            #[watch]
+                            set_margin_end: model.buttons_width(),
                             set_halign: gtk::Align::Start,
                             set_valign: gtk::Align::Center,
                             set_margin_start: 4,
@@ -774,6 +835,57 @@ impl Component for Composer {
                             set_visible: !model.is_held,
                             connect_clicked => ComposerMsg::CancelRecording,
                         },
+
+                        gtk::Button {
+                            set_icon_name: "ggram-pause-symbolic",
+                            set_tooltip_text: Some(&gettext("Pause Recording")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Pause Recording"))],
+                            set_valign: gtk::Align::Center,
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            #[watch]
+                            set_visible: !model.is_held && !model.records_video,
+                            connect_clicked => ComposerMsg::PauseRecording,
+                        },
+                    },
+
+                    gtk::Box {
+                        add_css_class: "composer-field",
+                        set_spacing: 4,
+                        set_hexpand: true,
+                        set_valign: gtk::Align::Center,
+                        #[watch]
+                        set_visible: model.review.is_open(),
+
+                        gtk::Button {
+                            set_icon_name: "ggram-delete-symbolic",
+                            set_tooltip_text: Some(&gettext("Delete Recording")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Delete Recording"))],
+                            set_valign: gtk::Align::Center,
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            connect_clicked => ComposerMsg::CancelRecording,
+                        },
+
+                        #[local_ref]
+                        review_root -> gtk::Box {},
+
+                        gtk::Button {
+                            set_icon_name: "ggram-mic-symbolic",
+                            set_tooltip_text: Some(&gettext("Continue Recording")),
+                            update_property: &[gtk::accessible::Property::Label(&gettext("Continue Recording"))],
+                            set_valign: gtk::Align::Center,
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            connect_clicked => ComposerMsg::ResumeRecording,
+                        },
+                    },
+
+                    // Keeps the place while the parts are put together.
+                    adw::Spinner {
+                        set_hexpand: true,
+                        #[watch]
+                        set_visible: model.is_joining,
                     },
 
 
@@ -842,6 +954,7 @@ impl Component for Composer {
             store,
             chat_id: None,
             slow_mode: SlowMode::default(),
+            send_as: SendAs::new(&sender),
             open_chat: Rc::default(),
             picker: None,
             can_dock: true,
@@ -863,6 +976,10 @@ impl Component for Composer {
             button: ButtonMode::Voice,
             records_video: preferences::load().records_video,
             recorder: None,
+            pauses: false,
+            so_far: None,
+            is_joining: false,
+            review: Review::new(),
             is_held: false,
             can_hold: Rc::default(),
             circle: VideoCircle::new(),
@@ -878,9 +995,13 @@ impl Component for Composer {
             asked_reply: None,
             commands: None,
             suggestions: None,
+            inline: InlineBots::default(),
+            kept_emoticon: None,
             word_generation: 0,
         };
         let keyboard_root = &model.keyboard_view.root;
+        let review_root = &model.review.root;
+        let send_as_button = &model.send_as.button;
         let thumbnail = &model.thumbnail.root;
         let link_thumbnail = &model.link_thumbnail.root;
         set_resting(&model.target_emoji.root, true);
@@ -905,6 +1026,10 @@ impl Component for Composer {
             &widgets.composer_view,
             move |picked, how| input.emit(ComposerMsg::Accept(picked, how)),
         ));
+        let input = sender.input_sender().clone();
+        model
+            .inline
+            .install(&widgets.field, &widgets.composer_view, input);
         format::install(&widgets.composer_view, &model.text);
         paste::install_formatted(&widgets.composer_view, &model.text);
         paste::install(&widgets.composer_view, &sender);
@@ -941,6 +1066,7 @@ impl Component for Composer {
     ) {
         // Fires for every keystroke: only the switch between microphone and Send re-renders.
         if let ComposerMsg::TextChanged = msg {
+            emoticons::replace_typed(&self.text, &mut self.kept_emoticon);
             self.notify_typing();
             let had_link = self.link.card.is_some();
             self.check_link(&sender);
@@ -1013,7 +1139,13 @@ impl Component for Composer {
             }
             ComposerMsg::ThreadChanged(thread) => self.thread = Some(thread),
             ComposerMsg::Close => self.close(),
-            ComposerMsg::ChatChanged | ComposerMsg::TextChanged => {}
+            ComposerMsg::ChatChanged => self.refresh_sender(&sender),
+            ComposerMsg::TextChanged => {}
+            ComposerMsg::SendAsMenu => self.show_senders(&sender),
+            ComposerMsg::SendAs {
+                sender: picked,
+                is_locked,
+            } => self.choose_sender(picked, is_locked, &sender),
             ComposerMsg::PreviewLink(generation) => self.preview_link(generation, &sender),
             ComposerMsg::LinkMenu => self.show_link_menu(&widgets.link_button),
             ComposerMsg::ToggleLinkPlace => self.link.toggle_place(),
@@ -1040,6 +1172,9 @@ impl Component for Composer {
                 self.set_forward(*forward);
                 widgets.composer_view.grab_focus();
             }
+            ComposerMsg::AskBot(generation) => self.ask_bot(generation, &sender),
+            ComposerMsg::Inline(event) => self.on_inline(event, &sender),
+            ComposerMsg::Write(text) => self.write(&text, &sender),
             ComposerMsg::ToggleTextPlace => {
                 self.state.toggle_text_place();
                 widgets.composer_view.grab_focus();
@@ -1050,7 +1185,7 @@ impl Component for Composer {
             ComposerMsg::ForwardElsewhere => self.forward_elsewhere(root, &sender),
             ComposerMsg::Step(step) => {
                 let is_free = self.state == ComposerState::Idle && self.text.is_empty();
-                let edits = step == Step::LineUp && is_free && self.recorder.is_none();
+                let edits = step == Step::LineUp && is_free && !self.has_recording();
                 let _ = sender.output(if edits {
                     ComposerOutput::EditLast
                 } else {
@@ -1058,13 +1193,13 @@ impl Component for Composer {
                 });
             }
             ComposerMsg::Type(typed) => {
-                if widgets.composer_view.is_mapped() && self.recorder.is_none() {
+                if widgets.composer_view.is_mapped() && !self.has_recording() {
                     widgets.composer_view.grab_focus();
                     self.text.buffer.insert_at_cursor(&typed.to_string());
                 }
             }
             ComposerMsg::Paste => {
-                if widgets.composer_view.is_mapped() && self.recorder.is_none() {
+                if widgets.composer_view.is_mapped() && !self.has_recording() {
                     widgets.composer_view.grab_focus();
                     widgets.composer_view.emit_paste_clipboard();
                 }
@@ -1080,7 +1215,7 @@ impl Component for Composer {
                 let _ = sender.output(ComposerOutput::StepReply { from, is_older });
             }
             ComposerMsg::Record => {
-                let is_free = self.recorder.is_none() && !self.state.sends_alone();
+                let is_free = !self.has_recording() && !self.state.sends_alone();
                 if is_free && self.can_write && self.takes_messages() {
                     self.start_recording(&sender);
                 }
@@ -1159,6 +1294,8 @@ impl Component for Composer {
             ComposerMsg::SendButton => {
                 if self.recorder.is_some() {
                     self.stop_recording(&sender);
+                } else if self.has_recording() {
+                    self.send_reviewed(&sender);
                 } else if self.is_mic() {
                     self.records_video = !self.records_video;
                     let records_video = self.records_video;
@@ -1168,6 +1305,11 @@ impl Component for Composer {
                 }
             }
             ComposerMsg::CancelRecording => self.discard_recording(),
+            ComposerMsg::PauseRecording => {
+                self.pauses = true;
+                self.stop_recording(&sender);
+            }
+            ComposerMsg::ResumeRecording => self.resume_recording(&sender),
             ComposerMsg::ToggleMute => self.toggle_mute(),
             ComposerMsg::DirectMessages => self.open_direct_messages(&sender),
             ComposerMsg::Recorded(event) => self.recorded(event, &sender),
@@ -1195,7 +1337,7 @@ impl Component for Composer {
                 widgets.composer_view.grab_focus();
                 self.toggle_commands();
             }
-            ComposerMsg::FindPeople(generation) => self.find_people(generation, &sender),
+            ComposerMsg::FindWord(generation) => self.find_word(generation, &sender),
             ComposerMsg::Mention(id) => {
                 self.mention(id);
                 widgets.composer_view.grab_focus();
@@ -1215,7 +1357,7 @@ impl Component for Composer {
         self.can_hold.set(self.is_mic());
         self.lock_hint.set_visible(self.is_held);
         // Escape cancels a recording only from inside the message box.
-        let is_recording = self.recorder.is_some();
+        let is_recording = self.has_recording();
         if is_recording && !self.is_recording.get() {
             widgets.send_button.grab_focus();
         } else if self.is_recording.get() && !is_recording {
@@ -1257,6 +1399,7 @@ impl Component for Composer {
             ComposerCmd::SlowMode { chat_id, info } => {
                 self.slow_mode_changed(chat_id, &info, &sender);
             }
+            ComposerCmd::Senders { chat_id, senders } => self.senders_found(chat_id, senders),
             ComposerCmd::OpenChat(chat_id) => {
                 let _ = sender.output(ComposerOutput::OpenChat(chat_id));
             }
@@ -1287,11 +1430,23 @@ impl Component for Composer {
             }
             ComposerCmd::People {
                 generation,
+                query,
+                bots,
                 user_ids,
             } => {
                 if self.word_generation == generation {
-                    let people = suggestions::people(&self.store.borrow(), &user_ids);
-                    self.suggest(&people);
+                    let store = self.store.borrow();
+                    let mut found = suggestions::bots(&store, &bots, &query);
+                    found.extend(suggestions::people(&store, &user_ids));
+                    drop(store);
+                    self.suggest(&found);
+                }
+            }
+            ComposerCmd::Joined(joined) => self.joined(joined, &sender),
+            ComposerCmd::Answered(answer) => self.show_answer(*answer),
+            ComposerCmd::Suggested { generation, found } => {
+                if self.word_generation == generation {
+                    self.suggest(&found);
                 }
             }
             ComposerCmd::Done => {}
@@ -1324,7 +1479,7 @@ impl Composer {
     }
 
     fn ways(&self) -> Option<Ways> {
-        let has_message = self.recorder.is_none() && !self.is_mic() && !self.state.is_editing();
+        let has_message = !self.has_recording() && !self.is_mic() && !self.state.is_editing();
         self.file_ways().filter(|_| has_message)
     }
 
@@ -1333,11 +1488,12 @@ impl Composer {
         self.is_schedule
             && match msg {
                 ComposerMsg::Send | ComposerMsg::SendButton => {
-                    self.recorder.is_none() && !self.is_mic() && !self.state.is_editing()
+                    !self.has_recording() && !self.is_mic() && !self.state.is_editing()
                 }
                 ComposerMsg::Pick(Pick::Message(_))
                 | ComposerMsg::SendContent(_)
                 | ComposerMsg::SendFiles(_)
+                | ComposerMsg::Inline(inline_results::Event::Pick(_))
                 | ComposerMsg::SendTake(_) => true,
                 _ => false,
             }
@@ -1492,6 +1648,7 @@ impl Composer {
         self.chat_id = Some(chat_id);
         self.open_chat.set(chat_id);
         self.load_slow_mode(sender);
+        self.refresh_sender(sender);
         self.restore_draft(chat_id, sender);
         if !self.is_schedule && self.chat_is(|store, chat| bot::is_bot(store, chat.id)) {
             self.load_commands(sender);
@@ -1504,6 +1661,7 @@ impl Composer {
             return;
         };
 
+        self.forget_senders();
         self.typing.cancel(chat_id);
         let change = self.draft_change(chat_id);
         let topic = self.topic();
@@ -1517,6 +1675,7 @@ impl Composer {
         self.commands = None;
         self.word_generation += 1;
         self.suggest(&[]);
+        self.inline.close();
         if let Some(change) = change {
             let id = tdlib::client_id();
             relm4::spawn(async move {
@@ -1718,6 +1877,7 @@ impl Composer {
         let Some(chat_id) = self.chat_id else {
             return;
         };
+        emoticons::replace_last(&self.text, self.kept_emoticon);
         let text = self.text.get();
         if let Some(forward) = self.state.forward().cloned() {
             self.send_forward(chat_id, text, forward, sender);
@@ -1998,7 +2158,7 @@ impl Composer {
     }
 
     fn is_mic(&self) -> bool {
-        self.recorder.is_none() && self.text.is_empty() && !self.state.sends_alone()
+        !self.has_recording() && self.text.is_empty() && !self.state.sends_alone()
     }
 
     fn button_mode(&self) -> ButtonMode {
@@ -2047,7 +2207,7 @@ impl Composer {
         }
 
         player::pause();
-        self.elapsed = Duration::ZERO;
+        self.elapsed = self.length_so_far();
         *self.levels.borrow_mut() = VecDeque::from([0; LEVEL_BARS]);
         let input = sender.input_sender().clone();
         let on_event = move |event| input.emit(ComposerMsg::Recorded(event));
@@ -2099,6 +2259,7 @@ impl Composer {
 
     fn discard_recording(&mut self) {
         self.is_held = false;
+        self.discard_review();
         if let Some(recorder) = self.recorder.take() {
             recorder.cancel();
             self.stop_typing();
@@ -2124,7 +2285,7 @@ impl Composer {
                 }
                 levels.push_back(level);
                 drop(levels);
-                self.elapsed = elapsed;
+                self.elapsed = self.length_so_far() + elapsed;
                 if let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) {
                     let topic = self.topic();
                     self.typing.on_recording(chat_id, topic, is_video);
@@ -2138,7 +2299,12 @@ impl Composer {
                 self.recorder = None;
                 self.is_held = false;
                 self.stop_typing();
-                sender.input(ComposerMsg::SendTake(take));
+                match take {
+                    Take::Voice(clip) if self.pauses || self.so_far.is_some() => {
+                        self.add_recording(clip, sender);
+                    }
+                    take => sender.input(ComposerMsg::SendTake(take)),
+                }
             }
             record::Event::Failed(error) => {
                 self.discard_recording();
@@ -2208,7 +2374,7 @@ fn draft_target(reply_to: &InputMessageReplyTo) -> Option<ComposeTarget> {
     })
 }
 
-/// Enter sends, Shift+Enter is a new line, Escape cancels a reply or edit. In the empty text
+/// Escape cancels a reply or edit. In the empty text
 /// Arrow up edits the last message, with Ctrl it picks an older one to reply to (Arrow down a
 /// newer one), and Arrow right opens the chat's info.
 fn composer_key(
@@ -2249,13 +2415,18 @@ fn composer_key(
         return glib::Propagation::Stop;
     }
 
-    let is_enter = key == gdk::Key::Return || key == gdk::Key::KP_Enter;
-    if !is_enter || state.contains(gdk::ModifierType::SHIFT_MASK) {
+    if !is_send_key(key, state) {
         return glib::Propagation::Proceed;
     }
-
     sender.input(ComposerMsg::Send);
     glib::Propagation::Stop
+}
+
+/// Enter, or Ctrl+Enter if the user wants plain lines.
+fn is_send_key(key: gdk::Key, state: gdk::ModifierType) -> bool {
+    matches!(key, gdk::Key::Return | gdk::Key::KP_Enter)
+        && !state.contains(gdk::ModifierType::SHIFT_MASK)
+        && (state.contains(gdk::ModifierType::CONTROL_MASK) || !preferences::load().sends_with_ctrl)
 }
 
 fn compose_icon(state: &ComposerState) -> &'static str {

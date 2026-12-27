@@ -16,6 +16,7 @@ use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::widgets::{MenuEntry, leave_search};
 use crate::modules::store;
 use crate::modules::store::Store;
+use tdlib_rs::types::Chat;
 
 pub use pending::Forward;
 
@@ -56,18 +57,29 @@ pub fn menu_entry(message_id: i64, can_forward: bool) -> Option<MenuEntry> {
     })
 }
 
-/// Lists the main-list chats the user may write to, newest first. Picking one closes the
-/// dialog and calls `on_pick` with its id. The list is a snapshot of the store.
+/// Lists the main-list chats the user may write to.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     store: &Store,
     title: &str,
     on_pick: impl Fn(i64) + 'static,
 ) {
+    pick_chat(parent, store, title, |chat| store.can_send(chat), on_pick);
+}
+
+/// Lists chats of the main list, newest first. Picking one closes the dialog and calls
+/// `on_pick` with its id. The list is a snapshot of the store.
+pub fn pick_chat(
+    parent: &impl IsA<gtk::Widget>,
+    store: &Store,
+    title: &str,
+    is_offered: impl Fn(&Chat) -> bool,
+    on_pick: impl Fn(i64) + 'static,
+) {
     let mut chats: Vec<_> = store
         .chats
         .values()
-        .filter(|chat| store::main_list_order(chat) != 0 && store.can_send(chat))
+        .filter(|chat| store::main_list_order(chat) != 0 && is_offered(chat))
         .collect();
     chats.sort_by_key(|chat| Reverse(store::main_list_order(chat)));
 

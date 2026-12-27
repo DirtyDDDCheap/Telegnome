@@ -5,9 +5,9 @@ mod storage;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::{Sender, adw, gtk};
+use relm4::{Sender, adw};
 
-use super::{SettingsMsg, section_page, toast_error};
+use super::{SettingsMsg, opening_row, section_page, toast_error};
 use crate::features::{media, proxy};
 use crate::libs::format::format_file_size;
 use crate::modules::auto_download::Place;
@@ -34,7 +34,7 @@ impl Data {
         usage.add(&data.proxy);
         data.page.add(&usage);
         data.page.add(&download_group(navigation));
-        data.page.add(&autoplay_group());
+        data.page.add(&super::general::autoplay_group());
 
         let (navigation, opened) = (navigation.clone(), data.clone());
         data.storage.connect_activated(move |row| {
@@ -109,36 +109,4 @@ fn download_group(navigation: &adw::NavigationView) -> adw::PreferencesGroup {
 
 fn change(change: impl FnOnce(&mut Preferences)) {
     media::automatic::apply(&preferences::update(change));
-}
-
-fn autoplay_group() -> adw::PreferencesGroup {
-    let now = preferences::load();
-    let switch =
-        |title: String, is_on: bool| adw::SwitchRow::builder().title(title).active(is_on).build();
-    let gifs = switch(gettext("GIFs"), now.autoplay_gifs);
-    gifs.connect_active_notify(|row| {
-        let is_on = row.is_active();
-        change(|preferences| preferences.autoplay_gifs = is_on);
-    });
-    let videos = switch(gettext("Videos"), now.autoplay_videos);
-    videos.connect_active_notify(|row| {
-        let is_on = row.is_active();
-        change(|preferences| preferences.autoplay_videos = is_on);
-    });
-    let group = adw::PreferencesGroup::builder()
-        .title(gettext("Autoplay Media"))
-        .build();
-    group.add(&gifs);
-    group.add(&videos);
-    group
-}
-
-fn opening_row(title: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(title)
-        .activatable(true)
-        .css_classes(["property-row"])
-        .build();
-    row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
-    row
 }

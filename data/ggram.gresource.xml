@@ -108,6 +108,8 @@
     <file alias="ggram-mention-symbolic.svg">icons/ggram-mention-symbolic.svg</file>
     <file alias="ggram-pip-symbolic.svg">icons/ggram-pip-symbolic.svg</file>
     <file alias="ggram-pip-out-symbolic.svg">icons/ggram-pip-out-symbolic.svg</file>
+    <file alias="ggram-full-screen-symbolic.svg">icons/ggram-full-screen-symbolic.svg</file>
+    <file alias="ggram-full-screen-leave-symbolic.svg">icons/ggram-full-screen-leave-symbolic.svg</file>
     <file alias="ggram-report-symbolic.svg">icons/ggram-report-symbolic.svg</file>
     <file alias="ggram-rotate-symbolic.svg">icons/ggram-rotate-symbolic.svg</file>
   </gresource>

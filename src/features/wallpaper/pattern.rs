@@ -90,18 +90,25 @@ fn read(path: &str) -> io::Result<Vec<u8>> {
 /// The drawing as high as the pane, and beside itself until the pane is full.
 pub fn tiled(drawing: &gdk::Texture, size: (i32, i32)) -> Option<gdk::Paintable> {
     let (width, height) = (size.0 as f32, size.1 as f32);
-    let tile = height * drawing.width() as f32 / drawing.height().max(1) as f32;
-    if tile < 1.0 {
+    let tile = even(height * drawing.width() as f32 / drawing.height().max(1) as f32);
+    if tile < 2.0 {
         return None;
     }
     let pane = graphene::Rect::new(0.0, 0.0, width, height);
     // The one in the middle is whole.
-    let place = graphene::Rect::new((width - tile) / 2.0, 0.0, tile, height);
+    let place = graphene::Rect::new(even((width - tile) / 2.0), 0.0, tile, height);
+    // Its soft edges stay outside, or they would show as lines between the copies.
+    let drawn = place.inset_r(-1.0, -1.0);
     let snapshot = gtk::Snapshot::new();
     snapshot.push_repeat(&pane, Some(&place));
-    snapshot.append_scaled_texture(drawing, gsk::ScalingFilter::Trilinear, &place);
+    snapshot.append_scaled_texture(drawing, gsk::ScalingFilter::Trilinear, &drawn);
     snapshot.pop();
     snapshot.to_paintable(Some(&graphene::Size::new(width, height)))
+}
+
+/// Falls on whole pixels at 1.5x too.
+fn even(length: f32) -> f32 {
+    (length / 2.0).round() * 2.0
 }
 
 #[cfg(test)]

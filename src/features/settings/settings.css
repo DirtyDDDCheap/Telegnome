@@ -88,6 +88,32 @@ button.accent-swatch.selected {
   box-shadow: 0 0 0 2px var(--card-bg-color), 0 0 0 4px var(--accent-bg);
 }
 
+button.accent-swatch.flat {
+  background: none;
+}
+
+.look-preview {
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.look-preview listview.messages {
+  padding: 12px 0;
+}
+
+.text-size-small {
+  font-size: 13px;
+}
+
+.text-size-large {
+  font-size: 22px;
+}
+
+/* Room for the ring around the picked one. */
+.theme-strip > viewport > box {
+  padding: 4px;
+}
+
 .section-icon {
   border-radius: 8px;
   background-color: var(--accent-tint);

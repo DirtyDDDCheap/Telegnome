@@ -37,6 +37,11 @@ button.wallpaper-choice.selected {
   color: var(--accent-on);
 }
 
+.wallpaper-frame.pattern,
+button.wallpaper-choice.pattern {
+  border-radius: 8px;
+}
+
 .theme-emoji {
   font-size: 1.6em;
 }

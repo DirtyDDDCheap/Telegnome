@@ -4,13 +4,13 @@ use std::rc::Rc;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::accessible::Property;
-use relm4::gtk::{gdk, glib};
 use relm4::{Sender, adw, gtk};
 use tdlib_rs::enums::RecommendedChatFolders;
 use tdlib_rs::functions;
 use tdlib_rs::types::{ChatFolderInfo, RecommendedChatFolder};
 
 use super::{RowGroup, SettingsMsg, toast_error};
+use crate::components::movable::{self, To};
 use crate::features::folder_editor;
 use crate::libs::tdlib::{self, call, option_bool};
 use crate::modules::store::SharedStore;
@@ -137,8 +137,7 @@ impl Folders {
             .title(title)
             .activatable(entry.is_some())
             .build();
-        let handle = gtk::Image::from_icon_name("ggram-drag-symbolic");
-        handle.add_css_class("dim-label");
+        let handle = movable::handle();
         if entry.is_none() && !self.is_premium.get() {
             handle.set_opacity(0.0);
         }
@@ -181,53 +180,24 @@ impl Folders {
 
     fn make_movable(&self, row: &adw::ActionRow, entry: Entry) {
         // "All Chats" travels as 0, which no folder has.
-        let drag = gtk::DragSource::builder()
-            .actions(gdk::DragAction::MOVE)
-            .content(&gdk::ContentProvider::for_value(
-                &entry.unwrap_or_default().to_value(),
-            ))
-            .build();
-        let dragged = row.downgrade();
-        drag.connect_drag_begin(move |drag, _| {
-            if let Some(row) = dragged.upgrade() {
-                drag.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0);
-            }
-        });
-        row.add_controller(drag);
-
-        let drop = gtk::DropTarget::new(glib::Type::I32, gdk::DragAction::MOVE);
+        let id = i64::from(entry.unwrap_or_default());
         let this = self.clone();
-        drop.connect_drop(move |_, value, _, _| {
-            let Ok(dragged) = value.get::<i32>() else {
-                return false;
-            };
-            this.move_to(Some(dragged).filter(|id| *id != 0), |order| {
-                order.iter().position(|other| *other == entry)
-            })
-        });
-        row.add_controller(drop);
-
-        let keys = gtk::EventControllerKey::new();
-        let this = self.clone();
-        keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let step = match key {
-                gdk::Key::Up => -1,
-                gdk::Key::Down => 1,
-                _ => return glib::Propagation::Proceed,
-            };
-            if !modifiers.contains(gdk::ModifierType::ALT_MASK) {
-                return glib::Propagation::Proceed;
-            }
-            let is_moved = this.move_to(entry, |order| {
-                let from = order.iter().position(|other| *other == entry)?;
-                from.checked_add_signed(step)
+        movable::install(row, id, move |id, to| {
+            let entry = i32::try_from(id).ok().filter(|id| *id != 0);
+            let is_moved = this.move_to(entry, |order| match to {
+                To::PlaceOf(id) => {
+                    let mut ids = order.iter().map(|it| i64::from(it.unwrap_or_default()));
+                    ids.position(|other| other == id)
+                }
+                To::Step(step) => {
+                    let from = order.iter().position(|other| *other == entry)?;
+                    from.checked_add_signed(step)
+                }
             });
-            if is_moved {
+            if is_moved && matches!(to, To::Step(_)) {
                 this.focused.set(Some(entry));
             }
-            glib::Propagation::Stop
         });
-        row.add_controller(keys);
     }
 
     /// Sends the new order, if it is one. The rows follow once TDLib reports it.

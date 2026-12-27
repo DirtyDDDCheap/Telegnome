@@ -103,10 +103,13 @@ impl Backdrop {
         if *parts.look.borrow() == look {
             return;
         }
-        parts.look.replace(look.clone());
-        parts.drawing.replace(None);
+        let before = parts.look.replace(look.clone());
         parts.fill.set_paintable(gdk::Paintable::NONE);
-        parts.image.set_paintable(gdk::Paintable::NONE);
+        // The same drawing with other colors stays until it is made anew.
+        if !has_same_drawing(before.as_ref(), look.as_ref()) {
+            parts.drawing.replace(None);
+            parts.image.set_paintable(gdk::Paintable::NONE);
+        }
         parts.root.set_visible(look.is_some());
         let Some(look) = look else {
             return;
@@ -179,6 +182,15 @@ impl Backdrop {
             }
         });
     }
+}
+
+fn has_same_drawing(before: Option<&Look>, now: Option<&Look>) -> bool {
+    let drawing = |look: &Look| match look.background.r#type {
+        BackgroundType::Pattern(_) => Some(look.background.id),
+        _ => None,
+    };
+    let before = before.and_then(drawing);
+    before.is_some() && before == now.and_then(drawing)
 }
 
 impl Parts {

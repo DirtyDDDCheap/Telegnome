@@ -3,6 +3,7 @@
 mod backdrop;
 mod builtin;
 mod fill;
+mod maker;
 mod pattern;
 mod picker;
 mod picture;
@@ -19,7 +20,9 @@ use crate::modules::store::Store;
 pub use backdrop::{Backdrop, Look};
 pub use builtin::css as builtin_css;
 pub use picker::{Target, present};
-pub use themes::present as choose_theme;
+pub use themes::{
+    chosen as chosen_theme, no_theme_tile, present as choose_theme, set_for_all, tile,
+};
 
 pub fn is_dark() -> bool {
     adw::StyleManager::default().is_dark()
@@ -48,6 +51,15 @@ fn theme_of<'a>(store: &'a Store, chat: &Chat) -> Option<&'a ThemeSettings> {
     }
 }
 
+/// The background of all chats that have no own one.
+pub fn default_look(store: &Store) -> Option<Look> {
+    let preferences = preferences::load();
+    let default = store.default_backgrounds[usize::from(is_dark())].clone();
+    default
+        .filter(|_| preferences.wallpaper && preferences.bubbles)
+        .map(plain)
+}
+
 /// The background of a chat; `None` for the app's own pattern or for none at all.
 pub fn look_of(store: &Store, chat: &Chat) -> Option<Look> {
     let preferences = preferences::load();
@@ -67,8 +79,7 @@ pub fn look_of(store: &Store, chat: &Chat) -> Option<Look> {
     if let Some(background) = theme_of(store, chat).and_then(|theme| theme.background.clone()) {
         return Some(plain(background));
     }
-    let default = store.default_backgrounds[usize::from(is_dark())].clone();
-    default.filter(|_| preferences.wallpaper).map(plain)
+    default_look(store)
 }
 
 fn plain(background: Background) -> Look {
@@ -83,7 +94,11 @@ pub const THEMED_CLASS: &str = "chat-themed";
 
 /// The colors that a chat's theme changes inside its pane.
 pub fn colors_of(store: &Store, chat: &Chat) -> Option<String> {
-    theme_of(store, chat).map(|theme| format!(".{THEMED_CLASS} {{ {} }}", tokens(theme)))
+    theme_of(store, chat).map(|theme| {
+        let bubble = theme.outgoing_message_fill.as_ref().map(average);
+        let tokens = theme_tokens(theme.accent_color, bubble, is_dark());
+        format!(".{THEMED_CLASS} {{ {tokens} }}")
+    })
 }
 
 thread_local! {
@@ -105,11 +120,10 @@ pub fn set_colors(colors: Option<&str>) {
     COLORS.with(|provider| provider.load_from_string(colors.unwrap_or_default()));
 }
 
-fn tokens(theme: &ThemeSettings) -> String {
-    let accent = css(theme.accent_color);
-    let is_dark = is_dark();
-    let text = adw::rgba_to_standalone(&rgba(theme.accent_color), is_dark);
-    let bubble = theme.outgoing_message_fill.as_ref().map(average);
+/// The style of a theme from its accent and the color of the user's own bubbles.
+pub fn theme_tokens(accent: i32, bubble: Option<i32>, is_dark: bool) -> String {
+    let text = adw::rgba_to_standalone(&rgba(accent), is_dark);
+    let accent = css(accent);
     let mut tokens = format!(
         "--accent-bg: {accent}; --accent-tint: {accent}33; --accent: {text}; \
          --bubble-out: color-mix(in srgb, {accent} {}%, var(--bubble-in));",
@@ -130,16 +144,21 @@ fn tokens(theme: &ThemeSettings) -> String {
     tokens
 }
 
-fn rgba(rgb: i32) -> gdk::RGBA {
+pub fn rgba(rgb: i32) -> gdk::RGBA {
     let [red, green, blue] = fill::color(rgb);
     gdk::RGBA::new(red, green, blue, 1.0)
+}
+
+pub fn rgb(color: &gdk::RGBA) -> i32 {
+    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as i32;
+    channel(color.red()) << 16 | channel(color.green()) << 8 | channel(color.blue())
 }
 
 fn css(rgb: i32) -> String {
     format!("#{:06x}", rgb & 0xff_ffff)
 }
 
-fn lightness(rgb: i32) -> f32 {
+pub fn lightness(rgb: i32) -> f32 {
     let [red, green, blue] = fill::color(rgb);
     0.299 * red + 0.587 * green + 0.114 * blue
 }

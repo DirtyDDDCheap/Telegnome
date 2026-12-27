@@ -278,7 +278,10 @@ impl MessageHistory {
             }
             _ => None,
         };
-        let shows_author = chat.is_some_and(store::is_group) && !message.is_outgoing;
+        // The user may write as a channel: only the name tells it.
+        let is_plain_own =
+            message.is_outgoing && matches!(message.sender_id, MessageSender::User(_));
+        let shows_author = chat.is_some_and(store::is_group) && !is_plain_own;
         let photo = store.sender_photo(&message.sender_id).cloned();
         let scheduled = message.scheduling_state.clone();
         let (date_unix, day, time) = match &scheduled {
@@ -315,6 +318,9 @@ impl MessageHistory {
                 // The post is forwarded to the group from its channel, which its author names.
                 .filter(|_| !self.is_post(message.id))
                 .map(|info| message_body::snippet(&store.origin_name(&info.origin))),
+            via_bot: store
+                .username_of(message.via_bot_user_id)
+                .map(str::to_owned),
             markup: String::new(),
             plain: String::new(),
             summary: String::new(),
@@ -326,6 +332,8 @@ impl MessageHistory {
             album: None,
             is_hidden: false,
             is_text_above: None,
+            big_emoji: None,
+            animated_emoji: None,
             formatted: None,
             date_unix,
             day,

@@ -19,6 +19,7 @@ use crate::features::media::{Media, MediaKind, MediaState, automatic, viewer};
 use crate::features::player::{self, screen};
 use crate::features::transcript::Transcript;
 use crate::libs::format;
+use crate::modules::power::Motion;
 
 type Uncover = Box<dyn FnOnce()>;
 
@@ -350,7 +351,13 @@ impl MediaContent {
             screen::leave(&self.picture);
             let motion = media.motion.filter(|_| self.playback.borrow().is_none());
             if let Some(motion) = motion {
-                let playback = animation::play(&self.picture, &media.file, motion, media.size);
+                let playback = animation::play(
+                    &self.picture,
+                    &media.file,
+                    motion,
+                    media.size,
+                    Motion::Videos,
+                );
                 self.playback.replace(Some(playback));
             }
         }
@@ -359,7 +366,12 @@ impl MediaContent {
     fn autoplay(&self, media: &Media, file: &File) {
         let is_new = !self.is_covered() && self.playback.borrow().is_none();
         if let Some(motion) = automatic::plays(media, file).filter(|_| is_new) {
-            let playback = animation::play(&self.picture, &media.file, motion, media.size);
+            let kind = match media.kind {
+                MediaKind::Animation => Motion::Gifs,
+                MediaKind::Sticker => Motion::Stickers,
+                _ => Motion::Videos,
+            };
+            let playback = animation::play(&self.picture, &media.file, motion, media.size, kind);
             self.playback.replace(Some(playback));
         }
     }

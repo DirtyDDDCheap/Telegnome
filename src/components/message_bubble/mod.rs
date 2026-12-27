@@ -7,6 +7,7 @@ pub mod bubble_media;
 pub mod card;
 pub mod picking;
 pub mod rich;
+pub mod sample;
 pub mod stats;
 pub mod text_selection;
 
@@ -42,6 +43,7 @@ use crate::features::members::person_menu;
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
+use crate::modules::big_emoji;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody, Receipt};
 use crate::modules::rich_text;
@@ -99,7 +101,7 @@ pub const TEXT_ACTION: &str = "row.text";
 /// Of 65535.
 const QUOTE_HIGHLIGHT_ALPHA: u16 = 26_000;
 /// CSS classes for Telegram's seven base name colors, by `accent_color_id % 7`.
-const NAME_COLORS: [&str; 7] = [
+pub const NAME_COLORS: [&str; 7] = [
     "name-red",
     "name-orange",
     "name-purple",
@@ -109,8 +111,24 @@ const NAME_COLORS: [&str; 7] = [
     "name-pink",
 ];
 
+/// Of a text whose `text_size` is 15, as the design has it.
+const EMOJI_PER_TEXT: f64 = custom_emoji::SIDE as f64 / 15.0;
+/// Telegram for macOS counts from its text of 13.
+const BIG_EMOJI_PER_TEXT: f64 = 13.0 / 15.0;
+/// Of seven emoji and more, which may need several lines.
+const SMALLEST_BIG_EMOJI: i32 = 2;
+
 thread_local! {
     static IS_LIST: Cell<bool> = const { Cell::new(false) };
+    static TEXT_SIZE: Cell<i32> = const { Cell::new(15) };
+    static HAS_BIG_EMOJI: Cell<bool> = const { Cell::new(true) };
+}
+
+/// The size of the messages' texts in pixels, and whether emoji alone are larger. Rows in view
+/// are to be made again after a change.
+pub fn set_text_size(size: i32, has_big_emoji: bool) {
+    TEXT_SIZE.set(size);
+    HAS_BIG_EMOJI.set(has_big_emoji);
 }
 
 /// Without bubbles, as in macOS Telegram's list mode: everybody's messages are on the left
@@ -157,6 +175,8 @@ pub struct MessageRow {
     pub reply: Option<Reply>,
     /// "Forwarded from <name>", for messages that were forwarded.
     pub forwarded_from: Option<String>,
+    /// The username of the bot whose answer this is.
+    pub via_bot: Option<String>,
     pub markup: String,
     /// Plain text for copying: the text, or a media message's caption.
     pub plain: String,
@@ -178,6 +198,10 @@ pub struct MessageRow {
     pub is_text_above: Option<bool>,
     /// The text or caption with its formatting.
     pub formatted: Option<FormattedText>,
+    /// How much larger the text is, which has nothing but emoji.
+    pub big_emoji: Option<i32>,
+    /// Draws the only emoji, see [`custom_emoji::of_single`].
+    pub animated_emoji: Option<i64>,
     pub date_unix: i32,
     /// Set while the message waits for its time.
     pub scheduled: Option<MessageSchedulingState>,
@@ -275,6 +299,7 @@ impl MessageRow {
         self.card = Card::of(content, self.is_outgoing);
         self.link = LinkCard::of(content);
         self.rich = Rich::of(content);
+        (self.big_emoji, self.animated_emoji) = (None, None);
         if let Some(Card::Call { call, .. }) = &self.card {
             self.summary = message_body::call_title(call, self.is_outgoing);
         }
@@ -295,10 +320,21 @@ impl MessageRow {
 
         self.markup = markup::content(content);
         self.plain = self.summary.clone();
-        self.formatted = match body {
-            MessageBody::Text(text) => Some(text.into_owned()),
+        self.formatted = match (content, body) {
+            (MessageContent::MessageAnimatedEmoji(single), _) => {
+                let (text, drawn_by) = custom_emoji::of_single(single);
+                self.animated_emoji = drawn_by;
+                Some(text)
+            }
+            (_, MessageBody::Text(text)) => Some(text.into_owned()),
             _ => None,
         };
+        let is_alone = self.rich.is_none() && self.link.is_none();
+        self.big_emoji = self
+            .formatted
+            .as_ref()
+            .filter(|_| is_alone)
+            .and_then(big_emoji::scale);
     }
 
     /// Recomputes grouping flags against the neighbours; `true` if any changed.
@@ -435,6 +471,21 @@ impl MessageRow {
         if spoiler::is_uncovered(Hidden::Text, self.id) {
             places.hidden.clear();
         }
+        if let Some(id) = self.animated_emoji.filter(|_| translation.is_none()) {
+            places.emoji.push((0..self.plain.len() as u32, id));
+        }
+        let size = f64::from(TEXT_SIZE.get());
+        if let Some(scale) = self.big_emoji_scale() {
+            let size = (size * BIG_EMOJI_PER_TEXT * f64::from(scale)).round();
+            emoji.set_size((size * 1.25) as i32, Some(size as i32));
+            label.add_css_class("big-emoji");
+            // Beside a reply GTK would keep the height for one emoji in each line.
+            label.set_wrap(scale <= SMALLEST_BIG_EMOJI);
+        } else {
+            emoji.set_size((size * EMOJI_PER_TEXT).round() as i32, None);
+            label.remove_css_class("big-emoji");
+            label.set_wrap(true);
+        }
         emoji.set_blocks(formatted.map(text_blocks::of).unwrap_or_default());
         emoji.bind(places);
         // The minimum is for wrapping only: it would leave a gap after a short text.
@@ -476,6 +527,7 @@ impl MessageRow {
             (self.is_sticker(), "sticker"),
             (self.is_media_only(), "media-only"),
             (self.is_circle(), "round-video"),
+            (self.is_big_emoji(), "big-emoji"),
             (self.is_captioned_media(), "captioned"),
             (self.has_text_above(), "text-above"),
             (self.shown_stats().1.comments.is_some(), "commented"),
@@ -498,10 +550,29 @@ impl MessageRow {
             .is_some_and(|media| media.kind == MediaKind::Sticker)
     }
 
+    fn big_emoji_scale(&self) -> Option<i32> {
+        let is_shown = HAS_BIG_EMOJI.get() && self.buttons.is_empty() && self.album.is_none();
+        self.big_emoji.filter(|_| is_shown)
+    }
+
+    /// Emoji on the wallpaper, without a bubble.
+    fn is_big_emoji(&self) -> bool {
+        let Some(scale) = self.big_emoji_scale() else {
+            return false;
+        };
+        // Several lines have no room beside them.
+        let has_notes = self.reply.is_some() || self.has_origin();
+        self.shown_stats().1.comments.is_none() && (scale > SMALLEST_BIG_EMOJI || !has_notes)
+    }
+
+    /// Stands on the wallpaper by itself.
+    fn has_no_bubble(&self) -> bool {
+        self.is_sticker() || self.is_circle() || self.is_big_emoji()
+    }
+
     /// Has something to show beside the picture; only bubbles do, a list keeps it above.
     fn has_aside(&self) -> bool {
-        (self.is_sticker() || self.is_circle())
-            && (self.reply.is_some() || self.forwarded_from.is_some())
+        self.has_no_bubble() && (self.reply.is_some() || self.has_origin())
     }
 
     /// A round video message, which stands on the wallpaper like a sticker.
@@ -513,14 +584,32 @@ impl MessageRow {
         is_video_note && self.shown_stats().1.comments.is_none()
     }
 
+    fn has_origin(&self) -> bool {
+        self.forwarded_from.is_some() || self.via_bot.is_some()
+    }
+
+    fn origin_markup(&self) -> Option<String> {
+        let forwarded = self.forwarded_from.as_ref().map(|name| {
+            let name = glib::markup_escape_text(name);
+            gettext("Forwarded from <b>{name}</b>").replace("{name}", &name)
+        });
+        let via = self
+            .via_bot
+            .as_ref()
+            .map(|username| gettext("via <b>{bot}</b>").replace("{bot}", &format!("@{username}")));
+        match (forwarded, via) {
+            (Some(forwarded), Some(via)) => Some(format!("{forwarded} {via}")),
+            (forwarded, via) => forwarded.or(via),
+        }
+    }
+
     fn has_author_line(&self) -> bool {
-        let has_bubble = !self.is_sticker() && !self.is_circle();
-        self.shows_author && self.starts_group && has_bubble
+        self.shows_author && self.starts_group && !self.has_no_bubble()
     }
 
     /// Something stands above the picture or text.
     fn has_heading(&self) -> bool {
-        self.has_author_line() || self.forwarded_from.is_some() || self.reply.is_some()
+        self.has_author_line() || self.has_origin() || self.reply.is_some()
     }
 
     fn place_link(&self, widgets: &MessageRowWidgets) {
@@ -540,7 +629,7 @@ impl MessageRow {
             link.set_row(if is_over { LINK_ROW_OVER } else { LINK_ROW });
         }
         // Beside the last line it would touch the box, and the bubble's tail would cover a corner.
-        let is_time_under = is_under || self.ends_with_box();
+        let is_time_under = is_under || self.ends_with_box() || self.is_big_emoji();
         if let Some(text) = place(widgets.light.text.root.upcast_ref()) {
             text.set_column_span(if is_time_under { 2 } else { 1 });
         }
@@ -642,7 +731,7 @@ impl MessageRow {
         is_visual
             && self.shown_text().is_empty()
             && self.reply.is_none()
-            && self.forwarded_from.is_none()
+            && !self.has_origin()
             && self.shown_stats().1.comments.is_none()
             && !shows_name
     }
@@ -1295,10 +1384,9 @@ impl RelmListItem for MessageRow {
         widgets.tail.set_visible(
             !is_list
                 && self.ends_group
-                && !self.is_sticker()
+                && !self.has_no_bubble()
                 && !self.is_media_only()
-                && !self.ends_with_media()
-                && !self.is_circle(),
+                && !self.ends_with_media(),
         );
         widgets.tail.set_icon_name(Some(if self.is_outgoing {
             "ggram-bubble-tail-out-symbolic"
@@ -1317,14 +1405,15 @@ impl RelmListItem for MessageRow {
 
         // Every bubble of a group keeps the avatar's space, so they stay aligned.
         // In a list only the first has one: it is higher than a line of text.
+        let is_beside = self.shows_author && !self.is_outgoing;
         let has_avatar = if is_list {
             self.starts_group
         } else {
-            self.shows_author && self.ends_group
+            is_beside && self.ends_group
         };
         widgets
             .avatar
-            .set_visible(has_avatar || (self.shows_author && !is_list));
+            .set_visible(has_avatar || (is_beside && !is_list));
         widgets
             .avatar
             .set_opacity(if has_avatar { 1.0 } else { 0.0 });
@@ -1353,13 +1442,9 @@ impl RelmListItem for MessageRow {
         let is_aside = !is_list && self.has_aside();
         widgets.aside.place(&parts, is_aside, self.is_outgoing);
         self.place_text(widgets);
-        widgets.forward.set_visible(self.forwarded_from.is_some());
-        if let Some(name) = &self.forwarded_from {
-            let name = glib::markup_escape_text(name);
-            widgets
-                .forward
-                .set_markup(&gettext("Forwarded from <b>{name}</b>").replace("{name}", &name));
-        }
+        let origin = self.origin_markup();
+        widgets.forward.set_visible(origin.is_some());
+        widgets.forward.set_markup(&origin.unwrap_or_default());
 
         widgets.reply.set_visible(self.reply.is_some());
         if let Some(reply) = &self.reply {
@@ -1415,6 +1500,7 @@ impl RelmListItem for MessageRow {
             || self.reply.is_some()
             || self.link.is_some()
             || self.ends_with_box()
+            || self.is_big_emoji()
             || self.is_captioned_media()
             || !has_text
             || has_comments;
@@ -1565,7 +1651,7 @@ fn add_row_actions(
     reply.connect_activate(move |_, _| {
         if let Some(root) = weak.upgrade() {
             let target = glib::Variant::from(message_id.get());
-            let _ = root.activate_action("msg.reply-beside", Some(&target));
+            let _ = root.activate_action("msg.click-beside", Some(&target));
         }
     });
 

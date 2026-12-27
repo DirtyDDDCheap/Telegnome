@@ -10,11 +10,14 @@ use tdlib_rs::types::{
 
 use super::suggestions::Kind;
 use super::*;
+use crate::features::bot::inline_query;
 use crate::features::bot::press::unsupported;
 use crate::features::bot::reply_keyboard::Request;
 
+/// Shorter ones are faces like ":D".
+const MIN_EMOJI_QUERY: usize = 2;
 /// Typing a name asks the server once, not for every letter.
-const PEOPLE_DELAY: Duration = Duration::from_millis(200);
+const SEARCH_DELAY: Duration = Duration::from_millis(200);
 
 impl Composer {
     pub(super) fn gate(&self) -> Option<Gate> {
@@ -130,7 +133,13 @@ impl Composer {
             .as_ref()
             .map(|keyboard| keyboard.placeholder.clone())
             .filter(|placeholder| !placeholder.is_empty())
-            .unwrap_or_else(|| gettext("Message"))
+            .unwrap_or_else(|| {
+                if self.is_anonymous() {
+                    gettext("Send anonymously")
+                } else {
+                    gettext("Message")
+                }
+            })
     }
 
     pub(super) fn press_key(
@@ -270,6 +279,10 @@ impl Composer {
     /// Offers what can finish the word that is being typed.
     pub(super) fn check_word(&mut self, sender: &ComponentSender<Self>) {
         self.word_generation += 1;
+        if self.check_inline(sender) {
+            self.suggest(&[]);
+            return;
+        }
         match self.word() {
             Some(word) if word.kind == Kind::Command && self.may_have_commands() => {
                 match &self.commands {
@@ -277,13 +290,24 @@ impl Composer {
                     None => self.load_commands(sender),
                 }
             }
-            Some(word) if word.kind == Kind::Person && self.chat_is(is_group) => {
+            Some(word) if self.has_search(&word) => {
                 let (input, generation) = (sender.input_sender().clone(), self.word_generation);
-                glib::timeout_add_local_once(PEOPLE_DELAY, move || {
-                    input.emit(ComposerMsg::FindPeople(generation));
+                glib::timeout_add_local_once(SEARCH_DELAY, move || {
+                    input.emit(ComposerMsg::FindWord(generation));
                 });
             }
             _ => self.suggest(&[]),
+        }
+    }
+
+    fn has_search(&self, word: &Word) -> bool {
+        match word.kind {
+            Kind::Command => false,
+            Kind::Person => word.start == 0 || self.chat_is(is_group),
+            Kind::Hashtag => true,
+            Kind::Emoji => {
+                word.query.chars().count() >= MIN_EMOJI_QUERY && preferences::load().suggests_emoji
+            }
         }
     }
 
@@ -292,7 +316,7 @@ impl Composer {
             && self.chat_is(|store, chat| is_group(store, chat) || bot::is_bot(store, chat.id))
     }
 
-    pub(super) fn find_people(&self, generation: u64, sender: &ComponentSender<Self>) {
+    pub(super) fn find_word(&self, generation: u64, sender: &ComponentSender<Self>) {
         let (Some(chat_id), Some(word)) = (self.chat_id, self.word()) else {
             return;
         };
@@ -300,11 +324,32 @@ impl Composer {
             return;
         }
         let topic = self.topic();
+        let is_group = self.chat_is(is_group);
         sender.oneshot_command(async move {
-            ComposerCmd::People {
-                generation,
-                user_ids: suggestions::search_people(chat_id, word.query, topic).await,
-            }
+            let found = match word.kind {
+                Kind::Emoji => suggestions::search_emoji(word.query).await,
+                Kind::Hashtag => suggestions::search_hashtags(word.query).await,
+                Kind::Command | Kind::Person => {
+                    // A message for a bot begins with its name.
+                    let bots = if word.start == 0 {
+                        inline_query::recent().await
+                    } else {
+                        Vec::new()
+                    };
+                    let user_ids = if is_group {
+                        suggestions::search_people(chat_id, word.query.clone(), topic).await
+                    } else {
+                        Vec::new()
+                    };
+                    return ComposerCmd::People {
+                        generation,
+                        query: word.query,
+                        bots,
+                        user_ids,
+                    };
+                }
+            };
+            ComposerCmd::Suggested { generation, found }
         });
     }
 
@@ -330,6 +375,8 @@ impl Composer {
                 });
             }
             Suggestion::Person(person) => self.finish_word(&person.mention()),
+            Suggestion::Emoji { emoji, .. } => self.finish_word(&plain(emoji)),
+            Suggestion::Hashtag(tag) => self.finish_word(&plain(format!("#{tag} "))),
         }
     }
 
@@ -362,6 +409,13 @@ impl Composer {
         let start = self.word().map_or(cursor.offset(), |word| word.start);
         buffer.select_range(&buffer.iter_at_offset(start), &cursor);
         self.text.insert(text);
+    }
+}
+
+fn plain(text: String) -> FormattedText {
+    FormattedText {
+        text,
+        entities: Vec::new(),
     }
 }
 

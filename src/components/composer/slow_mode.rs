@@ -137,6 +137,7 @@ impl Composer {
                 | ComposerMsg::PickFiles
                 | ComposerMsg::Preview(_)
                 | ComposerMsg::SendContent(_)
+                | ComposerMsg::Inline(super::inline_results::Event::Pick(_))
                 | ComposerMsg::Pick(Pick::Message(_))
         );
         let Some(left) = self.countdown().filter(|_| sends) else {

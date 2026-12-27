@@ -4,6 +4,11 @@
  * popovers, preferences, entries, switches, dialogs) take the same colours. The accent
  * themes (features/settings/appearance.rs) replace the accent and wallpaper tokens. */
 
+:root {
+  /* The text of messages; features/settings/appearance.rs changes it. */
+  --message-size: 15px;
+}
+
 :root,
 window {
   --window-bg: #fafafb;

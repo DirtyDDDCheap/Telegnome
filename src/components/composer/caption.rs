@@ -7,7 +7,7 @@ use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
 use super::rich_text::RichText;
-use super::{format, keep_cursor, paste};
+use super::{format, is_send_key, keep_cursor, paste};
 
 const MAX_HEIGHT: i32 = 140;
 
@@ -18,7 +18,7 @@ pub struct Caption {
 }
 
 impl Caption {
-    /// Enter runs `on_enter`, Shift+Enter is a new line.
+    /// The key that sends runs `on_enter`.
     pub fn new(on_enter: impl Fn() + 'static) -> Self {
         let text = RichText::new();
         let view = gtk::TextView::builder()
@@ -37,8 +37,7 @@ impl Caption {
 
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, state| {
-            let is_enter = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter);
-            if !is_enter || state.contains(gdk::ModifierType::SHIFT_MASK) {
+            if !is_send_key(key, state) {
                 return glib::Propagation::Proceed;
             }
             on_enter();

@@ -1,4 +1,5 @@
-//! The whole video as a row of pictures, with a handle at each end of what is kept.
+//! A whole video as a row of pictures, or a voice message as its waveform, with a handle at
+//! each end of what is kept.
 
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
@@ -7,13 +8,18 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::subclass::prelude::*;
 use relm4::gtk::{self, gdk, glib, graphene, gsk};
 
+use crate::libs::recorder::{MAX_SAMPLE, resample};
+
 const HEIGHT: i32 = 52;
+const SOUND_HEIGHT: i32 = 32;
+const BAR: f32 = 3.0;
+const BAR_STEP: f32 = 5.0;
 const HANDLE: f64 = 12.0;
 /// How near the pointer has to be to a handle, beside its own width.
 const REACH: f64 = 6.0;
 const RADIUS: f32 = 8.0;
 const LINE: f32 = 3.0;
-/// The shortest video that can be cut out.
+/// The shortest piece that can be cut out.
 const MIN_LENGTH: Duration = Duration::from_secs(1);
 const KEY_STEP: Duration = Duration::from_millis(100);
 
@@ -45,6 +51,8 @@ mod imp {
     #[derive(Default)]
     pub struct TrimStrip {
         pub pictures: RefCell<Vec<gdk::Texture>>,
+        /// Of a sound, instead of pictures.
+        pub levels: RefCell<Option<Vec<u8>>>,
         /// How many pictures there will be.
         pub count: Cell<usize>,
         pub duration: Cell<Duration>,
@@ -66,7 +74,11 @@ mod imp {
     impl WidgetImpl for TrimStrip {
         fn measure(&self, orientation: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             match orientation {
-                gtk::Orientation::Vertical => (HEIGHT, HEIGHT, -1, -1),
+                gtk::Orientation::Vertical => {
+                    let is_sound = self.levels.borrow().is_some();
+                    let height = if is_sound { SOUND_HEIGHT } else { HEIGHT };
+                    (height, height, -1, -1)
+                }
                 _ => (120, 300, -1, -1),
             }
         }
@@ -95,6 +107,18 @@ impl TrimStrip {
         strip
     }
 
+    pub fn of_sound() -> Self {
+        let strip = Self::new(0);
+        strip.set_levels(Vec::new());
+        strip.add_css_class("trim-strip");
+        strip
+    }
+
+    pub fn set_levels(&self, levels: Vec<u8>) {
+        self.imp().levels.replace(Some(levels));
+        self.queue_draw();
+    }
+
     pub fn connect_moved(&self, on_move: impl Fn(Part, Duration) + 'static) {
         self.imp().on_move.replace(Some(Box::new(on_move)));
     }
@@ -120,6 +144,10 @@ impl TrimStrip {
     pub fn set_range(&self, range: Range) {
         self.imp().range.set(range);
         self.queue_draw();
+    }
+
+    pub fn position(&self) -> Duration {
+        self.imp().position.get()
     }
 
     pub fn set_position(&self, position: Duration) {
@@ -245,13 +273,15 @@ impl TrimStrip {
         snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(whole, RADIUS));
         snapshot.append_color(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.25), &whole);
         self.draw_pictures(snapshot, height);
+        self.draw_levels(snapshot, height);
 
         let range = self.range();
         let (start, end) = (self.x_of(range.start) as f32, self.x_of(range.end) as f32);
         let handle = HANDLE as f32;
         let dark = gdk::RGBA::new(0.0, 0.0, 0.0, 0.6);
+        let is_sound = imp.levels.borrow().is_some();
         for (from, to) in [(0.0, start - handle), (end + handle, width)] {
-            if to > from {
+            if to > from && !is_sound {
                 let area = graphene::Rect::new(from, 0.0, to - from, height);
                 snapshot.append_color(&dark, &area);
             }
@@ -268,11 +298,42 @@ impl TrimStrip {
             let grip = graphene::Rect::new(x - 1.0, height / 2.0 - 7.0, 2.0, 14.0);
             snapshot.append_color(&gdk::RGBA::WHITE, &grip);
         }
+        // The bars of a sound show how far it is.
+        if is_sound {
+            return;
+        }
 
         let at = imp.position.get().clamp(range.start, range.end);
         let x = (self.x_of(at) as f32).clamp(start + 1.0, (end - 1.0).max(start + 1.0));
         let line = graphene::Rect::new(x - 1.0, 0.0, 2.0, height);
         snapshot.append_color(&gdk::RGBA::WHITE, &line);
+    }
+
+    /// Bars in the accent color, paler where the sound is cut off or hasn't been played.
+    fn draw_levels(&self, snapshot: &gtk::Snapshot, height: f32) {
+        let levels = self.imp().levels.borrow();
+        let Some(levels) = levels.as_ref().filter(|levels| !levels.is_empty()) else {
+            return;
+        };
+        let (range, position) = (self.range(), self.position());
+        let count = (self.room() as f32 / BAR_STEP) as usize;
+        let samples = resample(levels, count.max(1));
+        for (index, level) in samples.iter().enumerate() {
+            let x = HANDLE as f32 + index as f32 * BAR_STEP + (BAR_STEP - BAR) / 2.0;
+            let at = self.time_at(f64::from(x + BAR / 2.0));
+            let alpha = if at < range.start || at > range.end {
+                0.25
+            } else if at > position {
+                0.55
+            } else {
+                1.0
+            };
+            let tall = (f32::from(*level) / f32::from(MAX_SAMPLE) * (height - 10.0)).max(BAR);
+            let bar = graphene::Rect::new(x, (height - tall) / 2.0, BAR, tall);
+            snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(bar, BAR / 2.0));
+            snapshot.append_color(&self.color().with_alpha(alpha), &bar);
+            snapshot.pop();
+        }
     }
 
     /// Each picture fills its place; its sides are cut off where needed.

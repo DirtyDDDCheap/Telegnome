@@ -68,6 +68,29 @@ pub fn is_on(picture: &gtk::Picture) -> bool {
     })
 }
 
+/// Whether a message in a list shows the video, for the most part.
+pub(super) fn is_seen(file_id: i32) -> bool {
+    let is_in_sight = |picture: &gtk::Picture| {
+        let Some(list) = picture.ancestor(gtk::ScrolledWindow::static_type()) else {
+            return false;
+        };
+        let room = f64::from(list.height());
+        picture.is_mapped()
+            && picture.compute_bounds(&list).is_some_and(|bounds| {
+                let (top, height) = (f64::from(bounds.y()), f64::from(bounds.height()));
+                let hidden = (-top).max(0.0) + (top + height - room).max(0.0);
+                hidden < height / 3.0
+            })
+    };
+    SCREENS.with(|screens| {
+        let list = screens.list.borrow();
+        list.iter()
+            .filter(|screen| screen.file_id == file_id)
+            .filter_map(|screen| screen.picture.upgrade())
+            .any(|picture| is_in_sight(&picture))
+    })
+}
+
 pub(super) fn show(file_id: i32, texture: &gdk::Texture, played: f64) {
     // As big as the message reserves, whatever the video measures: its row must not change.
     let side = VIDEO_NOTE_SIZE as f32;

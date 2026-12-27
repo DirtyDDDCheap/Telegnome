@@ -13,7 +13,9 @@ use relm4::gtk::{gdk, glib};
 use tdlib_rs::types::File;
 
 use super::downloads::{Watch, download_now, latest, watch};
+use crate::components::widgets::animations_enabled;
 use crate::libs::animation::{Decoder, Format, Frame};
+use crate::modules::power::{self, Motion};
 
 /// Animations that fit are kept whole after the first round instead of decoded again.
 const KEEP_BYTES: usize = 6 * 1024 * 1024;
@@ -42,6 +44,7 @@ struct Player {
     key: Key,
     file: File,
     format: Format,
+    motion: Motion,
     frames: Frames,
     viewers: RefCell<Vec<gtk::Picture>>,
     is_running: Cell<bool>,
@@ -53,7 +56,13 @@ struct Player {
 }
 
 /// Downloads and plays `file` in `picture`, which keeps what it shows until the first frame.
-pub fn play(picture: &gtk::Picture, file: &File, format: Format, size: (i32, i32)) -> Playback {
+pub fn play(
+    picture: &gtk::Picture,
+    file: &File,
+    format: Format,
+    size: (i32, i32),
+    motion: Motion,
+) -> Playback {
     let key = (file.id, size, picture.scale_factor());
     let player = PLAYERS.with_borrow_mut(|players| {
         players.retain(|_, player| player.strong_count() > 0);
@@ -64,6 +73,7 @@ pub fn play(picture: &gtk::Picture, file: &File, format: Format, size: (i32, i32
             key,
             file: file.clone(),
             format,
+            motion,
             frames: Frames::new(size),
             viewers: RefCell::default(),
             is_running: Cell::default(),
@@ -175,6 +185,11 @@ pub fn set_resting(widget: &impl IsA<gtk::Widget>, is_resting: bool) {
         return;
     }
     widget.remove_css_class(RESTING_CLASS);
+    start_all();
+}
+
+/// After something let them rest.
+pub fn start_all() {
     let players: Vec<_> = PLAYERS.with_borrow(|players| players.values().cloned().collect());
     for player in players.iter().filter_map(Weak::upgrade) {
         player.start();
@@ -303,7 +318,7 @@ async fn run(player: Weak<Player>) {
             return;
         };
         this.show(&frame);
-        if !gtk::Settings::default().is_some_and(|settings| settings.is_gtk_enable_animations()) {
+        if !animations_enabled() || !power::allows(this.motion) {
             this.is_running.set(false);
             return;
         }

@@ -1,13 +1,17 @@
 pub mod auto_download;
+pub mod big_emoji;
 pub mod chats;
 pub mod communities;
 pub mod delivery;
 pub mod identity;
 pub mod markup;
 pub mod message_body;
+pub mod night;
 pub mod permissions;
 pub mod phone;
+pub mod power;
 pub mod preferences;
 pub mod rich_message;
 pub mod rich_text;
+pub mod shortcuts;
 pub mod store;

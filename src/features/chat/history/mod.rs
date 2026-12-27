@@ -11,11 +11,11 @@ use relm4::gtk::{gdk, gio, glib};
 use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{
-    self, InputMessageContent, MessageReplyTo, MessageSchedulingState, MessageSender, Messages,
-    Update,
+    self, ChatType, InputMessageContent, MessageReplyTo, MessageSchedulingState, MessageSender,
+    Messages, Update,
 };
 use tdlib_rs::functions;
-use tdlib_rs::types::{FormattedText, InputMessageText, Message};
+use tdlib_rs::types::{Chat, FormattedText, InputMessageText, Message, TargetChatTypes};
 
 use crate::bench;
 use crate::components::badge::Badge;
@@ -57,7 +57,7 @@ use crate::libs::tdlib::{self, TdError, call, fire};
 use crate::modules::markup;
 use crate::modules::rich_text;
 use crate::modules::store;
-use crate::modules::store::SharedStore;
+use crate::modules::store::{SharedStore, Store};
 use attention::{Attention, Waiting};
 use cache::HistoryCache;
 use delete::DeleteChoice;
@@ -226,7 +226,7 @@ pub enum HistoryMsg {
         forward: Box<Forward>,
     },
     /// A double click beside a message.
-    ReplyBeside(i64),
+    ClickBeside(i64),
     /// The button below a channel post.
     OpenComments(i64),
     /// A click on the sender's name or photo: their profile.
@@ -338,6 +338,11 @@ pub enum HistoryOutput {
         chat_id: i64,
         forward: Box<Forward>,
     },
+    /// A text for the message box, of the open chat when none is named.
+    Write {
+        chat_id: Option<i64>,
+        text: String,
+    },
     /// Someone's user id.
     Mention(i64),
     SearchFrom(MessageSender),
@@ -354,6 +359,7 @@ pub enum HistoryOutput {
 
 #[derive(Debug)]
 pub enum HistoryCmd {
+    React(Pick),
     History {
         chat_id: i64,
         generation: u64,
@@ -845,7 +851,7 @@ impl Component for MessageHistory {
                 self.end_selection();
                 let _ = sender.output(HistoryOutput::ForwardIn { chat_id, forward });
             }
-            HistoryMsg::ReplyBeside(message_id) => self.reply_beside(message_id, &sender),
+            HistoryMsg::ClickBeside(message_id) => self.click_beside(message_id, &sender),
             HistoryMsg::OpenContact(message_id) => self.open_contact(message_id, &sender),
             HistoryMsg::OpenPlace(message_id) => self.open_place(message_id, root),
             HistoryMsg::Transcribe(message_id) => self.transcribe(message_id, &sender),
@@ -1045,6 +1051,7 @@ impl Component for MessageHistory {
                 root.clipboard().set_text(&link);
                 let _ = sender.output(HistoryOutput::Toast(gettext("Link copied")));
             }
+            HistoryCmd::React(pick) => self.react(pick, root, &sender),
             HistoryCmd::Notice(text) => {
                 let _ = sender.output(HistoryOutput::Toast(text));
             }
@@ -1058,6 +1065,43 @@ impl Component for MessageHistory {
 }
 
 /// What a set opened from a message does with a pick and an error.
+/// Writes a question to a bot in the open chat, or in one of these kinds that the user picks.
+fn ask_in(
+    parent: &gtk::Overlay,
+    store: &Store,
+    text: String,
+    elsewhere: Option<TargetChatTypes>,
+    sender: &ComponentSender<MessageHistory>,
+) {
+    let Some(kinds) = elsewhere else {
+        let _ = sender.output(HistoryOutput::Write {
+            chat_id: None,
+            text,
+        });
+        return;
+    };
+    let is_offered = |chat: &Chat| match &chat.r#type {
+        ChatType::Private(_) if bot::is_bot(store, chat.id) => kinds.allow_bot_chats,
+        ChatType::Private(_) => kinds.allow_user_chats,
+        ChatType::Supergroup(group) if group.is_channel => kinds.allow_channel_chats,
+        ChatType::Supergroup(_) | ChatType::BasicGroup(_) => kinds.allow_group_chats,
+        ChatType::Secret(_) => false,
+    };
+    let sender = sender.clone();
+    forward::pick_chat(
+        parent,
+        store,
+        &gettext("Choose a Chat"),
+        is_offered,
+        move |id| {
+            let _ = sender.output(HistoryOutput::Write {
+                chat_id: Some(id),
+                text: text.clone(),
+            });
+        },
+    );
+}
+
 fn set_handlers(
     sender: &ComponentSender<MessageHistory>,
 ) -> (set_dialog::OnPick, set_dialog::OnError) {
@@ -1429,12 +1473,24 @@ impl MessageHistory {
             bot_name: message.author.clone(),
             own_name: own_name.unwrap_or_default(),
         };
+        let username = match (&message.via_bot, &message.sender) {
+            (Some(username), _) => username.clone(),
+            (None, MessageSender::User(user)) => {
+                store.username_of(user.user_id).unwrap_or_default().into()
+            }
+            (None, MessageSender::Chat(_)) => String::new(),
+        };
         drop(store);
-        let sender = sender.clone();
+        let (sender, store, parent) = (sender.clone(), self.store.clone(), root.clone());
         press::press(root.upcast_ref(), pressed, move |outcome| {
             sender.input(match outcome {
                 Outcome::Toast(text) => HistoryMsg::Notice(text),
                 Outcome::Link(uri) => HistoryMsg::Link(uri),
+                Outcome::Ask { query, elsewhere } => {
+                    let text = format!("@{username} {query}");
+                    ask_in(&parent, &store.borrow(), text, elsewhere, &sender);
+                    return;
+                }
             });
         });
     }

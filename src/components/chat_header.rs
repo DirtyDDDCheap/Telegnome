@@ -469,8 +469,10 @@ impl Header {
         if let Some(page) = &page {
             page.insert_action_group("header", Some(&actions));
         }
+        // A topic has settings of its own.
+        let chat_id = self.chat_id.filter(|_| !self.is_part());
         popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
-            mute::attach_to(menu, "header.mute");
+            mute::attach_to(menu, "header.mute", chat_id);
         });
     }
 

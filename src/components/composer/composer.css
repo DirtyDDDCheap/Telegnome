@@ -19,7 +19,7 @@
 .composer textview,
 .composer textview > text {
   background: none;
-  font-size: 15px;
+  font-size: var(--message-size);
 }
 
 /* The emoji button is a circle with the same 4 px to every edge of the one-line field. */
@@ -37,6 +37,10 @@
   border-radius: 999px;
   background-color: var(--glass);
   box-shadow: var(--shadow-float);
+}
+
+.composer > button.send-as:hover avatar {
+  filter: brightness(1.12);
 }
 
 /* Mute, the only action in a channel the user just reads: the pill without the text. */

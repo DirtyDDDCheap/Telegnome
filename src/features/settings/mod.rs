@@ -3,9 +3,11 @@ mod appearance;
 mod data;
 mod devices;
 mod folders;
+mod general;
 mod notifications;
 mod privacy;
 mod profile;
+mod stickers;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,15 +23,18 @@ use crate::libs::tdlib;
 use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
 use accounts::Accounts;
+use appearance::Appearance;
 use data::Data;
 use devices::Devices;
 use folders::Folders;
 use notifications::Notifications;
 use privacy::Privacy;
 use profile::Profile;
+use stickers::Stickers;
 
 pub use accounts::{AccountRow, LIMIT as ACCOUNT_LIMIT};
 pub use appearance::{apply as apply_appearance, follow_system_accent};
+pub use notifications::present_for_chat;
 
 pub struct Settings {
     navigation: adw::NavigationView,
@@ -41,12 +46,15 @@ pub struct Settings {
     data: Data,
     devices: Devices,
     folders: Folders,
+    stickers: Stickers,
 }
 
 #[derive(Debug)]
 pub enum SettingsMsg {
     Load,
     FoldersChanged,
+    /// The sticker sets, or the quick reaction.
+    StickersChanged,
     Accounts(Vec<AccountRow>),
     SetCollapsed(bool),
     /// Out of the open section, or of the settings.
@@ -55,6 +63,8 @@ pub enum SettingsMsg {
     MessageStyleChanged,
     /// Another wallpaper.
     LookChanged,
+    /// The unread counter counts something else.
+    BadgeChanged,
 }
 
 #[derive(Debug)]
@@ -65,6 +75,7 @@ pub enum SettingsOutput {
     MessageStyleChanged,
     /// Another wallpaper.
     LookChanged,
+    BadgeChanged,
 }
 
 #[relm4::component(pub)]
@@ -121,26 +132,40 @@ impl SimpleComponent for Settings {
             is_collapsed: false,
             profile: Profile::new(store.clone(), toast.clone()),
             accounts: Accounts::new(),
-            notifications: Notifications::new(toast.clone()),
+            notifications: Notifications::new(&store, &root, toast.clone()),
             privacy: Privacy::new(store.clone(), root.clone(), toast.clone()),
             data: Data::new(&root, toast.clone()),
             devices: Devices::new(toast.clone()),
             folders: Folders::new(store.clone(), toast.clone()),
+            stickers: Stickers::new(&root, &store, &toast),
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
 
         widgets.page.add(model.profile.widget());
         widgets.page.add(model.accounts.widget());
-        widgets.page.add(&appearance::group(&store, &toast));
 
         let navigation = widgets.navigation.clone();
+        let appearance = Appearance::new(&store, &navigation, &toast);
         let sections = adw::PreferencesGroup::new();
+        let add = |icon: &str, title: String, content: adw::PreferencesPage| {
+            let page = section_page(&title, &content);
+            let row = section_row(icon, &title);
+            let navigation = navigation.clone();
+            row.connect_activated(move |_| navigation.push(&page));
+            sections.add(&row);
+        };
+        // The order of Telegram for macOS.
         for (icon, title, content) in [
+            (
+                "ggram-settings-symbolic",
+                gettext("General"),
+                general::page(&navigation),
+            ),
             (
                 "ggram-bell-symbolic",
                 gettext("Notifications and Sounds"),
-                section_content(model.notifications.widget()),
+                model.notifications.page().clone(),
             ),
             (
                 "ggram-lock-symbolic",
@@ -158,19 +183,29 @@ impl SimpleComponent for Settings {
                 section_content(model.devices.widget()),
             ),
             (
+                "ggram-palette-symbolic",
+                gettext("Appearance"),
+                appearance.page().clone(),
+            ),
+        ] {
+            add(icon, title, content);
+        }
+        sections.add(&language_row(&toast));
+        sections.add(&kept_languages_row());
+        for (icon, title, content) in [
+            (
+                "ggram-emoji-symbolic",
+                gettext("Stickers and Emoji"),
+                model.stickers.page().clone(),
+            ),
+            (
                 "ggram-folder-symbolic",
                 gettext("Chat Folders"),
                 model.folders.page().clone(),
             ),
         ] {
-            let page = section_page(&title, &content);
-            let row = section_row(icon, &title);
-            let navigation = navigation.clone();
-            row.connect_activated(move |_| navigation.push(&page));
-            sections.add(&row);
+            add(icon, title, content);
         }
-        sections.add(&language_row(&toast));
-        sections.add(&kept_languages_row());
         widgets.page.add(&sections);
         widgets.page.add(&account_group());
 
@@ -186,17 +221,22 @@ impl SimpleComponent for Settings {
                 self.data.load();
                 self.devices.load();
                 self.folders.load();
+                self.stickers.load();
             }
             SettingsMsg::Back => {
                 if !self.navigation.pop() {
                     let _ = sender.output(SettingsOutput::Back);
                 }
             }
+            SettingsMsg::StickersChanged => self.stickers.load(),
             SettingsMsg::FoldersChanged => self.folders.rebuild(),
             SettingsMsg::Accounts(rows) => self.accounts.show(rows),
             SettingsMsg::SetCollapsed(is_collapsed) => self.is_collapsed = is_collapsed,
             SettingsMsg::Toast(text) => {
                 let _ = sender.output(SettingsOutput::Toast(text));
+            }
+            SettingsMsg::BadgeChanged => {
+                let _ = sender.output(SettingsOutput::BadgeChanged);
             }
             SettingsMsg::LookChanged => {
                 let _ = sender.output(SettingsOutput::LookChanged);
@@ -270,6 +310,17 @@ fn section_row(icon: &str, title: &str) -> adw::ActionRow {
         .activatable(true)
         .build();
     row.add_prefix(&section_icon(icon));
+    row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
+    row
+}
+
+/// Opens a page; its subtitle is what is chosen there.
+fn opening_row(title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .activatable(true)
+        .css_classes(["property-row"])
+        .build();
     row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
     row
 }

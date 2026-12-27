@@ -25,7 +25,9 @@ use crate::components::widgets::sidebar_button;
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
 use crate::features::picker::status_chooser;
 use crate::features::player;
-use crate::modules::store::SharedStore;
+use crate::libs::launcher;
+use crate::modules::preferences::{self, UnreadBadge};
+use crate::modules::store::{SharedStore, UnreadTotals};
 use chat_list::{ChatList, ChatListMsg, ChatListOutput};
 use community::{CommunityList, CommunityListMsg, CommunityListOutput};
 use folders::strip::TabStrip;
@@ -93,6 +95,8 @@ pub enum SidebarMsg {
     Accounts(Vec<String>),
     Changed(i64),
     FoldersChanged,
+    /// The number of what is unread, or what it counts.
+    UnreadChanged,
     FolderLists(Vec<TdChatList>),
     SelectList(TdChatList),
     ScrollToTop,
@@ -503,6 +507,7 @@ impl SimpleComponent for Sidebar {
                     self.community.emit(CommunityListMsg::Changed(chat_id));
                 }
             }
+            SidebarMsg::UnreadChanged => self.refresh_unread(),
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
             }
@@ -759,8 +764,10 @@ impl Sidebar {
     }
 
     fn refresh_unread(&self) {
-        let unread = self.store.borrow().unread_count(&TdChatList::Main);
+        let totals = self.store.borrow().unread_totals;
+        let unread = badge_count(totals, preferences::load().unread_badge);
         self.bottom_bar.set_unread(unread);
+        launcher::set_count(unread);
     }
 
     /// The list the rows and the global search show: the archive while it's open, else the
@@ -794,6 +801,16 @@ impl Sidebar {
             self.chat_list.emit(ChatListMsg::Unselect);
         }
         let _ = sender.output(SidebarOutput::Page(page));
+    }
+}
+
+fn badge_count(unread: UnreadTotals, badge: UnreadBadge) -> i32 {
+    match (badge.is_on, badge.counts_messages, badge.counts_muted) {
+        (false, _, _) => 0,
+        (true, false, false) => unread.unmuted_chats,
+        (true, false, true) => unread.chats,
+        (true, true, false) => unread.unmuted_messages,
+        (true, true, true) => unread.messages,
     }
 }
 

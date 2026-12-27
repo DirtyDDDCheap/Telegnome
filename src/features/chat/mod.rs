@@ -146,6 +146,11 @@ pub enum ChatPageMsg {
     Translate(bar::Action),
     TogglePicker,
     CanWrite(bool),
+    /// The button that a bot puts over its answers.
+    StartBot {
+        chat_id: i64,
+        parameter: String,
+    },
     /// The window got too narrow for the picker's panel, or wide enough.
     PanelCollapsed(bool),
     Td(Box<Update>),
@@ -356,6 +361,9 @@ impl Component for ChatPage {
                         ChatPageMsg::StepReply { from, is_older }
                     }
                     ComposerOutput::OpenSchedule => ChatPageMsg::OpenSchedule,
+                    ComposerOutput::StartBot { chat_id, parameter } => {
+                        ChatPageMsg::StartBot { chat_id, parameter }
+                    }
                     ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
                     ComposerOutput::StepBack => ChatPageMsg::StepBack,
                     ComposerOutput::Step(step) => ChatPageMsg::Scroll(step),
@@ -495,6 +503,16 @@ impl Component for ChatPage {
         mirror_visibility(&model.strangers.root, &content, STRANGERS_SHOWN_CLASS);
         mirror_visibility(&model.requests.root, &content, REQUESTS_SHOWN_CLASS);
         mirror_visibility(&model.translate.root, &content, TRANSLATE_SHOWN_CLASS);
+        player::floating::keep_below_cards(
+            &content,
+            &[
+                PINNED_SHOWN_CLASS,
+                SEARCH_SHOWN_CLASS,
+                STRANGERS_SHOWN_CLASS,
+                REQUESTS_SHOWN_CLASS,
+                TRANSLATE_SHOWN_CLASS,
+            ],
+        );
 
         let actions = gio::SimpleActionGroup::new();
         // Capture phase: the message field has the focus.
@@ -645,6 +663,13 @@ impl Component for ChatPage {
             }
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
+            }
+            ChatPageMsg::StartBot { chat_id, parameter } => {
+                let start = ComposerMsg::OfferStart {
+                    parameter,
+                    is_automatic: false,
+                };
+                self.compose_in(chat_id, start, &sender);
             }
             ChatPageMsg::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
@@ -1140,6 +1165,10 @@ impl ChatPage {
             HistoryOutput::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), sender);
             }
+            HistoryOutput::Write { chat_id, text } => match chat_id {
+                Some(chat_id) => self.compose_in(chat_id, ComposerMsg::Write(text), sender),
+                None => self.composer.emit(ComposerMsg::Write(text)),
+            },
             HistoryOutput::Mention(id) => self.composer.emit(ComposerMsg::Mention(id)),
             HistoryOutput::SearchFrom(member) => {
                 self.search(sender);
@@ -1171,6 +1200,7 @@ impl ChatPage {
                     self.visit(Place::Chat(chat_id), sender);
                 }
             }
+            ProfileOutput::Chat(chat_id) => self.visit(Place::Chat(chat_id), sender),
             ProfileOutput::Hide => self.back(sender),
             ProfileOutput::Search => {
                 self.back(sender);

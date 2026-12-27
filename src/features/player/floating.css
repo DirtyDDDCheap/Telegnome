@@ -1,0 +1,14 @@
+/* The round video message in a corner of the window. */
+.floating-video {
+  border-radius: 999px;
+  background-color: black;
+  color: white;
+  box-shadow: var(--shadow-popover);
+}
+
+button.floating-close {
+  min-width: 28px;
+  min-height: 28px;
+  margin: 8px;
+  padding: 0;
+}

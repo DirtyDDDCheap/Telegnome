@@ -3,6 +3,7 @@
 //! bars and the desktop's media controls only watch it.
 
 pub mod bar;
+pub mod floating;
 mod mpris;
 mod playlist;
 pub mod queue;

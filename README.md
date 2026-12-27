@@ -56,7 +56,8 @@ dark style.
   person and date) or everywhere, a quick switcher
 - **Messages:** replies with quotes, editing, forwarding with or without the sender's name,
   reactions, formatting as you type, polls, albums, comments, link previews, Instant View, rich text
-  articles, spoilers, bots with their buttons and commands
+  articles, spoilers, big emoji, bots with their buttons and commands, and bots used inside any
+  chat, such as `@gif`
 - **Who saw it:** who reacted to a message, who read it and when, and buttons that jump to unread
   mentions and new reactions
 - **Selecting and dragging:** a click on a message's time selects it, single pictures of an album
@@ -64,23 +65,27 @@ dark style.
 - **Sending:** photos that can be cropped, drawn and written on, decorated with stickers and
   adjusted in light and color, videos that can be trimmed, cropped, compressed,
   silenced or sent as GIFs, dragged into any order, with the text above or below them, files, the
-  camera, voice and round video messages, locations, contacts, scheduled and silent messages, reminders
-- **Media:** a photo viewer, videos with playback speed and picture-in-picture, times in texts that
-  start a video there, a player for songs and voice messages that listens to the media keys,
-  animated stickers, custom emoji, saved GIFs, voice messages as text
-- **Profiles:** profile photos and their history, shared media, blocking and reporting, editing your
-  own profile and the groups you manage
+  camera, voice messages that can be paused and trimmed, round video messages, locations,
+  contacts, scheduled and silent messages, reminders, suggestions while typing `:emoji` or `#hashtag`
+- **Media:** a photo viewer, videos with playback speed, full screen and picture-in-picture, times
+  in texts that start a video there, a player for songs and voice messages that listens to the
+  media keys, animated stickers, custom emoji, saved GIFs, voice messages as text
+- **Profiles:** profile photos and their history, shared media, groups in common, blocking and
+  reporting, editing your own profile and the groups you manage
 - **Groups and channels:** new groups and channels, member lists, admin rights and permissions,
-  invite links, join requests, topics, communities
+  invite links, join requests, topics, communities, writing as one of your channels, the log of
+  recent actions
 - **Translation:** single messages or whole chats, with a list of languages to leave alone
+- **Stickers and emoji:** your sets in your order, an archive, trending sets, a quick reaction
 - **Keyboard:** chats, messages, folders and accounts without the mouse, with the keys of Telegram
-  for macOS
-- **Look and motion:** chat themes and wallpapers, chats with or without bubbles, reactions that
-  burst, swipe gestures, GIFs that play in the chat
+  for macOS, or with your own
+- **Look and motion:** color themes, chat themes and wallpapers, also of your own colors and
+  patterns, a dark theme at night, text size, chats with or without bubbles, reactions that burst,
+  swipe gestures, GIFs that play in the chat
 - **Account:** up to four accounts, privacy settings, active sessions, a passcode lock, a two-step
   verification password, proxies, and limits for the space that files take
-- **Desktop:** light, dark and AMOLED themes, the system's accent color and fonts, notifications,
-  layouts from a phone's width up, English and Ukrainian
+- **Desktop:** light, dark and AMOLED themes, the system's accent color and fonts, notifications
+  with sounds and exceptions, power saving, layouts from a phone's width up, English and Ukrainian
 
 Some of this has only been tried with made-up chats so far, not on Telegram's servers.
 
@@ -121,10 +126,9 @@ Some of this has only been tried with made-up chats so far, not on Telegram's se
 
 ## What's planned
 
-- Configurable shortcuts and a Flatpak package
+- A Flatpak package
 - Live locations and data usage
-- Fuller profiles, such as the groups you have in common
-- Maybe later: calls, secret chats, mini apps
+- Later: secret chats, mini apps, calls
 
 **Not planned:** stories, gifts and NFTs.
 

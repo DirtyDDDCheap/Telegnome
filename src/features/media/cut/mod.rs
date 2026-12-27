@@ -1,7 +1,6 @@
 //! Cuts a video before it is sent: a stretch of its time, and a piece of its picture.
 
 mod quality;
-mod strip;
 mod work;
 
 use std::cell::Cell;
@@ -16,13 +15,13 @@ use relm4::{adw, gtk};
 
 use super::viewer::film::Film;
 use crate::components::crop::{self, Crop, CropView};
+use crate::components::trim_strip::{Part, Range, TrimStrip};
 use crate::components::widgets::{changes_question, stop_or_ask_before_closing};
 use crate::libs::camera::Frame;
 use crate::libs::format::format_duration;
 use crate::libs::video_clip::{self, VideoClip};
 use crate::libs::video_edit::{self, Area, Edit, Quality, Source, Target};
 use quality::{Choice, QualityLine};
-use strip::{Part, Range, TrimStrip};
 use work::Work;
 
 /// Pictures in the strip.

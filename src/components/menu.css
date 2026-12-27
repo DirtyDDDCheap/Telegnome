@@ -65,6 +65,10 @@ button.menu-person {
   padding: 0 8px;
 }
 
+.menu-title {
+  padding: 6px 8px;
+}
+
 .person-reaction {
   font-size: 20px;
 }

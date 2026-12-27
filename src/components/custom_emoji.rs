@@ -10,7 +10,9 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib, graphene, pango};
 use tdlib_rs::enums::{StickerFullType, Stickers, TextEntityType};
 use tdlib_rs::functions;
-use tdlib_rs::types::{FormattedText, Sticker};
+use tdlib_rs::types::{
+    FormattedText, MessageAnimatedEmoji, Sticker, TextEntity, TextEntityTypeCustomEmoji,
+};
 
 use crate::components::spoiler;
 use crate::components::sticker_view::{StickerView, has_picture};
@@ -80,6 +82,30 @@ pub fn sets_in(text: &FormattedText) -> Vec<i64> {
         }
     });
     sets
+}
+
+/// The text of a message with a single emoji, and what draws it when that is no custom emoji:
+/// an id that is only known here.
+pub fn of_single(message: &MessageAnimatedEmoji) -> (FormattedText, Option<i64>) {
+    let mut text = FormattedText {
+        text: message.emoji.clone(),
+        entities: Vec::new(),
+    };
+    let Some(sticker) = &message.animated_emoji.sticker else {
+        return (text, None);
+    };
+    if let Some(custom_emoji_id) = id_of(sticker) {
+        text.entities.push(TextEntity {
+            offset: 0,
+            length: text.text.encode_utf16().count() as i32,
+            r#type: TextEntityType::CustomEmoji(TextEntityTypeCustomEmoji { custom_emoji_id }),
+        });
+        return (text, None);
+    }
+    // Telegram's ids of custom emoji are large.
+    let id = i64::from(sticker.sticker.id);
+    KNOWN.with_borrow_mut(|known| known.insert(id, Rc::new(sticker.clone())));
+    (text, Some(id))
 }
 
 /// Drawn in one color, which is the text's.
@@ -219,6 +245,8 @@ struct Parts {
     spots: RefCell<Vec<Spot>>,
     /// Such as a highlight.
     extra: RefCell<Vec<pango::Attribute>>,
+    /// In pixels, where it isn't the label's own.
+    size: Cell<Option<i32>>,
     /// The bytes of quotes and code.
     boxed: RefCell<Vec<Range<u32>>>,
     /// The bytes that are covered until a click.
@@ -239,7 +267,7 @@ impl Parts {
 pub struct EmojiLabel {
     pub root: gtk::Overlay,
     label: gtk::Label,
-    side: i32,
+    side: Rc<Cell<i32>>,
     parts: Rc<Parts>,
     /// The grain over the hidden parts.
     cover: Rc<RefCell<Option<gtk::DrawingArea>>>,
@@ -259,11 +287,14 @@ impl EmojiLabel {
 
         let parts: Rc<Parts> = Rc::default();
         let (placed, text) = (parts.clone(), label.clone());
+        let side = Rc::new(Cell::new(side));
+        let own_side = side.clone();
         root.connect_get_child_position(move |_, child| {
             let spots = placed.spots.borrow();
             let spot = spots
                 .iter()
                 .find(|spot| spot.picture.root().upcast_ref::<gtk::Widget>() == child)?;
+            let side = own_side.get();
             let is_cut_off = is_cut_off(&text.layout(), spot.range.start);
             if spot.is_cut_off.replace(is_cut_off) != is_cut_off {
                 // Not now: the label is being laid out.
@@ -295,6 +326,19 @@ impl EmojiLabel {
         });
         this.style();
         this
+    }
+
+    /// The size of the emoji, and of the text where it isn't the label's own. Goes before the
+    /// new text.
+    pub fn set_size(&self, side: i32, text: Option<i32>) {
+        if (self.side.get(), self.parts.size.get()) == (side, text) {
+            return;
+        }
+        // Those in place have the old size.
+        self.bind(Places::default());
+        self.side.set(side);
+        self.parts.size.set(text);
+        self.style();
     }
 
     /// Goes with the label's new text.
@@ -480,7 +524,7 @@ impl EmojiLabel {
         }
 
         let spots = new.into_iter().map(|(range, id)| {
-            let picture = CustomEmoji::new(self.side);
+            let picture = CustomEmoji::new(self.side.get());
             picture.show(id);
             let (label, parts) = (self.label.downgrade(), Rc::downgrade(&self.parts));
             picture.root().connect_paintable_notify(move |_| {
@@ -543,6 +587,9 @@ fn is_cut_off(layout: &pango::Layout, index: u32) -> bool {
 fn style(label: &gtk::Label, parts: &Parts) {
     let attributes = pango::AttrList::new();
     attributes.insert(pango::AttrInt::new_insert_hyphens(false));
+    if let Some(size) = parts.size.get() {
+        attributes.insert(pango::AttrSize::new_size_absolute(size * pango::SCALE));
+    }
     for attribute in parts.extra.borrow().iter() {
         attributes.insert(attribute.clone());
     }

@@ -170,7 +170,7 @@ fn is_code(kind: &TextEntityType) -> bool {
 fn code_tag() -> String {
     let family = fonts::monospace_family();
     format!(
-        "<span font_family=\"{}\" size=\"10752\" underline=\"none\">",
+        "<span font_family=\"{}\" size=\"93%\" underline=\"none\">",
         glib::markup_escape_text(&family)
     )
 }

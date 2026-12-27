@@ -18,6 +18,7 @@ use tdlib_rs::types::{
 
 use super::backdrop::{Backdrop, Look};
 use super::is_dark;
+use super::maker::{self, Draft};
 use crate::components::widgets::{confirm, icon_button};
 use crate::libs::tdlib::{TdError, call, client_id};
 use crate::modules::preferences;
@@ -53,6 +54,8 @@ enum Choice {
     /// The app's own pattern.
     Pattern,
     None,
+    /// Colors and a drawing of the user's own.
+    Own,
     Telegram(Box<Background>),
     File(PathBuf),
 }
@@ -64,6 +67,8 @@ struct Picker {
     navigation: adw::NavigationView,
     toasts: adw::ToastOverlay,
     grid: gtk::FlowBox,
+    /// Telegram's drawings, for wallpapers of one's own.
+    patterns: RefCell<Vec<Background>>,
     on_changed: Box<dyn Fn()>,
 }
 
@@ -98,12 +103,13 @@ pub fn present(
         dialog: adw::Dialog::builder()
             .title(&title)
             .content_width(400)
-            .content_height(620)
+            .content_height(720)
             .child(&toasts)
             .build(),
         navigation,
         toasts,
         grid,
+        patterns: RefCell::default(),
         on_changed: Box::new(on_changed),
     });
     picker.show_gallery(&title);
@@ -188,6 +194,8 @@ impl Picker {
         } else if current.is_some() {
             self.add_tile(Choice::None, &gettext("Remove Wallpaper"), false);
         }
+        self.add_tile(Choice::Own, &gettext("Create Your Own"), false);
+        self.patterns.replace(maker::patterns(&installed));
         for background in installed {
             let is_current = current == Some(background.id) && background.id != 0;
             self.add_tile(
@@ -219,7 +227,7 @@ impl Picker {
                 .css_classes(["chat-ground", "chat-wallpaper"])
                 .build()
                 .upcast(),
-            Choice::None | Choice::File(_) => gtk::Label::builder()
+            Choice::None | Choice::Own | Choice::File(_) => gtk::Label::builder()
                 .label(label)
                 .wrap(true)
                 .justify(gtk::Justification::Center)
@@ -299,6 +307,12 @@ impl Picker {
     fn pick(self: &Rc<Self>, choice: &Choice) {
         match choice {
             Choice::Pattern | Choice::None => self.apply(choice.clone(), None, false),
+            Choice::Own => {
+                let first = self.patterns.borrow().first().cloned();
+                let own = Draft::new(first).background();
+                let kind = own.r#type.clone();
+                self.show_preview(Choice::Telegram(Box::new(own)), kind);
+            }
             Choice::Telegram(background) => {
                 self.show_preview(choice.clone(), background.r#type.clone());
             }
@@ -335,7 +349,7 @@ impl Picker {
         let shown = match &choice {
             Choice::Telegram(background) => (**background).clone(),
             Choice::File(path) => from_file(path, kind.clone()),
-            Choice::Pattern | Choice::None => return,
+            Choice::Pattern | Choice::None | Choice::Own => return,
         };
         backdrop.show(Some(Look {
             background: shown.clone(),
@@ -368,6 +382,20 @@ impl Picker {
             .visible(false)
             .build();
         let kind = Rc::new(RefCell::new(kind));
+        let choice = Rc::new(RefCell::new(choice));
+        if let Some(draft) = Draft::of(&shown) {
+            let (kind, choice, backdrop) = (kind.clone(), choice.clone(), backdrop.clone());
+            maker::add_controls(&options, draft, &self.patterns.borrow(), move |draft| {
+                let background = draft.background();
+                kind.replace(background.r#type.clone());
+                choice.replace(Choice::Telegram(Box::new(background.clone())));
+                backdrop.show(Some(Look {
+                    background,
+                    dimming: 0,
+                }));
+            });
+            options.set_visible(true);
+        }
         if let BackgroundType::Wallpaper(own) = &*kind.borrow() {
             let own = own.clone();
             let blur = adw::SwitchRow::builder()
@@ -421,8 +449,8 @@ impl Picker {
         apply.connect_clicked(move |button| {
             if let Some(picker) = picker.upgrade() {
                 button.set_sensitive(false);
-                let kind = kind.borrow().clone();
-                picker.apply(choice.clone(), Some(kind), is_shared.get());
+                let (kind, choice) = (kind.borrow().clone(), choice.borrow().clone());
+                picker.apply(choice, Some(kind), is_shared.get());
             }
         });
         let title = gettext("Wallpaper Preview");
@@ -457,7 +485,7 @@ impl Picker {
 async fn set_for_all(choice: &Choice, kind: Option<BackgroundType>) -> Result<(), TdError> {
     let is_dark = is_dark();
     match choice {
-        Choice::None => {}
+        Choice::None | Choice::Own => {}
         Choice::Pattern => {
             call(functions::delete_default_background(is_dark, client_id())).await?;
         }

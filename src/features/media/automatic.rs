@@ -8,6 +8,7 @@ use super::downloads::{is_requested, latest};
 use super::{Media, MediaKind};
 use crate::libs::animation::Format;
 use crate::modules::auto_download::{AutoDownload, Kind, Place};
+use crate::modules::power::{self, Motion};
 use crate::modules::preferences::Preferences;
 
 const VOICE_LIMIT: i64 = 1024 * 1024;
@@ -15,8 +16,6 @@ const VOICE_LIMIT: i64 = 1024 * 1024;
 #[derive(Clone, Copy)]
 struct Settings {
     downloads: AutoDownload,
-    plays_gifs: bool,
-    plays_videos: bool,
 }
 
 thread_local! {
@@ -28,8 +27,6 @@ thread_local! {
 pub fn apply(preferences: &Preferences) {
     SETTINGS.set(Some(Settings {
         downloads: preferences.auto_download,
-        plays_gifs: preferences.autoplay_gifs,
-        plays_videos: preferences.autoplay_videos,
     }));
 }
 
@@ -76,10 +73,9 @@ fn allows(kind: Kind, size: i64) -> bool {
 
 /// What plays in place of the picture, silently and over and over.
 pub fn plays(media: &Media, file: &File) -> Option<Format> {
-    let is_on = |is_on: fn(&Settings) -> bool| SETTINGS.get().as_ref().is_none_or(is_on);
     let is_welcome = match media.kind {
-        MediaKind::Animation => is_on(|settings| settings.plays_gifs),
-        MediaKind::Video => is_on(|settings| settings.plays_videos),
+        MediaKind::Animation => power::allows(Motion::Gifs),
+        MediaKind::Video => power::allows(Motion::Videos),
         MediaKind::Sticker => return media.motion,
         _ => true,
     };

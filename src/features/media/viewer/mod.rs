@@ -14,7 +14,7 @@ use std::time::Duration;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
-use relm4::{adw, gtk};
+use relm4::{RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{self, Chat, InputChatPhoto, MessageSender, User};
 use tdlib_rs::functions;
 use tdlib_rs::types::InputChatPhotoPrevious;
@@ -236,6 +236,8 @@ struct Viewer {
     pull: Cell<Pull>,
     pulled: Cell<(f64, f64)>,
     is_closing: Cell<bool>,
+    /// Only the video shows, on the whole screen.
+    is_full: Cell<bool>,
 }
 
 impl Viewer {
@@ -364,6 +366,7 @@ impl Viewer {
             pull: Cell::new(Pull::None),
             pulled: Cell::default(),
             is_closing: Cell::default(),
+            is_full: Cell::default(),
         });
 
         viewer.on_click(&back, |viewer| viewer.close());
@@ -397,6 +400,7 @@ impl Viewer {
                     covered.set_can_target(false);
                 }
                 stage.add_overlay(&self.toasts);
+                self.follow_window();
                 let kept = RefCell::new(Some(self.clone()));
                 self.toasts.connect_unrealize(move |_| {
                     kept.take();
@@ -434,6 +438,27 @@ impl Viewer {
         self.flight.set_picture(picture);
         self.lift(source);
         self.fly(from, to, |viewer| viewer.land());
+    }
+
+    /// The desktop has ways of its own to leave full screen.
+    fn follow_window(self: &Rc<Self>) {
+        let Some(window) = self.root.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let viewer = Rc::downgrade(self);
+        let handler = window.connect_fullscreened_notify(move |window| {
+            if let Some(viewer) = viewer.upgrade()
+                && !window.is_fullscreen()
+            {
+                viewer.set_full(false);
+            }
+        });
+        let handler = RefCell::new(Some(handler));
+        self.toasts.connect_unrealize(move |_| {
+            if let Some(handler) = handler.take() {
+                window.disconnect(handler);
+            }
+        });
     }
 
     /// Shows the page in place of the picture that arrived there.
@@ -490,6 +515,9 @@ impl Viewer {
     }
 
     fn room(&self) -> Room {
+        if self.is_full.get() {
+            return Room { sides: 0, ends: 0 };
+        }
         let (width, _) = self.window_size();
         let (_, caption, ..) = if self.caption.is_visible() {
             self.caption.measure(gtk::Orientation::Vertical, width)
@@ -567,6 +595,7 @@ impl Viewer {
         if self.is_closing.replace(true) {
             return;
         }
+        self.set_full(false);
         if let Layer::Dialog(dialog) = &self.layer {
             dialog.close();
             return;
@@ -619,6 +648,7 @@ impl Viewer {
     /// Ends the download interest and the sound, and gives the picture back.
     fn release(&self) {
         self.is_closing.set(true);
+        self.set_full(false);
         self.watch.take();
         if let Some(animation) = self.animation.take() {
             animation.pause();
@@ -868,18 +898,64 @@ impl Viewer {
             return gtk::Box::default().upcast();
         };
         let viewer = Rc::downgrade(self);
-        let page = video::page(&film, first, move || {
-            if let Some(viewer) = viewer.upgrade() {
-                viewer.shrink();
-            }
+        let on_full = matches!(self.layer, Layer::Stage(_)).then(|| {
+            let viewer = viewer.clone();
+            let toggle: Rc<dyn Fn()> = Rc::new(move || {
+                if let Some(viewer) = viewer.upgrade() {
+                    viewer.toggle_full();
+                }
+            });
+            toggle
         });
+        let page = video::page(
+            &film,
+            first,
+            move || {
+                if let Some(viewer) = viewer.upgrade() {
+                    viewer.shrink();
+                }
+            },
+            on_full,
+        );
         self.film.replace(Some(film));
+        self.give_room(&page);
+        page
+    }
+
+    fn give_room(&self, page: &gtk::Widget) {
         let room = self.room();
         page.set_margin_start(room.sides);
         page.set_margin_end(room.sides);
         page.set_margin_top(room.ends);
         page.set_margin_bottom(room.ends);
-        page
+    }
+
+    /// A video takes the whole screen, or gives it back.
+    fn set_full(&self, is_full: bool) {
+        let window = self.root.root().and_downcast::<gtk::Window>();
+        let (Some(window), Layer::Stage(_)) = (window, &self.layer) else {
+            return;
+        };
+        if self.is_full.replace(is_full) == is_full {
+            return;
+        }
+        window.set_fullscreened(is_full);
+        self.root.set_class_active("full", is_full);
+        for part in &self.chrome {
+            part.set_opacity(if is_full { 0.0 } else { 1.0 });
+            part.set_can_target(!is_full);
+        }
+        // The caption never takes clicks.
+        self.caption.set_can_target(false);
+        if let Some(page) = self.stack.visible_child() {
+            self.give_room(&page);
+        }
+    }
+
+    fn toggle_full(&self) {
+        if self.film.borrow().is_some() {
+            self.set_full(!self.is_full.get());
+        }
     }
 
     /// GStreamer can't play it (a missing codec): the default application may.
@@ -954,7 +1030,10 @@ impl Viewer {
                 return glib::Propagation::Stop;
             }
             match key {
+                gdk::Key::Escape if viewer.is_full.get() => viewer.set_full(false),
                 gdk::Key::Escape => viewer.close(),
+                gdk::Key::F11 => viewer.toggle_full(),
+                _ if film.is_some() && latin(key, keycode) == gdk::Key::f => viewer.toggle_full(),
                 gdk::Key::space => match film {
                     Some(film) => film.toggle(),
                     None => viewer.close(),
@@ -985,7 +1064,11 @@ impl Viewer {
                 || y < place.y
                 || x > place.x + place.width
                 || y > place.y + place.height;
-            if is_beside && !viewer.is_zoomed() && viewer.pull.get() == Pull::None {
+            if is_beside
+                && !viewer.is_full.get()
+                && !viewer.is_zoomed()
+                && viewer.pull.get() == Pull::None
+            {
                 viewer.close();
             }
         });

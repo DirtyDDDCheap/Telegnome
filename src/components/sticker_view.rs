@@ -10,7 +10,8 @@ use tdlib_rs::types::Sticker;
 use crate::components::custom_emoji;
 use crate::features::media::animation::{self, Playback};
 use crate::features::media::downloads::{self, Watch};
-use crate::features::media::{self, Media};
+use crate::features::media::{self, Media, MediaKind};
+use crate::modules::power::Motion;
 
 type Interest = (Option<Watch>, Option<Playback>);
 
@@ -74,11 +75,24 @@ impl StickerView {
         } else {
             self.root.remove_css_class(class);
         }
-        self.show(&media, size.into().unwrap_or(media.size));
+        let motion = if custom_emoji::id_of(sticker).is_some() {
+            Motion::Emoji
+        } else {
+            Motion::Stickers
+        };
+        self.show_moving(&media, size.into().unwrap_or(media.size), motion);
     }
 
     /// Shows `media` in exactly `size`, cut to its shape.
     pub fn show(&self, media: &Media, size: (i32, i32)) {
+        let motion = match media.kind {
+            MediaKind::Animation => Motion::Gifs,
+            _ => Motion::Stickers,
+        };
+        self.show_moving(media, size, motion);
+    }
+
+    fn show_moving(&self, media: &Media, size: (i32, i32), motion: Motion) {
         self.clear();
         let turn = self.turn.get();
         self.root.set_size_request(size.0, size.1);
@@ -90,7 +104,7 @@ impl StickerView {
             .map(|image| downloads::watch(image, |_| {}));
         let playback = media
             .motion
-            .map(|motion| animation::play(&self.root, &media.file, motion, size));
+            .map(|format| animation::play(&self.root, &media.file, format, size, motion));
         self.interest.replace((watch, playback));
 
         let Some(image) = media.image.clone() else {

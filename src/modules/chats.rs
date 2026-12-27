@@ -29,6 +29,26 @@ pub async fn mute_for(
     .await
 }
 
+/// The chat does what all others of its kind do.
+pub async fn use_default_notifications(chat_id: i64) -> Result<(), TdError> {
+    let settings = ChatNotificationSettings {
+        use_default_mute_for: true,
+        use_default_sound: true,
+        use_default_show_preview: true,
+        use_default_mute_stories: true,
+        use_default_story_sound: true,
+        use_default_show_story_poster: true,
+        use_default_disable_pinned_message_notifications: true,
+        use_default_disable_mention_notifications: true,
+        ..Default::default()
+    };
+    let client = tdlib::client_id();
+    call(functions::set_chat_notification_settings(
+        chat_id, settings, client,
+    ))
+    .await
+}
+
 pub async fn set_marked_unread(chat_id: i64, is_marked: bool) -> Result<(), TdError> {
     call(functions::toggle_chat_is_marked_as_unread(
         chat_id,

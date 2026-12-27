@@ -12,12 +12,12 @@ use crate::modules::permissions::{
 };
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, DraftMessageContent, MessageOrigin,
-    MessageSender, NotificationSettingsScope, Update, UserStatus,
+    MessageSender, NotificationSettingsScope, ReactionType, Update, UserStatus,
 };
 use tdlib_rs::types::{
-    Background, BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage, EmojiChatTheme, File,
-    FormattedText, Message, Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
-    Usernames,
+    AccentColor, Background, BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage,
+    EmojiChatTheme, File, FormattedText, Message, ScopeNotificationSettings, Supergroup,
+    UpdateChatAction, UpdateScopeNotificationSettings, User, Usernames,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -44,10 +44,12 @@ pub struct Store {
     /// Chat folders in TDLib's order, and the position of the main list among them.
     pub chat_folders: Vec<ChatFolderInfo>,
     pub main_chat_list_position: i32,
-    /// How long each kind of chat is muted by default, from `updateScopeNotificationSettings`.
-    default_mutes: Vec<(NotificationSettingsScope, i32)>,
+    /// What each kind of chat does by default, from `updateScopeNotificationSettings`.
+    default_notifications: Vec<(NotificationSettingsScope, ScopeNotificationSettings)>,
     /// Unread chats of each list, from `updateUnreadChatCount`.
     unread_counts: Vec<(ChatList, i32)>,
+    /// Of the main list.
+    pub unread_totals: UnreadTotals,
     /// Who is typing (or recording, uploading…) in each chat. TDLib sends `Cancel` when it stops.
     actions: HashMap<i64, Vec<(MessageSender, ChatAction)>>,
     /// Groups as TDLib last sent them, by supergroup / basic group id.
@@ -57,6 +59,11 @@ pub struct Store {
     /// The wallpapers of all chats, for the light and the dark theme.
     pub default_backgrounds: [Option<Background>; 2],
     pub chat_themes: Vec<EmojiChatTheme>,
+    /// The colors of names after Telegram's first seven, and those the user may take.
+    pub accent_colors: Vec<AccentColor>,
+    pub own_accent_ids: Vec<i32>,
+    /// What a double click gives, if the user chose so.
+    pub quick_reaction: Option<ReactionType>,
     /// The chat of each group, learned from `updateNewChat`.
     supergroup_chats: HashMap<i64, i64>,
     basic_group_chats: HashMap<i64, i64>,
@@ -65,6 +72,18 @@ pub struct Store {
     /// The user's own id and the Replies bot chat id, from `updateOption`.
     my_id: i64,
     replies_chat_id: i64,
+}
+
+/// Telegram's id of the sound that each app has of its own.
+pub const DEFAULT_SOUND: i64 = -1;
+
+/// What is unread in the main list. Muted chats count only in the totals.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnreadTotals {
+    pub chats: i32,
+    pub unmuted_chats: i32,
+    pub messages: i32,
+    pub unmuted_messages: i32,
 }
 
 impl Store {
@@ -100,6 +119,10 @@ impl Store {
                 let chat = self.chats.get_mut(&u.chat_id)?;
                 chat.last_message = u.last_message;
                 chat.positions = u.positions;
+                Some(u.chat_id)
+            }
+            Update::ChatMessageSender(u) => {
+                self.chats.get_mut(&u.chat_id)?.message_sender_id = u.message_sender_id;
                 Some(u.chat_id)
             }
             Update::ChatPermissions(u) => {
@@ -201,6 +224,15 @@ impl Store {
                 self.chat_themes = u.chat_themes;
                 None
             }
+            Update::DefaultReactionType(u) => {
+                self.quick_reaction = Some(u.reaction_type);
+                None
+            }
+            Update::AccentColors(u) => {
+                self.accent_colors = u.colors;
+                self.own_accent_ids = u.available_accent_color_ids;
+                None
+            }
             Update::ChatBackground(u) => {
                 self.chats.get_mut(&u.chat_id)?.background = u.background;
                 Some(u.chat_id)
@@ -262,7 +294,16 @@ impl Store {
                 self.main_chat_list_position = u.main_chat_list_position;
                 None
             }
+            Update::UnreadMessageCount(u) if u.chat_list == ChatList::Main => {
+                self.unread_totals.messages = u.unread_count;
+                self.unread_totals.unmuted_messages = u.unread_unmuted_count;
+                None
+            }
             Update::UnreadChatCount(u) => {
+                if u.chat_list == ChatList::Main {
+                    self.unread_totals.chats = u.unread_count;
+                    self.unread_totals.unmuted_chats = u.unread_unmuted_count;
+                }
                 self.unread_counts.retain(|(list, _)| *list != u.chat_list);
                 self.unread_counts.push((u.chat_list, u.unread_count));
                 None
@@ -272,7 +313,10 @@ impl Store {
     }
 
     /// Returns the chats that follow the changed default.
-    pub fn set_default_mute(&mut self, update: UpdateScopeNotificationSettings) -> Vec<i64> {
+    pub fn set_default_notifications(
+        &mut self,
+        update: UpdateScopeNotificationSettings,
+    ) -> Vec<i64> {
         let UpdateScopeNotificationSettings {
             scope,
             notification_settings,
@@ -284,9 +328,10 @@ impl Store {
             .filter(|chat| notification_scope(chat) == scope)
             .map(|chat| chat.id)
             .collect();
-        self.default_mutes.retain(|(known, _)| *known != scope);
-        self.default_mutes
-            .push((scope, notification_settings.mute_for));
+        self.default_notifications
+            .retain(|(known, _)| *known != scope);
+        self.default_notifications
+            .push((scope, notification_settings));
         followers
     }
 
@@ -300,10 +345,35 @@ impl Store {
             return settings.mute_for > 0;
         }
 
+        self.default_notifications(chat)
+            .is_some_and(|settings| settings.mute_for > 0)
+    }
+
+    fn default_notifications(&self, chat: &Chat) -> Option<&ScopeNotificationSettings> {
         let scope = notification_scope(chat);
-        self.default_mutes
-            .iter()
-            .any(|(known, mute_for)| *known == scope && *mute_for > 0)
+        let mut known = self.default_notifications.iter();
+        let settings = known.find(|(known, _)| *known == scope);
+        settings.map(|(_, settings)| settings)
+    }
+
+    /// The id of the sound that a message in the chat makes; 0 is none.
+    pub fn notification_sound(&self, chat: &Chat) -> i64 {
+        let own = &chat.notification_settings;
+        if !own.use_default_sound {
+            return own.sound_id;
+        }
+        let shared = self.default_notifications(chat);
+        shared.map_or(DEFAULT_SOUND, |settings| settings.sound_id)
+    }
+
+    /// Whether a notification of the chat may tell what a message says.
+    pub fn shows_preview(&self, chat: &Chat) -> bool {
+        let own = &chat.notification_settings;
+        if !own.use_default_show_preview {
+            return own.show_preview;
+        }
+        let shared = self.default_notifications(chat);
+        shared.is_none_or(|settings| settings.show_preview)
     }
 
     pub fn unread_count(&self, list: &ChatList) -> i32 {
@@ -414,10 +484,18 @@ impl Store {
 
     /// Telegram's name color index (0 red … 6 pink) for group sender names.
     pub fn sender_accent(&self, sender: &MessageSender) -> i32 {
-        match sender {
+        self.built_in_accent(match sender {
             MessageSender::User(s) => self.users.get(&s.user_id).map_or(0, |u| u.accent_color_id),
             MessageSender::Chat(s) => self.chats.get(&s.chat_id).map_or(0, |c| c.accent_color_id),
-        }
+        })
+    }
+
+    /// The nearest of the first seven colors.
+    pub fn built_in_accent(&self, id: i32) -> i32 {
+        let mut colors = self.accent_colors.iter();
+        colors
+            .find(|color| color.id == id)
+            .map_or(id, |color| color.built_in_accent_color_id)
     }
 
     /// The user's own place in a group or channel.
@@ -469,6 +547,11 @@ impl Store {
             ChatType::Supergroup(t) => self.supergroups.get(&t.supergroup_id)?.usernames.as_ref(),
             _ => None,
         }
+    }
+
+    pub fn username_of(&self, user_id: i64) -> Option<&str> {
+        let usernames = self.users.get(&user_id)?.usernames.as_ref()?;
+        usernames.active_usernames.first().map(String::as_str)
     }
 
     pub fn is_member(&self, chat: &Chat) -> bool {
@@ -730,7 +813,7 @@ pub fn draft_text(chat: &Chat) -> Option<(&FormattedText, i32)> {
     (!content.text.text.trim().is_empty()).then_some((&content.text, *date))
 }
 
-fn notification_scope(chat: &Chat) -> NotificationSettingsScope {
+pub fn notification_scope(chat: &Chat) -> NotificationSettingsScope {
     match &chat.r#type {
         ChatType::Private(_) | ChatType::Secret(_) => NotificationSettingsScope::PrivateChats,
         ChatType::Supergroup(t) if t.is_channel => NotificationSettingsScope::ChannelChats,
@@ -794,6 +877,16 @@ impl Store {
                 .users
                 .get(&t.user_id)
                 .is_some_and(|u| matches!(u.status, UserStatus::Online(_) | UserStatus::Offline(_)))
+    }
+
+    /// 0 where Telegram doesn't tell.
+    pub fn member_count(&self, chat_id: i64) -> i32 {
+        let Some(ChatType::Supergroup(group)) = self.chats.get(&chat_id).map(|chat| &chat.r#type)
+        else {
+            return 0;
+        };
+        let group = self.supergroups.get(&group.supergroup_id);
+        group.map_or(0, |group| group.member_count)
     }
 
     pub fn is_premium(&self) -> bool {

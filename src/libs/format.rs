@@ -155,6 +155,11 @@ pub fn format_time(unix_time: i32) -> String {
         .unwrap_or_default()
 }
 
+/// Minutes after midnight as a time of the day.
+pub fn clock_time(minutes: i32) -> String {
+    clock_text(minutes / 60, minutes % 60, has_12_hours())
+}
+
 fn clock(date: &glib::DateTime) -> String {
     clock_text(date.hour(), date.minute(), has_12_hours())
 }

@@ -1,13 +1,15 @@
 //! What can finish the word at the cursor: commands of a bot after "/", people of a group
-//! after "@".
+//! after "@", emoji after ":" and the user's own hashtags after "#".
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use relm4::adw;
 use relm4::gtk::{self, gdk, glib, prelude::*};
 use tdlib_rs::enums::{
-    ChatMembers, ChatMembersFilter, MessageSender, MessageTopic, TextEntityType,
+    ChatMembers, ChatMembersFilter, EmojiKeywords, Hashtags, MessageSender, MessageTopic,
+    TextEntityType,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
@@ -16,10 +18,14 @@ use tdlib_rs::types::{
 
 use crate::components::avatar;
 use crate::features::bot::commands::Command;
+use crate::libs::emoji::as_picture;
 use crate::libs::tdlib::{self, call};
+use crate::modules::preferences;
 use crate::modules::store::{Store, user_name};
 
 const MAX_PEOPLE: i32 = 30;
+const MAX_EMOJI: usize = 30;
+const MAX_HASHTAGS: i32 = 20;
 const MAX_HEIGHT: i32 = 250;
 const AVATAR_SIDE: i32 = 28;
 
@@ -27,6 +33,8 @@ const AVATAR_SIDE: i32 = 28;
 pub enum Kind {
     Command,
     Person,
+    Emoji,
+    Hashtag,
 }
 
 /// The word that is being typed.
@@ -48,6 +56,8 @@ impl Word {
             // Only a message that begins with a command is one.
             '/' if word.len() == before.len() => Kind::Command,
             '@' => Kind::Person,
+            ':' => Kind::Emoji,
+            '#' => Kind::Hashtag,
             _ => return None,
         };
         let query = rest.as_str();
@@ -64,6 +74,8 @@ impl Word {
 pub enum Suggestion {
     Command(Command),
     Person(Person),
+    Emoji { emoji: String, keyword: String },
+    Hashtag(String),
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +156,34 @@ pub async fn search_people(
     users.collect()
 }
 
+pub async fn search_emoji(query: String) -> Vec<Suggestion> {
+    let languages = vec![preferences::app_language(), "en".to_owned()];
+    let request = functions::search_emojis(query, languages, tdlib::client_id());
+    let Ok(EmojiKeywords::EmojiKeywords(found)) = call(request).await else {
+        return Vec::new();
+    };
+    let mut seen = HashSet::new();
+    let found = found.emoji_keywords.into_iter();
+    found
+        .filter(|it| seen.insert(it.emoji.clone()))
+        .take(MAX_EMOJI)
+        .map(|it| Suggestion::Emoji {
+            emoji: it.emoji,
+            keyword: it.keyword,
+        })
+        .collect()
+}
+
+/// Those that the user has written before.
+pub async fn search_hashtags(prefix: String) -> Vec<Suggestion> {
+    let request = functions::search_hashtags(prefix.clone(), MAX_HASHTAGS, tdlib::client_id());
+    let Ok(Hashtags::Hashtags(found)) = call(request).await else {
+        return Vec::new();
+    };
+    let found = found.hashtags.into_iter().filter(|tag| *tag != prefix);
+    found.map(Suggestion::Hashtag).collect()
+}
+
 pub fn people(store: &Store, user_ids: &[i64]) -> Vec<Suggestion> {
     let own_id = store.my_user().map(|me| me.id);
     let users = user_ids.iter().filter(|&&id| Some(id) != own_id);
@@ -152,6 +192,17 @@ pub fn people(store: &Store, user_ids: &[i64]) -> Vec<Suggestion> {
         .filter(|user| !user.first_name.is_empty())
         .map(|user| Suggestion::Person(Person::of(user)))
         .collect()
+}
+
+/// The bots whose usernames begin with `query`.
+pub fn bots(store: &Store, user_ids: &[i64], query: &str) -> Vec<Suggestion> {
+    let query = query.to_lowercase();
+    let is_match = |id: &&i64| {
+        let username = store.username_of(**id).map(str::to_lowercase);
+        username.is_some_and(|name| name.starts_with(&query))
+    };
+    let found: Vec<i64> = user_ids.iter().filter(is_match).copied().collect();
+    people(store, &found)
 }
 
 /// How a suggestion was picked.
@@ -279,7 +330,7 @@ impl Drop for Suggestions {
 }
 
 /// Goes around at both ends.
-fn select(list: &gtk::ListBox, index: i32) {
+pub(super) fn select(list: &gtk::ListBox, index: i32) {
     let count = list.observe_children().n_items() as i32;
     let Some(row) = list.row_at_index(index.rem_euclid(count.max(1))) else {
         return;
@@ -309,6 +360,8 @@ fn row(suggestion: &Suggestion) -> gtk::ListBoxRow {
             let detail = username.map_or(String::new(), |name| format!("@{name}"));
             (person.name.clone(), detail)
         }
+        Suggestion::Emoji { emoji, keyword } => (as_picture(emoji), format!(":{keyword}")),
+        Suggestion::Hashtag(tag) => (format!("#{tag}"), String::new()),
     };
     let title = gtk::Label::builder()
         .label(title)
@@ -355,6 +408,14 @@ mod tests {
         assert_eq!(word("me@example"), None);
         assert_eq!(word("@anna, "), None);
         assert_eq!(word(""), None);
+    }
+
+    #[test]
+    fn an_emoji_and_a_hashtag_start_a_word() {
+        assert_eq!(word("ну :сер"), Some((Kind::Emoji, "сер".into(), 3)));
+        assert_eq!(word("10:30"), None);
+        assert_eq!(word(":)"), None);
+        assert_eq!(word("a #ка"), Some((Kind::Hashtag, "ка".into(), 2)));
     }
 
     #[test]

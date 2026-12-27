@@ -41,8 +41,9 @@ use crate::features::sidebar::{
 };
 use crate::libs::tdlib::{fire, run};
 use crate::libs::{paths, recorder, tdlib, video_clip, video_edit, video_note};
-use crate::modules::preferences;
+use crate::modules::shortcuts::{self, Shortcut};
 use crate::modules::store::SharedStore;
+use crate::modules::{power, preferences};
 use accounts::Accounts;
 use recent_switcher::RecentSwitcher;
 use scheduled::Scheduled;
@@ -338,6 +339,7 @@ pub enum AppMsg {
     Toast(String),
     MessageStyleChanged,
     LookChanged,
+    BadgeChanged,
     DeletePending(i64),
     RemoveChat(Removal),
     UndoRemoval(i64),
@@ -373,6 +375,7 @@ impl Component for App {
             set_height_request: 294,
 
             // The media viewer comes over everything.
+            #[name = "stage"]
             gtk::Overlay {
                 add_css_class: viewer::STAGE_CLASS,
 
@@ -452,6 +455,7 @@ impl Component for App {
         let preferences = preferences::load();
         settings::apply_appearance(&preferences);
         media::automatic::apply(&preferences);
+        power::start(&preferences, media::animation::start_all);
         for directory in [
             recorder::DIRECTORY,
             video_note::DIRECTORY,
@@ -522,6 +526,7 @@ impl Component for App {
                 SettingsOutput::Toast(text) => AppMsg::Toast(text),
                 SettingsOutput::MessageStyleChanged => AppMsg::MessageStyleChanged,
                 SettingsOutput::LookChanged => AppMsg::LookChanged,
+                SettingsOutput::BadgeChanged => AppMsg::BadgeChanged,
             },
         );
 
@@ -553,6 +558,7 @@ impl Component for App {
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
+        player::floating::install(&widgets.stage);
         close_dialogs_on_outside_click(&root);
 
         settings::follow_system_accent();
@@ -905,6 +911,7 @@ impl Component for App {
                 self.reveal_sidebar(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings));
             }
+            AppMsg::BadgeChanged => self.sidebar.emit(SidebarMsg::UnreadChanged),
             AppMsg::LookChanged => self.chat_page.emit(ChatPageMsg::LookChanged),
             AppMsg::MessageStyleChanged => {
                 self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
@@ -1261,8 +1268,17 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
         let msg = action.msg;
         simple.connect_activate(move |_, _| input.emit(msg()));
         window.add_action(&simple);
-        app.set_accels_for_action(&format!("win.{}", action.name), action.accels);
     }
+    shortcuts::install(
+        ACTIONS
+            .iter()
+            .map(|action| Shortcut {
+                name: action.name,
+                title: action.title,
+                defaults: action.accels,
+            })
+            .collect(),
+    );
 
     let link = gio::SimpleAction::new(
         links::TELEGRAM_ACTION.trim_start_matches("win."),
@@ -1375,16 +1391,16 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
     let chats = adw::ShortcutsSection::new(Some(&gettext("Chats")));
     let composer_section = adw::ShortcutsSection::new(Some(&gettext("Composer")));
 
-    for action in ACTIONS.iter().filter(|a| !a.accels.is_empty()) {
-        let section = if matches!(action.name, "quit" | "shortcuts" | "settings" | "lock") {
+    for (name, title, keys) in shortcuts::all() {
+        if keys.is_empty() {
+            continue;
+        }
+        let section = if matches!(name, "quit" | "shortcuts" | "settings" | "lock") {
             &general
         } else {
             &chats
         };
-        section.add(adw::ShortcutsItem::new(
-            &(action.title)(),
-            &action.accels.join(" "),
-        ));
+        section.add(adw::ShortcutsItem::new(&title, &keys.join(" ")));
     }
     chats.add(adw::ShortcutsItem::new(
         &gettext("Switch Folder"),
@@ -1408,11 +1424,13 @@ fn shortcuts_dialog() -> adw::ShortcutsDialog {
         "Down Page_Up Page_Down",
     ));
     chats.add(adw::ShortcutsItem::new(&gettext("Open Info"), "Right"));
-    composer_section.add(adw::ShortcutsItem::new(&gettext("Send Message"), "Return"));
-    composer_section.add(adw::ShortcutsItem::new(
-        &gettext("New Line"),
-        "<Shift>Return",
-    ));
+    let (send, new_line) = if preferences::load().sends_with_ctrl {
+        ("<Control>Return", "Return")
+    } else {
+        ("Return", "<Shift>Return")
+    };
+    composer_section.add(adw::ShortcutsItem::new(&gettext("Send Message"), send));
+    composer_section.add(adw::ShortcutsItem::new(&gettext("New Line"), new_line));
     composer_section.add(adw::ShortcutsItem::new(&gettext("Edit Last Message"), "Up"));
     composer_section.add(adw::ShortcutsItem::new(
         &gettext("Select Message to Reply"),

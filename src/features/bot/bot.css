@@ -44,6 +44,31 @@ popover.suggestions-popover > contents {
   padding: 6px;
 }
 
+button.inline-picture {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+}
+
+button.inline-picture:hover {
+  filter: brightness(0.9);
+}
+
+button.inline-picture.marked {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}
+
+/* Stands in for the picture of an article. */
+.letter-tile {
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+
 list.suggestions {
   background: none;
 }

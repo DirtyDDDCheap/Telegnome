@@ -5,12 +5,12 @@ mod add;
 mod admin;
 mod frame;
 mod list;
-mod load;
+pub mod load;
 pub mod manage;
 mod permissions;
 pub mod person_menu;
 mod restrict;
-mod rights;
+pub mod rights;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;

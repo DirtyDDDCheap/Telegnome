@@ -11,7 +11,7 @@ use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
 use crate::features::transcript;
-use crate::modules::communities;
+use crate::modules::{communities, preferences};
 
 impl App {
     pub(super) fn route(
@@ -34,19 +34,24 @@ impl App {
                 .sidebar
                 .emit(SidebarMsg::Connection(connection_text(&u.state))),
             Update::NewMessage(ref u) => {
-                if !window.is_active() && u.message.scheduling_state.is_none() {
+                let is_wanted = !window.is_active() || preferences::load().notifies_in_focus;
+                if is_wanted && u.message.scheduling_state.is_none() {
                     self.notify(&u.message);
                 }
                 self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
             }
             Update::File(u) => media::downloads::file_updated(u.file),
+            Update::UnreadMessageCount(_) => {
+                self.store.borrow_mut().apply(update);
+                self.sidebar.emit(SidebarMsg::UnreadChanged);
+            }
             Update::ChatFolders(_) | Update::UnreadChatCount(_) => {
                 self.store.borrow_mut().apply(update);
                 self.sidebar.emit(SidebarMsg::FoldersChanged);
                 self.settings.emit(SettingsMsg::FoldersChanged);
             }
             Update::ScopeNotificationSettings(u) => {
-                let chat_ids = self.store.borrow_mut().set_default_mute(u);
+                let chat_ids = self.store.borrow_mut().set_default_notifications(u);
                 for chat_id in chat_ids {
                     self.sidebar.emit(SidebarMsg::Changed(chat_id));
                     self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
@@ -73,6 +78,10 @@ impl App {
                 self.chat_page
                     .emit(ChatPageMsg::Td(Box::new(update.clone())));
                 self.apply_to_chat(update);
+            }
+            Update::InstalledStickerSets(_) | Update::DefaultReactionType(_) => {
+                self.store.borrow_mut().apply(update);
+                self.settings.emit(SettingsMsg::StickersChanged);
             }
             Update::DefaultBackground(_) | Update::EmojiChatThemes(_) => {
                 self.store.borrow_mut().apply(update);

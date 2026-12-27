@@ -393,6 +393,24 @@ pub fn open_quick_row(popover: &gtk::Popover, slot: &gtk::Box, target: Option<(i
     });
 }
 
+/// The quick reaction if the message takes it, or else the likeliest one.
+pub async fn quick_for(chat_id: i64, message_id: i64, quick: Option<Symbol>) -> Option<Symbol> {
+    let id = tdlib::client_id();
+    let request = functions::get_message_available_reactions(chat_id, message_id, ROW_SIZE, id);
+    let AvailableReactions::AvailableReactions(available) = tdlib::call(request).await.ok()?;
+    let is_premium = tdlib::option_bool("is_premium").await == Some(true);
+    let mut symbols = usable(&available, is_premium);
+    let takes = |quick: &Symbol| match quick {
+        Symbol::Custom(_) => available.allow_custom_emoji && is_premium,
+        Symbol::Emoji(_) => symbols.contains(quick),
+    };
+    match quick.filter(takes) {
+        Some(quick) => Some(quick),
+        None if symbols.is_empty() => None,
+        None => Some(symbols.swap_remove(0)),
+    }
+}
+
 /// What the user can put on the message, the likeliest first.
 fn usable(available: &tdlib_rs::types::AvailableReactions, is_premium: bool) -> Vec<Symbol> {
     let lists = [

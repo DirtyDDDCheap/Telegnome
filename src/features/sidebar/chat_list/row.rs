@@ -331,8 +331,10 @@ impl RelmListItem for ChatRow {
             &menu,
             |_, _| {},
             |menu| {
-                mute::attach_to(menu, "chat.mute");
-                mute::attach_to(menu, "topic.mute");
+                let row = menu.popover.parent();
+                let chat_id = row.and_then(|row| row.widget_name().parse().ok());
+                mute::attach_to(menu, "chat.mute", chat_id);
+                mute::attach_to(menu, "topic.mute", None);
             },
         );
 

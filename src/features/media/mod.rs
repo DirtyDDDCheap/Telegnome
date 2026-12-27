@@ -16,10 +16,10 @@ use gettextrs::gettext;
 use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::prelude::{Cast, IsA};
 use relm4::gtk::{self, gdk, gio, glib};
-use tdlib_rs::enums::{MessageContent, StickerFormat, TextEntityType};
+use tdlib_rs::enums::{MessageContent, StickerFormat};
 use tdlib_rs::types::{
-    Animation, Audio, Document, File, FormattedText, Message, Photo, Sticker, TextEntity,
-    TextEntityTypeCustomEmoji, Video, VideoNote, VoiceNote,
+    Animation, Audio, Document, File, FormattedText, Message, Photo, Sticker, Video, VideoNote,
+    VoiceNote,
 };
 
 use crate::components::custom_emoji;
@@ -356,20 +356,7 @@ pub fn preview_text(message: &Message) -> FormattedText {
             .formatted()
             .cloned()
             .unwrap_or_else(|| body.formatted_summary()),
-        MessageContent::MessageAnimatedEmoji(single) => {
-            let mut text = body.formatted_summary();
-            let sticker = single.animated_emoji.sticker.as_ref();
-            if let Some(custom_emoji_id) = sticker.and_then(custom_emoji::id_of) {
-                text.entities.push(TextEntity {
-                    offset: 0,
-                    length: text.text.encode_utf16().count() as i32,
-                    r#type: TextEntityType::CustomEmoji(TextEntityTypeCustomEmoji {
-                        custom_emoji_id,
-                    }),
-                });
-            }
-            text
-        }
+        MessageContent::MessageAnimatedEmoji(single) => custom_emoji::of_single(single).0,
         MessageContent::MessageCall(_) => message_body::plain(message_body::text_of(message)),
         _ => body.formatted_summary(),
     }

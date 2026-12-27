@@ -8,8 +8,10 @@ use super::*;
 use crate::components::composer::ReplyTarget;
 use crate::components::custom_emoji::Places;
 use crate::components::message_bubble::text_selection::{self, Selection};
+use crate::features::reactions::Symbol;
 use crate::modules::markup;
 use crate::modules::message_body::MessageBody;
+use crate::modules::preferences::{self, DoubleClick};
 use crate::modules::rich_text;
 
 impl MessageHistory {
@@ -20,14 +22,58 @@ impl MessageHistory {
     }
 
     /// A double click beside the message.
-    pub(super) fn reply_beside(&self, message_id: i64, sender: &ComponentSender<Self>) {
-        let can_reply = self
+    pub(super) fn click_beside(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let Some((_, row)) = self
             .find_row(message_id)
-            .is_some_and(|(_, row)| row.can_reply);
-        if can_reply && self.selection.is_none() {
-            text_selection::clear();
-            self.start_reply(message_id, sender);
+            .filter(|_| self.selection.is_none())
+        else {
+            return;
+        };
+        let click = preferences::load().double_click;
+        let is_possible = match click {
+            DoubleClick::Reply => row.can_reply,
+            DoubleClick::Edit => row.can_edit(),
+            DoubleClick::Forward => row.can_forward,
+            DoubleClick::React => true,
+        };
+        if !is_possible {
+            return;
         }
+        text_selection::clear();
+        match click {
+            DoubleClick::Reply => self.start_reply(message_id, sender),
+            DoubleClick::Edit => sender.input(HistoryMsg::Edit(message_id)),
+            DoubleClick::Forward => sender.input(HistoryMsg::Forward(message_id)),
+            DoubleClick::React => self.quick_react(message_id, sender),
+        }
+    }
+
+    /// Gives or takes back the user's quick reaction, or the likeliest one that the chat allows.
+    fn quick_react(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), Some((_, row))) = (self.chat_id, self.find_row(message_id)) else {
+            return;
+        };
+        let chosen: Vec<_> = row.reactions.iter().filter(|it| it.is_chosen).collect();
+        let quick = self.store.borrow().quick_reaction.clone();
+        let quick = quick.as_ref().and_then(Symbol::of);
+        let given = chosen.iter().find(|it| Some(&it.symbol) == quick.as_ref());
+        if let Some(given) = given.or(chosen.first()) {
+            sender.input(HistoryMsg::React(Pick {
+                message_id,
+                symbol: given.symbol.clone(),
+                is_chosen: true,
+            }));
+            return;
+        }
+        sender.command(move |out, _| async move {
+            if let Some(symbol) = reactions::quick_for(chat_id, message_id, quick).await {
+                let _ = out.send(HistoryCmd::React(Pick {
+                    message_id,
+                    symbol,
+                    is_chosen: false,
+                }));
+            }
+        });
     }
 
     pub(super) fn step_reply(

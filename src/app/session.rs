@@ -101,7 +101,7 @@ impl App {
                 }
             }
             Update::ScopeNotificationSettings(u) => {
-                session.store.set_default_mute(u);
+                session.store.set_default_notifications(u);
             }
             update => {
                 session.store.apply(update);

@@ -80,7 +80,7 @@ overlay.messages {
 }
 
 .message-author {
-  font-size: 14px;
+  font-size: calc(var(--message-size) - 1px);
   font-weight: 600;
 }
 

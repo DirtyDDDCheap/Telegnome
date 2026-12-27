@@ -14,7 +14,7 @@ use tdlib_rs::types::{
 use super::video_circle::{VideoCircle, VideoSession};
 use crate::features::media::encode_waveform;
 use crate::libs::format::format_duration;
-use crate::libs::recorder::{self, Clip, Recorder};
+use crate::libs::recorder::{self, Clip, Recorder, WAVEFORM_SAMPLES, resample};
 use crate::libs::video_note::{self, VideoClip};
 
 /// Letting go earlier than this was no message.
@@ -118,9 +118,13 @@ fn voice_content(clip: &Clip) -> InputMessageContent {
     InputMessageContent::InputMessageVoiceNote(InputMessageVoiceNote {
         voice_note: InputVoiceNote {
             voice_note: local_file(&clip.path),
-            duration: clip.seconds,
+            duration: i32::try_from(clip.length.as_secs()).unwrap_or(i32::MAX),
             // TDLib's bytes travel as base64 text.
-            waveform: glib::base64_encode(&encode_waveform(&clip.waveform)).into(),
+            waveform: glib::base64_encode(&encode_waveform(&resample(
+                &clip.levels,
+                WAVEFORM_SAMPLES,
+            )))
+            .into(),
         },
         self_destruct_type: None,
         caption: None,

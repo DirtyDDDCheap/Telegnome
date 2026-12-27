@@ -6,13 +6,14 @@ use gettextrs::gettext;
 use relm4::adw;
 use relm4::adw::prelude::*;
 use relm4::gtk;
-use tdlib_rs::enums::{ChatTheme, InputChatTheme};
+use tdlib_rs::enums::{ChatTheme, InputBackground, InputChatTheme};
 use tdlib_rs::functions;
-use tdlib_rs::types::{EmojiChatTheme, InputChatThemeEmoji};
+use tdlib_rs::types::{EmojiChatTheme, InputBackgroundRemote, InputChatThemeEmoji};
 
 use super::backdrop::{Backdrop, Look};
 use super::{average, css, is_dark, shade_of};
-use crate::libs::tdlib::{call, client_id};
+use crate::libs::tdlib::{TdError, call, client_id};
+use crate::modules::preferences::{self, ColorTheme};
 use crate::modules::store::SharedStore;
 
 const TILE: (i32, i32) = (88, 118);
@@ -119,8 +120,57 @@ fn framed(content: &impl IsA<gtk::Widget>) -> gtk::Overlay {
     frame
 }
 
+/// What the settings keep of a theme.
+pub fn chosen(theme: &EmojiChatTheme) -> ColorTheme {
+    let settings = shade_of(theme, is_dark());
+    ColorTheme {
+        name: theme.name.clone(),
+        accent: settings.accent_color,
+        bubble: settings.outgoing_message_fill.as_ref().map(average),
+    }
+}
+
+/// Gives all chats the wallpaper of a theme, for the light or the dark, whichever shows.
+/// Without a theme the wallpaper goes too, unless the user picked it.
+pub async fn set_for_all(
+    store: &SharedStore,
+    theme: Option<EmojiChatTheme>,
+    previous: Option<String>,
+) -> Result<(), TdError> {
+    let is_dark = is_dark();
+    let background_of = |theme: &EmojiChatTheme| shade_of(theme, is_dark).background.clone();
+    if let Some(background) = theme.as_ref().and_then(background_of) {
+        let remote = InputBackground::Remote(InputBackgroundRemote {
+            background_id: background.id,
+        });
+        let input = (background.id != 0).then_some(remote);
+        let kind = Some(background.r#type);
+        call(functions::set_default_background(
+            input,
+            kind,
+            is_dark,
+            client_id(),
+        ))
+        .await?;
+        preferences::update(|preferences| preferences.wallpaper = true);
+        return Ok(());
+    }
+    let is_from_theme = {
+        let store = store.borrow();
+        let mut themes = store.chat_themes.iter();
+        let previous = themes.find(|theme| Some(&theme.name) == previous.as_ref());
+        let given = previous.and_then(background_of).map(|given| given.id);
+        let current = store.default_backgrounds[usize::from(is_dark)].as_ref();
+        given.is_some() && given == current.map(|current| current.id)
+    };
+    if is_from_theme {
+        call(functions::delete_default_background(is_dark, client_id())).await?;
+    }
+    Ok(())
+}
+
 /// The background, two messages on it and the emoji that is the theme's name.
-fn tile(theme: &EmojiChatTheme) -> gtk::Overlay {
+pub fn tile(theme: &EmojiChatTheme) -> gtk::Overlay {
     let settings = shade_of(theme, is_dark());
     let backdrop = Backdrop::small();
     backdrop.show(settings.background.clone().map(|background| Look {
@@ -153,6 +203,19 @@ fn tile(theme: &EmojiChatTheme) -> gtk::Overlay {
     content.append(&emoji);
     frame.add_overlay(&content);
     frame
+}
+
+/// The app's own look.
+pub fn no_theme_tile() -> gtk::Overlay {
+    let label = gtk::Label::builder()
+        .label(gettext("Default"))
+        .css_classes(["caption"])
+        .build();
+    let ground = gtk::Overlay::builder()
+        .child(&label)
+        .css_classes(["chat-ground", "chat-wallpaper"])
+        .build();
+    framed(&ground)
 }
 
 fn line(color: i32, align: gtk::Align) -> gtk::Label {

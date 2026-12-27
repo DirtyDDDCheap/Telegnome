@@ -15,7 +15,7 @@ use super::{
     own_place, permissions, rights,
 };
 use crate::components::widgets::{hint, icon_button};
-use crate::features::invites;
+use crate::features::{invites, recent_actions};
 use crate::libs::tdlib::{call, client_id};
 use crate::modules::store::{SharedStore, Store};
 
@@ -108,6 +108,13 @@ pub fn rows(
             Filter::Removed,
         )
     });
+    let actions = (!group.is_basic()).then(|| {
+        pages.row(
+            &gettext("Recent Actions"),
+            "ggram-clock-symbolic",
+            |pages, _| recent_actions::open(&pages.frame),
+        )
+    });
     let shown = adw::PreferencesGroup::new();
     let rows = [
         subscribers.as_ref(),
@@ -116,6 +123,7 @@ pub fn rows(
         requests.as_ref(),
         permissions.as_ref(),
         removed.as_ref(),
+        actions.as_ref(),
     ];
     for row in rows.into_iter().flatten() {
         shown.add(&row.root);
@@ -132,7 +140,10 @@ pub fn rows(
         if let Some(row) = &requests {
             row.fill(details, waiting(&known, group));
         }
-        for row in [&permissions, &subscribers, &links].into_iter().flatten() {
+        for row in [&permissions, &subscribers, &links, &actions]
+            .into_iter()
+            .flatten()
+        {
             row.fill(details, 0);
         }
     });
