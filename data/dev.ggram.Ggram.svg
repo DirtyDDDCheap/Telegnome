@@ -5,6 +5,7 @@
   </defs>
   <circle cx="256" cy="264" r="232" fill="#54236b"/>
   <circle cx="256" cy="250" r="232" fill="url(#d)"/>
+  <g transform="translate(-4.50 23.07) scale(0.9838)">
   <path d="M329.9 181.4L178.0 301.0L197.3 370.4A7 7 0 0 0 210.9 369.9L221.0 322.0L346.7 189.6Z" fill="#9d94b8"/>
   <path d="M282.7 162.5L73.3 246.0A7 7 0 0 0 73.3 259.0L178.0 301.0L329.9 181.4Z" fill="#ffffff"/>
   <path d="M346.7 189.6L221.0 322.0L342.6 408.1A7 7 0 0 0 353.5 404.0L397.4 225.5Z" fill="#e9e5f0"/>
@@ -14,5 +15,6 @@
   <path clip-path="url(#hat)" d="M427.0 105.0L297.5 206.9L319.9 217.8Z" fill="#a01520"/>
   <path d="M255.2 168.5Q290.6 218.1 398.1 246.9" fill="none" stroke="#c01c28" stroke-width="26" stroke-linecap="round"/>
   <circle cx="298.9" cy="221.8" r="33" fill="url(#nose)"/>
+  </g>
 
 </svg>
