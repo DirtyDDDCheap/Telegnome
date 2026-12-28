@@ -75,9 +75,59 @@ pub fn scrolled() {
     }
 }
 
+/// How long this thread has run, and how long it was ready but had to wait for a processor.
+#[derive(Clone, Copy, Default)]
+struct Processor {
+    ran: Duration,
+    waited: Duration,
+}
+
+impl Processor {
+    fn now() -> Self {
+        let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+        let mut times = text
+            .split_whitespace()
+            .map(|time| Duration::from_nanos(time.parse().unwrap_or(0)));
+        Self {
+            ran: times.next().unwrap_or_default(),
+            waited: times.next().unwrap_or_default(),
+        }
+    }
+}
+
+/// The middle and the longest but one in twenty.
+fn spread(times: &mut [Duration]) -> String {
+    times.sort_unstable();
+    let at = |share: f64| {
+        let index = (times.len() as f64 * share) as usize;
+        times
+            .get(index)
+            .map_or(0.0, |time| time.as_secs_f64() * 1e3)
+    };
+    format!("{:.1}/{:.1}", at(0.5), at(0.95))
+}
+
+fn count_mapped(widget: &gtk::Widget) -> usize {
+    let children = std::iter::successors(widget.first_child(), WidgetExt::next_sibling);
+    1 + children
+        .filter(WidgetExt::is_mapped)
+        .map(|child| count_mapped(&child))
+        .sum::<usize>()
+}
+
+/// All frames of one scroll.
+#[derive(Default)]
+struct Scroll {
+    late: u32,
+    updates: Vec<Duration>,
+    layouts: Vec<Duration>,
+    paints: Vec<Duration>,
+}
+
 #[derive(Clone, Copy)]
 struct Frame {
     start: Instant,
+    updated: Instant,
     laid_out: Instant,
     end: Instant,
 }
@@ -93,20 +143,35 @@ pub fn follow(window: &impl IsA<gtk::Widget>) {
         let now = Instant::now();
         let last = Cell::new(Frame {
             start: now,
+            updated: now,
             laid_out: now,
             end: now,
         });
         let current = Rc::new(Cell::new(last.get()));
-        let tally = Cell::new((0_u32, 0_u32));
+        let scroll = RefCell::new(Scroll::default());
+        let processor = Cell::new(Processor::default());
+        let window = window.downgrade();
         clock.connect_before_paint({
             let current = current.clone();
             move |_| {
                 let now = Instant::now();
                 current.set(Frame {
                     start: now,
+                    updated: now,
                     laid_out: now,
                     end: now,
                 });
+            }
+        });
+        // After the handlers of all animations, which are connected later than this one.
+        clock.connect_local("update", true, {
+            let current = current.clone();
+            move |_| {
+                current.set(Frame {
+                    updated: Instant::now(),
+                    ..current.get()
+                });
+                None
             }
         });
         clock.connect_layout({
@@ -132,31 +197,57 @@ pub fn follow(window: &impl IsA<gtk::Widget>) {
             let is_scrolling = SCROLLED
                 .get()
                 .is_some_and(|at| at >= previous.start && frame.end - at < PAUSE);
-            let (frames, late) = tally.get();
             if !is_scrolling {
-                if frames > 30 {
-                    eprintln!("frames: scrolled for {frames}, {late} late");
+                let ended = scroll.take();
+                if ended.layouts.len() > 30 {
+                    let widgets = window
+                        .upgrade()
+                        .map_or(0, |it| count_mapped(it.upcast_ref()));
+                    summarize(ended, widgets);
                 }
-                tally.set((0, 0));
                 return;
             }
+            let now = Processor::now();
+            let before = processor.replace(now);
+            let mut scroll = scroll.borrow_mut();
             let gap = frame.end - previous.end;
-            let is_late = gap > LATE && frames > 0;
-            tally.set((frames + 1, late + u32::from(is_late)));
+            let is_late = gap > LATE && !scroll.layouts.is_empty();
+            scroll.late += u32::from(is_late);
+            scroll.updates.push(frame.updated - frame.start);
+            scroll.layouts.push(frame.laid_out - frame.updated);
+            scroll.paints.push(frame.end - frame.laid_out);
             if is_late {
-                report(gap, frame, &steps);
+                let spent = Processor {
+                    ran: now.ran.saturating_sub(before.ran),
+                    waited: now.waited.saturating_sub(before.waited),
+                };
+                report(gap, frame, spent, &steps);
             }
         });
     });
 }
 
-fn report(gap: Duration, frame: Frame, steps: &[(&'static str, u32, Duration)]) {
+fn summarize(mut scroll: Scroll, widgets: usize) {
+    eprintln!(
+        "frames: scrolled for {}, {} late | update {}, layout {}, paint {} | {widgets} widgets",
+        scroll.layouts.len(),
+        scroll.late,
+        spread(&mut scroll.updates),
+        spread(&mut scroll.layouts),
+        spread(&mut scroll.paints),
+    );
+}
+
+fn report(gap: Duration, frame: Frame, spent: Processor, steps: &[(&'static str, u32, Duration)]) {
     let ms = |time: Duration| time.as_secs_f64() * 1e3;
     eprintln!(
-        "frames: {:.0} ms, layout {:.1}, paint {:.1} | {}",
+        "frames: {:.0} ms, update {:.1}, layout {:.1}, paint {:.1}, ran {:.1}, waited {:.1} | {}",
         ms(gap),
-        ms(frame.laid_out - frame.start),
+        ms(frame.updated - frame.start),
+        ms(frame.laid_out - frame.updated),
         ms(frame.end - frame.laid_out),
+        ms(spent.ran),
+        ms(spent.waited),
         names(steps)
     );
 }

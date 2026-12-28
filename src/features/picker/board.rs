@@ -393,7 +393,11 @@ impl Board {
 
     fn section_at_top(&self) -> Option<usize> {
         let view = self.list.borrow().view.clone();
-        let mut widget = view.pick(8.0, 8.0, gtk::PickFlags::INSENSITIVE);
+        let mut widget = view.pick(
+            8.0,
+            8.0,
+            gtk::PickFlags::INSENSITIVE | gtk::PickFlags::NON_TARGETABLE,
+        );
         while let Some(root) = widget {
             let rows = self.inner.rows.borrow();
             if let Some(place) = rows

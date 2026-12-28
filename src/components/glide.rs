@@ -8,6 +8,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
+use crate::components::hover_rest::HoverRest;
 use crate::components::touchpad;
 
 /// The next two match GtkScrolledWindow, and the first also Telegram Desktop.
@@ -76,8 +77,17 @@ impl Glide {
         let tick = glide.tick.clone();
         controller.connect_scroll_begin(move |_| stop(&tick));
         let tick = glide.tick.clone();
-        controller.connect_scroll(move |_, _, _| {
+        let rest = HoverRest::install(scroller);
+        let resting = rest.clone();
+        controller.connect_scroll(move |controller, _, _| {
             stop(&tick);
+            // Not while text is being selected.
+            if !controller
+                .current_event_state()
+                .contains(gdk::ModifierType::BUTTON1_MASK)
+            {
+                resting.moved();
+            }
             glib::Propagation::Proceed
         });
         let (weak, tick) = (scroller.downgrade(), glide.tick.clone());
@@ -103,7 +113,10 @@ impl Glide {
             .propagation_phase(gtk::PropagationPhase::Capture)
             .build();
         let tick = glide.tick.clone();
-        press.connect_pressed(move |_, _, _, _| stop(&tick));
+        press.connect_pressed(move |_, _, _, _| {
+            stop(&tick);
+            rest.end();
+        });
         scroller.add_controller(press);
         glide
     }

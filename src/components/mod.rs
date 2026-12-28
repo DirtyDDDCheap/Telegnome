@@ -16,6 +16,7 @@ pub mod filter_button;
 pub mod folder_tags;
 pub mod form_page;
 pub mod glide;
+pub mod hover_rest;
 pub mod link_card;
 pub mod links;
 pub mod media_drag;
