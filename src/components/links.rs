@@ -14,6 +14,9 @@ const TIME_SCHEME: &str = "ggram-time:";
 /// The scheme of a #hashtag or $CASHTAG in a text.
 const TAG_SCHEME: &str = "ggram-tag:";
 
+/// The scheme of a bot's /command in a text.
+const COMMAND_SCHEME: &str = "ggram-command:";
+
 /// Someone a link leads to inside Telegram.
 #[derive(Debug, PartialEq)]
 pub enum Person {
@@ -42,6 +45,19 @@ pub fn tag_link(tag: &str) -> String {
 pub fn tag(uri: &str) -> Option<String> {
     let tag = uri.strip_prefix(TAG_SCHEME)?;
     glib::Uri::unescape_string(tag, None).map(Into::into)
+}
+
+pub fn command_link(command: &str) -> String {
+    format!(
+        "{COMMAND_SCHEME}{}",
+        glib::Uri::escape_string(command, None, true)
+    )
+}
+
+/// The command of a [`command_link`], with its slash.
+pub fn command(uri: &str) -> Option<String> {
+    let command = uri.strip_prefix(COMMAND_SCHEME)?;
+    glib::Uri::unescape_string(command, None).map(Into::into)
 }
 
 /// The window searches a tag; the chat is where it was clicked, 0 without one.

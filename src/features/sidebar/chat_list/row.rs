@@ -297,7 +297,7 @@ fn community_menu(id: i64, is_muted: bool) -> Vec<MenuEntry> {
     let entry = |label, action| MenuEntry {
         label,
         action,
-        target: Some(id),
+        target: Some(id.into()),
     };
     let mute = if is_muted {
         gettext("Unmute")

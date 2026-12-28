@@ -19,7 +19,7 @@ pub struct PlainAction<M> {
 pub struct MenuEntry {
     pub label: String,
     pub action: &'static str,
-    pub target: Option<i64>,
+    pub target: Option<glib::Variant>,
 }
 
 pub fn id_actions<M: 'static>(
@@ -65,8 +65,7 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
         if let Some(icon) = menu_icon(entry.action) {
             item.set_icon(&gio::ThemedIcon::new(icon));
         }
-        let target = entry.target.map(|id| id.to_variant());
-        item.set_action_and_target_value(Some(entry.action), target.as_ref());
+        item.set_action_and_target_value(Some(entry.action), entry.target.as_ref());
         menu.append_item(&item);
     }
 }
@@ -118,7 +117,7 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "removal.clear" => "ggram-clear-symbolic",
         "removal.delete" => "ggram-delete-symbolic",
         "msg.reply" | "msg.reply-elsewhere" => "ggram-reply-symbolic",
-        "msg.copy" | "msg.copy-image" => "ggram-copy-symbolic",
+        "msg.copy" | "msg.copy-part" | "msg.copy-image" => "ggram-copy-symbolic",
         "msg.emoji-sets" => "ggram-emoji-symbolic",
         "msg.translate" | "header.translate" | "translation.language" => "ggram-globe-symbolic",
         "translation.keep" => "ggram-check-symbolic",

@@ -25,7 +25,7 @@ pub fn menu_entry(message_id: i64, is_picture: bool) -> MenuEntry {
         } else {
             "msg.select"
         },
-        target: Some(message_id),
+        target: Some(message_id.into()),
     }
 }
 

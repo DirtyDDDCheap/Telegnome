@@ -67,7 +67,7 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &
     let entry = |label, action| MenuEntry {
         label,
         action,
-        target: Some(chat_id),
+        target: Some(chat_id.into()),
     };
 
     let mut entries = vec![

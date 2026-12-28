@@ -425,7 +425,7 @@ impl CommunityList {
             let remove = MenuEntry {
                 label: gettext("Remove from Community"),
                 action: "community-list.remove",
-                target: Some(chat.id),
+                target: Some(chat.id.into()),
             };
             row.removal.insert(0, remove);
         }
@@ -488,7 +488,7 @@ impl CommunityList {
             Some(MenuEntry {
                 label,
                 action,
-                target: Some(id),
+                target: Some(id.into()),
             })
         };
         let store = self.store.borrow();

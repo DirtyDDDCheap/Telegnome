@@ -286,6 +286,8 @@ pub enum ComposerMsg {
     PressKey(Box<KeyboardButton>),
     SharePhoneNumber,
     ShowCommands,
+    /// A command in a message was clicked.
+    SendCommand(String),
     /// The word at the cursor is settled, unless it changed since this generation.
     FindWord(u64),
     /// The same for a question to a bot.
@@ -1458,6 +1460,7 @@ impl Component for Composer {
                 widgets.composer_view.grab_focus();
                 self.toggle_commands();
             }
+            ComposerMsg::SendCommand(command) => self.send_command(command, &sender),
             ComposerMsg::FindWord(generation) => self.find_word(generation, &sender),
             ComposerMsg::Mention(id) => {
                 self.mention(id);

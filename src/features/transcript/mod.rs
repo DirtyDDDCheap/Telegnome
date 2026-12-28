@@ -147,7 +147,7 @@ pub fn menu_entry(row: &MessageRow) -> Option<MenuEntry> {
     is_offered(row).then(|| MenuEntry {
         label: label(row),
         action: "msg.transcribe",
-        target: Some(row.id),
+        target: Some(row.id.into()),
     })
 }
 
@@ -155,7 +155,7 @@ pub fn copy_entry(row: &MessageRow) -> Option<MenuEntry> {
     text_to_copy(row).map(|_| MenuEntry {
         label: gettext("Copy Transcription"),
         action: "msg.copy-transcript",
-        target: Some(row.id),
+        target: Some(row.id.into()),
     })
 }
 

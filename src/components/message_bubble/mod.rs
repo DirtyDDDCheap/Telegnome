@@ -6,6 +6,7 @@ pub mod beside;
 pub mod bubble_media;
 pub mod card;
 pub mod checklist;
+pub mod link_part;
 pub mod offer;
 pub mod picking;
 mod quote;
@@ -56,6 +57,7 @@ use crate::modules::store;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
+use link_part::LinkPart;
 use picking::{PICK_ACTION, PickMark};
 use quote::ReplyQuote;
 use rich::{Rich, RichView};
@@ -1191,7 +1193,14 @@ impl RelmListItem for MessageRow {
                         .upgrade()
                         .and_then(|bubble| bubble.pick(x, y, gtk::PickFlags::DEFAULT))
                         .and_then(|widget| picks.upgrade()?.1.message_at(&widget));
-                    fill_message_menu(&menu, &clicked(row, picture));
+                    let link = bubble
+                        .upgrade()
+                        .and_then(|bubble| LinkPart::at(bubble.upcast_ref(), x, y, &row));
+                    let clicked = Clicked {
+                        link: link.filter(|_| picture.is_none()),
+                        ..clicked(row, picture)
+                    };
+                    fill_message_menu(&menu, &clicked);
                 }
             },
             {
@@ -1539,6 +1548,7 @@ fn clicked(mut row: MessageRow, picture: Option<i64>) -> Clicked {
         row,
         is_picture: picture.is_some(),
         has_selection,
+        link: None,
     }
 }
 

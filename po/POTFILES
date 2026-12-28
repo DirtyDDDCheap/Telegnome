@@ -31,6 +31,7 @@ src/components/media_drag.rs
 src/components/message_bubble/bubble_media.rs
 src/components/message_bubble/card.rs
 src/components/message_bubble/checklist.rs
+src/components/message_bubble/link_part.rs
 src/components/message_bubble/mod.rs
 src/components/message_bubble/offer.rs
 src/components/message_bubble/quote.rs

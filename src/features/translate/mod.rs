@@ -31,7 +31,7 @@ pub fn menu_entry(row: &MessageRow) -> Option<MenuEntry> {
     (has_text && row.scheduled.is_none()).then(|| MenuEntry {
         label: gettext("Translate"),
         action: "msg.translate",
-        target: Some(row.id),
+        target: Some(row.id.into()),
     })
 }
 

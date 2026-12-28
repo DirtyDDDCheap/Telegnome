@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use tdlib_rs::enums::KeyboardButtonType;
 use tdlib_rs::types::{
-    Contact, InputMessageContact, InputMessageReplyToMessage, KeyboardButton, User,
+    Contact, InputMessageContact, InputMessageReplyToMessage, InputMessageText, KeyboardButton,
+    User,
 };
 
 use super::suggestions::Kind;
@@ -363,11 +364,7 @@ impl Composer {
         match picked {
             Suggestion::Command(command) if how == Accept::Use => {
                 self.text.clear();
-                let text = FormattedText {
-                    text: command.text,
-                    entities: Vec::new(),
-                };
-                self.send_content(text_content(text, None), sender);
+                self.send_content(text_content(plain(command.text), None), sender);
             }
             Suggestion::Command(command) => {
                 self.finish_word(&FormattedText {
@@ -378,6 +375,18 @@ impl Composer {
             Suggestion::Person(person) => self.finish_word(&person.mention()),
             Suggestion::Emoji { emoji, .. } => self.finish_word(&plain(emoji)),
             Suggestion::Hashtag(tag) => self.finish_word(&plain(format!("#{tag} "))),
+        }
+    }
+
+    /// What is typed in the message box stays there.
+    pub(super) fn send_command(&mut self, command: String, sender: &ComponentSender<Self>) {
+        if self.can_write && self.takes_messages() {
+            let command = InputMessageContent::InputMessageText(InputMessageText {
+                text: plain(command),
+                link_preview_options: None,
+                clear_draft: false,
+            });
+            self.send_content(command, sender);
         }
     }
 

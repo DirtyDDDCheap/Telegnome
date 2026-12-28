@@ -1347,6 +1347,9 @@ impl ChatPage {
                 Some(chat_id) => self.compose_in(chat_id, ComposerMsg::Write(text), sender),
                 None => self.composer.emit(ComposerMsg::Write(text)),
             },
+            HistoryOutput::SendCommand(command) => {
+                self.composer.emit(ComposerMsg::SendCommand(command));
+            }
             HistoryOutput::Mention(id) => self.composer.emit(ComposerMsg::Mention(id)),
             HistoryOutput::SearchFrom(member) => {
                 self.search(sender);

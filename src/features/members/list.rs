@@ -503,7 +503,7 @@ fn menu_entries(id: i64, powers: Powers) -> Vec<MenuEntry> {
         is_shown.then_some(MenuEntry {
             label,
             action,
-            target: Some(id),
+            target: Some(id.into()),
         })
     };
     [

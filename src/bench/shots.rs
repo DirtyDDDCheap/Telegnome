@@ -394,7 +394,7 @@ fn show_menu(window: &gtk::Widget) {
     let entry = |label: &str, action| MenuEntry {
         label: gettextrs::gettext(label),
         action,
-        target: Some(1),
+        target: Some(1.into()),
     };
     let menu = gtk::gio::Menu::new();
     let mut entries = Vec::new();

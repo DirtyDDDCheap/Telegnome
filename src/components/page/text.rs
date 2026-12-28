@@ -124,13 +124,19 @@ impl Text {
                 self.add(&inner.text, is_link);
                 self.places.hidden.push(start..self.length);
             }
-            // Telegram's other clients search for these; here they are plain, as in messages.
             RichText::DateTime(inner) => self.add(&inner.text, is_link),
-            RichText::Hashtag(inner) => self.add(&inner.text, is_link),
-            RichText::Cashtag(inner) => self.add(&inner.text, is_link),
+            RichText::Hashtag(tag) => {
+                self.link(&links::tag_link(&tag.hashtag), &tag.text, is_link);
+            }
+            RichText::Cashtag(tag) => {
+                self.link(&links::tag_link(&tag.cashtag), &tag.text, is_link);
+            }
             RichText::BankCardNumber(inner) => self.add(&inner.text, is_link),
             RichText::TonAddress(inner) => self.add(&inner.text, is_link),
-            RichText::BotCommand(inner) => self.add(&inner.text, is_link),
+            RichText::BotCommand(command) => {
+                let uri = links::command_link(&command.bot_command);
+                self.link(&uri, &command.text, is_link);
+            }
             RichText::Anchor(anchor) => self.anchors.push(anchor.name.clone()),
             // Small pictures inside a line.
             RichText::Icon(_) => {}
@@ -187,7 +193,7 @@ pub fn target(uri: &str) -> Target<'_> {
         Target::Place(name)
     } else if let Some(url) = uri.strip_prefix(PAGE_SCHEME) {
         Target::Page(url)
-    } else if links::person(uri).is_some() {
+    } else if links::person(uri).is_some() || links::command(uri).is_some() {
         Target::Chat(uri)
     } else {
         Target::Web(uri)

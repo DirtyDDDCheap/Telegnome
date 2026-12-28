@@ -91,7 +91,7 @@ pub(super) fn entries(topic: &ForumTopic, is_muted: bool, powers: Powers) -> Vec
         Some(MenuEntry {
             label,
             action,
-            target: Some(i64::from(topic.info.forum_topic_id)),
+            target: Some(i64::from(topic.info.forum_topic_id).into()),
         })
     };
     let pin = if topic.is_pinned {

@@ -32,7 +32,7 @@ fn entries(store: &Store, chat_id: i64, id: i64) -> Vec<MenuEntry> {
     let entry = |label, action| MenuEntry {
         label,
         action,
-        target: Some(id),
+        target: Some(id.into()),
     };
     let is_other = id > 0 && id != store.my_id();
     let can_write = (store.chats.get(&chat_id)).is_some_and(|chat| store.can_send(chat));

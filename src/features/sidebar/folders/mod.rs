@@ -258,10 +258,10 @@ fn run_menu(
 }
 
 fn tab_menu(list: &TdChatList) -> gio::Menu {
-    let entry = |label, action, id| MenuEntry {
+    let entry = |label, action, id: i64| MenuEntry {
         label,
         action,
-        target: Some(id),
+        target: Some(id.into()),
     };
     let mut entries = Vec::new();
     if let TdChatList::Folder(folder) = list {

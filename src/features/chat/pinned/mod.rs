@@ -86,7 +86,7 @@ pub fn menu_entry(message_id: i64, is_pinned: bool, can_pin: bool) -> Option<Men
     can_pin.then_some(MenuEntry {
         label,
         action,
-        target: Some(message_id),
+        target: Some(message_id.into()),
     })
 }
 

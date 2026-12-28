@@ -67,7 +67,7 @@ impl People {
                 &[MenuEntry {
                     label: gettext("Remove From Suggestions"),
                     action: "found.forget-person",
-                    target: Some(chat.id),
+                    target: Some(chat.id.into()),
                 }],
             );
             add_context_menu(&tile, &menu);

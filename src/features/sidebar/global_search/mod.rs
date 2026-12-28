@@ -923,7 +923,7 @@ fn add_recent_menu(row: &gtk::ListBoxRow, chat_id: i64) {
         &[MenuEntry {
             label: gettext("Remove From Recent"),
             action: "found.forget-recent",
-            target: Some(chat_id),
+            target: Some(chat_id.into()),
         }],
     );
     add_context_menu(row, &menu);

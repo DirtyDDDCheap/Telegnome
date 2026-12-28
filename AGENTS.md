@@ -95,6 +95,7 @@ Rules:
 | `src/components/new_row.rs` | What keeps the styles of long lists cheap: `enter_quietly` gives a new row its style before it shows, so the rows below keep theirs, and `part` is a box that no theme rule ties to its neighbors | — |
 | `src/components/message_bubble/card.rs`, `checklist.rs`, `offer.rs` | What stands in a bubble in place of a text: polls, contacts, places, calls; checklists, whose tasks only Premium accounts can tick; games and invoices, whose buttons are the bot's (a game opens in the browser, payments aren't supported) | — |
 | `src/features/media/paid.rs` | Photos and videos that a channel or bot sells (`MessageRow::paid`): `MediaKind::Locked` until they are bought. Several in one message are drawn as an album whose pictures share a message id, so `msg.open-part` says which one was clicked | — |
+| `src/components/message_bubble/link_part.rs` | The link or code that a message's menu opened on. Its Copy item then copies only that ("Copy Email", "Copy Command"…), as in Telegram for macOS | — |
 | `src/components/message_bubble/quote.rs`, `sender_photo.rs` | The reply above a text and the photo beside a message | — |
 | `src/features/chat/history/attention.rs` | Mentions of the user and reactions to their messages that they haven't seen: the round buttons above the jump button, seen once on the screen. Telegram forgets them with any message reported as viewed, so `without` keeps them out of the report for a loaded page | — |
 | `src/components/receipt.rs` | The ticks of an own message | — |

@@ -301,6 +301,8 @@ pub enum HistoryMsg {
     /// The button of a preview that Telegram has the whole page of.
     OpenInstantView(i64),
     Copy(i64),
+    /// A link or code of a text.
+    CopyPart(String),
     CopyImage(i64),
     SaveAs(i64),
     SaveGif(i64),
@@ -357,6 +359,8 @@ pub enum HistoryOutput {
     OpenProfile(i64),
     /// Search Saved Messages by the tag.
     ShowTag(ReactionType),
+    /// A bot's command in a text was clicked.
+    SendCommand(String),
     /// A link to a bot.
     StartBot {
         chat_id: i64,
@@ -741,6 +745,15 @@ impl Component for MessageHistory {
             }
         });
         actions.add_action(&link);
+        let name = menu::COPY_PART.trim_start_matches("msg.");
+        let copy_part = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let copy_sender = sender.clone();
+        copy_part.connect_activate(move |_, text| {
+            if let Some(text) = text.and_then(|value| value.get::<String>()) {
+                copy_sender.input(HistoryMsg::CopyPart(text));
+            }
+        });
+        actions.add_action(&copy_part);
         let target = <(i64, i64)>::static_variant_type();
         let forward_to = gio::SimpleAction::new("forward-to", Some(&target));
         let forward_sender = sender.clone();
@@ -1042,6 +1055,10 @@ impl Component for MessageHistory {
                 if self.chat_id == Some(chat_id) {
                     self.update_row(message_id, |_| {});
                 }
+            }
+            HistoryMsg::CopyPart(text) => {
+                root.clipboard().set_text(&text);
+                let _ = sender.output(HistoryOutput::Toast(gettext("Text copied")));
             }
             HistoryMsg::CopyImage(message_id) => self.copy_image(message_id, &sender),
             HistoryMsg::SaveAs(message_id) => self.save_as(message_id, root, &sender),
@@ -1579,6 +1596,10 @@ impl MessageHistory {
         }
         if let Some(tag) = links::tag(uri) {
             return links::search_tag(root, &tag, self.chat_id);
+        }
+        if let Some(command) = links::command(uri) {
+            let _ = sender.output(HistoryOutput::SendCommand(command));
+            return;
         }
         match links::person(uri) {
             Some(Person::User(user_id)) => self.open_user(user_id, HistoryMsg::ShowChat, sender),

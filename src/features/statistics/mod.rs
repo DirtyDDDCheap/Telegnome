@@ -53,7 +53,7 @@ pub fn menu_entry(message_id: i64, views: i32, is_offered: bool) -> Option<MenuE
     (is_offered && views >= LEAST_VIEWS).then(|| MenuEntry {
         label: gettext("View Statistics"),
         action: "msg.statistics",
-        target: Some(message_id),
+        target: Some(message_id.into()),
     })
 }
 

@@ -142,6 +142,7 @@ fn segment(units: &[u16], start: usize, end: usize, entities: &[TextEntity]) -> 
             TextEntityType::Hashtag | TextEntityType::Cashtag => {
                 Some(links::tag_link(&entity_text))
             }
+            TextEntityType::BotCommand => Some(links::command_link(&entity_text)),
             kind => link_target(kind, entity_text),
         });
     }

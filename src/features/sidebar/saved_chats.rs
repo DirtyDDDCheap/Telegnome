@@ -436,7 +436,7 @@ fn entries(chat: &SavedMessagesTopic) -> Vec<MenuEntry> {
     let entry = |label, action| MenuEntry {
         label,
         action,
-        target: Some(chat.id),
+        target: Some(chat.id.into()),
     };
     let pin = if chat.is_pinned {
         gettext("Unpin")

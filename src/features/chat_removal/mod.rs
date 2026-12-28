@@ -90,7 +90,7 @@ pub fn menu_entries(store: &Store, chat: &Chat) -> Vec<MenuEntry> {
     let entry = |label, action| MenuEntry {
         label,
         action,
-        target: Some(chat.id),
+        target: Some(chat.id.into()),
     };
     let can_clear = match kind {
         Kind::Person | Kind::Bot | Kind::SavedMessages | Kind::BasicGroup => true,

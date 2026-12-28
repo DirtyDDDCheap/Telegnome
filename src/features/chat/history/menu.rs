@@ -5,6 +5,7 @@ use super::HistoryMsg;
 use crate::components::custom_emoji;
 use crate::components::message_bubble::MessageRow;
 use crate::components::message_bubble::card::Card;
+use crate::components::message_bubble::link_part::LinkPart;
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
@@ -20,6 +21,8 @@ pub struct Clicked {
     pub is_picture: bool,
     /// A part of its text is selected.
     pub has_selection: bool,
+    /// It opened on this link or code in its text.
+    pub link: Option<LinkPart>,
 }
 
 type EntryOf = fn(&Clicked) -> Option<MenuEntry>;
@@ -63,7 +66,7 @@ fn item(label: String, action: &'static str, row: &MessageRow) -> Option<MenuEnt
     Some(MenuEntry {
         label,
         action,
-        target: Some(row.id),
+        target: Some(row.id.into()),
     })
 }
 
@@ -136,11 +139,24 @@ fn copy_link(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Copy Message Link"), "msg.copy-link", row).filter(|_| has_link)
 }
 
+/// The action takes the text itself.
+pub const COPY_PART: &str = "msg.copy-part";
+
 fn copy(
     Clicked {
-        row, has_selection, ..
+        row,
+        has_selection,
+        link,
+        ..
     }: &Clicked,
 ) -> Option<MenuEntry> {
+    if let Some(part) = link.as_ref().filter(|_| !has_selection) {
+        return Some(MenuEntry {
+            label: part.copy_label(),
+            action: COPY_PART,
+            target: Some(part.text.as_str().into()),
+        });
+    }
     let label = if *has_selection {
         gettext("Copy Selected Text")
     } else {
