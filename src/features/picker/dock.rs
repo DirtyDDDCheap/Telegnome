@@ -7,7 +7,7 @@ use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::{adw, gtk};
 
-use super::{Pick, Picker, create, send_with};
+use super::{Pick, Picker, SharedWays, create, send_with};
 use crate::components::pane_resize::{MIN_CHAT_WIDTH, PaneResize};
 use crate::features::media::animation::set_resting;
 use crate::modules::preferences::{self, PICKER_WIDTH};
@@ -87,6 +87,7 @@ impl Dock {
     pub fn build(
         &self,
         panel: &adw::OverlaySplitView,
+        ways: SharedWays,
         on_pick: impl Fn(Pick) + 'static,
         on_hide: impl Fn() + 'static,
     ) {
@@ -95,7 +96,7 @@ impl Dock {
         }
         let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
         let send = send_with(on_pick.clone());
-        let picker = create(self.chat_id.clone(), on_pick, send, || {}, true);
+        let picker = create(self.chat_id.clone(), Some(ways), on_pick, send, || {}, true);
         let header = adw::HeaderBar::builder()
             .title_widget(&picker.search)
             .build();
@@ -103,7 +104,7 @@ impl Dock {
         self.view.add_top_bar(&header);
 
         picker.content.append(&picker.stack);
-        picker.content.append(&picker.tabs);
+        picker.content.append(&picker.bottom);
         picker.content.set_margin_start(MARGIN);
         picker.content.set_margin_end(MARGIN);
         picker.content.set_margin_bottom(MARGIN);

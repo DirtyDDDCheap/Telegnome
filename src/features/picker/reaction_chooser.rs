@@ -29,7 +29,7 @@ pub fn popover(
                 on_pick(&popover, symbol);
             }
         },
-        |_, _| {},
+        |_, _, _| {},
     );
     let rows = symbols.len().div_ceil(EMOJI.columns) as i32;
     let height = if has_sets {

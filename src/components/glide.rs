@@ -48,6 +48,9 @@ impl Step {
     }
 }
 
+/// What ends this close to the edge counts as seen to its end.
+pub const NEAR_END: f64 = 48.0;
+
 #[derive(Clone)]
 pub struct Glide {
     scroller: gtk::ScrolledWindow,
@@ -148,6 +151,39 @@ impl Glide {
             glib::ControlFlow::Break
         });
         self.tick.replace(Some(id));
+    }
+
+    /// The height changes with what is around the list, such as a reply bar. A list that was at
+    /// its end stays there; GTK keeps some row in its place instead. Not while `is_moved`.
+    pub fn keep_end(&self, is_moved: impl Fn() -> bool + 'static) {
+        let adjustment = self.scroller.vadjustment();
+        let (scroller, tick) = (self.scroller.downgrade(), self.tick.clone());
+        let (is_following, way) = (self.is_following.clone(), self.way.clone());
+        let (page, was_at_end) = (Cell::new(adjustment.page_size()), Cell::new(true));
+        let check = Rc::new(move |adjustment: &gtk::Adjustment| {
+            let now = adjustment.page_size();
+            let is_at_end = adjustment.value() + now >= adjustment.upper() - NEAR_END;
+            let has_new_height = page.replace(now) != now;
+            if has_new_height
+                && was_at_end.get()
+                && let Some(scroller) = scroller.upgrade()
+            {
+                let glide = Self {
+                    scroller,
+                    tick: tick.clone(),
+                    is_following: is_following.clone(),
+                    way: way.clone(),
+                };
+                if !is_moved() && !glide.is_moving() {
+                    glide.follow_bottom();
+                    return;
+                }
+            }
+            was_at_end.set(is_at_end);
+        });
+        let checking = check.clone();
+        adjustment.connect_changed(move |adjustment| checking(adjustment));
+        adjustment.connect_value_changed(move |adjustment| check(adjustment));
     }
 
     /// Steps add up while a key is held.

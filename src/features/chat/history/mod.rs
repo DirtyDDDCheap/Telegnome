@@ -44,6 +44,7 @@ use crate::features::language;
 use crate::features::location;
 use crate::features::media::{self, Media, MediaKind, paid, save, viewer};
 use crate::features::members::sender_of;
+use crate::features::picker::saving::{self, Drawing};
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::proxy;
@@ -751,6 +752,8 @@ impl Component for MessageHistory {
         scroller
             .vadjustment()
             .connect_value_changed(move |_| scroll_sender.input(HistoryMsg::Scrolled));
+        let transition = model.transition.clone();
+        model.glide.keep_end(move || transition.is_held());
         let emit = {
             let sender = sender.clone();
             move |msg| sender.input(msg)
@@ -1958,6 +1961,14 @@ impl MessageHistory {
         };
         if let Some(media) = &row.media {
             let output = sender.output_sender().clone();
+            if media.kind == MediaKind::Sticker {
+                let notify: saving::Notify =
+                    Rc::new(move |notice| output.emit(HistoryOutput::Toast(notice)));
+                if let Some(bubble) = self.bubble(message_id) {
+                    saving::show(&bubble, &Drawing::of_media(media), &notify);
+                }
+                return;
+            }
             save::save_as(root, media, row.date_unix, move |notice| {
                 output.emit(HistoryOutput::Toast(notice));
             });

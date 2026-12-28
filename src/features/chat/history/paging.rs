@@ -1,6 +1,7 @@
 use super::source::{Feed, HistorySource, Part, request_history};
 use super::thread::Kind;
 use super::*;
+use crate::components::glide::NEAR_END;
 use crate::components::message_bubble::id_and_day;
 use crate::modules::message_body::Receipt;
 
@@ -720,7 +721,7 @@ impl MessageHistory {
         let Some(adjustment) = self.messages.view.vadjustment() else {
             return true;
         };
-        adjustment.value() + adjustment.page_size() >= adjustment.upper() - 48.0
+        adjustment.value() + adjustment.page_size() >= adjustment.upper() - NEAR_END
     }
 
     pub(super) fn scroll_to_bottom(&self) {

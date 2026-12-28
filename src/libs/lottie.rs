@@ -10,7 +10,7 @@ use std::time::Duration;
 use relm4::gtk::{gdk, glib, prelude::*};
 
 use super::animation::Frame;
-use super::gzip;
+use super::{gzip, svg, trim};
 
 const SUCCESS: c_int = 0;
 /// Premultiplied; blue comes first in memory.
@@ -92,7 +92,16 @@ unsafe impl Send for Lottie {}
 
 impl Lottie {
     pub fn open(path: &str, size: (i32, i32), min_interval: Duration) -> Option<Self> {
-        let json = gzip::unpack(path).ok()?;
+        Self::from_json(&gzip::unpack(path).ok()?, size, min_interval)
+    }
+
+    /// For [`Lottie::svg`]: what it draws itself lacks parts.
+    pub fn open_for_svg(path: &str, size: (i32, i32), min_interval: Duration) -> Option<Self> {
+        let json = trim::mark(&gzip::unpack(path).ok()?)?;
+        Self::from_json(&json, size, min_interval)
+    }
+
+    fn from_json(json: &[u8], size: (i32, i32), min_interval: Duration) -> Option<Self> {
         let size = (u32::try_from(size.0).ok()?, u32::try_from(size.1).ok()?);
         let length = usize::try_from(size.0.checked_mul(size.1)?).ok()?;
         if length == 0 {
@@ -112,7 +121,7 @@ impl Lottie {
                 position: 0.0,
             }
         };
-        this.load(&json).then_some(())?;
+        this.load(json).then_some(())?;
 
         let mut seconds = 0.0;
         // SAFETY: the animation is alive and the pointers are to locals.
@@ -159,6 +168,17 @@ impl Lottie {
                 && tvg_picture_set_size(picture, self.size.0 as f32, self.size.1 as f32) == SUCCESS
                 && tvg_canvas_add(self.canvas, picture) == SUCCESS
         }
+    }
+
+    /// The frame that was drawn last, as an SVG picture, if this is from [`Lottie::open_for_svg`].
+    pub fn svg(&self) -> String {
+        // SAFETY: the animation is alive, and only one thread uses ThorVG.
+        unsafe { svg::write(tvg_animation_get_picture(self.animation), self.size) }
+    }
+
+    /// Goes on with the drawn frame number `index`.
+    pub fn seek(&mut self, index: usize) {
+        self.position = index as f32 * self.step;
     }
 
     pub fn next(&mut self) -> Option<Frame> {

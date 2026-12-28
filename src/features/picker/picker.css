@@ -49,3 +49,8 @@ button.picker-tab.selected {
 .picker-note {
   padding: 18px 24px;
 }
+
+/* Two of them have to fit beside each other. */
+.set-buttons button.pill {
+  padding: 10px 18px;
+}

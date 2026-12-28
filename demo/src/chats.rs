@@ -382,6 +382,7 @@ pub(crate) fn filed(path: String, id: i32) -> Value {
     let mut f = t::File::default();
     f.id = id;
     f.size = size;
+    network::remember(id, &path);
     f.local.path = path;
     f.local.is_downloading_completed = true;
     f.local.downloaded_size = size;
@@ -1056,8 +1057,7 @@ pub(crate) fn peak_posts() -> Vec<t::Message> {
 }
 
 pub(crate) fn still(i: i32) -> MessageContent {
-    let mut v = picture_sticker(990, 1);
-    v["width"] = json!(340);
+    let mut v = picture_sticker(900, 1);
     v["sticker"] = filed(asset(&format!("sticker{}.webp", i % 4)), 99000 + i);
     MessageContent::MessageSticker(t::MessageSticker {
         sticker: serde_json::from_value(v).unwrap(),

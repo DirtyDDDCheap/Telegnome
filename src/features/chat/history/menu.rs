@@ -177,10 +177,7 @@ fn copy_image(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
 
 fn save_as(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     let is_file = row.media.as_ref().is_some_and(|media| {
-        let has_file = !matches!(
-            media.kind,
-            MediaKind::Sticker | MediaKind::Embed | MediaKind::Locked
-        );
+        let has_file = !matches!(media.kind, MediaKind::Embed | MediaKind::Locked);
         has_file && row.paid.len() < 2
     });
     item(gettext("Save As…"), "msg.save-as", row).filter(|_| is_file && row.can_forward)

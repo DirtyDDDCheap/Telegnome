@@ -70,6 +70,7 @@ const MAIN_ACTIONS: &[&str] = &[
     "quick-search",
     "search",
     "settings",
+    "sticker-settings",
     "saved-messages",
     "new-group",
     "lock",

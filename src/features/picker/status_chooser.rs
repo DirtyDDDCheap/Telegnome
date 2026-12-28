@@ -47,7 +47,7 @@ pub fn popover(on_error: impl Fn(String) + Clone + 'static) -> gtk::Popover {
                 pick(id);
             }
         },
-        |_, _| {},
+        |_, _, _| {},
     );
     board
         .root

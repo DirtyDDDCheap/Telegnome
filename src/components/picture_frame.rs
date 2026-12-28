@@ -80,4 +80,11 @@ impl Frame {
         child.set_parent(&frame);
         frame
     }
+
+    pub fn set_size(&self, (width, height): (i32, i32)) {
+        let size = (width.max(1), height.max(1));
+        if self.imp().size.replace(size) != size {
+            self.queue_resize();
+        }
+    }
 }

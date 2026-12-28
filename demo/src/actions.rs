@@ -82,10 +82,7 @@ pub(crate) fn arrive(account: &mut Client, message: t::Message) -> Vec<Value> {
 fn file_of(input: &Value) -> t::File {
     match input["path"].as_str() {
         Some(path) => local(path.to_owned()),
-        None => t::File {
-            id: number(input, "id") as i32,
-            ..Default::default()
-        },
+        None => network::known(number(input, "id") as i32),
     }
 }
 
@@ -103,6 +100,44 @@ fn thumbnail_of(input: &Value) -> Option<t::Thumbnail> {
         height: number(thumbnail, "height") as i32,
         file: local(path.to_owned()),
     })
+}
+
+/// Everybody has one reaction to a message; a new one takes the place of the old one.
+fn react(message: &mut t::Message, kind: ReactionType, is_added: bool) {
+    let info = message
+        .interaction_info
+        .get_or_insert_with(Default::default);
+    let list = &mut info
+        .reactions
+        .get_or_insert_with(Default::default)
+        .reactions;
+    for reaction in list.iter_mut().filter(|it| it.is_chosen) {
+        reaction.is_chosen = false;
+        reaction.total_count -= 1;
+    }
+    if is_added {
+        match list.iter_mut().find(|it| it.r#type == kind) {
+            Some(reaction) => {
+                reaction.is_chosen = true;
+                reaction.total_count += 1;
+            }
+            None => list.push(t::MessageReaction {
+                r#type: kind,
+                total_count: 1,
+                is_chosen: true,
+                used_sender_id: None,
+                recent_sender_ids: Vec::new(),
+            }),
+        }
+    }
+    list.retain(|it| it.total_count > 0);
+}
+
+fn burst() -> Value {
+    let mut sticker = extras::picture_sticker(991, 0);
+    sticker["format"] = json!({"@type":"stickerFormatTgs"});
+    sticker["sticker"] = filed(asset("ring.tgs"), 99501);
+    sticker
 }
 
 /// What a message shows once it is sent.
@@ -496,6 +531,28 @@ pub(crate) fn handle(
             }));
             v(Message::Message(message.clone()))
         }
+        "addMessageReaction" | "removeMessageReaction" if chat != account.me().id => {
+            let message = find(account, request)?;
+            let kind = read(&request["reaction_type"])?;
+            react(message, kind, request["@type"] == "addMessageReaction");
+            late.push(v(Update::MessageInteractionInfo(
+                t::UpdateMessageInteractionInfo {
+                    chat_id: chat,
+                    message_id: message.id,
+                    interaction_info: message.interaction_info.clone(),
+                },
+            )));
+            ok()
+        }
+        "getEmojiReaction" => {
+            let burst = burst();
+            json!({
+                "@type":"emojiReaction","emoji":request["emoji"],"title":"","is_active":true,
+                "static_icon":burst,"appear_animation":burst,"select_animation":burst,
+                "activate_animation":burst,"effect_animation":burst,"around_animation":burst,
+                "center_animation":null
+            })
+        }
         "pinChatMessage" | "unpinChatMessage" => {
             let message = find(account, request)?;
             message.is_pinned = kind == "pinChatMessage";
@@ -623,9 +680,10 @@ pub(crate) fn handle(
             ok()
         }
         "getRecentStickers" | "getStickers" => {
-            let stickers: Vec<_> = (0..8).map(|at| picture_sticker(990, at)).collect();
+            let stickers: Vec<_> = (0..8).map(|at| picture_sticker(900, at)).collect();
             json!({"@type":"stickers","stickers":stickers})
         }
+        "getStickerSet" => sticker_set(account, number(request, "set_id")),
         "getUserProfilePhotos" => json!({"@type":"chatPhotos","total_count":0,"photos":[]}),
         "getCustomEmojiStickers" => json!({"@type":"stickers","stickers":[]}),
         "openMessageContent" | "clearAllDraftMessages" | "setBio" | "setName" => ok(),

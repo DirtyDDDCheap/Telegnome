@@ -28,6 +28,7 @@ pub mod name_tag;
 pub mod new_row;
 pub mod page;
 pub mod pane_resize;
+mod picture_frame;
 pub mod range_calendar;
 pub mod receipt;
 pub mod sound_controls;

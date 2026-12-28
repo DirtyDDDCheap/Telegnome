@@ -219,7 +219,7 @@ impl Article {
             let mut picker = picker.borrow_mut();
             let popover = picker.get_or_insert_with(|| {
                 let weak = weak.clone();
-                let popover = picker::popover(Rc::new(Cell::new(chat_id)), move |pick| {
+                let popover = picker::popover(Rc::new(Cell::new(chat_id)), None, move |pick| {
                     if let Some(article) = weak.upgrade() {
                         article.pick(pick);
                     }
@@ -249,7 +249,8 @@ impl Article {
                 self.editor.text.buffer.end_user_action();
             }
             Pick::CustomEmoji(text, id) => self.editor.text.insert_custom_emoji(text, id),
-            Pick::Message(_) => {
+            Pick::Toast(text) => self.toast(&text),
+            Pick::Message(_) | Pick::Silent(_) | Pick::Later(_) | Pick::Caption(_) => {
                 self.toast(&gettext("Stickers and GIFs can't be added to an article"));
             }
         }

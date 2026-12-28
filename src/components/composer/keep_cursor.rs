@@ -9,6 +9,9 @@ use relm4::gtk;
 use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 
+/// A window with a caption grows some frames after its text did.
+const SETTLED: u32 = 20;
+
 pub fn install(view: &gtk::TextView) {
     let is_waiting: Rc<Cell<bool>> = Rc::default();
     let length = Cell::new(0);
@@ -22,25 +25,32 @@ pub fn install(view: &gtk::TextView) {
             return;
         }
 
-        let (is_waiting, height, frame) = (is_waiting.clone(), view.height(), Cell::new(0));
+        let (is_waiting, frame) = (is_waiting.clone(), Cell::new(0));
+        let height = Cell::new(view.height());
         view.add_tick_callback(move |view, _| {
             frame.set(frame.get() + 1);
+            // The box has its new height only after the first frame.
+            let has_grown = frame.get() > 1 && height.replace(view.height()) != view.height();
             match frame.get() {
-                // The box has its new height only after this frame.
-                1 => return glib::ControlFlow::Continue,
-                2 if added > 1 || view.height() != height => {
-                    if let Some(adjustment) = view.vadjustment() {
-                        // Ends the animation.
-                        adjustment.set_value(adjustment.value());
-                    }
-                    view.queue_allocate();
-                    return glib::ControlFlow::Continue;
+                1 => {}
+                2 if added > 1 || has_grown => take_new_height(view),
+                3 => {
+                    is_waiting.set(false);
+                    view.scroll_mark_onscreen(&view.buffer().get_insert());
                 }
-                2 => {}
-                _ => view.scroll_mark_onscreen(&view.buffer().get_insert()),
+                SETTLED.. => return glib::ControlFlow::Break,
+                _ if has_grown => take_new_height(view),
+                _ => {}
             }
-            is_waiting.set(false);
-            glib::ControlFlow::Break
+            glib::ControlFlow::Continue
         });
     });
+}
+
+fn take_new_height(view: &gtk::TextView) {
+    if let Some(adjustment) = view.vadjustment() {
+        // Ends the animation.
+        adjustment.set_value(adjustment.value());
+    }
+    view.queue_allocate();
 }

@@ -33,14 +33,19 @@ impl MessageHistory {
         }
     }
 
+    /// The bubble of a message that is in view.
+    pub(super) fn bubble(&self, message_id: i64) -> Option<gtk::Widget> {
+        let widget = row_widget(&self.messages.view, message_id)?;
+        Some(bubble_in(&widget).unwrap_or(widget))
+    }
+
     pub(super) fn play_effect(&self, message_id: i64, stage: &gtk::Overlay) {
         let Some((_, row)) = self.find_row(message_id) else {
             return;
         };
-        let Some(widget) = row_widget(&self.messages.view, message_id) else {
+        let Some(bubble) = self.bubble(message_id) else {
             return;
         };
-        let bubble = bubble_in(&widget).unwrap_or(widget);
         if let Some(place) = bubble.compute_bounds(stage) {
             let is_mirrored = !row.is_outgoing && !bubble.has_css_class("listed");
             message_effect::play(stage, place, is_mirrored, row.effect_id);

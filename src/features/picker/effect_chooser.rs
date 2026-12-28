@@ -35,7 +35,7 @@ pub fn popover(
                 on_pick(effect);
             }
         },
-        |_, _| {},
+        |_, _, _| {},
     );
     board.hide_strip();
     let width = EMOJI.cell * EMOJI.columns as i32;

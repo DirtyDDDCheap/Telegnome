@@ -122,13 +122,16 @@ pub async fn play_once(picture: &gtk::Picture, file: &File, format: Format, size
     let scale = picture.scale_factor();
     let pixels = (size.0 * scale, size.1 * scale);
     let mut decoder = Decoder::open(path, format, pixels, FULL_INTERVAL).await;
+    // On a HiDPI screen the frames have more pixels than the picture has room for.
+    let frames = Frames::new(size);
     let mut due = Instant::now();
     while let Some(ready) = decoder.take() {
         let Some((next, frame)) = ready.next().await else {
             return;
         };
         glib::timeout_future(due.saturating_duration_since(Instant::now())).await;
-        picture.set_paintable(Some(&frame.texture));
+        frames.set_texture(&frame.texture);
+        picture.set_paintable(Some(&frames));
         due = (due + frame.duration).max(Instant::now());
         if frame.is_last {
             next.close();

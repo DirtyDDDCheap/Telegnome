@@ -29,6 +29,8 @@ struct Network {
 static NETWORK: Mutex<Option<Network>> = Mutex::new(None);
 /// The files that Telegram still has, by their id: the name of the asset.
 static REMOTE: Mutex<Option<HashMap<i32, String>>> = Mutex::new(None);
+/// Where the files that are on the computer already lie, by their id.
+static HERE: Mutex<Option<HashMap<i32, String>>> = Mutex::new(None);
 static NEXT_FILE: AtomicI32 = AtomicI32::new(400_000);
 
 fn network<R>(change: impl FnOnce(&mut Network) -> R) -> R {
@@ -54,6 +56,30 @@ pub(crate) fn remote(name: &str) -> t::File {
 /// A file that is on the computer already.
 pub(crate) fn local(path: String) -> t::File {
     let id = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
+    let mut file = t::File {
+        id,
+        ..Default::default()
+    };
+    remember(id, &path);
+    finish(&mut file, path);
+    file
+}
+
+pub(crate) fn remember(id: i32, path: &str) {
+    lock(&HERE)
+        .get_or_insert_with(HashMap::new)
+        .insert(id, path.to_owned());
+}
+
+/// The file with this id, for a message that sends it again.
+pub(crate) fn known(id: i32) -> t::File {
+    let path = lock(&HERE)
+        .as_ref()
+        .and_then(|files| files.get(&id).cloned());
+    let Some(path) = path else {
+        let is_done = network(|network| network.done.contains(&id));
+        return state_of(id, is_done.then_some(PARTS));
+    };
     let mut file = t::File {
         id,
         ..Default::default()

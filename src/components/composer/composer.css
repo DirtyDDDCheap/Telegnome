@@ -188,3 +188,7 @@ button.send-button.recording {
 .send-options > button:checked {
   background-color: color-mix(in srgb, currentColor 30%, transparent);
 }
+
+.gif-to-send {
+  border-radius: 12px;
+}

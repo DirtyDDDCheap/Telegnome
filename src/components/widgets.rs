@@ -86,24 +86,30 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "win.preview-chat" => "ggram-eye-symbolic",
         "win.open-window" => "ggram-pip-out-symbolic",
         "chat.leave-folder" => "ggram-close-symbolic",
-        "header.schedule" | "send.later" | "msg.reschedule" => "ggram-calendar-symbolic",
+        "header.schedule" | "send.later" | "picker.later" | "msg.reschedule" => {
+            "ggram-calendar-symbolic"
+        }
         "header.delete" => "ggram-delete-symbolic",
         "header.auto-delete" => "ggram-clock-symbolic",
         "header.wallpaper" => "ggram-picture-symbolic",
         "header.create-group" => "ggram-users-symbolic",
         "header.theme" => "ggram-palette-symbolic",
-        "send.silent" => "ggram-muted-symbolic",
+        "send.silent" | "picker.silent" => "ggram-muted-symbolic",
         "send.online" => "ggram-person-symbolic",
-        "msg.send-now" => "ggram-send-symbolic",
-        "topic.edit" | "tag.name" => "ggram-edit-symbolic",
+        "msg.send-now" | "picker.send" => "ggram-send-symbolic",
+        "topic.edit" | "tag.name" | "picker.caption" => "ggram-edit-symbolic",
         "tag.filter" => "ggram-search-symbolic",
         "tag.delete" | "saved.delete" => "ggram-delete-symbolic",
         "community.group" | "community.ungroup" => "ggram-chats-symbolic",
         "community-list.edit" => "ggram-edit-symbolic",
         "community-list.add" => "list-add-symbolic",
-        "community-list.remove" | "found.forget-person" | "found.forget-recent" => {
-            "ggram-close-symbolic"
-        }
+        "picker.forget"
+        | "community-list.remove"
+        | "found.forget-person"
+        | "found.forget-recent" => "ggram-close-symbolic",
+        "picker.svg" => "ggram-shapes-symbolic",
+        "picker.png" => "ggram-picture-symbolic",
+        "picker.moving" => "ggram-play-symbolic",
         "topic.close" => "ggram-lock-symbolic",
         "topic.hide" | "topics.general" | "archive.hide" => "ggram-eye-symbolic",
         "topic.link" | "msg.copy-link" => "ggram-link-symbolic",
@@ -118,13 +124,15 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "removal.delete" => "ggram-delete-symbolic",
         "msg.reply" | "msg.reply-elsewhere" | "reply.elsewhere" => "ggram-reply-symbolic",
         "msg.copy" | "msg.copy-part" | "msg.copy-image" => "ggram-copy-symbolic",
-        "msg.emoji-sets" => "ggram-emoji-symbolic",
+        "msg.emoji-sets" | "picker.set" => "ggram-emoji-symbolic",
         "msg.translate" | "header.translate" | "translation.language" => "ggram-globe-symbolic",
         "translation.keep" => "ggram-check-symbolic",
         "translation.hide" => "ggram-close-symbolic",
         "msg.transcribe" => "insert-text-symbolic",
         "msg.copy-transcript" => "ggram-copy-symbolic",
-        "msg.save-gif" | "msg.save-as" => "ggram-download-symbolic",
+        "msg.save-gif" | "msg.save-as" | "picker.save" | "picker.original" => {
+            "ggram-download-symbolic"
+        }
         "msg.pin" | "msg.unpin" => "ggram-pin-symbolic",
         "msg.person" | "msg.profile" => "ggram-person-symbolic",
         "msg.write-to" => "ggram-chats-symbolic",
@@ -137,9 +145,9 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.select" | "msg.select-picture" => "ggram-select-symbolic",
         "msg.edit" => "ggram-edit-symbolic",
         "msg.cancel-edit" => "ggram-close-symbolic",
-        "msg.favorite" => "ggram-star-symbolic",
+        "msg.favorite" | "picker.favorite" => "ggram-star-symbolic",
         "msg.open-media" => "ggram-emoji-symbolic",
-        "msg.delete" => "ggram-delete-symbolic",
+        "msg.delete" | "picker.delete" => "ggram-delete-symbolic",
         "mark.edit" => "ggram-edit-symbolic",
         "mark.style" => "ggram-fill-symbolic",
         "mark.flip" => "ggram-swap-symbolic",

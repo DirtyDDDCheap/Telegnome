@@ -1,6 +1,7 @@
 //! One message in the history list: bubble, grouping, day separator and context menu.
 
 pub mod album;
+mod album_grid;
 mod aside;
 pub mod beside;
 pub mod bubble_media;
@@ -12,6 +13,7 @@ pub mod offer;
 pub mod picking;
 mod quote;
 pub mod rich;
+mod row_layout;
 pub mod sample;
 pub mod searched;
 mod sender_photo;
@@ -67,6 +69,7 @@ use link_part::LinkPart;
 use picking::{PICK_ACTION, PickMark};
 use quote::ReplyQuote;
 use rich::{Rich, RichView};
+use row_layout::RowLayout;
 use sender_photo::{BUBBLE_AVATAR, SenderPhoto};
 use stats::{Meta, STATS_ACTION, SharedStats, Stamp, Stats};
 
@@ -1065,7 +1068,6 @@ impl RelmListItem for MessageRow {
                     #[wrap(Some)]
                     #[name = "row"]
                     set_child = &part().build() -> gtk::Box {
-                        set_spacing: ROW_SPACING,
                         // An aligned widget that fills vertically is measured width-for-height,
                         // and a wrapping GtkLabel answers that with a binary search of Pango
                         // layouts (gtkwidget.c, gtklabel.c). Start keeps the plain width.
@@ -1077,8 +1079,7 @@ impl RelmListItem for MessageRow {
                         adw::Clamp {
                             set_maximum_size: BUBBLE_MAX_WIDTH,
                             set_tightening_threshold: BUBBLE_MAX_WIDTH,
-                            // GtkBox allocates its only expanding child without measuring it
-                            // width-for-height (gtkboxlayout.c).
+                            // It gets what the photo or the time leaves (`RowLayout`).
                             set_hexpand: true,
 
                         #[wrap(Some)]
@@ -1189,8 +1190,9 @@ impl RelmListItem for MessageRow {
             }
         }
 
+        let spacing = if is_list { LIST_SPACING } else { ROW_SPACING };
+        row.set_layout_manager(Some(RowLayout::new(spacing)));
         if is_list {
-            row.set_spacing(LIST_SPACING);
             clamp.set_maximum_size(COLUMN_WIDTH);
             clamp.set_tightening_threshold(COLUMN_WIDTH);
             // An `adw::Clamp` centers its child in what it doesn't use.

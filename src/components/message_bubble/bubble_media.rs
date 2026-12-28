@@ -15,6 +15,7 @@ use crate::components::cover::Cover;
 use crate::components::media_drag;
 use crate::components::name_tag;
 use crate::components::new_row::part;
+use crate::components::picture_frame::Frame;
 use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
 use crate::features::media::animation::{self, Playback};
@@ -57,6 +58,8 @@ pub struct Parts {
 }
 
 struct PictureParts {
+    /// Makes the place smaller with its shape kept in a narrow chat.
+    frame: Frame,
     picture: gtk::Picture,
     /// Fills the sides of a narrow picture that has a text.
     backdrop: gtk::Picture,
@@ -126,9 +129,9 @@ impl PictureParts {
             .visible(false)
             .can_target(false)
             .build();
-        root.set_child(Some(&backdrop));
+        let frame = Frame::new(&backdrop, (1, 1));
+        root.set_child(Some(&frame));
         root.add_overlay(&picture);
-        root.set_measure_overlay(&picture, true);
         root.add_overlay(&cover);
         root.add_overlay(&button);
         root.add_overlay(&chip);
@@ -136,6 +139,7 @@ impl PictureParts {
         root.add_overlay(&ring);
         root.add_overlay(&progress);
         Self {
+            frame,
             picture,
             backdrop,
             cover,
@@ -492,13 +496,15 @@ impl MediaContent {
         );
         let is_wider = self.has_caption.get() && is_framed && place > width;
         parts.backdrop.set_visible(is_wider);
+        parts
+            .frame
+            .set_size((if is_wider { place } else { width }, height));
         if !is_wider {
             parts.backdrop.set_paintable(None::<&gdk::Paintable>);
             parts.picture.set_halign(gtk::Align::Fill);
             return;
         }
         parts.picture.set_halign(gtk::Align::Center);
-        // Its natural size, not a least one: a narrow window shrinks it.
         let place = (place, height);
         parts
             .backdrop
@@ -557,7 +563,6 @@ impl MediaContent {
         }
         name_tag::set(&parts.picture, viewer::picture_name(message_id));
         self.picture_box.set_visible(true);
-        self.picture_box.set_size_request(-1, size.1);
         self.widen(media);
         self.picture_box.put_css_classes(match media.kind {
             MediaKind::VideoNote => &["media", "circle"],

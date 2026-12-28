@@ -12,7 +12,7 @@ use tdlib_rs::enums::StickerType;
 use tdlib_rs::functions;
 
 use super::board::{Board, Icon, Item, Section, Shape};
-use super::{EMOJI, Pick, content_of, load};
+use super::{EMOJI, Pick, content_of, load, menu, saving};
 use crate::components::custom_emoji::{self, CustomEmoji};
 use crate::libs::tdlib::{client_id, option_bool};
 
@@ -166,22 +166,57 @@ fn show(
     let header = adw::HeaderBar::builder()
         .title_widget(&adw::WindowTitle::new(&set.title, &subtitle))
         .build();
-    let button = gtk::Button::builder()
-        .css_classes(["pill"])
+    let button = gtk::Button::builder().css_classes(["pill"]).build();
+    let buttons = gtk::Box::builder()
+        .css_classes(["set-buttons"])
+        .spacing(8)
         .halign(gtk::Align::Center)
         .margin_top(12)
         .margin_bottom(12)
         .build();
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    view.add_bottom_bar(&button);
+    view.add_bottom_bar(&buttons);
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&view));
     let dialog = adw::Dialog::builder()
         .title(&set.title)
         .content_width(WIDTH)
         .content_height(HEIGHT)
-        .child(&view)
+        .child(&toasts)
         .build();
 
+    let leaving = dialog.downgrade();
+    // The window hides what the chat behind it says.
+    let toasts = toasts.downgrade();
+    let notify: OnError = Rc::new(move |text| match toasts.upgrade() {
+        Some(toasts) if toasts.is_mapped() => {
+            let toast = adw::Toast::builder().title(&text).use_markup(false).build();
+            toasts.add_toast(toast);
+        }
+        _ => on_error(text),
+    });
+    buttons.append(&button);
+    buttons.append(&saving::set_button(&set, notify.clone()));
+    let failed = notify.clone();
+    let sends = on_pick.is_some();
+    let picked = on_pick.clone();
+    let place = menu::Place {
+        on_pick: Rc::new(move |pick| match (pick, &picked) {
+            (Pick::Toast(text), _) => failed(text),
+            (pick, Some(on_pick)) => on_pick(pick),
+            _ => {}
+        }),
+        // The chat itself asks for the time where a message needs one.
+        ways: sends.then(Rc::default),
+        on_leave: Rc::new(move || {
+            if let Some(dialog) = leaving.upgrade() {
+                dialog.close();
+            }
+        }),
+        on_change: Rc::new(|| {}),
+        is_set: true,
+    };
     let weak = dialog.downgrade();
     let board = Board::new(
         if is_emoji { EMOJI } else { SHAPE },
@@ -195,7 +230,7 @@ fn show(
                 dialog.close();
             }
         },
-        |_, _| {},
+        move |item, _, widget| menu::show(item, false, widget, &place),
     );
     board.set(vec![Section {
         id: 0,
@@ -204,20 +239,19 @@ fn show(
         count,
         items: set.stickers.into_iter().map(Item::sticker).collect(),
     }]);
-    board.root.set_halign(gtk::Align::Center);
     view.set_content(Some(&board.root));
 
     let is_installed = Rc::new(Cell::new(set.is_installed && !set.is_archived));
     show_state(&button, is_emoji, is_installed.get());
     button.connect_clicked(move |button| {
         let (button, is_installed) = (button.clone(), is_installed.clone());
-        let on_error = on_error.clone();
+        let notify = notify.clone();
         button.set_sensitive(false);
         glib::spawn_future_local(async move {
             let install = !is_installed.get();
             match functions::change_sticker_set(set.id, install, false, client_id()).await {
                 Ok(()) => is_installed.set(install),
-                Err(error) => on_error(error.message),
+                Err(error) => notify(error.message),
             }
             show_state(&button, is_emoji, is_installed.get());
             button.set_sensitive(true);

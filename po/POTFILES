@@ -13,6 +13,7 @@ src/components/composer/camera_dialog.rs
 src/components/composer/caption.rs
 src/components/composer/channel.rs
 src/components/composer/format.rs
+src/components/composer/gif_caption.rs
 src/components/composer/join.rs
 src/components/composer/mod.rs
 src/components/composer/paste.rs
@@ -143,8 +144,10 @@ src/features/photo_editor/tools.rs
 src/features/picker/dock.rs
 src/features/picker/effect_chooser.rs
 src/features/picker/load.rs
+src/features/picker/menu.rs
 src/features/picker/mod.rs
 src/features/picker/reaction_chooser.rs
+src/features/picker/saving.rs
 src/features/picker/set_dialog.rs
 src/features/picker/status_chooser.rs
 src/features/player/bar.rs

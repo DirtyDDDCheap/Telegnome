@@ -9,6 +9,7 @@ mod edit;
 pub mod emoji_pictures;
 mod emoticons;
 pub mod format;
+mod gif_caption;
 mod hold;
 mod inline_bot;
 mod inline_results;
@@ -47,9 +48,10 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
-    InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
-    Location, Message, MessageSendOptions, SupergroupFullInfo, UpdateAvailableMessageEffects, User,
+    Animation, Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText,
+    ForumTopicInfo, InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton,
+    LinkPreviewOptions, Location, Message, MessageSendOptions, SupergroupFullInfo,
+    UpdateAvailableMessageEffects, User,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -71,7 +73,7 @@ use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, Preview};
 use crate::features::message_effect::chooser::Offer;
 use crate::features::message_effect::{self, SharedEffect};
-use crate::features::picker::{self, Pick};
+use crate::features::picker::{self, Pick, SharedWays};
 use crate::features::player;
 use crate::features::schedule::{self, Purpose, Question};
 use crate::libs::emoji::as_picture;
@@ -96,7 +98,7 @@ use record::{ButtonMode, Recording, Take, elapsed_label};
 use review::{Joined, Review};
 use rich_text::RichText;
 use send_as::SendAs;
-use send_menu::Ways;
+pub use send_menu::Ways;
 use slow_mode::SlowMode;
 use state::{ComposeTarget, ComposerState, Event};
 use suggestions::{Accept, Suggestion, Suggestions, Word};
@@ -140,7 +142,9 @@ pub struct Composer {
     /// How the message goes out that is sent right now.
     delivery: Delivery,
     /// Mirrors [`Composer::ways`] for the send button's menu, which must know it at once.
-    ways: Rc<Cell<Option<Ways>>>,
+    ways: SharedWays,
+    /// Mirrors [`Composer::file_ways`] for the menus of the picker.
+    pick_ways: SharedWays,
     effects: Offer,
     text: RichText,
     state: ComposerState,
@@ -431,7 +435,8 @@ pub enum ComposerCmd {
 
 #[relm4::component(pub)]
 impl Component for Composer {
-    type Init = SharedStore;
+    /// The picker beside the chat reads the ways too.
+    type Init = (SharedStore, SharedWays);
     type Input = ComposerMsg;
     type Output = ComposerOutput;
     type CommandOutput = ComposerCmd;
@@ -1054,7 +1059,7 @@ impl Component for Composer {
     }
 
     fn init(
-        store: SharedStore,
+        (store, pick_ways): (SharedStore, SharedWays),
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -1088,6 +1093,7 @@ impl Component for Composer {
             is_schedule: false,
             delivery: Delivery::Now,
             ways: Rc::default(),
+            pick_ways,
             effects,
             text: RichText::new(),
             state: ComposerState::Idle,
@@ -1263,11 +1269,23 @@ impl Component for Composer {
             }
             ComposerMsg::TogglePicker => self.open_picker(&widgets.emoji, &sender),
             ComposerMsg::SetDocking(can_dock) => self.can_dock = can_dock,
+            ComposerMsg::Pick(Pick::Toast(text)) => {
+                let _ = sender.output(ComposerOutput::Toast(text));
+            }
+            ComposerMsg::Pick(Pick::Silent(content)) => {
+                let send = ComposerMsg::Pick(Pick::Message(content));
+                sender.input(ComposerMsg::Deliver(Delivery::Silent, Box::new(send)));
+            }
+            ComposerMsg::Pick(Pick::Later(content)) => {
+                self.ask_time(ComposerMsg::Pick(Pick::Message(content)), root, &sender);
+            }
+            ComposerMsg::Pick(Pick::Caption(gif)) => self.write_gif_caption(*gif, root, &sender),
             ComposerMsg::Pick(pick) => {
                 match pick {
                     Pick::Emoji(text) => self.text.buffer.insert_at_cursor(&text),
                     Pick::CustomEmoji(text, id) => self.text.insert_custom_emoji(text, id),
                     Pick::Message(content) => self.send_content(*content, &sender),
+                    Pick::Silent(_) | Pick::Later(_) | Pick::Caption(_) | Pick::Toast(_) => {}
                 }
                 if self.can_dock {
                     widgets.composer_view.grab_focus();
@@ -1537,6 +1555,7 @@ impl Component for Composer {
             widgets.composer_view.grab_focus();
         }
         self.ways.set(self.ways());
+        self.pick_ways.set(self.file_ways());
         self.effects
             .set(self.available_effects(), self.store.borrow().is_premium());
         self.is_recording.set(is_recording);
@@ -1898,9 +1917,11 @@ impl Composer {
     fn open_picker(&mut self, button: &gtk::Button, sender: &ComponentSender<Self>) {
         let popover = self.picker.get_or_insert_with(|| {
             let input = sender.input_sender().clone();
-            let popover = picker::popover(self.open_chat.clone(), move |pick| {
-                input.emit(ComposerMsg::Pick(pick));
-            });
+            let popover = picker::popover(
+                self.open_chat.clone(),
+                Some(self.pick_ways.clone()),
+                move |pick| input.emit(ComposerMsg::Pick(pick)),
+            );
             popover.set_parent(button);
             popover
         });
@@ -2372,6 +2393,24 @@ impl Composer {
             functions::send_message(chat_id, topic, reply, options, content, tdlib::client_id())
                 .await
                 .map(drop)
+        });
+    }
+
+    fn write_gif_caption(
+        &self,
+        gif: Animation,
+        root: &impl IsA<gtk::Widget>,
+        sender: &ComponentSender<Self>,
+    ) {
+        let input = sender.input_sender().clone();
+        let ways = self.file_ways();
+        gif_caption::present(root, gif, ways, move |gif, caption, delivery| {
+            let content = picker::gif_content(gif, Some(caption));
+            let send = ComposerMsg::SendContent(Box::new(content));
+            input.emit(match delivery {
+                Delivery::Now => send,
+                delivery => ComposerMsg::Deliver(delivery, Box::new(send)),
+            });
         });
     }
 

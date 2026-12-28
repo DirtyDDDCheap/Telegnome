@@ -27,6 +27,7 @@ use crate::features::forward::Forward;
 use crate::features::invites::{self, bar::RequestBar};
 use crate::features::media::automatic;
 use crate::features::members::{self, Group};
+use crate::features::picker::SharedWays;
 use crate::features::picker::dock::Dock;
 use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
@@ -69,6 +70,8 @@ const TAGS_SHOWN_CLASS: &str = "tags-shown";
 
 pub struct ChatPage {
     store: SharedStore,
+    /// How the open chat takes what the picker beside it sends.
+    pick_ways: SharedWays,
     chat_id: Option<i64>,
     /// The comments shown instead of all of the chat, which is their discussion group then.
     thread: Option<Arc<Thread>>,
@@ -396,48 +399,48 @@ impl Component for ChatPage {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let composer =
-            Composer::builder()
-                .launch(store.clone())
-                .forward(sender.input_sender(), |output| match output {
-                    ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
-                    ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
-                    ComposerOutput::EditLast => ChatPageMsg::EditLast,
-                    ComposerOutput::MediaEditChanged {
-                        chat_id,
-                        message_id,
-                    } => ChatPageMsg::MediaEditChanged {
-                        chat_id,
-                        message_id,
-                    },
-                    ComposerOutput::StepReply { from, is_older } => {
-                        ChatPageMsg::StepReply { from, is_older }
-                    }
-                    ComposerOutput::OpenSchedule => ChatPageMsg::OpenSchedule,
-                    ComposerOutput::StartBot { chat_id, parameter } => {
-                        ChatPageMsg::StartBot { chat_id, parameter }
-                    }
-                    ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
-                    ComposerOutput::StepBack => ChatPageMsg::StepBack,
-                    ComposerOutput::PreviewEffect(id) => ChatPageMsg::PreviewEffect(id),
-                    ComposerOutput::Step(step) => ChatPageMsg::Scroll(step),
-                    ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
-                    ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
-                    ComposerOutput::ForwardIn { chat_id, forward } => {
-                        ChatPageMsg::ForwardIn { chat_id, forward }
-                    }
-                    ComposerOutput::ReplyIn { chat_id, target } => {
-                        ChatPageMsg::ReplyIn { chat_id, target }
-                    }
-                    ComposerOutput::ShowMessage {
-                        chat_id,
-                        message_id,
-                    } => ChatPageMsg::ShowMessage {
-                        chat_id,
-                        message_id,
-                    },
-                    ComposerOutput::DraftSaved => ChatPageMsg::DraftSaved,
-                });
+        let pick_ways = SharedWays::default();
+        let composer = Composer::builder()
+            .launch((store.clone(), pick_ways.clone()))
+            .forward(sender.input_sender(), |output| match output {
+                ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
+                ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
+                ComposerOutput::EditLast => ChatPageMsg::EditLast,
+                ComposerOutput::MediaEditChanged {
+                    chat_id,
+                    message_id,
+                } => ChatPageMsg::MediaEditChanged {
+                    chat_id,
+                    message_id,
+                },
+                ComposerOutput::StepReply { from, is_older } => {
+                    ChatPageMsg::StepReply { from, is_older }
+                }
+                ComposerOutput::OpenSchedule => ChatPageMsg::OpenSchedule,
+                ComposerOutput::StartBot { chat_id, parameter } => {
+                    ChatPageMsg::StartBot { chat_id, parameter }
+                }
+                ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
+                ComposerOutput::StepBack => ChatPageMsg::StepBack,
+                ComposerOutput::PreviewEffect(id) => ChatPageMsg::PreviewEffect(id),
+                ComposerOutput::Step(step) => ChatPageMsg::Scroll(step),
+                ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
+                ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
+                ComposerOutput::ForwardIn { chat_id, forward } => {
+                    ChatPageMsg::ForwardIn { chat_id, forward }
+                }
+                ComposerOutput::ReplyIn { chat_id, target } => {
+                    ChatPageMsg::ReplyIn { chat_id, target }
+                }
+                ComposerOutput::ShowMessage {
+                    chat_id,
+                    message_id,
+                } => ChatPageMsg::ShowMessage {
+                    chat_id,
+                    message_id,
+                },
+                ComposerOutput::DraftSaved => ChatPageMsg::DraftSaved,
+            });
 
         let pinned =
             PinnedBar::builder()
@@ -504,6 +507,7 @@ impl Component for ChatPage {
         let (noticed, noticed_store) = (opened.clone(), store.clone());
         let model = ChatPage {
             store,
+            pick_ways,
             chat_id: None,
             thread: None,
             is_schedule: false,
@@ -930,6 +934,7 @@ impl ChatPage {
             let input = sender.input_sender().clone();
             self.dock.build(
                 &self.panel,
+                self.pick_ways.clone(),
                 move |pick| composer.emit(ComposerMsg::Pick(pick)),
                 move || input.emit(ChatPageMsg::TogglePicker),
             );

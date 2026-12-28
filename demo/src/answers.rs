@@ -1224,7 +1224,7 @@ pub(crate) fn handle(
         "addFavoriteSticker" => {
             let id = r["sticker"]["id"].clone();
             let mut all = FAVORITES.lock().unwrap();
-            let mut one = picture_sticker(990, 1);
+            let mut one = picture_sticker(900, 1);
             one["sticker"]["id"] = id;
             all.insert(0, one);
             late.push(json!({"@type":"updateFavoriteStickers","sticker_ids":all.iter().map(|x| x["sticker"]["id"].clone()).collect::<Vec<_>>()}));
@@ -1657,7 +1657,7 @@ pub(crate) fn handle(
             let kind = if id < 20 {
                 json!({"@type":"messageEffectTypeEmojiReaction","select_animation":burst,"effect_animation":burst})
             } else {
-                let mut p = picture_sticker(990, id % 3);
+                let mut p = picture_sticker(900, id % 3);
                 p["id"] = json!((99000 + id).to_string());
                 p["full_type"] = json!({"@type":"stickerFullTypeRegular","premium_animation":filed(asset("burst.tgs"), 99500)});
                 json!({"@type":"messageEffectTypePremiumSticker","sticker":p})

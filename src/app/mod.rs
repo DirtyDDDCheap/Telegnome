@@ -140,6 +140,12 @@ const ACTIONS: &[WindowAction] = &[
         msg: || AppMsg::ShowSettings,
     },
     WindowAction {
+        name: "sticker-settings",
+        title: || gettext("Stickers and Emoji"),
+        accels: &[],
+        msg: || AppMsg::ShowStickerSettings,
+    },
+    WindowAction {
         name: "chats",
         title: || gettext("Chats"),
         accels: &[],
@@ -256,6 +262,7 @@ impl AppMsg {
                 | AppMsg::AccountMenu
                 | AppMsg::OpenChatAt(_)
                 | AppMsg::ShowSettings
+                | AppMsg::ShowStickerSettings
         )
     }
 }
@@ -387,6 +394,7 @@ pub enum AppMsg {
     QuickSearch,
     Record,
     ShowSettings,
+    ShowStickerSettings,
     ToggleSidebar,
     Toast(String),
     MessageStyleChanged,
@@ -1024,6 +1032,10 @@ impl Component for App {
             }
             AppMsg::Record => {}
             AppMsg::ShowSettings => self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings)),
+            AppMsg::ShowStickerSettings => {
+                self.settings.emit(SettingsMsg::OpenStickers);
+                self.sidebar.emit(SidebarMsg::ShowPage(Page::Settings));
+            }
             AppMsg::ShowPage(page) => {
                 self.reveal_list(&widgets.split_view);
                 self.sidebar.emit(SidebarMsg::ShowPage(page));

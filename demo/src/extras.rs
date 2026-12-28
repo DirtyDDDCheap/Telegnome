@@ -158,6 +158,35 @@ pub(crate) fn picture_sticker(set: i64, i: i64) -> Value {
     json!({"@type":"sticker","id":(set * 100 + i).to_string(),"set_id":set.to_string(),"width":512,"height":512,"emoji":"🙂","format":{"@type":"stickerFormatWebp"},"full_type":{"@type":"stickerFullTypeRegular","premium_animation":null},"thumbnail":null,"sticker":filed(asset(&format!("sticker{}.webp", (set + i) % 4)), (set * 100 + i) as i32)})
 }
 
+/// A whole set. Every fifth one of a regular set moves.
+pub(crate) fn sticker_set(c: &Client, id: i64) -> Value {
+    let is_emoji = id >= 910;
+    let kind = if is_emoji {
+        json!({"@type":"stickerTypeCustomEmoji"})
+    } else {
+        json!({"@type":"stickerTypeRegular"})
+    };
+    let is_in = |list| sets_of(c, list, &kind).contains(&id);
+    let mut set = set_info(id, is_in("on"), is_in("old"), &kind);
+    let count = set["size"].as_i64().unwrap_or_default();
+    let stickers = (0..count).map(|at| {
+        let mut sticker = picture_sticker(id, at);
+        if is_emoji {
+            sticker["full_type"] = json!({"@type":"stickerFullTypeCustomEmoji","custom_emoji_id":sticker["id"],"needs_repainting":false});
+        } else if at % 5 == 4 {
+            sticker["format"] = json!({"@type":"stickerFormatTgs"});
+            sticker["sticker"] = filed(asset("burst.tgs"), (id * 100 + at) as i32);
+        }
+        sticker
+    });
+    set["stickers"] = stickers.collect();
+    set["emojis"] = (0..count)
+        .map(|_| json!({"@type":"emojis","emojis":["🙂"]}))
+        .collect();
+    set["@type"] = json!("stickerSet");
+    set
+}
+
 pub(crate) fn set_info(id: i64, installed: bool, archived: bool, kind: &Value) -> Value {
     let names = [
         "Cats of Kyiv",

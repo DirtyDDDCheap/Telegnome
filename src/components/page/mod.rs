@@ -1,7 +1,6 @@
 //! The widgets of an Instant View page or a rich message: one for each of its blocks.
 
 pub mod formula;
-mod frame;
 pub mod text;
 
 use std::collections::HashMap;
@@ -20,12 +19,12 @@ use tdlib_rs::types::{
 use crate::components::custom_emoji::{EmojiLabel, Places, SIDE};
 use crate::components::message_bubble::bubble_media::MediaContent;
 use crate::components::message_bubble::stats::Stamp;
+use crate::components::picture_frame::Frame;
 use crate::components::thumbnail::Thumbnail;
 use crate::features::media::viewer;
 use crate::features::media::{self, Media, MediaKind};
 use crate::libs::format::format_day;
 use crate::modules::rich_message;
-use frame::Frame;
 use text::{PAGE_SCHEME, Text, button_link};
 
 /// Pictures are decoded for the page's full width on a screen with twice the pixels.
@@ -431,7 +430,6 @@ impl Builder {
         let number = self.shown.media.len() as i64 + 1;
         view.bind(number, Some(&media), false, &Stamp::default());
         let widget: gtk::Widget = if media.kind.is_visual() {
-            view.picture_box.set_size_request(-1, -1);
             view.picture_box.set_cursor_from_name(Some("pointer"));
             let (width, height) = media.size;
             let size = if self.on_label.is_some() {

@@ -8,6 +8,7 @@ use relm4::gtk;
 use relm4::gtk::prelude::*;
 use tdlib_rs::types::FormattedText;
 
+use super::album_grid::AlbumGrid;
 use super::bubble_media::MediaContent;
 use super::picking;
 use super::stats::{SharedStats, Stamp};
@@ -204,22 +205,24 @@ impl Tile {
 #[derive(Clone)]
 pub struct AlbumContent {
     pub root: gtk::Box,
+    grid: AlbumGrid,
     tiles: Rc<RefCell<Vec<Tile>>>,
 }
 
 impl AlbumContent {
     pub fn new() -> Self {
         let root = part()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(GAP)
             .css_classes(["album"])
             .overflow(gtk::Overflow::Hidden)
             .hexpand(false)
             .hexpand_set(true)
             .visible(false)
             .build();
+        let grid = AlbumGrid::default();
+        root.set_layout_manager(Some(grid.clone()));
         Self {
             root,
+            grid,
             tiles: Rc::default(),
         }
     }
@@ -239,27 +242,25 @@ impl AlbumContent {
         let sizes: Vec<(i32, i32)> = album.items.iter().map(|(_, media)| media.size).collect();
         let mut tiles = album.items.iter().zip(tiles.iter()).enumerate();
         let has_stamp = can_stamp && (album.plain.is_empty() || album.is_text_above);
-        for row_sizes in layout(&sizes, WIDTH) {
-            let row = part().spacing(GAP).build();
-            for (size, (index, ((id, media), tile))) in row_sizes.into_iter().zip(&mut tiles) {
-                let media = Media {
-                    size,
-                    ..media.clone()
-                };
-                let is_last = index + 1 == album.items.len();
-                let content = &tile.content;
-                content
-                    .part
-                    .set(album.is_one_message.then_some(index as i32));
-                content.bind(*id, Some(&media), is_last && has_stamp, date);
-                content.picture_box.set_hexpand(true);
-                content.picture_box.add_css_class(TILE_CLASS);
-                name_tag::set(&content.picture_box, id.to_string());
-                tile.show_pick();
-                row.append(&content.picture_box);
-            }
-            self.root.append(&row);
+        for (size, (index, ((id, media), tile))) in
+            layout(&sizes, WIDTH).into_iter().flatten().zip(&mut tiles)
+        {
+            let media = Media {
+                size,
+                ..media.clone()
+            };
+            let is_last = index + 1 == album.items.len();
+            let content = &tile.content;
+            content
+                .part
+                .set(album.is_one_message.then_some(index as i32));
+            content.bind(*id, Some(&media), is_last && has_stamp, date);
+            content.picture_box.add_css_class(TILE_CLASS);
+            name_tag::set(&content.picture_box, id.to_string());
+            tile.show_pick();
+            self.root.append(&content.picture_box);
         }
+        self.grid.show(sizes);
         has_stamp
     }
 
@@ -295,12 +296,9 @@ impl AlbumContent {
     pub fn unbind(&self) {
         for Tile { content: tile, .. } in self.tiles.borrow().iter() {
             tile.unbind();
-            if let Some(row) = tile.picture_box.parent().and_downcast::<gtk::Box>() {
-                row.remove(&tile.picture_box);
+            if tile.picture_box.parent().is_some() {
+                self.root.remove(&tile.picture_box);
             }
-        }
-        while let Some(row) = self.root.first_child() {
-            self.root.remove(&row);
         }
     }
 }

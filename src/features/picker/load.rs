@@ -30,10 +30,10 @@ pub async fn stickers() -> Result<Vec<Section>, TdError> {
     recent.truncate(RECENT_LIMIT);
 
     let sections = [
-        section(gettext("Recent"), "ggram-clock-symbolic", recent),
+        section(gettext("Recent"), Icon::Recent, recent),
         section(
             gettext("Favorites"),
-            "ggram-star-symbolic",
+            Icon::Named("ggram-star-symbolic"),
             favorites().await,
         ),
     ];
@@ -102,7 +102,11 @@ pub async fn found_stickers(query: String, chat_id: i64) -> Result<Vec<Section>,
         client_id(),
     ))
     .await?;
-    let found = section(gettext("Results"), "ggram-search-symbolic", list(found));
+    let found = section(
+        gettext("Results"),
+        Icon::Named("ggram-search-symbolic"),
+        list(found),
+    );
     let sections = Some(found).filter(|section| section.count > 0).into_iter();
     Ok(sections.chain(sets.sets.iter().map(section_of)).collect())
 }
@@ -123,11 +127,11 @@ fn list(stickers: Result<Stickers, TdError>) -> Vec<Sticker> {
     stickers.map_or_else(|_| Vec::new(), |Stickers::Stickers(found)| found.stickers)
 }
 
-fn section(title: String, icon: &'static str, stickers: Vec<Sticker>) -> Section {
+fn section(title: String, icon: Icon, stickers: Vec<Sticker>) -> Section {
     Section {
         id: 0,
         title,
-        icon: Icon::Named(icon),
+        icon,
         count: stickers.len(),
         items: stickers.into_iter().map(Item::sticker).collect(),
     }

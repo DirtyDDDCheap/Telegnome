@@ -47,6 +47,7 @@ pub struct Settings {
     devices: Devices,
     folders: Folders,
     stickers: Stickers,
+    sticker_page: adw::NavigationPage,
 }
 
 #[derive(Debug)]
@@ -60,6 +61,8 @@ pub enum SettingsMsg {
     Back,
     Toast(String),
     MessageStyleChanged,
+    /// The section of the sticker sets, on top of the settings.
+    OpenStickers,
     /// Another wallpaper.
     LookChanged,
     /// The unread counter counts something else.
@@ -125,6 +128,8 @@ impl SimpleComponent for Settings {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let toast = sender.input_sender().clone();
+        let stickers = Stickers::new(&root, &store, &toast);
+        let sticker_page = section_page(&gettext("Stickers and Emoji"), stickers.page());
         let model = Settings {
             navigation: root.clone(),
             profile: Profile::new(store.clone(), toast.clone()),
@@ -134,7 +139,8 @@ impl SimpleComponent for Settings {
             data: Data::new(&root, toast.clone()),
             devices: Devices::new(toast.clone()),
             folders: Folders::new(store.clone(), toast.clone()),
-            stickers: Stickers::new(&root, &store, &toast),
+            stickers,
+            sticker_page,
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
@@ -145,12 +151,14 @@ impl SimpleComponent for Settings {
         let navigation = widgets.navigation.clone();
         let appearance = Appearance::new(&store, &navigation, &toast);
         let sections = adw::PreferencesGroup::new();
-        let add = |icon: &str, title: String, content: adw::PreferencesPage| {
-            let page = section_page(&title, &content);
-            let row = section_row(icon, &title);
+        let add_page = |icon: &str, page: adw::NavigationPage| {
+            let row = section_row(icon, &page.title());
             let navigation = navigation.clone();
             row.connect_activated(move |_| navigation.push(&page));
             sections.add(&row);
+        };
+        let add = |icon: &str, title: String, content: adw::PreferencesPage| {
+            add_page(icon, section_page(&title, &content));
         };
         // The order of Telegram for macOS.
         for (icon, title, content) in [
@@ -189,20 +197,12 @@ impl SimpleComponent for Settings {
         }
         sections.add(&language_row());
         sections.add(&kept_languages_row());
-        for (icon, title, content) in [
-            (
-                "ggram-emoji-symbolic",
-                gettext("Stickers and Emoji"),
-                model.stickers.page().clone(),
-            ),
-            (
-                "ggram-folder-symbolic",
-                gettext("Chat Folders"),
-                model.folders.page().clone(),
-            ),
-        ] {
-            add(icon, title, content);
-        }
+        add_page("ggram-emoji-symbolic", model.sticker_page.clone());
+        add(
+            "ggram-folder-symbolic",
+            gettext("Chat Folders"),
+            model.folders.page().clone(),
+        );
         widgets.page.add(&sections);
         widgets.page.add(&account_group());
         let output = sender.output_sender().clone();
@@ -228,6 +228,12 @@ impl SimpleComponent for Settings {
             SettingsMsg::Back => {
                 if !self.navigation.pop() {
                     let _ = sender.output(SettingsOutput::Back);
+                }
+            }
+            SettingsMsg::OpenStickers => {
+                let root = self.navigation.navigation_stack().item(0);
+                if let Some(root) = root.and_downcast::<adw::NavigationPage>() {
+                    self.navigation.replace(&[root, self.sticker_page.clone()]);
                 }
             }
             SettingsMsg::StickersChanged => self.stickers.load(),

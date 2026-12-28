@@ -61,15 +61,18 @@ pub fn play(stage: &gtk::Overlay, pick: &Pick) {
         let picture = gtk::Picture::builder()
             .width_request(SIDE)
             .height_request(SIDE)
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Start)
-            .margin_start((middle.0 as i32 - SIDE / 2).max(0))
-            .margin_top((middle.1 as i32 - SIDE / 2).max(0))
-            .can_target(false)
             .build();
-        stage.add_overlay(&picture);
+        // Margins could not place it beyond the chat's edge, which many pills are close to.
+        let place = gtk::Fixed::builder().can_target(false).build();
+        let half = f64::from(SIDE) / 2.0;
+        place.put(
+            &picture,
+            f64::from(middle.0) - half,
+            f64::from(middle.1) - half,
+        );
+        stage.add_overlay(&place);
         animation::play_once(&picture, &effect.file, format, (SIDE, SIDE)).await;
-        stage.remove_overlay(&picture);
+        stage.remove_overlay(&place);
     });
 }
 

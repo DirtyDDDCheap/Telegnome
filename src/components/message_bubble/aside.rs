@@ -107,9 +107,13 @@ impl Aside {
     /// A narrow window would squeeze the circle. Called once the picture is set.
     pub fn keep_picture_size(&self) {
         if let Some(boxes) = self.boxes.get().filter(|_| self.is_used) {
-            boxes.picture.set_width_request(-1);
-            let (_, natural, ..) = boxes.picture.measure(gtk::Orientation::Horizontal, -1);
-            boxes.picture.set_width_request(natural);
+            let Some(picture) = boxes.picture.first_child() else {
+                return;
+            };
+            picture.set_size_request(-1, -1);
+            let (_, width, ..) = picture.measure(gtk::Orientation::Horizontal, -1);
+            let (_, height, ..) = picture.measure(gtk::Orientation::Vertical, width);
+            picture.set_size_request(width, height);
         }
     }
 }
@@ -138,6 +142,7 @@ impl Boxes {
         self.notes.remove(parts.forward);
         self.notes.remove(parts.reply);
         self.picture.remove(parts.picture);
+        parts.picture.set_size_request(-1, -1);
         self.picture.remove(parts.time);
         self.line.remove(&self.picture);
         self.line.remove(&self.frame);

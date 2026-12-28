@@ -65,6 +65,8 @@ impl Item {
 }
 
 pub enum Icon {
+    /// The clock of the recent ones.
+    Recent,
     Named(&'static str),
     /// One of the emoji categories, which share a place in the strip.
     Category(&'static str),
@@ -139,6 +141,8 @@ impl Shape {
 }
 
 type OnItem = Box<dyn Fn(&Item, &gtk::Widget)>;
+/// Whether the item is among the recent ones comes with it.
+type OnMenu = Box<dyn Fn(&Item, bool, &gtk::Widget)>;
 
 pub struct Board {
     pub root: gtk::Box,
@@ -172,7 +176,7 @@ struct Inner {
     /// Rows get their buttons with the next frames.
     is_building: Cell<bool>,
     on_pick: OnItem,
-    on_menu: OnItem,
+    on_menu: OnMenu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -195,7 +199,7 @@ impl Board {
         shape: Shape,
         empty: &str,
         on_pick: impl Fn(&Item, &gtk::Widget) + 'static,
-        on_menu: impl Fn(&Item, &gtk::Widget) + 'static,
+        on_menu: impl Fn(&Item, bool, &gtk::Widget) + 'static,
     ) -> Rc<Self> {
         let list = TypedListView::<Row, gtk::NoSelection>::new();
         list.view.add_css_class("picker-list");
@@ -355,6 +359,11 @@ impl Board {
                 this.set_shape(shape.stretched(width));
             }
         });
+    }
+
+    /// The same at once, for a width that is known before anything is drawn.
+    pub fn fit(self: &Rc<Self>, width: i32) {
+        self.set_shape(self.shape.with_columns(width).stretched(width));
     }
 
     fn set_shape(self: &Rc<Self>, shape: Shape) {
@@ -517,9 +526,13 @@ impl Inner {
         let items = sections
             .get(index)
             .map_or(&[][..], |section| &section.items);
+        let is_recent = sections
+            .get(index)
+            .is_some_and(|section| matches!(section.icon, Icon::Recent));
         let first = row * self.shape.get().columns;
         for (column, slot) in widgets.slots.borrow().iter().enumerate() {
             slot.show(items.get(first + column), self.shape.get().picture);
+            slot.is_recent.set(is_recent);
         }
     }
 }
@@ -622,12 +635,10 @@ impl Inner {
 
 impl Icon {
     pub fn widget(&self) -> gtk::Widget {
+        let named = |name: &str| gtk::Image::builder().icon_name(name).pixel_size(18).build();
         match self {
-            Self::Named(name) => gtk::Image::builder()
-                .icon_name(*name)
-                .pixel_size(18)
-                .build()
-                .upcast(),
+            Self::Recent => named("ggram-clock-symbolic").upcast(),
+            Self::Named(name) => named(name).upcast(),
             Self::Category(text) => gtk::Label::new(Some(text)).upcast(),
             Self::Sticker(sticker) => {
                 let mut media = media::sticker_media(sticker, strip::ICON);
@@ -780,6 +791,9 @@ struct Slot {
     view: StickerView,
     item: Rc<RefCell<Option<Item>>>,
     is_picture: Cell<bool>,
+    is_recent: Rc<Cell<bool>>,
+    /// Keeps the picture from making its button wider than the others.
+    frame: gtk::Overlay,
 }
 
 impl Slot {
@@ -803,24 +817,30 @@ impl Slot {
         let menu = gtk::GestureClick::builder()
             .button(gdk::BUTTON_SECONDARY)
             .build();
-        let (shown, weak) = (item.clone(), Rc::downgrade(board));
+        let is_recent: Rc<Cell<bool>> = Rc::default();
+        let (shown, weak, recent) = (item.clone(), Rc::downgrade(board), is_recent.clone());
         menu.connect_pressed(move |gesture, _, _, _| {
             let item = shown.borrow().clone();
             if let (Some(item), Some(board), Some(button)) =
                 (item, weak.upgrade(), gesture.widget())
             {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                (board.on_menu)(&item, &button);
+                (board.on_menu)(&item, recent.get(), &button);
             }
         });
         button.add_controller(menu);
 
+        let view = StickerView::new();
+        let frame = gtk::Overlay::new();
+        frame.add_overlay(&view.root);
         Self {
             button,
             label,
-            view: StickerView::new(),
+            view,
             item,
             is_picture: Cell::default(),
+            is_recent,
+            frame,
         }
     }
 
@@ -838,7 +858,7 @@ impl Slot {
         );
         if item.is_some() && is_picture != self.is_picture.replace(is_picture) {
             let child: &gtk::Widget = if is_picture {
-                self.view.root.upcast_ref()
+                self.frame.upcast_ref()
             } else {
                 self.label.upcast_ref()
             };

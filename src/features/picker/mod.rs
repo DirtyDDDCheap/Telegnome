@@ -5,12 +5,15 @@ pub mod dock;
 pub mod effect_chooser;
 pub mod favorites;
 mod load;
+mod menu;
 pub mod reaction_chooser;
 mod recent;
+pub mod saving;
 pub mod set_dialog;
 pub mod status_chooser;
 mod strip;
 
+pub use menu::SharedWays;
 pub use strip::scroll_by_wheel;
 
 use std::cell::Cell;
@@ -20,17 +23,17 @@ use std::time::Duration;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::{gdk, gio, glib};
+use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    Animation, File, InputAnimation, InputFileId, InputMessageAnimation, InputMessageSticker,
-    InputSticker, Sticker,
+    Animation, File, FormattedText, InputAnimation, InputFileId, InputMessageAnimation,
+    InputMessageSticker, InputSticker, Sticker,
 };
 
 use crate::components::custom_emoji;
-use crate::components::widgets::{leave_search, popup_menu};
+use crate::components::widgets::{icon_button, leave_search};
 use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
 use board::{Board, Icon, Item, Section, Shape};
@@ -79,6 +82,13 @@ pub enum Pick {
     CustomEmoji(String, i64),
     /// A sticker or a GIF, sent at once.
     Message(Box<InputMessageContent>),
+    Silent(Box<InputMessageContent>),
+    /// At a time that is asked for.
+    Later(Box<InputMessageContent>),
+    /// A GIF that gets a caption first.
+    Caption(Box<Animation>),
+    /// Nothing to send, but something to tell the user.
+    Toast(String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -115,6 +125,9 @@ struct Picker {
     search: gtk::SearchEntry,
     stack: gtk::Stack,
     tabs: adw::ToggleGroup,
+    /// The tabs and the button for the settings.
+    bottom: gtk::Box,
+    settings: gtk::Button,
     tab: Cell<Tab>,
     emoji: Rc<Board>,
     stickers: Rc<Board>,
@@ -130,8 +143,12 @@ struct Picker {
     turn: Cell<u32>,
 }
 
-/// `chat_id` is the chat the picks go to.
-pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk::Popover {
+/// `chat_id` is the chat the picks go to; without `ways` stickers and GIFs aren't sent there.
+pub fn popover(
+    chat_id: Rc<Cell<i64>>,
+    ways: Option<SharedWays>,
+    on_pick: impl Fn(Pick) + 'static,
+) -> gtk::Popover {
     let popover = gtk::Popover::builder()
         .css_classes(["picker"])
         .position(gtk::PositionType::Top)
@@ -143,7 +160,14 @@ pub fn popover(chat_id: Rc<Cell<i64>>, on_pick: impl Fn(Pick) + 'static) -> gtk:
         }
     };
     let on_pick: Rc<dyn Fn(Pick)> = Rc::new(on_pick);
-    let picker = create(chat_id, on_pick.clone(), send_with(on_pick), on_sent, false);
+    let picker = create(
+        chat_id,
+        ways,
+        on_pick.clone(),
+        send_with(on_pick),
+        on_sent,
+        false,
+    );
     fill_popover(&popover, &picker);
     popover
 }
@@ -176,14 +200,14 @@ pub fn decoration_popover(on_pick: impl Fn(Decoration) + 'static) -> gtk::Popove
                 picked(Decoration::Sticker(Rc::new(sticker.clone())));
             });
         }
-        Pick::Message(_) => {}
+        _ => {}
     });
     let on_item = move |item: &Item| {
         if let Item::Sticker(sticker) = item {
             on_pick(Decoration::Sticker(sticker.clone()));
         }
     };
-    let picker = create(Rc::default(), on_emoji, on_item, || {}, false);
+    let picker = create(Rc::default(), None, on_emoji, on_item, || {}, false);
     fill_popover(&popover, &picker);
     picker.tabs.set_active(1);
     if let Some(gifs) = picker.tabs.toggle(2) {
@@ -195,9 +219,15 @@ pub fn decoration_popover(on_pick: impl Fn(Decoration) + 'static) -> gtk::Popove
 fn fill_popover(popover: &gtk::Popover, picker: &Picker) {
     picker.content.append(&picker.stack);
     picker.content.prepend(&picker.search);
-    picker.content.append(&picker.tabs);
+    picker.content.append(&picker.bottom);
     picker.content.set_height_request(HEIGHT);
     popover.set_child(Some(&picker.content));
+    let popover = popover.downgrade();
+    picker.settings.connect_clicked(move |_| {
+        if let Some(popover) = popover.upgrade() {
+            popover.popdown();
+        }
+    });
 }
 
 /// Stickers and GIFs go to the chat at once.
@@ -211,12 +241,14 @@ fn send_with(on_pick: Rc<dyn Fn(Pick)>) -> impl Fn(&Item) + 'static {
 
 fn create(
     chat_id: Rc<Cell<i64>>,
+    ways: Option<SharedWays>,
     on_pick: Rc<dyn Fn(Pick)>,
     on_item: impl Fn(&Item) + 'static,
     on_sent: impl Fn() + Clone + 'static,
     is_docked: bool,
 ) -> Rc<Picker> {
     let on_item = Rc::new(on_item);
+    let sends = ways.is_some();
     let this = Rc::new_cyclic(|this: &std::rc::Weak<Picker>| {
         let (weak, picked) = (this.clone(), on_pick.clone());
         let pick: Rc<dyn Fn(&Item)> = Rc::new(move |item| {
@@ -226,11 +258,33 @@ fn create(
             }
         });
         let toned = pick.clone();
+        let (leaving, left) = (this.clone(), on_sent.clone());
+        let changed = this.clone();
+        let place = menu::Place {
+            on_pick: on_pick.clone(),
+            ways,
+            on_leave: Rc::new(move || {
+                if let Some(this) = leaving.upgrade() {
+                    this.is_stale.set(true);
+                }
+                left();
+            }),
+            on_change: Rc::new(move || {
+                if let Some(this) = changed.upgrade() {
+                    this.refresh();
+                }
+            }),
+            is_set: false,
+        };
+        let (for_emoji, for_sticker, for_gif) = (place.clone(), place.clone(), place);
         let emoji = Board::new(
             EMOJI,
             &gettext("No Emoji Found"),
             move |item, _| pick(item),
-            move |item, button| show_tones(item, button, &toned),
+            move |item, is_recent, button| match item {
+                Item::Emoji(..) => show_tones(item, button, &toned),
+                _ => menu::show(item, is_recent, button, &for_emoji),
+            },
         );
         let weak = this.clone();
         let send = move |item: &Item, _: &gtk::Widget| {
@@ -240,18 +294,17 @@ fn create(
             }
             on_sent();
         };
-        let (for_sticker, for_gif) = (this.clone(), this.clone());
         let stickers = Board::new(
             STICKERS,
             &gettext("No Stickers\nClick a sticker in a chat to add its set."),
             send.clone(),
-            move |item, button| show_sticker_menu(item, button, &for_sticker),
+            move |item, is_recent, button| menu::show(item, is_recent, button, &for_sticker),
         );
         let gifs = Board::new(
             GIFS,
             &gettext("No Saved GIFs\nRight-click a GIF in a chat to save it."),
             send,
-            move |item, button| show_gif_menu(item, button, &for_gif),
+            move |item, is_recent, button| menu::show(item, is_recent, button, &for_gif),
         );
         Picker {
             content: gtk::Box::builder()
@@ -264,8 +317,11 @@ fn create(
             stack: gtk::Stack::builder().vexpand(true).build(),
             tabs: adw::ToggleGroup::builder()
                 .homogeneous(true)
+                .hexpand(true)
                 .css_classes(["round"])
                 .build(),
+            bottom: gtk::Box::builder().spacing(6).build(),
+            settings: icon_button("ggram-gear-symbolic", &gettext("Stickers and Emoji")),
             tab: Cell::new(Tab::Emoji),
             emoji,
             stickers,
@@ -277,6 +333,7 @@ fn create(
             turn: Cell::default(),
         }
     });
+    this.settings.set_visible(sends);
     this.build();
     this
 }
@@ -289,6 +346,11 @@ impl Picker {
             self.stack
                 .add_named(&self.board(tab).root, Some(tab.name()));
         }
+        self.settings.add_css_class("circular");
+        self.settings.set_valign(gtk::Align::Center);
+        self.settings.set_action_name(Some("win.sticker-settings"));
+        self.bottom.append(&self.tabs);
+        self.bottom.append(&self.settings);
         // The handlers own the picker, its content owns the handlers.
         let this = Rc::downgrade(self);
         self.tabs.connect_active_notify(move |tabs| {
@@ -315,6 +377,13 @@ impl Picker {
             // Beside the chat the keyboard stays with the message.
             if !this.is_docked {
                 this.search.grab_focus();
+            }
+            // The labels of the tabs make a popover wider in some languages.
+            if !this.is_docked {
+                let (_, width, ..) = content.measure(gtk::Orientation::Horizontal, -1);
+                for board in [&this.emoji, &this.stickers, &this.gifs] {
+                    board.fit(width);
+                }
             }
             let is_up = |clock: gdk::FrameClock| clock.frame_counter() >= START_FRAMES;
             if !this.is_docked || content.frame_clock().is_some_and(is_up) {
@@ -426,7 +495,7 @@ fn emoji_sections(allows_custom: bool) -> Vec<Section> {
     let mut sections = vec![Section {
         id: 0,
         title: gettext("Recent"),
-        icon: Icon::Named("ggram-clock-symbolic"),
+        icon: Icon::Recent,
         count: recent.len(),
         items: recent,
     }];
@@ -541,62 +610,6 @@ fn show_tones(item: &Item, button: &gtk::Widget, on_pick: &Rc<dyn Fn(&Item)>) {
     popover.popup();
 }
 
-fn show_sticker_menu(item: &Item, button: &gtk::Widget, picker: &std::rc::Weak<Picker>) {
-    let Item::Sticker(sticker) = item else {
-        return;
-    };
-    let (sticker, button, picker) = (sticker.clone(), button.clone(), picker.clone());
-    glib::spawn_future_local(async move {
-        let file = &sticker.sticker;
-        let favorites = load::favorites().await;
-        let is_favorite = favorites.iter().any(|other| other.sticker.id == file.id);
-        if is_favorite {
-            let request = functions::remove_favorite_sticker(input(file), client_id());
-            show_menu(&button, gettext("Remove from Favorites"), &picker, request);
-        } else {
-            let request = functions::add_favorite_sticker(input(file), client_id());
-            show_menu(&button, gettext("Add to Favorites"), &picker, request);
-        }
-    });
-}
-
-fn show_gif_menu(item: &Item, button: &gtk::Widget, picker: &std::rc::Weak<Picker>) {
-    if let Item::Gif(gif) = item {
-        let request = functions::remove_saved_animation(input(&gif.animation), client_id());
-        show_menu(button, gettext("Delete"), picker, request);
-    }
-}
-
-/// A menu of one item, which sends `request` and shows what changed.
-fn show_menu(
-    button: &gtk::Widget,
-    label: String,
-    picker: &std::rc::Weak<Picker>,
-    request: impl Future<Output = Result<(), tdlib_rs::types::Error>> + 'static,
-) {
-    let action = gio::SimpleAction::new("run", None);
-    let (request, picker) = (Cell::new(Some(request)), picker.clone());
-    action.connect_activate(move |_, _| {
-        let (Some(request), picker) = (request.take(), picker.clone()) else {
-            return;
-        };
-        glib::spawn_future_local(async move {
-            let _ = request.await;
-            if let Some(picker) = picker.upgrade() {
-                picker.refresh();
-            }
-        });
-    });
-    let group = gio::SimpleActionGroup::new();
-    group.add_action(&action);
-    button.insert_action_group("picker", Some(&group));
-
-    let menu = gio::Menu::new();
-    menu.append(Some(&label), Some("picker.run"));
-    let (x, y) = (button.width() / 2, button.height() / 2);
-    popup_menu(Some(button), &menu, x.into(), y.into(), &|_| {});
-}
-
 /// Keeps the GIF of a message for the GIFs tab.
 pub fn save_gif(file: &File) {
     fire(functions::add_saved_animation(input(file), client_id()));
@@ -610,7 +623,7 @@ fn content_of(item: &Item) -> Option<InputMessageContent> {
     match item {
         Item::Emoji(..) | Item::Custom(_) => None,
         Item::Sticker(sticker) => Some(sticker_content(sticker)),
-        Item::Gif(gif) => Some(gif_content(gif)),
+        Item::Gif(gif) => Some(gif_content(gif, None)),
     }
 }
 
@@ -626,7 +639,7 @@ fn sticker_content(sticker: &Sticker) -> InputMessageContent {
     })
 }
 
-fn gif_content(gif: &Animation) -> InputMessageContent {
+pub fn gif_content(gif: &Animation, caption: Option<FormattedText>) -> InputMessageContent {
     InputMessageContent::InputMessageAnimation(InputMessageAnimation {
         animation: InputAnimation {
             animation: input(&gif.animation),
@@ -636,7 +649,7 @@ fn gif_content(gif: &Animation) -> InputMessageContent {
             width: gif.width,
             height: gif.height,
         },
-        caption: None,
+        caption,
         show_caption_above_media: false,
         has_spoiler: false,
     })

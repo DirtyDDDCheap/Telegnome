@@ -15,6 +15,7 @@
 	Add Admin	Admins.AddAdmin	
 	Add All	CommunityRequests.AddAll	
 	Add All?	CommunityRequests.AddAll	
+	Add Caption	Gif.Keyboard.AddCaption	
 	Add Channel to a Community	CommunityEdit.AddChatToCommunity	
 	Add Chat	CommunityAdd.Title	
 	Add Chats	ChatList.Filter.AddChats	
@@ -1130,6 +1131,7 @@
 	Video message	Chat.List.InstantVideo	
 	Videos	Search.Filter.Videos	
 	Vietnamese	Translate.Language.Vietnamese	
+	View Emoji Set	Chat.Context.ViewEmojiSet	
 	View Profile	StoryList.Context.ViewProfile	
 	View Statistics	Chat.Context.ViewStatistics	
 	View Sticker Set	Context.ViewStickerSet	
@@ -1285,8 +1287,8 @@
 	{count} File	#PeerMedia.Title.Search.Files	count
 	{count} GIF	#SharedMedia.GifCount	count
 	{count} Pending Request	#InviteLink.Requested	count
-	{count} Pinned Message	#Chat.Title.PinnedMessages	count
 	{count} Photo	#PeerMedia.Title.Search.Photos	count
+	{count} Pinned Message	#Chat.Title.PinnedMessages	count
 	{count} Selected	#Message.ActionsPanel.SelectedCount	count
 	{count} Star	#ChannelBoost.Booster.Stars	count
 	{count} Video	#Chat.List.Video1	count
