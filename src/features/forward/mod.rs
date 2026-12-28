@@ -19,6 +19,7 @@ use crate::modules::store::Store;
 use tdlib_rs::types::Chat;
 
 pub use pending::Forward;
+pub use request::can_reply_elsewhere;
 
 const DIALOG_WIDTH: i32 = 360;
 const DIALOG_HEIGHT: i32 = 480;
@@ -108,10 +109,19 @@ pub fn pick_chat(
         .build();
     let filter_list = Rc::downgrade(&list);
     entry.connect_stop_search(leave_search);
-    entry.connect_search_changed(move |entry| {
+    let search_for = move |entry: &gtk::SearchEntry| {
         *query.borrow_mut() = entry.text().to_lowercase();
         if let Some(list) = filter_list.upgrade() {
             list.notify_filter_changed(0);
+        }
+    };
+    entry.connect_search_changed(search_for.clone());
+    let view = list.view.downgrade();
+    entry.connect_activate(move |entry| {
+        // The entry tells of a change with a delay, and the first chat must be one that matches.
+        search_for(entry);
+        if let Some(view) = view.upgrade().filter(|_| !entry.text().is_empty()) {
+            view.emit_by_name::<()>("activate", &[&0_u32]);
         }
     });
     let search = gtk::Box::builder().margin_start(8).margin_end(8).build();

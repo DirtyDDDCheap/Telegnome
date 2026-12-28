@@ -43,10 +43,11 @@
   animation: message-appear 180ms ease-out;
 }
 
-/* body: 15/21. */
+/* The lines of Telegram for macOS: 19 px for a text of 15 px. GTK multiplies the font's own line,
+   which is about 1.2 of its size, not the size. */
 .message-text {
   font-size: var(--message-size);
-  line-height: 1.4;
+  line-height: 1.07;
 }
 
 .message-text.big-emoji { line-height: normal; }

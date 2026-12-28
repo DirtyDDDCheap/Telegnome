@@ -19,9 +19,10 @@ const WEBM: &[&str] = &[
     "matroskademux ! vp9parse ! vp9alphadecodebin",
     "matroskademux ! vp9dec",
 ];
+/// Phones turn their videos; `videoflip` takes no alpha channel, so only these go through it.
 const MP4: &[&str] = &[
-    "qtdemux ! h264parse ! avdec_h264",
-    "qtdemux ! h264parse ! openh264dec",
+    "qtdemux ! h264parse ! avdec_h264 ! videoflip video-direction=auto",
+    "qtdemux ! h264parse ! openh264dec ! videoflip video-direction=auto",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -123,7 +124,7 @@ impl Video {
         gst::init().ok()?;
         let description = format!(
             "filesrc name=source ! {decoder} \
-             ! videoflip video-direction=auto ! aspectratiocrop aspect-ratio={}/{} ! videoconvertscale \
+             ! aspectratiocrop aspect-ratio={}/{} ! videoconvertscale \
              ! video/x-raw,format=BGRA,width={},height={},pixel-aspect-ratio=1/1 \
              ! appsink name=sink sync=false max-buffers=2",
             size.0, size.1, size.0, size.1
@@ -211,4 +212,26 @@ fn pull(pipeline: &gst::Pipeline, sink: &gst::Element) -> Option<gst::Sample> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use relm4::gtk::prelude::*;
+
+    use super::*;
+
+    #[test]
+    fn a_video_sticker_stays_transparent() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/libs/testdata/transparent.webm"
+        );
+        let mut video = Video::open_any(path, WEBM, (100, 100)).unwrap();
+        let texture = video.next().unwrap().texture;
+        let mut pixels = vec![0; 100 * 100 * 4];
+        texture.download(&mut pixels, 400);
+        let alpha = |x: usize, y: usize| pixels[(y * 100 + x) * 4 + 3];
+        assert_eq!(alpha(2, 2), 0);
+        assert_eq!(alpha(40, 40), 255);
+    }
 }

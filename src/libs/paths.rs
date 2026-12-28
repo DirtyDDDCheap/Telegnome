@@ -9,6 +9,7 @@ const STALE_AFTER: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The account that is shown.
 static ACCOUNT: AtomicU32 = AtomicU32::new(0);
+static CACHE_FILES: AtomicU32 = AtomicU32::new(0);
 
 pub fn set_account(id: u32) {
     ACCOUNT.store(id, Ordering::Relaxed);
@@ -45,7 +46,10 @@ pub fn new_cache_file(directory: &str, extension: &str) -> std::io::Result<PathB
         .recursive(true)
         .mode(0o700)
         .create(&path)?;
-    Ok(path.join(format!("{directory}-{}.{extension}", glib::real_time())))
+    // Two threads may ask in the same microsecond.
+    let count = CACHE_FILES.fetch_add(1, Ordering::Relaxed);
+    let name = format!("{directory}-{}-{count}.{extension}", glib::real_time());
+    Ok(path.join(name))
 }
 
 /// Deletes files left behind by a crash or never sent.

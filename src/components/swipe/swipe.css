@@ -14,36 +14,51 @@
   transform: scale(1);
 }
 
+/* Just past the end of a swiped message, with which it moves. */
+.swipe-mark.beside { transform: translateX(40px) scale(0.65); }
+.swipe-mark.beside.enough { transform: translateX(40px) scale(1); }
+.swipe-mark.beside.leaving { transform: translateX(40px) scale(0.2); }
+
 /* The ground that a swiped row covers its buttons with. */
 .swiped-row {
   color: var(--sidebar-bg-color);
 }
 
+/* A colored circle with the word below it. */
 .swipe-button {
-  padding: 0;
+  padding: 0 6px;
   border-radius: 0;
-  color: var(--accent-on);
+  background: none;
+  box-shadow: none;
+  color: var(--fg);
   font-size: 12px;
   font-weight: 600;
 }
 
-.swipe-button.read,
-.swipe-button.archive {
+.swipe-circle {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 999px;
+  color: var(--accent-on);
+}
+
+.swipe-button.read .swipe-circle,
+.swipe-button.archive .swipe-circle {
   background-color: var(--blue-3);
 }
 
-.swipe-button.pin {
+.swipe-button.pin .swipe-circle {
   background-color: var(--green-5);
 }
 
-.swipe-button.mute {
+.swipe-button.mute .swipe-circle {
   background-color: var(--orange-4);
 }
 
-.swipe-button.delete {
+.swipe-button.delete .swipe-circle {
   background-color: var(--red-3);
 }
 
-.swipe-button:hover {
+.swipe-button:hover .swipe-circle {
   filter: brightness(1.1);
 }

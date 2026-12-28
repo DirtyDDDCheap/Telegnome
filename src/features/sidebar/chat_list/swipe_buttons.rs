@@ -224,7 +224,14 @@ impl SwipeButtons {
             .spacing(4)
             .valign(gtk::Align::Center)
             .build();
-        content.append(&gtk::Image::from_icon_name(button.icon));
+        content.append(
+            &gtk::Image::builder()
+                .icon_name(button.icon)
+                .pixel_size(20)
+                .halign(gtk::Align::Center)
+                .css_classes(["swipe-circle"])
+                .build(),
+        );
         content.append(
             &gtk::Label::builder()
                 .label(&button.label)
@@ -285,7 +292,7 @@ impl Swiped for SwipeButtons {
             return false;
         }
         self.0.cover.set_visible(true);
-        let Some(place) = self.0.slide.lift(&row, &stage, true) else {
+        let Some(place) = self.0.slide.lift(&row, &stage) else {
             self.0.cover.set_visible(false);
             return false;
         };

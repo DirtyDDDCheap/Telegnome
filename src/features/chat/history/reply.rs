@@ -15,7 +15,15 @@ use crate::modules::preferences::{self, DoubleClick};
 use crate::modules::rich_text;
 
 impl MessageHistory {
+    /// Where the user can't write, the reply goes to another chat.
     pub(super) fn start_reply(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let can_reply_here = self
+            .find_row(message_id)
+            .is_none_or(|(_, row)| row.can_reply);
+        if !can_reply_here {
+            self.ask_reply_elsewhere(message_id, sender);
+            return;
+        }
         if let Some(target) = self.reply_target(message_id) {
             let _ = sender.output(HistoryOutput::Reply(Box::new(target)));
         }
@@ -31,7 +39,7 @@ impl MessageHistory {
         };
         let click = preferences::load().double_click;
         let is_possible = match click {
-            DoubleClick::Reply => row.can_reply,
+            DoubleClick::Reply => row.can_reply_somewhere(),
             DoubleClick::Edit => row.can_edit(),
             DoubleClick::Forward => row.can_forward,
             DoubleClick::React => true,
@@ -111,14 +119,9 @@ impl MessageHistory {
             return;
         };
         sender.oneshot_command(async move {
-            match delete::properties(chat_id, target.message_id).await {
-                Ok(properties) if properties.can_be_replied_in_another_chat => {
-                    HistoryCmd::ReplyElsewhere(Box::new(target))
-                }
-                Ok(_) => {
-                    HistoryCmd::Notice(gettext("This message can't be replied to in another chat"))
-                }
-                Err(error) => HistoryCmd::Notice(error.message),
+            match forward::can_reply_elsewhere(chat_id, target.message_id).await {
+                Ok(()) => HistoryCmd::ReplyElsewhere(Box::new(target)),
+                Err(reason) => HistoryCmd::Notice(reason),
             }
         });
     }

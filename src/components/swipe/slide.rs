@@ -88,13 +88,8 @@ impl Slide {
     }
 
     /// Takes the place of `row`, as seen from `stage`, which this lies over in full.
-    /// With `has_ground` it covers what is behind it, in the text color of `root`.
-    pub fn lift(
-        &self,
-        row: &gtk::Widget,
-        stage: &gtk::Widget,
-        has_ground: bool,
-    ) -> Option<graphene::Rect> {
+    /// It covers what is behind it, in the text color of `root`.
+    pub fn lift(&self, row: &gtk::Widget, stage: &gtk::Widget) -> Option<graphene::Rect> {
         self.drop_row();
         let place = row.compute_bounds(stage)?;
         let still = self.still.imp();
@@ -103,7 +98,7 @@ impl Slide {
             .replace(Some(gtk::WidgetPaintable::new(Some(row)).current_image()));
         still.place.set(Some(place));
         still.offset.set(0.0);
-        still.ground.set(has_ground.then(|| self.root.color()));
+        still.ground.set(Some(self.root.color()));
         self.still.invalidate_contents();
         self.root.set_visible(true);
         row.set_opacity(0.0);

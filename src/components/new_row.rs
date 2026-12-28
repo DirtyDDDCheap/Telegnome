@@ -33,10 +33,12 @@ pub fn enter_quietly(content: &impl IsA<gtk::Widget>) {
     held.replace(Some((row, handler)));
 }
 
+pub const PART: &str = "part";
+
 /// A box for the rows of long lists. Libadwaita has rules like `box.start + box`, and GTK
 /// ignores which header they are for when it needs a style before the frame's own pass (while
 /// it measures, say): every plain box then gets a new style whenever a neighbor of its row
 /// changes. A name of its own keeps such rules away.
 pub fn part() -> gtk::builders::BoxBuilder {
-    gtk::Box::builder().css_name("part")
+    gtk::Box::builder().css_name(PART)
 }

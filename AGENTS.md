@@ -11,6 +11,8 @@ What works and what is planned stands in `README.md`. Later, not now: secret cha
 - Names are never white, and links have the accent color. The chat header is never see-through, and sidebars don't turn gray when the window loses the focus. Round controls get round highlights.
 - A popup or dialog closes on a click beside it, and asks first if work in it would be lost.
 - Shortcuts go by the physical key, whatever the keyboard layout.
+- The bar above the message box is one button: a click anywhere between its icon and the cross opens the options of the reply, forward or link preview. A swipe or reply where the user can't write asks for another chat.
+- The app icon is ggram's own paper plane on a purple disc.
 - The video player is our own small one, and the window for sending files is large.
 - In the chat list, an album shows its first picture (one, two text rows high) and its caption; a play mark tells videos. The kind ("Photo", "Video") stands there only without a caption.
 - Ukrainian texts use the words of Telegram for macOS, except «дзвінок» for a call and «емоджі» for emoji.
@@ -221,7 +223,7 @@ Rules:
 | `src/features/statistics/` | Statistics of a channel, a group (`group.rs`) and a post (`post.rs`), from the profile and the post's menu. `graph.rs` reads Telegram's graphs, `scale.rs` has the shown part and the numbers beside it (both without widgets), `paint.rs` draws with cairo, `chart.rs` is the widget, `strip.rs` the small graph with the frame below it, `section.rs` one graph on a page: some are loaded only when asked for, and a click on a day of "Interactions" loads its hours. Times are UTC, like Telegram's days. `Store::has_statistics` says whether they are offered | — |
 | `src/libs/video_clip.rs` | Reads length, size and a preview picture of a video before it is sent | — |
 | `src/features/media/save.rs` | Save As…: downloads a file where needed and copies it to where the user wants it | — |
-| `src/components/swipe/` | Sideways swipes on a touchpad or touchscreen: `install` tells a `Swiped` how far the fingers are, `Slide` moves a still of a row, `install_back` goes back. Used by `history/swipe_reply.rs` and `chat_list/swipe_buttons.rs` | — |
+| `src/components/swipe/` | Sideways swipes on a touchpad or touchscreen: `install` tells a `Swiped` how far the fingers are, `install_back` goes back. `Sliding` is the root of a message row and draws its last part beside its place, so videos and stickers in it go on (`history/swipe_reply.rs`); `Slide` moves a still of a row over the round buttons behind it (`chat_list/swipe_buttons.rs`) | — |
 | `src/features/reactions/effect.rs` | What bursts around a reaction that the user gives (Telegram's `around_animation`), played once over the chat | — |
 | `src/features/message_effect/`, `src/features/picker/effect_chooser.rs` | The animation that a message in a private chat can come with: `chooser.rs` the row above the send menu and what is picked in the message box (`Offer`), `mark.rs` the small emoji beside the time, `play` the animation beside the bubble, mirrored for received messages. `history/effects.rs` plays one once, when its message is first seen | — |
 | `src/app/last_chat.rs` | Last opened chat, kept next to the TDLib database | — |
@@ -348,6 +350,7 @@ Rules:
   - Shadows: `--shadow-card`, `--shadow-popover`, `--shadow-window`, and `--shadow-float` for the cards that float over the chat.
   - Icons: the design's glyphs live in `data/icons/ggram-*-symbolic.svg`, registered in `data/ggram.gresource.xml` (rebuilt when the folder changes) and drawn in `#bebebe` so GTK recolours them. GTK's SVG renderer draws only `<path>` elements with absolute commands and no arcs: circles, rects, relative arcs and zero-height paths disappear, so the generator splits subpaths, turns straight lines into rectangles and converts arcs to Béziers. Icons the design doesn't draw stay host theme icons.
   - Metrics follow the design's bubble and composer (`mockups/Main.dc.html`):
+    - message lines are as close as in Telegram for macOS (19 px for 15 px text). GTK multiplies the font's own line height by a `line-height` without a unit, not the font size: 1.07, not 1.27;
     - bubble text capped near 560 px with its time beside the last line (`set_max_width_chars` on the text), padding 6/12, radius 18, curved 16 px tail;
     - the composer is one 48 px bar holding round 40 px buttons, bottom-aligned, growing to 192 px. It spans the chat pane with 16 px side margins and a 16 px bottom margin.
   - Bubbles size to content, with 64 px kept free on the far side. Bubble text isn't selectable: copy through the context menu.

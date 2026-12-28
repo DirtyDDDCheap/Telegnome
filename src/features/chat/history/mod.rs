@@ -725,7 +725,7 @@ impl Component for MessageHistory {
         beside::install(scroller, message_list, move |press| {
             pick_sender.input(HistoryMsg::Press(press));
         });
-        swipe_reply::install(scroller, message_list, &root);
+        swipe_reply::install(scroller, message_list);
         unread::follow_window(message_list, &sender);
         let scroll_sender = sender.clone();
         scroller

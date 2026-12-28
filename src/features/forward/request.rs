@@ -1,7 +1,7 @@
 use gettextrs::gettext;
 use std::fmt;
 
-use tdlib_rs::enums::{MessageTopic, Messages};
+use tdlib_rs::enums::{MessageProperties, MessageTopic, Messages};
 use tdlib_rs::functions;
 use tdlib_rs::types::MessageSendOptions;
 
@@ -48,5 +48,19 @@ pub async fn forward_messages(
         Ok(())
     } else {
         Err(ForwardError::Refused)
+    }
+}
+
+/// Or the reason why the message can't be replied to in another chat.
+pub async fn can_reply_elsewhere(chat_id: i64, message_id: i64) -> Result<(), String> {
+    let id = tdlib::client_id();
+    let MessageProperties::MessageProperties(properties) =
+        functions::get_message_properties(chat_id, message_id, id)
+            .await
+            .map_err(|error| error.message)?;
+    if properties.can_be_replied_in_another_chat {
+        Ok(())
+    } else {
+        Err(gettext("This message can't be replied to in another chat"))
     }
 }

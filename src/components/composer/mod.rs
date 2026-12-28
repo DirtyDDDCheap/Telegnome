@@ -23,7 +23,7 @@ pub mod rich_text;
 mod send_as;
 mod send_menu;
 mod slow_mode;
-mod state;
+pub mod state;
 mod suggestions;
 mod tray;
 mod typing;
@@ -221,7 +221,12 @@ pub enum ComposerMsg {
     Forward(Box<Forward>),
     /// The edited message's text goes above its media, or below.
     ToggleTextPlace,
-    ForwardMenu,
+    /// The options of the reply or forward, at a point of its bar.
+    TargetMenu(f64, f64),
+    ShowReplied,
+    ReplyElsewhere,
+    /// A reply that was begun in another chat.
+    TakeReply(Box<ComposeTarget>),
     ToggleForwardSender,
     ToggleForwardCaption,
     ForwardElsewhere,
@@ -238,7 +243,7 @@ pub enum ComposerMsg {
     /// The links in the text are settled, unless it changed since this generation.
     PreviewLink(u64),
     DropLinkPreview,
-    LinkMenu,
+    LinkMenu(f64, f64),
     ToggleLinkPlace,
     ToggleLinkSize,
     ChooseLink(String),
@@ -351,6 +356,16 @@ pub enum ComposerOutput {
         chat_id: i64,
         forward: Box<Forward>,
     },
+    /// Another chat was picked for the reply.
+    ReplyIn {
+        chat_id: i64,
+        target: Box<ComposeTarget>,
+    },
+    /// Of the open chat, unless another is given.
+    ShowMessage {
+        chat_id: Option<i64>,
+        message_id: i64,
+    },
     /// The draft is stored (or there was none): TDLib can close.
     DraftSaved,
 }
@@ -363,6 +378,10 @@ pub enum ComposerCmd {
         replied: Option<Box<Message>>,
     },
     OpenChat(i64),
+    PickReplyChat {
+        from_chat_id: i64,
+        target: Box<ComposeTarget>,
+    },
     Failed(String),
     Done,
     EditDone {
@@ -439,37 +458,43 @@ impl Component for Composer {
                         set_icon_name: Some(compose_icon(&model.state)),
                     },
 
-                    #[local_ref]
-                    thumbnail -> gtk::Overlay {},
-
-                    gtk::Box {
-                        add_css_class: "composer-target-text",
-                        set_orientation: gtk::Orientation::Vertical,
-                        set_hexpand: true,
-
-                        gtk::Label {
-                            add_css_class: "caption-heading",
-                            add_css_class: "accent",
-                            set_xalign: 0.0,
-                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                            #[watch]
-                            set_label: model.state.target().map_or("", |t| t.title.as_str()),
-                        },
-
-                        #[local_ref]
-                        target_text -> gtk::Overlay {},
-                    },
-
-                    #[name = "forward_button"]
+                    #[name = "target_button"]
                     gtk::Button {
-                        set_icon_name: "ggram-more-symbolic",
-                        set_tooltip_text: Some(&gettext("Forwarding Options")),
-                        update_property: &[gtk::accessible::Property::Label(&gettext("Forwarding Options"))],
-                        set_valign: gtk::Align::Center,
                         add_css_class: "flat",
+                        add_css_class: "composer-target-options",
+                        set_hexpand: true,
+                        // An edited message has no options.
                         #[watch]
-                        set_visible: model.state.forward().is_some(),
-                        connect_clicked => ComposerMsg::ForwardMenu,
+                        set_can_target: !model.state.is_editing(),
+                        #[watch]
+                        set_focusable: !model.state.is_editing(),
+                        #[watch]
+                        set_tooltip_text: Some(&target_options(&model.state)),
+
+                        gtk::Box {
+                            set_spacing: 12,
+
+                            #[local_ref]
+                            thumbnail -> gtk::Overlay {},
+
+                            gtk::Box {
+                                add_css_class: "composer-target-text",
+                                set_orientation: gtk::Orientation::Vertical,
+                                set_hexpand: true,
+
+                                gtk::Label {
+                                    add_css_class: "caption-heading",
+                                    add_css_class: "accent",
+                                    set_xalign: 0.0,
+                                    set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                    #[watch]
+                                    set_label: model.state.target().map_or("", |t| t.title.as_str()),
+                                },
+
+                                #[local_ref]
+                                target_text -> gtk::Overlay {},
+                            },
+                        },
                     },
 
                     gtk::ToggleButton {
@@ -510,42 +535,44 @@ impl Component for Composer {
                         set_icon_name: Some("ggram-globe-symbolic"),
                     },
 
-                    #[local_ref]
-                    link_thumbnail -> gtk::Overlay {},
-
-                    gtk::Box {
-                        add_css_class: "composer-target-text",
-                        set_orientation: gtk::Orientation::Vertical,
-                        set_hexpand: true,
-
-                        gtk::Label {
-                            add_css_class: "caption-heading",
-                            add_css_class: "accent",
-                            set_xalign: 0.0,
-                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                            #[watch]
-                            set_label: model.link.card.as_ref().map_or("", LinkCard::site),
-                        },
-
-                        gtk::Label {
-                            add_css_class: "caption",
-                            add_css_class: "dim-label",
-                            set_xalign: 0.0,
-                            set_ellipsize: gtk::pango::EllipsizeMode::End,
-                            set_single_line_mode: true,
-                            #[watch]
-                            set_label: model.link.card.as_ref().map_or("", LinkCard::summary),
-                        },
-                    },
-
                     #[name = "link_button"]
                     gtk::Button {
-                        set_icon_name: "ggram-more-symbolic",
-                        set_tooltip_text: Some(&gettext("Link Preview Options")),
-                        update_property: &[gtk::accessible::Property::Label(&gettext("Link Preview Options"))],
-                        set_valign: gtk::Align::Center,
                         add_css_class: "flat",
-                        connect_clicked => ComposerMsg::LinkMenu,
+                        add_css_class: "composer-target-options",
+                        set_hexpand: true,
+                        set_tooltip_text: Some(&gettext("Link Preview Options")),
+
+                        gtk::Box {
+                            set_spacing: 12,
+
+                            #[local_ref]
+                            link_thumbnail -> gtk::Overlay {},
+
+                            gtk::Box {
+                                add_css_class: "composer-target-text",
+                                set_orientation: gtk::Orientation::Vertical,
+                                set_hexpand: true,
+
+                                gtk::Label {
+                                    add_css_class: "caption-heading",
+                                    add_css_class: "accent",
+                                    set_xalign: 0.0,
+                                    set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                    #[watch]
+                                    set_label: model.link.card.as_ref().map_or("", LinkCard::site),
+                                },
+
+                                gtk::Label {
+                                    add_css_class: "caption",
+                                    add_css_class: "dim-label",
+                                    set_xalign: 0.0,
+                                    set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                    set_single_line_mode: true,
+                                    #[watch]
+                                    set_label: model.link.card.as_ref().map_or("", LinkCard::summary),
+                                },
+                            },
+                        },
                     },
 
                     gtk::Button {
@@ -1107,6 +1134,14 @@ impl Component for Composer {
         let target_text = &model.target_emoji.root;
         let widgets = view_output!();
         add_menu_actions(&root, &sender);
+        let input = sender.clone();
+        connect_options(&widgets.target_button, move |x, y| {
+            input.input(ComposerMsg::TargetMenu(x, y));
+        });
+        let input = sender.clone();
+        connect_options(&widgets.link_button, move |x, y| {
+            input.input(ComposerMsg::LinkMenu(x, y));
+        });
         let (ways, input) = (model.ways.clone(), sender.input_sender().clone());
         send_menu::install(
             &widgets.send_button,
@@ -1253,7 +1288,7 @@ impl Component for Composer {
                 is_locked,
             } => self.choose_sender(picked, is_locked, &sender),
             ComposerMsg::PreviewLink(generation) => self.preview_link(generation, &sender),
-            ComposerMsg::LinkMenu => self.show_link_menu(&widgets.link_button),
+            ComposerMsg::LinkMenu(x, y) => self.show_link_menu(&widgets.link_button, x, y),
             ComposerMsg::ToggleLinkPlace => self.link.toggle_place(),
             ComposerMsg::ToggleLinkSize => self.link.toggle_size(),
             ComposerMsg::ChooseLink(address) => {
@@ -1287,7 +1322,20 @@ impl Component for Composer {
                 self.state.toggle_text_place();
                 widgets.composer_view.grab_focus();
             }
-            ComposerMsg::ForwardMenu => self.show_forward_menu(&widgets.forward_button),
+            ComposerMsg::TargetMenu(x, y) => self.show_target_menu(&widgets.target_button, x, y),
+            ComposerMsg::ShowReplied => {
+                if let Some(target) = self.state.target() {
+                    let _ = sender.output(ComposerOutput::ShowMessage {
+                        chat_id: target.from_chat_id,
+                        message_id: target.message_id,
+                    });
+                }
+            }
+            ComposerMsg::ReplyElsewhere => self.ask_reply_elsewhere(&sender),
+            ComposerMsg::TakeReply(target) => {
+                self.set_state(Event::Reply(*target));
+                widgets.composer_view.grab_focus();
+            }
             ComposerMsg::ToggleForwardSender => self.change_forward(Forward::toggle_sender),
             ComposerMsg::ToggleForwardCaption => self.change_forward(Forward::toggle_caption),
             ComposerMsg::ForwardElsewhere => self.forward_elsewhere(root, &sender),
@@ -1510,6 +1558,10 @@ impl Component for Composer {
 
     fn update_cmd(&mut self, cmd: ComposerCmd, sender: ComponentSender<Self>, root: &Self::Root) {
         match cmd {
+            ComposerCmd::PickReplyChat {
+                from_chat_id,
+                target,
+            } => self.pick_reply_chat(from_chat_id, *target, root, &sender),
             ComposerCmd::DraftReply {
                 chat_id,
                 reply_to,
@@ -2140,34 +2192,17 @@ impl Composer {
         }
     }
 
-    fn show_forward_menu(&self, button: &gtk::Button) {
-        let Some(forward) = self.state.forward() else {
-            return;
+    fn show_target_menu(&self, button: &gtk::Button, x: f64, y: f64) {
+        let menu = match (&self.state, self.state.forward()) {
+            (_, Some(forward)) => forward_options(forward),
+            (ComposerState::Reply(_), None) => reply_options(),
+            _ => return,
         };
-        let menu = gio::Menu::new();
-        let sender = if forward.hides_sender {
-            gettext("Show Sender Name")
-        } else {
-            gettext("Hide Sender Name")
-        };
-        menu.append(Some(&sender), Some("forward.sender"));
-        if forward.has_caption {
-            let caption = if forward.hides_caption {
-                gettext("Show Caption")
-            } else {
-                gettext("Hide Caption")
-            };
-            menu.append(Some(&caption), Some("forward.caption"));
-        }
-        menu.append(
-            Some(&gettext("Change Recipient")),
-            Some("forward.recipient"),
-        );
-        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
+        popup_menu(Some(button.upcast_ref()), &menu, x, y, &|_| {});
     }
 
     /// What the sent preview looks like, and which link it is of.
-    fn show_link_menu(&self, button: &gtk::Button) {
+    fn show_link_menu(&self, button: &gtk::Button, x: f64, y: f64) {
         let menu = gio::Menu::new();
         let place = if self.link.is_above_text() {
             gettext("Below the Message")
@@ -2192,7 +2227,48 @@ impl Composer {
             item.set_action_and_target_value(Some("link.choose"), Some(&address.to_variant()));
             menu.append_item(&item);
         }
-        popup_menu(Some(button.upcast_ref()), &menu, 0.0, 0.0, &|_| {});
+        popup_menu(Some(button.upcast_ref()), &menu, x, y, &|_| {});
+    }
+
+    /// Asks TDLib first: it would send a reply that it doesn't allow as a plain message.
+    fn ask_reply_elsewhere(&self, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), ComposerState::Reply(target)) = (self.chat_id, &self.state) else {
+            return;
+        };
+        let from_chat_id = target.from_chat_id.unwrap_or(chat_id);
+        let target = Box::new(target.clone());
+        sender.oneshot_command(async move {
+            match forward::can_reply_elsewhere(from_chat_id, target.message_id).await {
+                Ok(()) => ComposerCmd::PickReplyChat {
+                    from_chat_id,
+                    target,
+                },
+                Err(reason) => ComposerCmd::Failed(reason),
+            }
+        });
+    }
+
+    fn pick_reply_chat(
+        &self,
+        from_chat_id: i64,
+        target: ComposeTarget,
+        root: &impl IsA<gtk::Widget>,
+        sender: &ComponentSender<Self>,
+    ) {
+        let (here, sender) = (self.chat_id, sender.clone());
+        let title = gettext("Reply In");
+        forward::present(root, &self.store.borrow(), &title, move |chat_id| {
+            if Some(chat_id) == here {
+                return;
+            }
+            // Moves there: nothing stays behind in this chat's draft.
+            sender.input(ComposerMsg::Cancel);
+            let target = Box::new(ComposeTarget {
+                from_chat_id: (chat_id != from_chat_id).then_some(from_chat_id),
+                ..target.clone()
+            });
+            let _ = sender.output(ComposerOutput::ReplyIn { chat_id, target });
+        });
     }
 
     fn forward_elsewhere(&self, root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Self>) {
@@ -2561,6 +2637,72 @@ impl Composer {
     }
 }
 
+/// What a click on the bar above the text offers.
+fn target_options(state: &ComposerState) -> String {
+    match state {
+        ComposerState::Forward(_) => gettext("Forwarding Options"),
+        ComposerState::Reply(_) => gettext("Reply Options"),
+        ComposerState::Idle | ComposerState::Edit(_) => String::new(),
+    }
+}
+
+fn reply_options() -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append(Some(&gettext("Show Message")), Some("reply.show"));
+    menu.append(
+        Some(&gettext("Reply in Another Chat")),
+        Some("reply.elsewhere"),
+    );
+    menu
+}
+
+fn forward_options(forward: &Forward) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let sender = if forward.hides_sender {
+        gettext("Show Sender Name")
+    } else {
+        gettext("Hide Sender Name")
+    };
+    menu.append(Some(&sender), Some("forward.sender"));
+    if forward.has_caption {
+        let caption = if forward.hides_caption {
+            gettext("Show Caption")
+        } else {
+            gettext("Hide Caption")
+        };
+        menu.append(Some(&caption), Some("forward.caption"));
+    }
+    menu.append(
+        Some(&gettext("Change Recipient")),
+        Some("forward.recipient"),
+    );
+    menu
+}
+
+/// A click with either button opens a menu where the pointer is, a key opens it at the start.
+fn connect_options(button: &gtk::Button, open: impl Fn(f64, f64) + Clone + 'static) {
+    let place = Rc::new(Cell::new((0.0, 0.0)));
+    let press = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    let pressed = place.clone();
+    press.connect_pressed(move |_, _, x, y| pressed.set((x, y)));
+    button.add_controller(press);
+
+    let menu = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .build();
+    let open_here = open.clone();
+    menu.connect_pressed(move |_, _, x, y| open_here(x, y));
+    button.add_controller(menu);
+
+    button.connect_clicked(move |_| {
+        let (x, y) = place.take();
+        open(x, y);
+    });
+}
+
 fn compose_target(target: ReplyTarget) -> ComposeTarget {
     let text = match &target.quote {
         Some(quote) => Some(&quote.text),
@@ -2724,11 +2866,20 @@ fn add_menu_actions(root: &impl IsA<gtk::Widget>, sender: &ComponentSender<Compo
         ("caption", || ComposerMsg::ToggleForwardCaption),
         ("recipient", || ComposerMsg::ForwardElsewhere),
     ];
+    const REPLY: &[MenuAction] = &[
+        ("show", || ComposerMsg::ShowReplied),
+        ("elsewhere", || ComposerMsg::ReplyElsewhere),
+    ];
     const LINK: &[MenuAction] = &[
         ("place", || ComposerMsg::ToggleLinkPlace),
         ("size", || ComposerMsg::ToggleLinkSize),
     ];
-    for (group_name, actions) in [("attach", ATTACH), ("forward", FORWARD), ("link", LINK)] {
+    for (group_name, actions) in [
+        ("attach", ATTACH),
+        ("forward", FORWARD),
+        ("reply", REPLY),
+        ("link", LINK),
+    ] {
         let group = gio::SimpleActionGroup::new();
         for &(name, msg) in actions {
             let action = gio::SimpleAction::new(name, None);

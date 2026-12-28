@@ -134,21 +134,22 @@
   padding: 4px 6px;
 }
 
-/* A message's text is smaller than a page's, and so is all that goes with it. */
-.rich-message .page-text { font-size: var(--message-size); line-height: 1.4; }
-.rich-message .page-caption { font-size: calc(var(--message-size) - 2px); line-height: 1.38; color: inherit; opacity: 0.7; }
-.rich-message .page-credit { font-size: calc(var(--message-size) - 3px); line-height: 1.33; color: inherit; opacity: 0.7; }
-.rich-message .page-code { padding: 8px 10px; border-radius: 8px; line-height: 1.36; }
+/* A message's text is smaller than a page's, and so is all that goes with it. Line heights
+   are shares of the font's own line, see `.message-text`. */
+.rich-message .page-text { font-size: var(--message-size); line-height: 1.07; }
+.rich-message .page-caption { font-size: calc(var(--message-size) - 2px); line-height: 1.16; color: inherit; opacity: 0.7; }
+.rich-message .page-credit { font-size: calc(var(--message-size) - 3px); line-height: 1.11; color: inherit; opacity: 0.7; }
+.rich-message .page-code { padding: 8px 10px; border-radius: 8px; line-height: 1.14; }
 .rich-message .page-quote { padding: 0 0 0 10px; }
-.rich-message .page-pull-quote { font-size: calc(var(--message-size) + 1px); line-height: 1.44; }
-.rich-message .page-cell { padding: 6px 8px; font-size: calc(var(--message-size) - 1px); line-height: 1.43; }
-.rich-message .page-subheader { font-size: var(--message-size); line-height: 1.4; }
-.rich-message .page-h1 { font-size: calc(var(--message-size) + 7px); line-height: 1.27; }
-.rich-message .page-h2 { font-size: calc(var(--message-size) + 5px); line-height: 1.3; }
-.rich-message .page-h3 { font-size: calc(var(--message-size) + 3px); line-height: 1.33; }
-.rich-message .page-h4 { font-size: calc(var(--message-size) + 1px); line-height: 1.38; }
-.rich-message .page-h5 { font-size: var(--message-size); line-height: 1.4; }
-.rich-message .page-h6 { font-size: calc(var(--message-size) - 1px); line-height: 1.43; }
+.rich-message .page-pull-quote { font-size: calc(var(--message-size) + 1px); line-height: 1.21; }
+.rich-message .page-cell { padding: 6px 8px; font-size: calc(var(--message-size) - 1px); line-height: 1.20; }
+.rich-message .page-subheader { font-size: var(--message-size); line-height: 1.17; }
+.rich-message .page-h1 { font-size: calc(var(--message-size) + 7px); line-height: 1.06; }
+.rich-message .page-h2 { font-size: calc(var(--message-size) + 5px); line-height: 1.09; }
+.rich-message .page-h3 { font-size: calc(var(--message-size) + 3px); line-height: 1.11; }
+.rich-message .page-h4 { font-size: calc(var(--message-size) + 1px); line-height: 1.16; }
+.rich-message .page-h5 { font-size: var(--message-size); line-height: 1.17; }
+.rich-message .page-h6 { font-size: calc(var(--message-size) - 1px); line-height: 1.20; }
 
 /* Formulas are built from boxes, see components/page/formula.rs. */
 .formula {

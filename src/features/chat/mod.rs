@@ -16,6 +16,7 @@ use tdlib_rs::types::{
 };
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
+use crate::components::composer::state::ComposeTarget;
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::glide::Step;
 use crate::components::media_drag::{self, DropCard};
@@ -181,6 +182,14 @@ pub enum ChatPageMsg {
         message_id: i64,
     },
     Scroll(Step),
+    ReplyIn {
+        chat_id: i64,
+        target: Box<ComposeTarget>,
+    },
+    ShowMessage {
+        chat_id: Option<i64>,
+        message_id: i64,
+    },
     ForwardIn {
         chat_id: i64,
         forward: Box<Forward>,
@@ -417,6 +426,16 @@ impl Component for ChatPage {
                     ComposerOutput::ForwardIn { chat_id, forward } => {
                         ChatPageMsg::ForwardIn { chat_id, forward }
                     }
+                    ComposerOutput::ReplyIn { chat_id, target } => {
+                        ChatPageMsg::ReplyIn { chat_id, target }
+                    }
+                    ComposerOutput::ShowMessage {
+                        chat_id,
+                        message_id,
+                    } => ChatPageMsg::ShowMessage {
+                        chat_id,
+                        message_id,
+                    },
                     ComposerOutput::DraftSaved => ChatPageMsg::DraftSaved,
                 });
 
@@ -730,6 +749,20 @@ impl Component for ChatPage {
                 };
                 self.compose_in(chat_id, start, &sender);
             }
+            ChatPageMsg::ReplyIn { chat_id, target } => {
+                self.compose_in(chat_id, ComposerMsg::TakeReply(target), &sender);
+            }
+            ChatPageMsg::ShowMessage {
+                chat_id: Some(chat_id),
+                message_id,
+            } => {
+                self.pending_jump = Some((chat_id, message_id.into()));
+                self.visit(Place::Chat(chat_id), &sender);
+            }
+            ChatPageMsg::ShowMessage {
+                chat_id: None,
+                message_id,
+            } => self.history.emit(HistoryMsg::JumpTo(message_id.into())),
             ChatPageMsg::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
             }

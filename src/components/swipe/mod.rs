@@ -2,6 +2,7 @@
 
 mod back;
 mod slide;
+mod sliding;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,6 +15,7 @@ use crate::components::touchpad;
 
 pub use back::{install as install_back, show_mark};
 pub use slide::Slide;
+pub use sliding::Sliding;
 
 /// What GTK multiplies the way of the fingers by when it scrolls.
 const TOUCHPAD_FACTOR: f64 = 2.5;
@@ -73,7 +75,9 @@ impl Track {
                     (Self::Undecided { x, y }, Step::Wait)
                 } else if x.abs() > y.abs() * SLANT {
                     let way = if x < 0.0 { Way::Left } else { Way::Right };
-                    (Self::Swiping(x), Step::Decide(way, x))
+                    // From here on, or the content would jump.
+                    let offset = x.signum() * (x.abs() - UNDECIDED).max(0.0);
+                    (Self::Swiping(offset), Step::Decide(way, offset))
                 } else {
                     (Self::Ignored, Step::Ignore)
                 }
@@ -208,11 +212,7 @@ mod tests {
     fn decides_once_it_is_clear() {
         assert_eq!(
             steps(&[(-6.0, 1.0), (-10.0, 0.0), (-4.0, 30.0)]),
-            [
-                Step::Wait,
-                Step::Decide(Way::Left, -16.0),
-                Step::Move(-20.0)
-            ]
+            [Step::Wait, Step::Decide(Way::Left, -4.0), Step::Move(-8.0)]
         );
     }
 

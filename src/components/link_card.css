@@ -21,7 +21,7 @@
 
 .link-card-text {
   font-size: calc(var(--message-size) - 1px);
-  line-height: 1.35;
+  line-height: 1.07;
 }
 
 .bubble .link-card .media {

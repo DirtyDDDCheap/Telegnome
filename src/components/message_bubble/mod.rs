@@ -37,6 +37,7 @@ use crate::components::links;
 use crate::components::name_colors;
 use crate::components::new_row::{self, part};
 use crate::components::spoiler::{self, Hidden};
+use crate::components::swipe::Sliding;
 use crate::components::text_blocks;
 use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
@@ -299,6 +300,11 @@ impl MessageRow {
     /// Has a text or may have a caption. Telegram has the last word.
     pub fn can_edit(&self) -> bool {
         self.is_outgoing && self.forwarded_from.is_none() && self.formatted.is_some()
+    }
+
+    /// Here, or in another chat where the user can write.
+    pub fn can_reply_somewhere(&self) -> bool {
+        self.can_reply || self.can_forward
     }
 
     pub fn set_content(&mut self, content: &MessageContent) {
@@ -993,7 +999,7 @@ impl RelmListItem for MessageRow {
 
         relm4::view! {
             // The column width limit is an adw::ClampScrollable around the whole list.
-            root = part().build() -> gtk::Box {
+            root = Sliding::row() -> gtk::Box {
                     set_orientation: gtk::Orientation::Vertical,
 
                     #[name = "day"]
@@ -1317,7 +1323,7 @@ impl RelmListItem for MessageRow {
         let _step = frame_log::step("row");
         new_row::enter_quietly(root);
         root.set_widget_name(&format!("{} {}", self.id, self.day));
-        if self.can_reply {
+        if self.can_reply_somewhere() {
             root.add_css_class(CAN_REPLY_CLASS);
         } else {
             root.remove_css_class(CAN_REPLY_CLASS);

@@ -88,6 +88,14 @@ button.send-button .countdown {
   border-left: 3px solid var(--accent-bg);
 }
 
+/* All of the bar between its icon and the cross. */
+.composer-target-options {
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 8px;
+  font-weight: normal;
+}
+
 .recording-dot {
   min-width: 8px;
   min-height: 8px;
