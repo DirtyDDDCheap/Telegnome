@@ -75,6 +75,8 @@ pub struct ChatTile {
     title_row: gtk::Box,
     pub subtitle: gtk::Label,
     subtitle_emoji: EmojiLabel,
+    /// The subtitle, and what is above it.
+    subtitle_lines: gtk::Box,
     subtitle_column: gtk::Box,
     subtitle_row: gtk::Box,
     has_online_dot: bool,
@@ -113,10 +115,12 @@ impl ChatTile {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
-        let subtitle_column = part().orientation(gtk::Orientation::Vertical).build();
+        let subtitle_lines = part().orientation(gtk::Orientation::Vertical).build();
         let subtitle_emoji = EmojiLabel::new(&subtitle, PREVIEW_SIDE);
         set_resting(&subtitle_emoji.root, true);
-        subtitle_column.append(&subtitle_emoji.root);
+        subtitle_lines.append(&subtitle_emoji.root);
+        let subtitle_column = part().orientation(gtk::Orientation::Vertical).build();
+        subtitle_column.append(&subtitle_lines);
         let subtitle_row = part().spacing(4).build();
         subtitle_row.append(&subtitle_column);
 
@@ -146,6 +150,7 @@ impl ChatTile {
             title_row,
             subtitle,
             subtitle_emoji,
+            subtitle_lines,
             subtitle_column,
             subtitle_row,
             has_online_dot: layout.has_online_dot,
@@ -174,7 +179,22 @@ impl ChatTile {
     }
 
     pub fn add_above_subtitle(&self, widget: &impl IsA<gtk::Widget>) {
-        self.subtitle_column.prepend(widget);
+        self.subtitle_lines.prepend(widget);
+    }
+
+    pub fn add_below_subtitle(&self, widget: &impl IsA<gtk::Widget>) {
+        self.subtitle_column.append(widget);
+    }
+
+    /// What is above the subtitle moves in front of it, for the room of a line below.
+    pub fn set_one_line(&self, is_one_line: bool) {
+        let (orientation, spacing) = if is_one_line {
+            (gtk::Orientation::Horizontal, 4)
+        } else {
+            (gtk::Orientation::Vertical, 0)
+        };
+        self.subtitle_lines.set_orientation(orientation);
+        self.subtitle_lines.set_spacing(spacing);
     }
 
     /// Room for two lines under the title, taken up even by shorter subtitles so that all

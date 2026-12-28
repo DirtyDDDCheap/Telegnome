@@ -87,7 +87,7 @@ use crate::modules::permissions;
 use crate::modules::preferences;
 use crate::modules::store::{self, SharedStore, Store};
 use attach::Attachments;
-use drafts::{DraftChange, DraftState, draft_change, parse_markdown};
+use drafts::{Draft, DraftChange, draft_change, parse_markdown};
 use edit::Edit;
 pub use edit::{EditTarget, MediaTarget};
 use hold::Hold;
@@ -149,7 +149,8 @@ pub struct Composer {
     target_emoji: EmojiLabel,
     /// Mirrors `state != Idle` for the key handler, which must answer synchronously.
     is_composing: Rc<Cell<bool>>,
-    draft: DraftState,
+    /// The one that the chat had when it was opened.
+    draft: Option<Draft>,
     link: link::Draft,
     link_thumbnail: Thumbnail,
     typing: Typing,
@@ -1094,7 +1095,7 @@ impl Component for Composer {
             target_emoji: EmojiLabel::new(&target_label, PREVIEW_SIDE),
             target_label,
             is_composing: Rc::new(Cell::new(false)),
-            draft: DraftState::None,
+            draft: None,
             link: link::Draft::default(),
             link_thumbnail: Thumbnail::new(),
             typing: Typing::default(),
@@ -1919,18 +1920,19 @@ impl Composer {
 
     fn close(&mut self) {
         self.discard_recording();
-        self.effects.take();
         let Some(chat_id) = self.chat_id.take() else {
+            self.effects.take();
             return;
         };
 
         self.forget_senders();
         self.typing.cancel(chat_id);
         let change = self.draft_change(chat_id);
+        self.effects.take();
         let topic = self.topic();
         self.thread = None;
         self.is_schedule = false;
-        self.draft = DraftState::None;
+        self.draft = None;
         self.start_parameter = None;
         self.markup_id = 0;
         self.keyboard = None;
@@ -1960,10 +1962,13 @@ impl Composer {
             .is_some_and(|draft| matches!(draft.content, DraftMessageContent::Text(_)));
 
         draft_change(
-            &self.draft,
+            self.draft.as_ref(),
             self.state.is_editing(),
-            self.text.get(),
-            self.state.reply_to(),
+            Draft {
+                text: self.text.get(),
+                reply_to: self.state.reply_to(),
+                effect_id: self.effects.picked_id(),
+            },
             has_stored_draft,
         )
     }
@@ -1985,15 +1990,17 @@ impl Composer {
 
     fn restore_draft(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         let restore = self.stored_draft(chat_id).and_then(drafts::restore_of);
-        let Some(drafts::Restore { text, reply_to }) = restore else {
+        let Some(stored) = restore else {
             return;
         };
 
-        self.text.set(&text);
-        self.draft = DraftState::Restored {
+        self.text.set(&stored.text);
+        self.effects.restore(stored.effect_id);
+        let reply_to = stored.reply_to.clone();
+        self.draft = Some(Draft {
             text: self.text.get(),
-            reply_to: reply_to.clone(),
-        };
+            ..stored
+        });
 
         if let Some(reply_to) = reply_to
             && let Some(target) = draft_target(&reply_to)

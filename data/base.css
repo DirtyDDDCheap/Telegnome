@@ -76,7 +76,9 @@ window {
   --preview-black: #000000;
 }
 
-window.dark {
+/* `dnd` is what is dragged, in a window of its own. */
+window.dark,
+dnd.dark {
   --window-bg: #222226;
   --view-bg: #1d1d20;
   --headerbar-bg: #2e2e32;

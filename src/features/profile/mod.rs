@@ -6,7 +6,7 @@ mod shared_media;
 
 use std::rc::Rc;
 
-use gettextrs::gettext;
+use gettextrs::{gettext, pgettext};
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 use relm4::{
@@ -578,9 +578,9 @@ impl Profile {
 
     fn mute_label(&self) -> String {
         if self.is_muted {
-            gettext("Unmute")
+            pgettext("Profile button", "Unmute")
         } else {
-            gettext("Mute")
+            pgettext("Profile button", "Mute")
         }
     }
 

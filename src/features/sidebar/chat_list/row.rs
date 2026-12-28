@@ -11,6 +11,7 @@ use tdlib_rs::types::Chat;
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
 use crate::components::custom_emoji;
+use crate::components::folder_tags::FolderTags;
 use crate::components::new_row::{self, part};
 use crate::components::receipt;
 use crate::components::thumbnail::Thumbnail;
@@ -24,6 +25,7 @@ use crate::features::sidebar::archive;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
 use crate::modules::communities;
+use crate::modules::folder_tags::FolderTag;
 use crate::modules::identity::Special;
 use crate::modules::message_body::{self, Receipt};
 use crate::modules::notice;
@@ -31,6 +33,8 @@ use crate::modules::store::{self, Store};
 
 const THUMBNAIL_SIZE: i32 = 36;
 const TOPIC_ICON_SIZE: i32 = 36;
+/// Of a name that shares its line with the preview.
+const AUTHOR_CHARS: i32 = 14;
 /// As pale as a dim label.
 const QUIET_ALPHA: u16 = 36_000;
 
@@ -63,6 +67,8 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) has_reaction: bool,
     /// Set when the row is a topic of a group instead of a chat.
     pub(in crate::features::sidebar) topic: Option<TopicPart>,
+    /// The other folders the chat is in.
+    pub(in crate::features::sidebar) tags: Vec<FolderTag>,
     /// The row stands for all chats of a community.
     is_community: bool,
     /// The bytes of the preview that are paler than the rest, in the archive's row.
@@ -145,6 +151,7 @@ impl ChatRow {
             is_marked_unread: chat.is_marked_as_unread,
             removal: chat_removal::menu_entries(store, chat),
             topic: None,
+            tags: Vec::new(),
             is_community: false,
             quiet: None,
             menu: None,
@@ -233,6 +240,7 @@ impl ChatRow {
             has_mention: false,
             has_reaction: false,
             topic: None,
+            tags: Vec::new(),
             is_community: false,
             quiet: Some(quiet),
             menu: Some(archive::menu()),
@@ -262,6 +270,7 @@ impl ChatRow {
             has_mention,
             has_reaction,
             topic,
+            tags,
             is_community,
             quiet,
             menu,
@@ -280,6 +289,7 @@ impl ChatRow {
             && *picture == other.picture
             && *removal == other.removal
             && *topic == other.topic
+            && *tags == other.tags
             && *quiet == other.quiet
             && *menu == other.menu
     }
@@ -341,6 +351,8 @@ pub struct ChatRowWidgets {
     tile: ChatTile,
     /// Made for the first topic: the rows of chats have none.
     topic: Option<TopicIcon>,
+    /// Made for the first chat with tags: most users have none.
+    tags: Option<FolderTags>,
     lock: gtk::Image,
     mute: gtk::Image,
     receipt: gtk::Image,
@@ -438,6 +450,7 @@ impl RelmListItem for ChatRow {
             ChatRowWidgets {
                 tile,
                 topic: None,
+                tags: None,
                 lock,
                 mute,
                 receipt,
@@ -486,12 +499,19 @@ impl RelmListItem for ChatRow {
         receipt::show(&widgets.receipt, self.receipt);
         widgets.date.set_label(&self.date);
         let author = self.preview_author.as_deref().filter(|_| !self.is_typing);
-        widgets.preview_author.set_label(author.unwrap_or_default());
+        let has_tags = !self.tags.is_empty();
+        widgets.preview_author.set_label(&match author {
+            Some(author) if has_tags => format!("{author}:"),
+            author => author.unwrap_or_default().to_owned(),
+        });
+        let author_chars = if has_tags { AUTHOR_CHARS } else { -1 };
+        widgets.preview_author.set_max_width_chars(author_chars);
+        self.bind_tags(widgets);
         widgets.preview_author.set_visible(author.is_some());
         widgets
             .tile
             .subtitle
-            .set_lines(if author.is_some() { 1 } else { 2 });
+            .set_lines(if author.is_some() || has_tags { 1 } else { 2 });
         widgets.preview_author.set_css_classes(if self.is_draft {
             &["draft"]
         } else {
@@ -539,6 +559,23 @@ impl RelmListItem for ChatRow {
 }
 
 impl ChatRow {
+    fn bind_tags(&self, widgets: &mut ChatRowWidgets) {
+        let has_tags = !self.tags.is_empty();
+        widgets.tile.set_one_line(has_tags);
+        if has_tags {
+            let line = widgets.tags.get_or_insert_with(|| {
+                let line = FolderTags::default();
+                line.set_margin_top(4);
+                widgets.tile.add_below_subtitle(&line);
+                line
+            });
+            line.set(&self.tags);
+        }
+        if let Some(line) = &widgets.tags {
+            line.set_visible(has_tags);
+        }
+    }
+
     fn bind_topic(&self, widgets: &mut ChatRowWidgets) {
         let Some(topic) = &self.topic else { return };
         widgets

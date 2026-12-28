@@ -17,7 +17,7 @@ use crate::features::forward;
 use crate::features::members::{self, Frame};
 use crate::libs::tdlib::{call, client_id};
 
-const AVATAR: i32 = 40;
+pub const AVATAR: i32 = 40;
 
 pub(super) enum Change {
     Edit(ChatInviteLink),

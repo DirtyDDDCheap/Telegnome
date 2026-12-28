@@ -14,7 +14,7 @@ use tdlib_rs::types::{
 
 use super::load::{id_of, sender_of, tile};
 use super::rights::{self, AdminRight};
-use super::{Group, own_place};
+use super::{Group, own_place, transfer};
 use crate::components::chat_tile::{ChatTile, TileLayout};
 use crate::components::widgets::{ask_before_discarding, confirm};
 use crate::libs::tdlib::{TdError, call, client_id};
@@ -121,7 +121,14 @@ pub fn present(
 
     let on_saved: Rc<dyn Fn()> = Rc::new(on_saved);
     if is_admin {
-        page.add(&editor.dismiss_group(&person.title, on_saved.clone()));
+        let actions = editor.dismiss_group(&person.title, on_saved.clone());
+        if transfer::is_offered(&store.borrow(), &own, member_id) {
+            let chat = store.borrow().chats.get(&group.chat_id).cloned();
+            let title = chat.map(|chat| chat.title).unwrap_or_default();
+            let row = editor.transfer_row((title, person.title.clone()), on_saved.clone());
+            actions.add(&row);
+        }
+        page.add(&actions);
     }
     let weak = Rc::downgrade(&editor);
     editor.save.connect_clicked(move |_| {
@@ -208,6 +215,49 @@ impl Editor {
         group
     }
 
+    fn transfer_row(
+        self: &Rc<Self>,
+        (title, name): (String, String),
+        on_saved: Rc<dyn Fn()>,
+    ) -> adw::ButtonRow {
+        let row = adw::ButtonRow::builder()
+            .title(transfer::label(self.group))
+            .build();
+        let editor = Rc::downgrade(self);
+        row.connect_activated(move |row| {
+            let Some(shown) = editor.upgrade() else {
+                return;
+            };
+            let (failed, done, on_saved) = (editor.clone(), editor.clone(), on_saved.clone());
+            transfer::ask(
+                row,
+                shown.group,
+                shown.member_id,
+                (&title, &name),
+                move |error| {
+                    if let Some(editor) = failed.upgrade() {
+                        editor.toast(error);
+                    }
+                },
+                move || {
+                    if let Some(editor) = done.upgrade() {
+                        editor.dialog.force_close();
+                    }
+                    on_saved();
+                },
+            );
+        });
+        row
+    }
+
+    fn toast(&self, error: &TdError) {
+        let toast = adw::Toast::builder()
+            .title(error.to_string())
+            .use_markup(false)
+            .build();
+        self.toasts.add_toast(toast);
+    }
+
     fn set(self: &Rc<Self>, status: ChatMemberStatus, on_saved: Rc<dyn Fn()>) {
         if self.is_saving.replace(true) {
             return;
@@ -223,13 +273,7 @@ impl Editor {
                     editor.dialog.force_close();
                     on_saved();
                 }
-                Err(error) => {
-                    let toast = adw::Toast::builder()
-                        .title(error.to_string())
-                        .use_markup(false)
-                        .build();
-                    editor.toasts.add_toast(toast);
-                }
+                Err(error) => editor.toast(&error),
             }
         });
     }

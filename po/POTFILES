@@ -83,6 +83,7 @@ src/features/communities/rows.rs
 src/features/contacts/mod.rs
 src/features/contacts/picker.rs
 src/features/folder_editor/chat_picker.rs
+src/features/folder_editor/color.rs
 src/features/folder_editor/draft.rs
 src/features/folder_editor/links.rs
 src/features/folder_editor/membership.rs
@@ -125,6 +126,7 @@ src/features/members/permissions.rs
 src/features/members/person_menu.rs
 src/features/members/restrict.rs
 src/features/members/rights.rs
+src/features/members/transfer.rs
 src/features/message_effect/chooser.rs
 src/features/mute/mod.rs
 src/features/new_channel/mod.rs
@@ -169,6 +171,7 @@ src/features/settings/appearance/themes.rs
 src/features/settings/data/auto_download.rs
 src/features/settings/data/mod.rs
 src/features/settings/data/storage.rs
+src/features/settings/data/traffic.rs
 src/features/settings/devices.rs
 src/features/settings/folders.rs
 src/features/settings/general/mod.rs
@@ -207,6 +210,7 @@ src/features/sidebar/saved_chats.rs
 src/features/sidebar/topics/editor.rs
 src/features/sidebar/topics/menu.rs
 src/features/sidebar/topics/mod.rs
+src/features/statistics/boosts.rs
 src/features/statistics/chart.rs
 src/features/statistics/group.rs
 src/features/statistics/mod.rs

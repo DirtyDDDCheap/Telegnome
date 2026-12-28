@@ -2,6 +2,7 @@
 
 mod auto_download;
 mod storage;
+mod traffic;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -17,6 +18,7 @@ use crate::modules::preferences::{self, Preferences};
 pub struct Data {
     page: adw::PreferencesPage,
     storage: adw::ActionRow,
+    traffic: adw::ActionRow,
     proxy: adw::ActionRow,
     toast: Sender<SettingsMsg>,
 }
@@ -26,21 +28,29 @@ impl Data {
         let data = Self {
             page: adw::PreferencesPage::new(),
             storage: opening_row(&gettext("Storage Usage")),
+            traffic: opening_row(&gettext("Data Usage")),
             proxy: opening_row(&gettext("Proxy")),
             toast,
         };
         let usage = adw::PreferencesGroup::new();
         usage.add(&data.storage);
+        usage.add(&data.traffic);
         usage.add(&data.proxy);
         data.page.add(&usage);
         data.page.add(&download_group(navigation));
         data.page.add(&super::general::autoplay_group());
 
-        let (navigation, opened) = (navigation.clone(), data.clone());
+        let (pages, opened) = (navigation.clone(), data.clone());
         data.storage.connect_activated(move |row| {
             let changed = opened.clone();
             let content = storage::page(opened.toast.clone(), move || changed.load());
-            navigation.push(&section_page(&row.title(), &content));
+            pages.push(&section_page(&row.title(), &content));
+        });
+        let (pages, opened) = (navigation.clone(), data.clone());
+        data.traffic.connect_activated(move |row| {
+            let changed = opened.clone();
+            let content = traffic::page(opened.toast.clone(), move || changed.load());
+            pages.push(&section_page(&row.title(), &content));
         });
         let opened = data.clone();
         data.proxy.connect_activated(move |row| {
@@ -59,6 +69,10 @@ impl Data {
         relm4::spawn_local(async move {
             match storage::total().await {
                 Ok(size) => data.storage.set_subtitle(&format_file_size(size)),
+                Err(error) => toast_error(&data.toast, &error),
+            }
+            match traffic::total().await {
+                Ok(size) => data.traffic.set_subtitle(&format_file_size(size)),
                 Err(error) => toast_error(&data.toast, &error),
             }
             match proxy::is_on().await {

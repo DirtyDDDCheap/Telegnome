@@ -1,5 +1,6 @@
 //! How a channel, a group or a post is doing, in numbers and graphs.
 
+mod boosts;
 mod chart;
 mod graph;
 mod group;
@@ -192,6 +193,7 @@ fn channel(place: &Place, it: &ChatStatisticsChannel) -> adw::PreferencesPage {
         ),
     ];
     page.add(&overview::group(tiles.into_iter().flatten()));
+    page.add(&boosts::entry(place));
     let sections = [
         Section::new(gettext("Growth"), Kind::Lines, &it.member_count_graph),
         Section::new(gettext("Followers"), Kind::Lines, &it.join_graph),

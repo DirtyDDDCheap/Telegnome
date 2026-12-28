@@ -27,6 +27,8 @@ struct Inner {
     ids: RefCell<Option<UpdateAvailableMessageEffects>>,
     is_premium: Cell<bool>,
     picked: RefCell<Option<SharedEffect>>,
+    /// Picked too, but not loaded yet.
+    awaited: Cell<i64>,
     on_change: Box<OnChange>,
 }
 
@@ -43,6 +45,7 @@ impl Offer {
             ids: RefCell::default(),
             is_premium: Cell::default(),
             picked: RefCell::default(),
+            awaited: Cell::default(),
             on_change: Box::new(on_change),
         }))
     }
@@ -71,8 +74,37 @@ impl Offer {
     }
 
     /// 0 while none is picked.
+    pub fn picked_id(&self) -> i64 {
+        let picked = self.0.picked.borrow();
+        picked
+            .as_ref()
+            .map_or(self.0.awaited.get(), |effect| effect.id)
+    }
+
+    /// The same, and none is picked any more.
     pub fn take(&self) -> i64 {
-        self.0.picked.take().map_or(0, |effect| effect.id)
+        let id = self.picked_id();
+        self.0.picked.take();
+        self.0.awaited.set(0);
+        id
+    }
+
+    /// The effect of a draft.
+    pub fn restore(&self, id: i64) {
+        self.0.awaited.set(id);
+        if id == 0 {
+            return;
+        }
+        let inner = self.0.clone();
+        relm4::spawn_local(async move {
+            let effect = find(id).await;
+            if inner.awaited.get() == id && effect.is_some() {
+                inner.awaited.set(0);
+                inner.picked.replace(effect);
+                // Nothing new was picked, so nothing plays.
+                (inner.on_change)(None);
+            }
+        });
     }
 
     /// Picking the same one again takes it away.
@@ -80,6 +112,7 @@ impl Offer {
         let is_same =
             matches!((&effect, self.picked()), (Some(new), Some(old)) if new.id == old.id);
         let picked = effect.filter(|_| !is_same);
+        self.0.awaited.set(0);
         self.0.picked.replace(picked.clone());
         (self.0.on_change)(picked.as_ref());
     }

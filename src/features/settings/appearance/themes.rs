@@ -6,7 +6,8 @@ use relm4::{Sender, gtk};
 use tdlib_rs::types::EmojiChatTheme;
 
 use super::look::change;
-use super::{SettingsMsg, card_row, choice_buttons};
+use super::{SettingsMsg, card_row};
+use crate::components::widgets::choice_buttons;
 use crate::features::wallpaper;
 use crate::modules::preferences;
 use crate::modules::store::SharedStore;

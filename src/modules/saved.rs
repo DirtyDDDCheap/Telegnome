@@ -1,5 +1,6 @@
 //! What is known of Saved Messages: the chats that the messages came from, and the tags on them.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use gettextrs::gettext;
@@ -29,6 +30,13 @@ impl Saved {
         self.chats
             .values()
             .filter(|chat| chat.order != 0 && chat.last_message.is_some())
+    }
+
+    /// From the top down.
+    pub fn pinned(&self) -> Vec<i64> {
+        let mut chats: Vec<_> = self.chats().filter(|chat| chat.is_pinned).collect();
+        chats.sort_by_key(|chat| Reverse(chat.order));
+        chats.iter().map(|chat| chat.id).collect()
     }
 
     pub fn set_tags(&mut self, tags: Vec<SavedMessagesTag>) {

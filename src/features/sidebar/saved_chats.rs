@@ -10,7 +10,7 @@ use tdlib_rs::types::{Chat, SavedMessagesTopic};
 
 use super::RowKey;
 use super::chat_list::row::ChatRow;
-use super::chat_list::{Highlight, open_row_click};
+use super::chat_list::{Highlight, open_row_click, reorder};
 use crate::components::chat_tile::{avatar_text, skeleton_rows};
 use crate::components::widgets::{
     IdAction, MenuEntry, MenuParts, PlainAction, confirm, fill_menu, icon_button, id_actions,
@@ -177,6 +177,15 @@ impl Component for SavedChats {
         rows.view.add_controller(open_row_click(move || {
             input.emit(SavedChatsMsg::ClickedOpen);
         }));
+        let (shown, input) = (store.clone(), sender.clone());
+        reorder::install(
+            &rows.view,
+            move || shown.borrow().saved.pinned(),
+            move |order| {
+                let request = functions::set_pinned_saved_messages_topics(order, client_id());
+                run(&input, call(request));
+            },
+        );
         let input = sender.input_sender().clone();
         let actions = id_actions(ACTIONS, move |msg| input.emit(msg));
         root.insert_action_group("saved", Some(&actions));

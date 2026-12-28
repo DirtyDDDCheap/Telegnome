@@ -14,6 +14,7 @@ use relm4::gtk::gdk;
 use relm4::{Sender, adw, gtk};
 
 use super::{SettingsMsg, section_page};
+use crate::components::widgets::choice_buttons;
 use crate::features::wallpaper;
 use crate::modules::preferences::{self, Accent, Preferences, Theme};
 use crate::modules::store::SharedStore;
@@ -203,30 +204,6 @@ fn card_row(
         .activatable(false)
         .selectable(false)
         .build()
-}
-
-/// Buttons of one choice: clicking one marks it `selected` and clears the others.
-fn choice_buttons(
-    buttons: &[gtk::Button],
-    selected: Option<usize>,
-    on_pick: impl Fn(usize) + Clone + 'static,
-) {
-    for (index, button) in buttons.iter().enumerate() {
-        if Some(index) == selected {
-            button.add_css_class("selected");
-        }
-        let (all, on_pick) = (buttons.to_vec(), on_pick.clone());
-        button.connect_clicked(move |_| {
-            for (other_index, other) in all.iter().enumerate() {
-                if other_index == index {
-                    other.add_css_class("selected");
-                } else {
-                    other.remove_css_class("selected");
-                }
-            }
-            on_pick(index);
-        });
-    }
 }
 
 fn theme_row(current: Theme) -> gtk::ListBoxRow {

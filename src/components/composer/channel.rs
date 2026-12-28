@@ -1,6 +1,6 @@
 //! The bar in place of the composer in a channel the user only reads.
 
-use gettextrs::gettext;
+use gettextrs::pgettext;
 use tdlib_rs::enums::{Chat, ChatType, SupergroupFullInfo};
 use tdlib_rs::functions;
 use tdlib_rs::types::Error;
@@ -9,9 +9,9 @@ use crate::libs::tdlib;
 
 pub fn mute_label(is_muted: bool) -> String {
     if is_muted {
-        gettext("Unmute")
+        pgettext("Channel button", "Unmute")
     } else {
-        gettext("Mute")
+        pgettext("Channel button", "Mute")
     }
 }
 

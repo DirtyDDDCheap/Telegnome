@@ -13,6 +13,7 @@ pub mod crop;
 pub mod custom_emoji;
 pub mod faces;
 pub mod filter_button;
+pub mod folder_tags;
 pub mod form_page;
 pub mod glide;
 pub mod link_card;

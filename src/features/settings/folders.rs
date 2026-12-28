@@ -11,6 +11,7 @@ use tdlib_rs::types::{ChatFolderInfo, RecommendedChatFolder};
 
 use super::{RowGroup, SettingsMsg, toast_error};
 use crate::components::movable::{self, To};
+use crate::components::name_colors;
 use crate::features::folder_editor;
 use crate::libs::tdlib::{self, call, option_bool};
 use crate::modules::store::SharedStore;
@@ -21,6 +22,8 @@ pub struct Folders {
     page: adw::PreferencesPage,
     rows: RowGroup,
     recommended: RowGroup,
+    tags_group: adw::PreferencesGroup,
+    tags: adw::SwitchRow,
     store: SharedStore,
     toast: Sender<SettingsMsg>,
     shown: Rc<RefCell<Shown>>,
@@ -34,6 +37,7 @@ pub struct Folders {
 struct Shown {
     folders: Vec<ChatFolderInfo>,
     main_position: i32,
+    are_tags_shown: bool,
 }
 
 /// A folder by its id; `None` is "All Chats".
@@ -45,6 +49,11 @@ impl Folders {
             page: adw::PreferencesPage::new(),
             rows: RowGroup::new(""),
             recommended: RowGroup::new(&gettext("Recommended")),
+            tags_group: adw::PreferencesGroup::new(),
+            tags: adw::SwitchRow::builder()
+                .title(gettext("Show Folder Tags"))
+                .sensitive(false)
+                .build(),
             store,
             toast,
             shown: Rc::default(),
@@ -57,6 +66,14 @@ impl Folders {
         this.recommended.widget().set_visible(false);
         this.page.add(this.rows.widget());
         this.page.add(this.recommended.widget());
+        this.tags_group.add(&this.tags);
+        this.tags_group.set_description(Some(&gettext(
+            "Display folder names for each chat in the chat list. Telegram Premium only.",
+        )));
+        this.page.add(&this.tags_group);
+        let page = this.clone();
+        this.tags
+            .connect_active_notify(move |row| page.set_tags(row.is_active()));
         this
     }
 
@@ -72,6 +89,7 @@ impl Folders {
             if this.is_premium.replace(is_premium) != is_premium {
                 this.show();
             }
+            this.tags.set_sensitive(is_premium);
         });
         self.load_recommended();
     }
@@ -83,6 +101,7 @@ impl Folders {
             let shown = self.shown.borrow();
             shown.folders == store.chat_folders
                 && shown.main_position == store.main_chat_list_position
+                && shown.are_tags_shown == store.are_folder_tags_shown
         };
         if !is_same {
             self.show();
@@ -96,6 +115,7 @@ impl Folders {
             Shown {
                 folders: store.chat_folders.clone(),
                 main_position: store.main_chat_list_position,
+                are_tags_shown: store.are_folder_tags_shown,
             }
         };
         let entries = entries(&shown);
@@ -103,7 +123,7 @@ impl Folders {
         let mut focused = None;
         for &entry in &entries {
             let folder = shown.folders.iter().find(|folder| Some(folder.id) == entry);
-            let row = self.folder_row(folder);
+            let row = self.folder_row(folder, shown.are_tags_shown);
             if self.focused.get() == Some(entry) {
                 focused = Some(row.clone());
             }
@@ -119,14 +139,17 @@ impl Folders {
         rows.push(create.upcast());
 
         self.rows.replace(rows);
+        self.tags_group.set_visible(!shown.folders.is_empty());
+        let are_tags_shown = shown.are_tags_shown;
         self.shown.replace(shown);
+        self.tags.set_active(are_tags_shown);
         if let Some(row) = focused {
             row.grab_focus();
             self.focused.set(None);
         }
     }
 
-    fn folder_row(&self, folder: Option<&ChatFolderInfo>) -> adw::ActionRow {
+    fn folder_row(&self, folder: Option<&ChatFolderInfo>, are_tags_shown: bool) -> adw::ActionRow {
         let entry = folder.map(|folder| folder.id);
         let title = match folder {
             Some(folder) => folder.name.text.text.clone(),
@@ -156,6 +179,14 @@ impl Folders {
             });
         });
 
+        let color = folder.map(|folder| folder.color_id);
+        if let Some(color) = color.filter(|color| are_tags_shown && *color >= 0) {
+            let dot = gtk::Box::builder().valign(gtk::Align::Center).build();
+            let [named, color] = name_colors::classes(color);
+            dot.set_css_classes(&["folder-dot", &named, &color]);
+            row.add_suffix(&dot);
+        }
+
         let label = gettext("Delete Folder");
         let delete = gtk::Button::builder()
             .icon_name("ggram-delete-symbolic")
@@ -176,6 +207,22 @@ impl Folders {
         row.add_suffix(&delete);
         row.add_suffix(&gtk::Image::from_icon_name("ggram-forward-arrow-symbolic"));
         row
+    }
+
+    /// Also runs when the switch follows the store.
+    fn set_tags(&self, are_shown: bool) {
+        if self.shown.borrow().are_tags_shown == are_shown {
+            return;
+        }
+        let this = self.clone();
+        relm4::spawn_local(async move {
+            let request = functions::toggle_chat_folder_tags(are_shown, tdlib::client_id());
+            if let Err(error) = call(request).await {
+                toast_error(&this.toast, &error);
+                let saved = this.shown.borrow().are_tags_shown;
+                this.tags.set_active(saved);
+            }
+        });
     }
 
     fn make_movable(&self, row: &adw::ActionRow, entry: Entry) {

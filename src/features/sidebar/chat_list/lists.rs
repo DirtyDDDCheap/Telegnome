@@ -5,13 +5,15 @@ use relm4::adw::prelude::*;
 use relm4::typed_view::list::TypedListView;
 use relm4::{ComponentSender, adw, gtk};
 use tdlib_rs::enums::ChatList as TdChatList;
+use tdlib_rs::functions;
 
 use super::keys::Highlight;
 use super::row::ChatRow;
 use super::{ChatList, ChatListMsg, ChatListOutput, SWITCH_MS, drop, open_row_click, reorder};
 use crate::features::sidebar::archive;
+use crate::libs::tdlib::{call, client_id};
 use crate::modules::communities;
-use crate::modules::store::SharedStore;
+use crate::modules::store::{self, SharedStore};
 
 /// One of TDLib's lists with its rows. It keeps its place while another one is shown, and
 /// catches up with what changed when it is shown again.
@@ -56,10 +58,21 @@ impl ListPage {
             move |chat_id| open.emit(ChatListMsg::Show(chat_id)),
             move |chat_id, paths| dropped.emit(ChatListOutput::Drop { chat_id, paths }),
         );
-        let failed = sender.input_sender().clone();
-        reorder::install(&rows.view, store, list.clone(), move |error| {
-            failed.emit(ChatListMsg::Failed(error));
-        });
+        let (failed, pinned_in) = (sender.input_sender().clone(), list.clone());
+        let order_in = list.clone();
+        reorder::install(
+            &rows.view,
+            move || store::pinned_chats(&store.borrow(), &order_in),
+            move |order| {
+                let request = functions::set_pinned_chats(pinned_in.clone(), order, client_id());
+                let failed = failed.clone();
+                relm4::spawn_local(async move {
+                    if let Err(error) = call(request).await {
+                        failed.emit(ChatListMsg::Failed(error.to_string()));
+                    }
+                });
+            },
+        );
 
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)

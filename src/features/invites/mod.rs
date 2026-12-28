@@ -8,7 +8,7 @@ mod qr_dialog;
 pub mod requests;
 mod row;
 
-pub use row::person_row;
+pub use row::{AVATAR, person_row};
 
 use gettextrs::{gettext, ngettext};
 use relm4::gtk::glib;

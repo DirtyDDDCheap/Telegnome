@@ -1,6 +1,7 @@
 //! A dialog that creates or edits a chat folder.
 
 pub mod chat_picker;
+mod color;
 mod draft;
 mod links;
 pub mod membership;
@@ -183,6 +184,15 @@ fn present(
     page.add(&editor.included.chats);
     page.add(&editor.excluded.kinds);
     page.add(&editor.excluded.chats);
+
+    let this = Rc::downgrade(&editor);
+    let color = editor.saved.color_id;
+    page.add(&color::group(color, move |color| {
+        if let Some(this) = this.upgrade() {
+            this.draft.borrow_mut().color_id = color;
+            this.changed();
+        }
+    }));
 
     let links = folder_id.map(|folder_id| Links::new(&editor, folder_id));
     if let (Some(folder_id), Some(links)) = (folder_id, &links) {

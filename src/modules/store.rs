@@ -1,5 +1,6 @@
 use gettextrs::gettext;
 use std::cell::RefCell;
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
@@ -46,6 +47,8 @@ pub struct Store {
     pub users: HashMap<i64, User>,
     /// Chat folders in TDLib's order, and the position of the main list among them.
     pub chat_folders: Vec<ChatFolderInfo>,
+    /// The rows of chats name their folders.
+    pub are_folder_tags_shown: bool,
     pub main_chat_list_position: i32,
     /// What each kind of chat does by default, from `updateScopeNotificationSettings`.
     default_notifications: Vec<(NotificationSettingsScope, ScopeNotificationSettings)>,
@@ -331,6 +334,7 @@ impl Store {
             }
             Update::ChatFolders(u) => {
                 self.chat_folders = u.chat_folders;
+                self.are_folder_tags_shown = u.are_tags_enabled;
                 self.main_chat_list_position = u.main_chat_list_position;
                 None
             }
@@ -851,6 +855,14 @@ pub fn list_order(chat: &Chat, list: &ChatList) -> i64 {
         .iter()
         .find(|p| p.list == *list)
         .map_or(0, |p| p.order)
+}
+
+/// From the top down.
+pub fn pinned_chats(store: &Store, list: &ChatList) -> Vec<i64> {
+    let chats = store.chats.values();
+    let mut chats: Vec<_> = chats.filter(|chat| is_pinned(chat, list)).collect();
+    chats.sort_by_key(|chat| Reverse(list_order(chat, list)));
+    chats.iter().map(|chat| chat.id).collect()
 }
 
 pub fn main_list_order(chat: &Chat) -> i64 {

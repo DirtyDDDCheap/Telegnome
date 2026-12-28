@@ -143,6 +143,13 @@ pub fn format_day(unix_time: i32) -> String {
     }
 }
 
+/// "12 Nov 2024".
+pub fn full_date(unix_time: i32) -> String {
+    glib::DateTime::from_unix_local(unix_time.into())
+        .map(|date| format!("{} {}", short_day_month(&date), date.year()))
+        .unwrap_or_default()
+}
+
 pub fn is_today(unix_time: i32) -> bool {
     let day = glib::DateTime::from_unix_local(unix_time.into()).map(|date| date.ymd());
     let today = glib::DateTime::now_local().map(|now| now.ymd());

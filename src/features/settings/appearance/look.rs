@@ -175,7 +175,7 @@ fn css_from(color: gdk::RGBA) -> String {
 }
 
 /// Over the dark tokens of `base.css`: what lies on the black is only slightly lighter.
-const BLACK_CSS: &str = "window.dark {
+const BLACK_CSS: &str = "window.dark, dnd.dark {
   --window-bg: #000000; --view-bg: #000000; --chat-bg: #000000;
   --headerbar-bg: #000000; --sidebar-bg: #000000;
   --card-bg: #1a1a1c; --popover-bg: #1f1f22; --bubble-in: #1a1a1c; --glass: #1a1a1cd9;

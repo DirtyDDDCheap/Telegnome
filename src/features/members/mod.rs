@@ -11,6 +11,7 @@ mod permissions;
 pub mod person_menu;
 mod restrict;
 pub mod rights;
+mod transfer;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;

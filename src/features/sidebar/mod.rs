@@ -512,6 +512,7 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::FoldersChanged => {
                 self.folders.emit(FoldersMsg::Refresh);
                 self.chat_list.emit(ChatListMsg::Changed(archive::ROW_ID));
+                self.chat_list.emit(ChatListMsg::FoldersChanged);
             }
             SidebarMsg::FolderLists(lists) => self.chat_list.emit(ChatListMsg::Folders(lists)),
             SidebarMsg::SelectList(list) => {

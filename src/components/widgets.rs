@@ -683,6 +683,30 @@ fn begin_window_move(drag: &gtk::GestureDrag, widget: &gtk::Widget) -> Option<()
     Some(())
 }
 
+/// Buttons of one choice: clicking one marks it `selected` and clears the others.
+pub fn choice_buttons(
+    buttons: &[gtk::Button],
+    selected: Option<usize>,
+    on_pick: impl Fn(usize) + Clone + 'static,
+) {
+    for (index, button) in buttons.iter().enumerate() {
+        if Some(index) == selected {
+            button.add_css_class("selected");
+        }
+        let (all, on_pick) = (buttons.to_vec(), on_pick.clone());
+        button.connect_clicked(move |_| {
+            for (other_index, other) in all.iter().enumerate() {
+                if other_index == index {
+                    other.add_css_class("selected");
+                } else {
+                    other.remove_css_class("selected");
+                }
+            }
+            on_pick(index);
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// GTK only shows its sign for a missing picture, and nobody hears of it.

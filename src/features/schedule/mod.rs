@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gettextrs::gettext;
+use gettextrs::{gettext, pgettext};
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
 use relm4::{adw, gtk};
@@ -292,7 +292,7 @@ impl Form {
         send.set_sensitive(date.is_some());
         send.set_label(&match date {
             Some(_) if self.purpose == Purpose::Expiry => gettext("Set"),
-            Some(_) if self.purpose == Purpose::Mute => gettext("Mute"),
+            Some(_) if self.purpose == Purpose::Mute => pgettext("Profile button", "Mute"),
             Some(date) => send_label(date),
             None => gettext("This time has passed"),
         });

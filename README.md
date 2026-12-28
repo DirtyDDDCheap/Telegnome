@@ -54,7 +54,7 @@ dark style.
 - **Chats:** folders with an editor, archive, pinned chats in any order, muting for as long as you
   like, drafts, clearing the history, deleting or leaving with an Undo, search in one chat (by
   person and date) or everywhere, a quick switcher, chats in windows of their own, messages that
-  delete themselves, Saved Messages sorted by chat and by tag, Telegram links from the browser
+  delete themselves, Saved Messages sorted by chat and by tag, folder colors and tags, Telegram links from the browser
   (`tg://`)
 - **Messages:** replies with quotes, editing, forwarding with or without the sender's name,
   reactions, animated effects, formatting as you type, polls, checklists, albums, comments, link previews, Instant View, rich text
@@ -75,8 +75,8 @@ dark style.
 - **Profiles:** profile photos and their history, shared media, groups in common, blocking and
   reporting, editing your own profile and the groups you manage
 - **Groups and channels:** new groups and channels, member lists, admin rights and permissions,
-  invite links, join requests, topics, communities, writing as one of your channels, the log of
-  recent actions, statistics with graphs, similar channels
+  handing a group over, invite links, join requests, topics, communities, writing as one of your channels, the log of
+  recent actions, statistics with graphs, boosts, similar channels
 - **Translation:** single messages or whole chats, with a list of languages to leave alone
 - **Stickers and emoji:** your sets in your order, an archive, trending sets, a quick reaction
 - **Keyboard:** chats, messages, folders and accounts without the mouse, with the keys of Telegram
@@ -85,7 +85,7 @@ dark style.
   patterns, a dark theme at night, text size, chats with or without bubbles, reactions that burst,
   swipe gestures, GIFs that play in the chat
 - **Account:** up to four accounts, privacy settings, active sessions, a passcode lock, a two-step
-  verification password, proxies, and limits for the space that files take
+  verification password, proxies, data usage, and limits for the space that files take
 - **Desktop:** light, dark and AMOLED themes, the system's accent color and fonts, notifications
   with sounds and exceptions, power saving, layouts from a phone's width up, English and Ukrainian
 
@@ -129,7 +129,6 @@ Some of this has only been tried with made-up chats so far, not on Telegram's se
 ## What's planned
 
 - A Flatpak package
-- Data usage
 - Later: secret chats, mini apps, calls
 
 **Not planned:** stories, gifts and NFTs, live locations.

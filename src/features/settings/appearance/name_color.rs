@@ -10,8 +10,9 @@ use tdlib_rs::functions;
 use tdlib_rs::types::AccentColor;
 
 use super::preview::Preview;
-use super::{SettingsMsg, card_row, choice_buttons, section_page};
+use super::{SettingsMsg, card_row, section_page};
 use crate::components::name_colors;
+use crate::components::widgets::choice_buttons;
 use crate::features::wallpaper;
 use crate::libs::tdlib::{call, client_id};
 use crate::modules::store::SharedStore;

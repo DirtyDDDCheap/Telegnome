@@ -134,3 +134,26 @@ listview.navigation-sidebar.chat-list > row:selected {
 .unread-badge.reaction {
   -gtk-icon-size: 10px;
 }
+
+/* The folders of a chat, below its preview. */
+folder-tags {
+  color: var(--fg-dim);
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.folder-tag {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background-color: var(--name-tint);
+  color: var(--name);
+}
+
+.chat-list > row:selected folder-tags {
+  color: var(--accent-on);
+}
+
+.chat-list > row:selected .folder-tag {
+  background-color: var(--accent-on);
+  color: var(--accent-bg);
+}

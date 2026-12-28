@@ -1,7 +1,7 @@
 mod drop;
 mod keys;
 mod lists;
-mod reorder;
+pub(super) mod reorder;
 pub(super) mod row;
 mod swipe_buttons;
 
@@ -24,6 +24,7 @@ use crate::libs::frame_log;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
 use crate::modules::communities;
+use crate::modules::folder_tags::{self, FolderTag};
 use crate::modules::preload;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
@@ -43,6 +44,8 @@ pub struct ChatList {
     pages: Vec<ListPage>,
     /// The lists with a tab, in the order of the tabs.
     folders: Vec<TdChatList>,
+    /// Those that the rows have now.
+    tags: Vec<FolderTag>,
     open_chat_id: Option<i64>,
     /// Chat to open once the list has loaded: the last one, or the first if `None`.
     restore: Option<Option<i64>>,
@@ -83,6 +86,8 @@ pub enum ChatListMsg {
     ScrollToTop,
     /// The lists with a tab, in the order of the tabs.
     Folders(Vec<TdChatList>),
+    /// The tags of the folders may have changed.
+    FoldersChanged,
     Failed(String),
 }
 
@@ -136,6 +141,7 @@ impl SimpleComponent for ChatList {
             strip,
             pages: Vec::new(),
             folders: Vec::new(),
+            tags: Vec::new(),
             open_chat_id: None,
             restore: None,
             dirty: HashSet::new(),
@@ -263,6 +269,7 @@ impl SimpleComponent for ChatList {
             ChatListMsg::ShowList(list) => self.show_list(list, &sender),
             ChatListMsg::ScrollToTop => self.shown_page().scroll_to_top(),
             ChatListMsg::Folders(lists) => self.set_folders(lists, &sender),
+            ChatListMsg::FoldersChanged => self.refresh_tags(),
             ChatListMsg::Failed(error) => {
                 let _ = sender.output(ChatListOutput::Toast(error));
             }
@@ -352,6 +359,27 @@ impl ChatList {
             page.rows
                 .view
                 .scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        }
+    }
+
+    /// Runs for every new unread count too.
+    fn refresh_tags(&mut self) {
+        let tags = folder_tags::all(&self.store.borrow());
+        if self.tags == tags {
+            return;
+        }
+
+        self.tags = tags;
+        let ids: HashSet<i64> = self
+            .pages
+            .iter()
+            .flat_map(|page| {
+                (0..page.rows.len())
+                    .filter_map(|index| page.rows.get(index).map(|row| row.borrow().id))
+            })
+            .collect();
+        for chat_id in ids {
+            self.refresh_row(chat_id);
         }
     }
 
@@ -492,6 +520,7 @@ impl ChatList {
         let activity = store.chat_activity(chat);
         let mut row = ChatRow::of(&store, chat, order, is_pinned, activity);
         row.is_in_folder = matches!(list, TdChatList::Folder(_));
+        row.tags = folder_tags::of(&store, chat, list);
         Some(row)
     }
 

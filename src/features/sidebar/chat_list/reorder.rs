@@ -4,15 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use relm4::gtk;
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib, graphene};
-use tdlib_rs::enums::ChatList;
-use tdlib_rs::functions;
+use relm4::{adw, gtk};
 
 use super::drop::chat_at;
-use crate::libs::tdlib::{self, call};
-use crate::modules::store::{self, SharedStore};
 
 const DRAGGED_CLASS: &str = "dragged-row";
 const ABOVE_CLASS: &str = "drop-above";
@@ -46,47 +42,24 @@ impl Drop for Place {
 
 #[derive(Clone)]
 struct Pins {
-    store: SharedStore,
-    list: ChatList,
-    on_error: Rc<dyn Fn(String)>,
+    order: Rc<dyn Fn() -> Vec<i64>>,
+    send: Rc<dyn Fn(Vec<i64>)>,
 }
 
+/// `order` has the ids of the pinned rows, and `send` asks for a new one. The rows follow once
+/// TDLib reports it.
 pub fn install(
     view: &gtk::ListView,
-    store: SharedStore,
-    list: ChatList,
-    on_error: impl Fn(String) + 'static,
+    order: impl Fn() -> Vec<i64> + 'static,
+    send: impl Fn(Vec<i64>) + 'static,
 ) {
     let pins = Pins {
-        store,
-        list,
-        on_error: Rc::new(on_error),
+        order: Rc::new(order),
+        send: Rc::new(send),
     };
     add_drag(view, &pins);
     add_drop(view, &pins);
     add_keys(view, pins);
-}
-
-impl Pins {
-    fn order(&self) -> Vec<i64> {
-        let store = self.store.borrow();
-        let mut chats: Vec<_> = (store.chats.values())
-            .filter(|chat| store::is_pinned(chat, &self.list))
-            .collect();
-        chats.sort_by_key(|chat| std::cmp::Reverse(store::list_order(chat, &self.list)));
-        chats.iter().map(|chat| chat.id).collect()
-    }
-
-    /// The rows follow once TDLib reports the new order.
-    fn send(&self, order: Vec<i64>) {
-        let request = functions::set_pinned_chats(self.list.clone(), order, tdlib::client_id());
-        let on_error = self.on_error.clone();
-        relm4::spawn_local(async move {
-            if let Err(error) = call(request).await {
-                on_error(error.to_string());
-            }
-        });
-    }
 }
 
 fn add_drag(view: &gtk::ListView, pins: &Pins) {
@@ -98,7 +71,7 @@ fn add_drag(view: &gtk::ListView, pins: &Pins) {
     drag.connect_prepare(move |drag, x, y| {
         let view = drag.widget()?;
         let (chat_id, widget) = chat_at(&view, x, y)?;
-        let order = pins.order();
+        let order = (pins.order)();
         if order.len() < 2 || !order.contains(&chat_id) {
             return None;
         }
@@ -113,6 +86,10 @@ fn add_drag(view: &gtk::ListView, pins: &Pins) {
                 gtk::Picture::for_paintable(&gtk::WidgetPaintable::new(Some(row)).current_image());
             picture.add_css_class("dragged-chat");
             if let Ok(icon) = gtk::DragIcon::for_drag(drag).downcast::<gtk::DragIcon>() {
+                // A window of its own, which knows nothing of the theme.
+                if adw::StyleManager::default().is_dark() {
+                    icon.add_css_class("dark");
+                }
                 icon.set_child(Some(&picture));
             }
             drag.set_hotspot(*x, *y);
@@ -134,7 +111,7 @@ fn add_drop(view: &gtk::ListView, pins: &Pins) {
         let (pins, place) = (pins.clone(), place.clone());
         move |target: &gtk::DropTarget, x: f64, y: f64| {
             place.take();
-            let found = (target.widget()).and_then(|view| place_at(&view, &pins.order(), x, y));
+            let found = (target.widget()).and_then(|view| place_at(&view, &(pins.order)(), x, y));
             let Some(found) = found else {
                 return gdk::DragAction::empty();
             };
@@ -156,8 +133,8 @@ fn add_drop(view: &gtk::ListView, pins: &Pins) {
         let (Some(place), Ok(chat_id)) = (place.take(), value.get::<i64>()) else {
             return false;
         };
-        if let Some(order) = moved(&pins.order(), chat_id, place.chat_id, place.is_below) {
-            pins.send(order);
+        if let Some(order) = moved(&(pins.order)(), chat_id, place.chat_id, place.is_below) {
+            (pins.send)(order);
         }
         true
     });
@@ -191,7 +168,7 @@ fn add_keys(view: &gtk::ListView, pins: Pins) {
         if !modifiers.contains(both) {
             return glib::Propagation::Proceed;
         }
-        let order = pins.order();
+        let order = (pins.order)();
         let neighbour = (keys.widget())
             .and_then(|view| view.focus_child())
             .and_then(|row| row.first_child()?.widget_name().parse::<i64>().ok())
@@ -202,7 +179,7 @@ fn add_keys(view: &gtk::ListView, pins: Pins) {
         if let Some((id, other)) = neighbour
             && let Some(order) = moved(&order, id, other, step > 0)
         {
-            pins.send(order);
+            (pins.send)(order);
         }
         glib::Propagation::Stop
     });

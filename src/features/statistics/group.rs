@@ -7,10 +7,10 @@ use relm4::adw;
 use relm4::adw::prelude::*;
 use tdlib_rs::types::ChatStatisticsSupergroup;
 
-use super::Place;
 use super::graph::Kind;
 use super::overview::{self, Tile};
 use super::section::Section;
+use super::{Place, boosts};
 use crate::features::invites;
 use crate::libs::format;
 
@@ -29,6 +29,7 @@ pub(super) fn content(place: &Place, it: &ChatStatisticsSupergroup) -> adw::Pref
         Tile::of(gettext("Posting Members"), &it.sender_count),
     ];
     page.add(&overview::group(tiles.into_iter().flatten()));
+    page.add(&boosts::entry(place));
     let sections = [
         Section::new(gettext("Growth"), Kind::Lines, &it.member_count_graph),
         Section::new(gettext("Group Members"), Kind::Lines, &it.join_graph),

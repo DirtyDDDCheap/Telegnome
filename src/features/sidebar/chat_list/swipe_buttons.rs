@@ -46,10 +46,13 @@ fn buttons_of(store: &SharedStore, list: &TdChatList, chat_id: i64) -> [Vec<RowB
         class,
     };
     let is_archived = store::list_order(chat, &TdChatList::Archive) != 0;
-    let read = if chat.unread_count > 0 || chat.is_marked_as_unread {
-        pgettext("Swipe button", "Read")
+    let (read, read_icon) = if chat.unread_count > 0 || chat.is_marked_as_unread {
+        (
+            pgettext("Swipe button", "Read"),
+            "ggram-double-check-symbolic",
+        )
     } else {
-        pgettext("Swipe button", "Unread")
+        (pgettext("Swipe button", "Unread"), "ggram-unread-symbolic")
     };
     let pin = if store::is_pinned(chat, list) {
         gettext("Unpin")
@@ -69,12 +72,7 @@ fn buttons_of(store: &SharedStore, list: &TdChatList, chat_id: i64) -> [Vec<RowB
 
     let mut start = Vec::new();
     if !is_archived {
-        start.push(button(
-            read,
-            "ggram-double-check-symbolic",
-            "chat.read",
-            "read",
-        ));
+        start.push(button(read, read_icon, "chat.read", "read"));
     }
     start.push(button(pin, "ggram-pin-symbolic", "chat.pin", "pin"));
     if store.is_saved_messages(chat) {
