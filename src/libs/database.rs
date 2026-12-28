@@ -1,6 +1,8 @@
 //! Opens the TDLib database of an account, encrypted with a key from the Secret Service.
 
+use std::future::{Future, poll_fn};
 use std::path::Path;
+use std::task::Poll;
 
 use relm4::gtk::glib;
 use tdlib_rs::enums::OptionValue;
@@ -19,9 +21,7 @@ pub async fn open(
     id: i32,
 ) -> Result<(), TdError> {
     for (name, value) in options {
-        if let Err(error) = functions::set_option(name.to_owned(), value, id).await {
-            glib::g_warning!("ggram", "TDLib refuses {name}: {}", error.message);
-        }
+        send_option(name, value, id).await;
     }
     let directory = directory.to_string_lossy().into_owned();
     let stored_key = match keyring::database_key(&directory).await {
@@ -42,6 +42,21 @@ pub async fn open(
         (Err(error), _) => Some(error),
     };
     error.map_or(Ok(()), |error| Err(error.into()))
+}
+
+/// Doesn't wait for the answer: TDLib holds it back until it has its parameters.
+async fn send_option(name: &'static str, value: Option<OptionValue>, id: i32) {
+    let warn = move |error: tdlib_rs::types::Error| {
+        glib::g_warning!("ggram", "TDLib refuses {name}: {}", error.message);
+    };
+    let mut request = Box::pin(functions::set_option(name.to_owned(), value, id));
+    // The first poll sends it, so that the order is kept.
+    match poll_fn(|context| Poll::Ready(request.as_mut().poll(context))).await {
+        Poll::Ready(result) => result.err().into_iter().for_each(warn),
+        Poll::Pending => {
+            relm4::spawn(async move { request.await.err().into_iter().for_each(warn) });
+        }
+    }
 }
 
 async fn set_parameters(
