@@ -18,7 +18,7 @@ use crate::features::sidebar::SidebarMsg;
 use crate::features::{location, player, proxy, transcript};
 use crate::libs::paths::account_directory;
 use crate::libs::tdlib::{self, call, fire};
-use crate::libs::{database, keyring};
+use crate::libs::{database, frame_log, keyring};
 use crate::modules::store::Store;
 
 const FIRST_CHATS: i32 = 100;
@@ -33,7 +33,7 @@ impl App {
     pub(super) fn start_clients(&mut self) {
         let shown = self.accounts.current();
         for session in self.accounts.iter_mut() {
-            let client = tdlib::create_client();
+            let client = tdlib::create_client(session.id);
             session.client = Some(client);
             if session.id == shown {
                 tdlib::set_client(client);
@@ -60,7 +60,6 @@ impl App {
         }
         if let Update::AuthorizationState(u) = &update {
             match u.authorization_state {
-                AuthorizationState::WaitTdlibParameters => open_database(id, client, sender),
                 AuthorizationState::Ready => {
                     if let Some(session) = self.accounts.get(id) {
                         session.is_logged_in = true;
@@ -152,7 +151,7 @@ impl App {
 
     fn start_client(&mut self, id: u32) {
         let other = tdlib::clients().first().copied();
-        let client = tdlib::create_client();
+        let client = tdlib::create_client(id);
         tdlib::set_client(client);
         if let Some(other) = other {
             relm4::spawn_local(proxy::copy(other, client));
@@ -359,14 +358,19 @@ pub enum Target {
     New,
 }
 
-fn open_database(id: u32, client: i32, sender: &ComponentSender<App>) {
-    let input = sender.input_sender().clone();
+/// Runs where the updates come in: the window is still being drawn when TDLib asks for its
+/// database, and reading that takes just as long.
+pub fn open_database(client: i32, input: relm4::Sender<AppMsg>) {
+    let Some(id) = tdlib::account_of(client) else {
+        return;
+    };
     relm4::spawn(async move {
         if let Err(error) =
             database::open(&account_directory(id), language::start_options(), client).await
         {
             input.emit(AppMsg::Toast(error.to_string()));
         }
+        frame_log::milestone("database", "");
     });
 }
 

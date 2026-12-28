@@ -76,6 +76,8 @@ thread_local! {
     static WAITING: RefCell<Vec<Waiting>> = const { RefCell::new(Vec::new()) };
     static RUNNING: RefCell<[usize; Load::ALL.len()]> = RefCell::default();
     static LISTS: RefCell<Vec<glib::WeakRef<gtk::ListBase>>> = const { RefCell::new(Vec::new()) };
+    /// How many of each kind began since the app started.
+    static BEGUN: RefCell<[usize; Load::ALL.len()]> = RefCell::default();
     static LOOKS_SOON: Cell<bool> = const { Cell::new(false) };
     static LOOKS_LATER: Cell<bool> = const { Cell::new(false) };
 }
@@ -164,13 +166,30 @@ fn start_next() {
         started
     });
 
+    if next.is_empty() {
+        note_pictures();
+    }
     for place in next {
+        BEGUN.with_borrow_mut(|begun| begun[place.load as usize] += 1);
         RUNNING.with_borrow_mut(|running| running[place.load as usize] += 1);
         let turn = Rc::new(Turn(place.load));
         for start in place.starts {
             // Whoever stopped waiting drops its share of the turn with this.
             let _ = start.send(turn.clone());
         }
+    }
+}
+
+/// Nothing within reach waits any more.
+fn note_pictures() {
+    let count = |of: &RefCell<[usize; Load::ALL.len()]>| {
+        let of = of.borrow();
+        (of[Load::Decode as usize], of[Load::Picture as usize])
+    };
+    let (decoded, downloaded) = BEGUN.with(count);
+    if RUNNING.with(count) == (0, 0) && decoded + downloaded > 0 {
+        let detail = format_args!(" ({decoded} from disk, {downloaded} asked for)");
+        frame_log::milestone("pictures", detail);
     }
 }
 

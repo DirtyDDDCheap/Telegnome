@@ -1,14 +1,19 @@
 //! With `GGRAM_FRAME_LOG` set, says what late frames were spent on while a chat scrolls:
-//! times and names of our own steps, nothing of what is in the messages.
+//! times and names of our own steps, nothing of what is in the messages. It also says how
+//! long the start took.
 
 use std::cell::{Cell, RefCell};
+use std::fmt::Display;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use relm4::gtk::{self, prelude::*};
 
 static IS_ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("GGRAM_FRAME_LOG").is_some());
+
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+static REACHED: Mutex<Vec<&str>> = Mutex::new(Vec::new());
 
 /// Longer than one frame of a 60 Hz screen, with some room.
 const LATE: Duration = Duration::from_millis(25);
@@ -18,6 +23,26 @@ const PAUSE: Duration = Duration::from_millis(60);
 thread_local! {
     static STEPS: RefCell<Vec<(&'static str, u32, Duration)>> = const { RefCell::new(Vec::new()) };
     static SCROLLED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// The app starts now.
+pub fn start() {
+    LazyLock::force(&START);
+}
+
+/// The start got as far as `name`. Only the first time counts.
+pub fn milestone(name: &'static str, detail: impl Display) {
+    if !*IS_ON {
+        return;
+    }
+    let mut reached = REACHED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !reached.contains(&name) {
+        reached.push(name);
+        eprintln!(
+            "start: {name} after {} ms{detail}",
+            START.elapsed().as_millis()
+        );
+    }
 }
 
 /// Counts the time until it is dropped as spent on `name`.
@@ -94,6 +119,7 @@ pub fn follow(window: &impl IsA<gtk::Widget>) {
             }
         });
         clock.connect_after_paint(move |_| {
+            milestone("window", "");
             let frame = Frame {
                 end: Instant::now(),
                 ..current.get()

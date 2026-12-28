@@ -78,6 +78,7 @@ const STYLES: &str = concat!(
 );
 
 fn main() {
+    libs::frame_log::start();
     use_freedesktop_notifications();
     let pack = language_pack::chosen();
     let language = match &pack {

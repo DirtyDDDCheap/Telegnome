@@ -133,8 +133,8 @@ pub async fn option_string(name: &str) -> Option<String> {
     }
 }
 
-/// The clients of all accounts.
-static CLIENTS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+/// The clients of all accounts, each with its account.
+static CLIENTS: Mutex<Vec<(i32, u32)>> = Mutex::new(Vec::new());
 
 static CLIENT_ID: AtomicI32 = AtomicI32::new(-1);
 
@@ -147,10 +147,11 @@ pub fn set_client(id: i32) {
     CLIENT_ID.store(id, Ordering::Relaxed);
 }
 
-/// Creates a TDLib client and sends the first request, which starts its update stream.
-pub fn create_client() -> i32 {
+/// Creates the TDLib client of `account` and sends the first request, which starts its update
+/// stream.
+pub fn create_client(account: u32) -> i32 {
     let id = tdlib_rs::create_client();
-    known_clients().push(id);
+    known_clients().push((id, account));
     relm4::spawn(async move {
         let _ = tdlib_rs::functions::set_log_verbosity_level(1, id).await;
     });
@@ -159,14 +160,20 @@ pub fn create_client() -> i32 {
 
 /// The client is closed.
 pub fn forget_client(id: i32) {
-    known_clients().retain(|known| *known != id);
+    known_clients().retain(|(known, _)| *known != id);
 }
 
 pub fn clients() -> Vec<i32> {
-    known_clients().clone()
+    known_clients().iter().map(|(id, _)| *id).collect()
 }
 
-fn known_clients() -> std::sync::MutexGuard<'static, Vec<i32>> {
+pub fn account_of(client: i32) -> Option<u32> {
+    let clients = known_clients();
+    let (_, account) = clients.iter().find(|(id, _)| *id == client)?;
+    Some(*account)
+}
+
+fn known_clients() -> std::sync::MutexGuard<'static, Vec<(i32, u32)>> {
     CLIENTS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

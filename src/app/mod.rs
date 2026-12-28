@@ -670,6 +670,12 @@ impl Component for App {
 
         let input = sender.input_sender().clone();
         tdlib::spawn_receiver(move |received| {
+            if let Received::Update(update, client) = &received
+                && let Update::AuthorizationState(state) = &**update
+                && state.authorization_state == AuthorizationState::WaitTdlibParameters
+            {
+                session::open_database(*client, input.clone());
+            }
             input.emit(match received {
                 Received::Update(update, client) => AppMsg::From(client, update),
                 Received::Answer(answer) => AppMsg::Answer(answer),
@@ -1318,6 +1324,7 @@ fn load_main_chat_list(sender: &ComponentSender<App>) {
         let chat_list = Some(tdlib_rs::enums::ChatList::Main);
         let client = tdlib::client_id();
         run(tdlib_rs::functions::load_chats(chat_list, 100, client)).await;
+        frame_log::milestone("chats", "");
         sender.input(AppMsg::ChatsLoaded);
         // The first row of the chat list names some of them. Fails when there are none.
         let archive = Some(tdlib_rs::enums::ChatList::Archive);
