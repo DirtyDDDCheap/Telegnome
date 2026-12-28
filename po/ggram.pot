@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 00:29+0000\n"
+"POT-Creation-Date: 2026-12-28 00:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -383,7 +383,7 @@ msgstr ""
 
 #: src/components/composer/attach.rs:317 src/components/composer/bots.rs:170
 #: src/components/widgets.rs:483 src/features/article/mod.rs:684
-#: src/features/bot/press.rs:142 src/features/bot/press.rs:224
+#: src/features/bot/press.rs:151 src/features/bot/press.rs:233
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
 #: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
 #: src/features/proxy/mod.rs:70 src/features/settings/stickers/installed.rs:131
@@ -484,7 +484,8 @@ msgid_plural "{count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:633 src/features/media/mod.rs:404
+#: src/components/composer/attach_preview.rs:633 src/features/media/mod.rs:416
+#: src/modules/message_body.rs:140
 #, rust-format
 msgid "{count} Video"
 msgid_plural "{count} Videos"
@@ -504,8 +505,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/components/composer/attach_preview.rs:719
-#: src/components/message_bubble/bubble_media.rs:649
-#: src/features/media/cut/mod.rs:124 src/modules/message_body.rs:73
+#: src/components/message_bubble/bubble_media.rs:656
+#: src/features/media/cut/mod.rs:124 src/modules/message_body.rs:74
 #: src/modules/rich_message.rs:157
 msgid "GIF"
 msgstr ""
@@ -519,7 +520,7 @@ msgid "Send anonymously"
 msgstr ""
 
 #: src/components/composer/bots.rs:140 src/components/composer/mod.rs:719
-#: src/features/chat/history/live.rs:451 src/features/chat/history/reply.rs:236
+#: src/features/chat/history/live.rs:452 src/features/chat/history/reply.rs:236
 #: src/features/profile/mod.rs:225
 msgid "Message"
 msgstr ""
@@ -768,7 +769,7 @@ msgstr ""
 msgid "Preview {link}"
 msgstr ""
 
-#: src/components/composer/mod.rs:2096 src/features/chat/history/mod.rs:1640
+#: src/components/composer/mod.rs:2096 src/features/chat/history/mod.rs:1694
 msgid "Forward To"
 msgstr ""
 
@@ -782,7 +783,7 @@ msgstr ""
 
 #: src/components/composer/mod.rs:2164 src/components/page/mod.rs:284
 #: src/features/location/picker.rs:72 src/features/location/preview.rs:34
-#: src/modules/message_body.rs:184 src/modules/message_body.rs:197
+#: src/modules/message_body.rs:203 src/modules/message_body.rs:216
 #: src/modules/rich_message.rs:165
 msgid "Location"
 msgstr ""
@@ -877,14 +878,14 @@ msgstr ""
 msgid "Answer {number}"
 msgstr ""
 
-#: src/components/composer/record.rs:161 src/features/media/mod.rs:275
-#: src/features/player/mod.rs:90 src/modules/message_body.rs:75
+#: src/components/composer/record.rs:161 src/features/media/mod.rs:284
+#: src/features/player/mod.rs:90 src/modules/message_body.rs:76
 #: src/modules/rich_message.rs:163
 msgid "Voice message"
 msgstr ""
 
 #: src/components/composer/record.rs:162 src/features/player/mod.rs:95
-#: src/modules/message_body.rs:180
+#: src/modules/message_body.rs:199
 msgid "Video message"
 msgstr ""
 
@@ -1038,92 +1039,122 @@ msgstr ""
 msgid "Instant View"
 msgstr ""
 
-#: src/components/links.rs:170 src/features/bot/press.rs:218
+#: src/components/links.rs:170 src/features/bot/press.rs:227
 msgid "Open This Link?"
 msgstr ""
 
-#: src/components/links.rs:172 src/features/bot/press.rs:224
+#: src/components/links.rs:172 src/features/bot/press.rs:233
 #: src/features/media/playback.rs:72
 msgid "_Open"
 msgstr ""
 
-#: src/components/media_drag.rs:128
+#: src/components/media_drag.rs:131
 msgid "Drop Files Here to Send Them"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:151
+#: src/components/message_bubble/card.rs:168
 msgid "No votes yet"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:154
+#: src/components/message_bubble/card.rs:171
 #, rust-format
 msgid "{count} vote"
 msgid_plural "{count} votes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/message_bubble/card.rs:163
+#: src/components/message_bubble/card.rs:180
 msgid "Final Results"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:164
+#: src/components/message_bubble/card.rs:181
 msgid "Anonymous Quiz"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:165
+#: src/components/message_bubble/card.rs:182
 msgid "Quiz"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:166
+#: src/components/message_bubble/card.rs:183
 msgid "Anonymous Poll"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:167
+#: src/components/message_bubble/card.rs:184
 msgid "Public Poll"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:199
+#: src/components/message_bubble/card.rs:216
 msgid "Vote"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:264
+#: src/components/message_bubble/card.rs:281
 msgid "Your answer is wrong"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:265
+#: src/components/message_bubble/card.rs:282
 msgid "Your answer"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:266
+#: src/components/message_bubble/card.rs:283
 msgid "Right answer"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:333
+#: src/components/message_bubble/card.rs:341
 msgid "Show Location on a Map"
 msgstr ""
 
-#: src/components/message_bubble/card.rs:360
+#: src/components/message_bubble/card.rs:368
 #: src/features/chat/history/menu.rs:109
 msgid "View Profile"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:607
+#: src/components/message_bubble/checklist.rs:23
+msgid "Group Checklist"
+msgstr ""
+
+#: src/components/message_bubble/checklist.rs:25
+#: src/features/article/mod.rs:191
+msgid "Checklist"
+msgstr ""
+
+#: src/components/message_bubble/checklist.rs:48
+#, rust-format
+msgid "{done} of {total} completed"
+msgstr ""
+
+#: src/components/message_bubble/checklist.rs:94
+msgid "Completed"
+msgstr ""
+
+#: src/components/message_bubble/checklist.rs:120
+msgid "Completing checklists is available to Premium users."
+msgstr ""
+
+#: src/components/message_bubble/mod.rs:624
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:612
+#: src/components/message_bubble/mod.rs:629
 #, rust-format
 msgid "via <b>{bot}</b>"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:671
-#: src/components/message_bubble/mod.rs:675
+#: src/components/message_bubble/mod.rs:688
+#: src/components/message_bubble/mod.rs:692
 msgid "Retry"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:1534
+#: src/components/message_bubble/mod.rs:1551
 msgid "Unread messages"
+msgstr ""
+
+#: src/components/message_bubble/offer.rs:65
+msgid "RECEIPT"
+msgstr ""
+
+#: src/components/message_bubble/offer.rs:70
+msgid "INVOICE"
 msgstr ""
 
 #: src/components/message_bubble/rich.rs:108 src/components/page/mod.rs:664
@@ -1148,7 +1179,7 @@ msgid "New comments"
 msgstr ""
 
 #: src/components/page/mod.rs:197 src/features/article/mod.rs:658
-#: src/modules/message_body.rs:259
+#: src/modules/message_body.rs:321
 msgid "Unsupported message"
 msgstr ""
 
@@ -1328,10 +1359,6 @@ msgstr ""
 msgid "Numbered List"
 msgstr ""
 
-#: src/features/article/mod.rs:191 src/modules/message_body.rs:201
-msgid "Checklist"
-msgstr ""
-
 #: src/features/article/mod.rs:192
 msgid "Increase Indent"
 msgstr ""
@@ -1378,14 +1405,14 @@ msgid "Heading {size}"
 msgstr ""
 
 #: src/features/article/mod.rs:363 src/features/article/mod.rs:367
-#: src/features/chat/history/menu.rs:208
+#: src/features/chat/history/menu.rs:213
 #: src/features/photo_editor/canvas.rs:915 src/features/profile/edit.rs:114
 #: src/features/profile/mod.rs:125 src/features/profile/mod.rs:126
 #: src/features/proxy/mod.rs:265
 msgid "Edit"
 msgstr ""
 
-#: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:220
+#: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:225
 #: src/features/chat/selection/mod.rs:81 src/features/chat_removal/mod.rs:231
 #: src/features/invites/row.rs:79 src/features/media/viewer/mod.rs:1231
 #: src/features/media/viewer/mod.rs:1312
@@ -1626,7 +1653,7 @@ msgid ""
 "→ Privacy → Two-Step Verification"
 msgstr ""
 
-#: src/features/auth/mod.rs:975 src/features/bot/press.rs:120
+#: src/features/auth/mod.rs:975 src/features/bot/press.rs:129
 msgid "_OK"
 msgstr ""
 
@@ -1675,33 +1702,33 @@ msgstr ""
 msgid "Unblock"
 msgstr ""
 
-#: src/features/bot/press.rs:44
+#: src/features/bot/press.rs:47
 msgid "This button isn't supported yet"
 msgstr ""
 
-#: src/features/bot/press.rs:108
+#: src/features/bot/press.rs:117
 msgid "The bot didn't answer in time"
 msgstr ""
 
-#: src/features/bot/press.rs:134 src/features/settings/privacy/mod.rs:185
+#: src/features/bot/press.rs:143 src/features/settings/privacy/mod.rs:185
 #: src/features/settings/privacy/two_step.rs:35
 msgid "Two-Step Verification"
 msgstr ""
 
-#: src/features/bot/press.rs:136
+#: src/features/bot/press.rs:145
 msgid "Please enter your 2-Step verification password to complete this action."
 msgstr ""
 
-#: src/features/bot/press.rs:142
+#: src/features/bot/press.rs:151
 msgid "_Continue"
 msgstr ""
 
-#: src/features/bot/press.rs:202
+#: src/features/bot/press.rs:211
 #, rust-format
 msgid "Log in to {site} as {name}"
 msgstr ""
 
-#: src/features/bot/press.rs:207
+#: src/features/bot/press.rs:216
 #, rust-format
 msgid "Allow {name} to send me messages"
 msgstr ""
@@ -1846,7 +1873,7 @@ msgstr ""
 msgid "Retract Vote"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:121 src/features/chat/history/mod.rs:1692
+#: src/features/chat/history/menu.rs:121 src/features/chat/history/mod.rs:1746
 msgid "Stop Poll"
 msgstr ""
 
@@ -1867,59 +1894,59 @@ msgstr ""
 msgid "Copy Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:151 src/features/media/viewer/mod.rs:1209
+#: src/features/chat/history/menu.rs:152 src/features/media/viewer/mod.rs:1209
 msgid "Copy Image"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:159 src/features/media/viewer/mod.rs:1215
+#: src/features/chat/history/menu.rs:164 src/features/media/viewer/mod.rs:1215
 msgid "Save As…"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:167
+#: src/features/chat/history/menu.rs:172
 msgid "Save GIF"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:178
+#: src/features/chat/history/menu.rs:183
 msgid "View Sticker Set"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:183 src/features/picker/mod.rs:531
+#: src/features/chat/history/menu.rs:188 src/features/picker/mod.rs:531
 msgid "Remove from Favorites"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:185 src/features/picker/mod.rs:534
+#: src/features/chat/history/menu.rs:190 src/features/picker/mod.rs:534
 msgid "Add to Favorites"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:192
+#: src/features/chat/history/menu.rs:197
 msgid "Cancel Editing"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:226
+#: src/features/chat/history/menu.rs:231
 #, rust-format
 msgid "This message contains emoji from {count} set"
 msgid_plural "This message contains emoji from {count} sets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/chat/history/mod.rs:559 src/features/chat/history/mod.rs:560
+#: src/features/chat/history/mod.rs:561 src/features/chat/history/mod.rs:562
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:609 src/features/chat/history/mod.rs:610
+#: src/features/chat/history/mod.rs:611 src/features/chat/history/mod.rs:612
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:921 src/features/chat/history/mod.rs:1442
-#: src/features/chat/history/mod.rs:1738
+#: src/features/chat/history/mod.rs:939 src/features/chat/history/mod.rs:1492
+#: src/features/chat/history/mod.rs:1792
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:982
+#: src/features/chat/history/mod.rs:1003
 msgid "GIF saved"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1121
+#: src/features/chat/history/mod.rs:1142
 #: src/features/folder_editor/links.rs:121
 #: src/features/folder_editor/links.rs:212 src/features/invites/details.rs:106
 #: src/features/invites/qr_dialog.rs:52 src/features/invites/row.rs:54
@@ -1928,53 +1955,53 @@ msgstr ""
 msgid "Link copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1163
+#: src/features/chat/history/mod.rs:1184
 msgid "Choose a Chat"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1523
+#: src/features/chat/history/mod.rs:1573
 msgid "Telegnome can't open this kind of link yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1585
+#: src/features/chat/history/mod.rs:1639
 msgid "No Scheduled Messages"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1589
+#: src/features/chat/history/mod.rs:1643
 msgid "What can this bot do?"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1592 src/features/chat/history/mod.rs:1594
+#: src/features/chat/history/mod.rs:1646 src/features/chat/history/mod.rs:1648
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1595
+#: src/features/chat/history/mod.rs:1649
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1660
+#: src/features/chat/history/mod.rs:1714
 msgid "Forwarded to Saved Messages"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1688
+#: src/features/chat/history/mod.rs:1742
 msgid "Stop Poll?"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1690
+#: src/features/chat/history/mod.rs:1744
 msgid ""
 "If you stop this poll now, nobody will be able to vote in it anymore. This "
 "action cannot be undone."
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1746
+#: src/features/chat/history/mod.rs:1800
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1918
+#: src/features/chat/history/mod.rs:1972
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:2012 src/features/media/viewer/mod.rs:1272
+#: src/features/chat/history/mod.rs:2066 src/features/media/viewer/mod.rs:1272
 msgid "Image copied"
 msgstr ""
 
@@ -3120,7 +3147,7 @@ msgstr ""
 msgid "Zoom Out"
 msgstr ""
 
-#: src/features/location/mod.rs:34 src/modules/message_body.rs:185
+#: src/features/location/mod.rs:34 src/modules/message_body.rs:204
 msgid "Live Location"
 msgstr ""
 
@@ -3287,12 +3314,21 @@ msgstr ""
 msgid "Preparing the video…"
 msgstr ""
 
-#: src/features/media/mod.rs:403
+#: src/features/media/mod.rs:415 src/modules/message_body.rs:139
 #, rust-format
 msgid "{count} Photo"
 msgid_plural "{count} Photos"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/features/media/paid.rs:60
+msgid "Purchased"
+msgstr ""
+
+#: src/features/media/paid.rs:65
+msgid ""
+"Telegnome doesn't support payments. Please use an official Telegram app."
+msgstr ""
 
 #: src/features/media/playback.rs:65
 #, rust-format
@@ -3740,8 +3776,8 @@ msgstr ""
 msgid "Members"
 msgstr ""
 
-#: src/features/photo_editor/canvas.rs:112 src/modules/message_body.rs:67
-#: src/modules/rich_message.rs:155
+#: src/features/photo_editor/canvas.rs:112 src/modules/message_body.rs:68
+#: src/modules/message_body.rs:137 src/modules/rich_message.rs:155
 msgid "Photo"
 msgstr ""
 
@@ -7285,12 +7321,19 @@ msgstr ""
 msgid "{count}y"
 msgstr ""
 
-#: src/libs/format.rs:321
+#: src/libs/format.rs:314
+#, rust-format
+msgid "{count} Star"
+msgid_plural "{count} Stars"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/libs/format.rs:356
 #, rust-format
 msgid "{count} m"
 msgstr ""
 
-#: src/libs/format.rs:323
+#: src/libs/format.rs:358
 #, rust-format
 msgid "{count} km"
 msgstr ""
@@ -7360,207 +7403,237 @@ msgstr ""
 msgid "Click to copy"
 msgstr ""
 
-#: src/modules/message_body.rs:68 src/modules/rich_message.rs:156
+#: src/modules/message_body.rs:69 src/modules/message_body.rs:138
+#: src/modules/rich_message.rs:156
 msgid "Video"
 msgstr ""
 
-#: src/modules/message_body.rs:71
+#: src/modules/message_body.rs:72
 msgid "File"
 msgstr ""
 
-#: src/modules/message_body.rs:129 src/modules/rich_message.rs:158
+#: src/modules/message_body.rs:148 src/modules/rich_message.rs:158
 msgid "Audio"
 msgstr ""
 
-#: src/modules/message_body.rs:161
+#: src/modules/message_body.rs:180
 msgid "Declined Call"
 msgstr ""
 
-#: src/modules/message_body.rs:162
+#: src/modules/message_body.rs:181
 msgid "Declined Video Call"
 msgstr ""
 
-#: src/modules/message_body.rs:163
+#: src/modules/message_body.rs:182
 msgid "Cancelled Call"
 msgstr ""
 
-#: src/modules/message_body.rs:164
+#: src/modules/message_body.rs:183
 msgid "Cancelled Video Call"
 msgstr ""
 
-#: src/modules/message_body.rs:165
+#: src/modules/message_body.rs:184
 msgid "Missed Call"
 msgstr ""
 
-#: src/modules/message_body.rs:166
+#: src/modules/message_body.rs:185
 msgid "Missed Video Call"
 msgstr ""
 
-#: src/modules/message_body.rs:167
+#: src/modules/message_body.rs:186
 msgid "Outgoing Call"
 msgstr ""
 
-#: src/modules/message_body.rs:168
+#: src/modules/message_body.rs:187
 msgid "Outgoing Video Call"
 msgstr ""
 
-#: src/modules/message_body.rs:169
+#: src/modules/message_body.rs:188
 msgid "Incoming Call"
 msgstr ""
 
-#: src/modules/message_body.rs:170
+#: src/modules/message_body.rs:189
 msgid "Incoming Video Call"
 msgstr ""
 
-#: src/modules/message_body.rs:182
+#: src/modules/message_body.rs:201
 #, rust-format
 msgid "{emoji} Sticker"
 msgstr ""
 
-#: src/modules/message_body.rs:186
+#: src/modules/message_body.rs:205
 #, rust-format
 msgid "Contact: {name}"
 msgstr ""
 
-#: src/modules/message_body.rs:191
+#: src/modules/message_body.rs:210
 #, rust-format
 msgid "Poll: {question}"
 msgstr ""
 
-#: src/modules/message_body.rs:195
+#: src/modules/message_body.rs:214
 msgid "Video call"
 msgstr ""
 
-#: src/modules/message_body.rs:196
+#: src/modules/message_body.rs:215
 msgid "Call"
 msgstr ""
 
-#: src/modules/message_body.rs:198
+#: src/modules/message_body.rs:217
 msgid "Story"
 msgstr ""
 
-#: src/modules/message_body.rs:199
-msgid "Game"
-msgstr ""
-
-#: src/modules/message_body.rs:200
-msgid "Invoice"
-msgstr ""
-
-#: src/modules/message_body.rs:202
-msgid "Paid media"
-msgstr ""
-
-#: src/modules/message_body.rs:204
-msgid "Expired media"
-msgstr ""
-
-#: src/modules/message_body.rs:206
-msgid "Pinned a message"
-msgstr ""
-
-#: src/modules/message_body.rs:209
-msgid "Joined the group"
-msgstr ""
-
-#: src/modules/message_body.rs:211
-msgid "Joined the group via community"
-msgstr ""
-
-#: src/modules/message_body.rs:213
-msgid "Added to a community"
-msgstr ""
-
-#: src/modules/message_body.rs:214
-msgid "Removed from a community"
-msgstr ""
-
-#: src/modules/message_body.rs:215
-msgid "Left the group"
-msgstr ""
-
-#: src/modules/message_body.rs:217
+#: src/modules/message_body.rs:222
 #, rust-format
-msgid "Renamed the group to {title}"
-msgstr ""
-
-#: src/modules/message_body.rs:219
-msgid "Changed the group photo"
-msgstr ""
-
-#: src/modules/message_body.rs:221
-#, rust-format
-msgid "The topic “{name}” was created"
-msgstr ""
-
-#: src/modules/message_body.rs:224
-msgid "Changed the topic icon"
+msgid "Scored {score} in the game"
 msgstr ""
 
 #: src/modules/message_body.rs:227
 #, rust-format
+msgid "Marked {count} task as not done"
+msgid_plural "Marked {count} tasks as not done"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/modules/message_body.rs:236
+#, rust-format
+msgid "Marked {count} task as done"
+msgid_plural "Marked {count} tasks as done"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/modules/message_body.rs:247
+#, rust-format
+msgid "Added a new task {names}"
+msgid_plural "Added new tasks {names}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/modules/message_body.rs:256
+#, rust-format
+msgid "You have successfully transferred {price}"
+msgstr ""
+
+#: src/modules/message_body.rs:258
+#, rust-format
+msgid "You have successfully transferred {price} for {name}"
+msgstr ""
+
+#: src/modules/message_body.rs:263
+#, rust-format
+msgid "Refunded {price}"
+msgstr ""
+
+#: src/modules/message_body.rs:266
+msgid "Expired media"
+msgstr ""
+
+#: src/modules/message_body.rs:268
+msgid "Pinned a message"
+msgstr ""
+
+#: src/modules/message_body.rs:271
+msgid "Joined the group"
+msgstr ""
+
+#: src/modules/message_body.rs:273
+msgid "Joined the group via community"
+msgstr ""
+
+#: src/modules/message_body.rs:275
+msgid "Added to a community"
+msgstr ""
+
+#: src/modules/message_body.rs:276
+msgid "Removed from a community"
+msgstr ""
+
+#: src/modules/message_body.rs:277
+msgid "Left the group"
+msgstr ""
+
+#: src/modules/message_body.rs:279
+#, rust-format
+msgid "Renamed the group to {title}"
+msgstr ""
+
+#: src/modules/message_body.rs:281
+msgid "Changed the group photo"
+msgstr ""
+
+#: src/modules/message_body.rs:283
+#, rust-format
+msgid "The topic “{name}” was created"
+msgstr ""
+
+#: src/modules/message_body.rs:286
+msgid "Changed the topic icon"
+msgstr ""
+
+#: src/modules/message_body.rs:289
+#, rust-format
 msgid "Renamed the topic to “{name}”"
 msgstr ""
 
-#: src/modules/message_body.rs:230
+#: src/modules/message_body.rs:292
 msgid "Closed the topic"
 msgstr ""
 
-#: src/modules/message_body.rs:232
+#: src/modules/message_body.rs:294
 msgid "Reopened the topic"
 msgstr ""
 
-#: src/modules/message_body.rs:234
+#: src/modules/message_body.rs:296
 msgid "Hid the General topic"
 msgstr ""
 
-#: src/modules/message_body.rs:236
+#: src/modules/message_body.rs:298
 msgid "Showed the General topic"
 msgstr ""
 
-#: src/modules/message_body.rs:237
+#: src/modules/message_body.rs:299
 msgid "Set a new wallpaper for this chat"
 msgstr ""
 
-#: src/modules/message_body.rs:240
+#: src/modules/message_body.rs:302
 #, rust-format
 msgid "Changed the chat theme to {name}"
 msgstr ""
 
-#: src/modules/message_body.rs:242
+#: src/modules/message_body.rs:304
 msgid "Changed the chat theme"
 msgstr ""
 
-#: src/modules/message_body.rs:243
+#: src/modules/message_body.rs:305
 msgid "Disabled the chat theme"
 msgstr ""
 
-#: src/modules/message_body.rs:248
+#: src/modules/message_body.rs:310
 msgid "Disabled the auto-delete timer"
 msgstr ""
 
-#: src/modules/message_body.rs:251
+#: src/modules/message_body.rs:313
 #, rust-format
 msgid "Set messages to auto-delete after {time}"
 msgstr ""
 
-#: src/modules/message_body.rs:254
+#: src/modules/message_body.rs:316
 msgid "Joined Telegram"
 msgstr ""
 
-#: src/modules/message_body.rs:255
+#: src/modules/message_body.rs:317
 msgid "Took a screenshot"
 msgstr ""
 
-#: src/modules/message_body.rs:256
+#: src/modules/message_body.rs:318
 msgid "Gift"
 msgstr ""
 
-#: src/modules/message_body.rs:257
+#: src/modules/message_body.rs:319
 msgid "Video chat started"
 msgstr ""
 
-#: src/modules/message_body.rs:258
+#: src/modules/message_body.rs:320
 msgid "Video chat ended"
 msgstr ""
 

@@ -88,6 +88,7 @@ pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
         plain: String::new(),
         summary: String::new(),
         media: None,
+        paid: Vec::new(),
         card: None,
         rich: None,
         link: None,

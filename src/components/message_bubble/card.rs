@@ -1,4 +1,4 @@
-//! Polls, contacts and calls inside a bubble.
+//! Polls, checklists, contacts, calls and what bots offer inside a bubble.
 
 use gettextrs::{gettext, ngettext};
 use relm4::adw::prelude::*;
@@ -6,8 +6,10 @@ use relm4::gtk::glib;
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{CallDiscardReason, MessageContent, PollType};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Contact, MessageCall, Poll};
+use tdlib_rs::types::{Checklist, Contact, MessageCall, Poll};
 
+use super::checklist;
+use super::offer::{self, Offer};
 use crate::components::new_row::part;
 use crate::features::location::{Place, map, snapshot};
 use crate::libs::format::format_duration;
@@ -20,9 +22,19 @@ const CARD_WIDTH: i32 = 256;
 const LIST_CARD_WIDTH: i32 = 216;
 const MAP_HEIGHT: i32 = 140;
 
+fn card_width() -> i32 {
+    if super::IS_LIST.get() {
+        LIST_CARD_WIDTH
+    } else {
+        CARD_WIDTH
+    }
+}
+
 #[derive(Clone)]
 pub enum Card {
     Poll(Box<Poll>),
+    Checklist(Box<Checklist>),
+    Offer(Box<Offer>),
     Contact(Box<Contact>),
     Place(Box<Place>),
     Call {
@@ -40,7 +52,10 @@ impl Card {
                 call: call.clone(),
                 is_outgoing,
             }),
-            content => Place::of(content).map(|place| Card::Place(Box::new(place))),
+            MessageContent::MessageChecklist(m) => Some(Card::Checklist(Box::new(m.list.clone()))),
+            content => Place::of(content)
+                .map(|place| Card::Place(Box::new(place)))
+                .or_else(|| Offer::of(content).map(|offer| Card::Offer(Box::new(offer)))),
         }
     }
 
@@ -53,7 +68,7 @@ impl Card {
                     && matches!(poll.r#type, PollType::Regular)
                     && poll.options.iter().any(|option| option.is_chosen)
             }
-            Card::Contact(_) | Card::Place(_) | Card::Call { .. } => false,
+            _ => false,
         }
     }
 }
@@ -72,6 +87,8 @@ pub fn bind(root: &gtk::Box, chat_id: i64, message_id: i64, card: Option<&Card>)
     }
     match card {
         Some(Card::Poll(poll)) => fill_poll(root, chat_id, message_id, poll),
+        Some(Card::Checklist(list)) => checklist::fill(root, chat_id, message_id, list),
+        Some(Card::Offer(offer)) => offer::fill(root, offer, card_width()),
         Some(Card::Contact(contact)) => fill_contact(root, message_id, contact),
         Some(Card::Place(place)) => fill_place(root, chat_id, message_id, place),
         Some(Card::Call { call, is_outgoing }) => fill_call(root, call, *is_outgoing),
@@ -125,7 +142,7 @@ pub fn set_votes(chat_id: i64, message_id: i64, option_ids: Vec<i32>) {
     ));
 }
 
-fn label(text: &str, classes: &[&str]) -> gtk::Label {
+pub(super) fn label(text: &str, classes: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .css_classes(classes.to_vec())
@@ -277,11 +294,7 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
         let item = part()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
-            .width_request(if super::IS_LIST.get() {
-                LIST_CARD_WIDTH
-            } else {
-                CARD_WIDTH
-            })
+            .width_request(card_width())
             .build();
         item.append(&line);
         item.append(&bar);
@@ -296,12 +309,7 @@ fn fill_results(root: &gtk::Box, poll: &Poll) {
 }
 
 fn fill_place(root: &gtk::Box, chat_id: i64, message_id: i64, place: &Place) {
-    let width = if super::IS_LIST.get() {
-        LIST_CARD_WIDTH
-    } else {
-        CARD_WIDTH
-    };
-    let size = (width, MAP_HEIGHT);
+    let size = (card_width(), MAP_HEIGHT);
     let picture = gtk::Picture::builder()
         .can_shrink(false)
         .css_classes(["map-snapshot"])

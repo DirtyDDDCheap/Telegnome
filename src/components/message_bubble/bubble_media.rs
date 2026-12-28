@@ -24,6 +24,9 @@ use crate::libs::format;
 use crate::libs::turns::{self, Load};
 use crate::modules::power::Motion;
 
+/// Opens one of several pictures in one message: its id and which one.
+pub const OPEN_PART: &str = "msg.open-part";
+
 type Uncover = Box<dyn FnOnce()>;
 
 /// The widgets of a message's media: a picture with overlays, or a card. Each is made for the
@@ -42,6 +45,8 @@ pub struct Parts {
     waveform_data: Rc<RefCell<Vec<u8>>>,
     /// The message the recycled widgets show now; late results for other rows are dropped.
     pub message_id: Rc<Cell<i64>>,
+    /// Which one this is of several in one message.
+    pub part: Cell<Option<i32>>,
     /// The row's interest in its media file; dropped when the row is unbound.
     watch: RefCell<Vec<Watch>>,
     playback: RefCell<Option<Playback>>,
@@ -214,6 +219,7 @@ impl MediaContent {
             uncover: RefCell::default(),
             waveform_data: Rc::default(),
             message_id: Rc::default(),
+            part: Cell::default(),
             watch: RefCell::default(),
             playback: RefCell::default(),
             media: Rc::default(),
@@ -463,7 +469,7 @@ impl MediaContent {
         let place = media::captioned_width(width);
         let is_framed = matches!(
             media.kind,
-            MediaKind::Photo | MediaKind::Video | MediaKind::Animation
+            MediaKind::Photo | MediaKind::Video | MediaKind::Animation | MediaKind::Locked
         );
         let is_wider = self.has_caption.get() && is_framed && place > width;
         parts.backdrop.set_visible(is_wider);
@@ -635,6 +641,7 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
             (MediaKind::Photo, _) if automatic::waits(media) => Some("ggram-download-symbolic"),
             (MediaKind::Photo | MediaKind::Sticker, _) => None,
             (MediaKind::Embed, _) => Some("ggram-play-symbolic"),
+            (MediaKind::Locked, _) => Some("ggram-lock-symbolic"),
             (_, MediaState::Active) => Some("ggram-stop-symbolic"),
             (_, MediaState::Download) => Some("ggram-download-symbolic"),
             (_, MediaState::Open) => Some("ggram-play-symbolic"),
@@ -645,9 +652,14 @@ fn refresh_media(widgets: &MediaContent, media: &Media, file: &File) {
         let chip = match media.kind {
             _ if is_active => transfer,
             MediaKind::Photo | MediaKind::Sticker => String::new(),
-            MediaKind::Embed if media.duration == 0 => String::new(),
+            MediaKind::Embed | MediaKind::Locked if media.duration == 0 => String::new(),
             MediaKind::Animation => gettext("GIF"),
             _ => format::format_duration(media.duration),
+        };
+        let chip = match (chip.is_empty(), media.badge.is_empty()) {
+            (_, true) => chip,
+            (true, false) => media.badge.clone(),
+            (false, false) => format!("{chip} · {}", media.badge),
         };
         let is_gif_on = media.kind == MediaKind::Animation && plays && !is_active;
         parts.chip.set_visible(!chip.is_empty() && !is_gif_on);
@@ -693,7 +705,11 @@ fn connect_picture(content: &MediaContent) {
             "msg.open-media"
         };
         covered.into_iter().for_each(|uncover| uncover());
-        let _ = widget.activate_action(action, Some(&view.message_id.get().to_variant()));
+        let id = view.message_id.get();
+        let _ = match view.part.get().filter(|_| !is_picking) {
+            Some(part) => widget.activate_action(OPEN_PART, Some(&(id, part).to_variant())),
+            None => widget.activate_action(action, Some(&id.to_variant())),
+        };
     });
     content.picture_box.add_controller(click);
     media_drag::add_source(&content.picture_box, &content.media);

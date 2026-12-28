@@ -6,6 +6,7 @@ pub mod animation;
 pub mod automatic;
 pub mod cut;
 pub mod downloads;
+pub mod paid;
 pub mod photos;
 pub mod playback;
 pub mod save;
@@ -47,6 +48,8 @@ pub enum MediaKind {
     VoiceNote,
     /// A video on a web site: there is only its picture.
     Embed,
+    /// A photo or video that isn't bought: there is only a tiny blurred picture.
+    Locked,
 }
 
 impl MediaKind {
@@ -83,6 +86,8 @@ pub struct Media {
     pub sticker_set: i64,
     /// Blurred until a click.
     pub is_hidden: bool,
+    /// Shown over the picture, beside the length of a video.
+    pub badge: String,
 }
 
 impl Media {
@@ -183,6 +188,10 @@ pub fn media_of(content: &MessageContent) -> Option<Media> {
         MessageContent::MessageDocument(m) => Some(document_media(&m.document)),
         MessageContent::MessageAudio(m) => Some(audio_media(&m.audio)),
         MessageContent::MessageVoiceNote(m) => Some(voice_media(&m.voice_note)),
+        MessageContent::MessagePaidMedia(_) => {
+            let first = paid::media_in(content).into_iter().next();
+            first.filter(|media| media.kind != MediaKind::Locked)
+        }
         _ => None,
     }
 }
@@ -368,6 +377,7 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
         motion: None,
         sticker_set: 0,
         is_hidden: false,
+        badge: String::new(),
     }
 }
 
@@ -375,7 +385,9 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
 pub fn preview_text(message: &Message) -> FormattedText {
     let body = MessageBody::of(&message.content);
     match &message.content {
-        MessageContent::MessagePhoto(_) | MessageContent::MessageVideo(_) => {
+        MessageContent::MessagePhoto(_)
+        | MessageContent::MessageVideo(_)
+        | MessageContent::MessagePaidMedia(_) => {
             let caption = body.formatted().cloned();
             caption.unwrap_or_else(|| body.formatted_summary())
         }
@@ -410,7 +422,9 @@ pub fn album_text(album: &[&Message]) -> FormattedText {
 /// A photo, video, animation, video note or sticker as a picture with sides of at most `side`.
 /// Only a sticker keeps its shape; what moves stands still.
 pub fn list_picture(content: &MessageContent, side: i32) -> Option<ListPicture> {
-    let media = media_of(content).filter(|media| media.kind.is_visual() && !media.is_hidden)?;
+    let media = media_of(content)
+        .or_else(|| paid::media_in(content).into_iter().next())
+        .filter(|media| media.kind.is_visual() && !media.is_hidden)?;
     let (file, size) = match content {
         MessageContent::MessagePhoto(m) => {
             let smallest = photo_covering(&m.photo.sizes, side);
@@ -429,7 +443,8 @@ pub fn list_picture(content: &MessageContent, side: i32) -> Option<ListPicture> 
         mini: media.mini,
         size,
         is_round: media.kind == MediaKind::VideoNote,
-        is_video: media.kind == MediaKind::Video,
+        is_video: media.kind == MediaKind::Video
+            || (media.kind == MediaKind::Locked && media.duration > 0),
     })
 }
 

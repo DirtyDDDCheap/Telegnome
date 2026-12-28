@@ -30,7 +30,9 @@ src/components/links.rs
 src/components/media_drag.rs
 src/components/message_bubble/bubble_media.rs
 src/components/message_bubble/card.rs
+src/components/message_bubble/checklist.rs
 src/components/message_bubble/mod.rs
+src/components/message_bubble/offer.rs
 src/components/message_bubble/quote.rs
 src/components/message_bubble/rich.rs
 src/components/message_bubble/stats.rs
@@ -107,6 +109,7 @@ src/features/media/cut/mod.rs
 src/features/media/cut/quality.rs
 src/features/media/cut/work.rs
 src/features/media/mod.rs
+src/features/media/paid.rs
 src/features/media/playback.rs
 src/features/media/save.rs
 src/features/media/viewer/film.rs

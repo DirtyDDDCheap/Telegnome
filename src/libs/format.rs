@@ -304,6 +304,41 @@ fn timer_parts(seconds: i32) -> (TimerUnit, u32) {
     }
 }
 
+/// Telegram's currency for its Stars.
+pub const STARS: &str = "XTR";
+
+/// `amount` is in the smallest units of the currency: 1250 is "$12.50".
+pub fn format_price(amount: i64, currency: &str) -> String {
+    if currency == STARS {
+        return ngettext(
+            "{count} Star",
+            "{count} Stars",
+            amount.unsigned_abs() as u32,
+        )
+        .replace("{count}", &amount.to_string());
+    }
+    let digits = match currency {
+        "CLP" | "ISK" | "JPY" | "KRW" | "PYG" | "UGX" | "VND" => 0,
+        "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        _ => 2,
+    };
+    let unit = 10_u64.pow(digits);
+    let (whole, part) = (amount.unsigned_abs() / unit, amount.unsigned_abs() % unit);
+    let sign = if amount < 0 { "-" } else { "" };
+    let number = if part == 0 {
+        whole.to_string()
+    } else {
+        format!("{whole}.{part:0width$}", width = digits as usize)
+    };
+    match currency {
+        "USD" => format!("{sign}${number}"),
+        "EUR" => format!("{sign}€{number}"),
+        "GBP" => format!("{sign}£{number}"),
+        "UAH" => format!("{sign}{number}\u{a0}₴"),
+        _ => format!("{sign}{number}\u{a0}{currency}"),
+    }
+}
+
 /// "0:05", "1:05", "1:02:03".
 pub fn format_duration(seconds: i32) -> String {
     let seconds = seconds.max(0);
@@ -357,6 +392,21 @@ mod tests {
             (365, (TimerUnit::Year, 1)),
         ] {
             assert_eq!(timer_parts(days * day), parts);
+        }
+    }
+
+    #[test]
+    fn prices_have_the_digits_of_their_currency() {
+        for (amount, currency, text) in [
+            (1250, "USD", "$12.50"),
+            (900, "EUR", "€9"),
+            (-505, "GBP", "-£5.05"),
+            (1250, "JPY", "1250\u{a0}JPY"),
+            (1250, "KWD", "1.250\u{a0}KWD"),
+            (9900, "UAH", "99\u{a0}₴"),
+            (50, STARS, "50 Stars"),
+        ] {
+            assert_eq!(format_price(amount, currency), text);
         }
     }
 

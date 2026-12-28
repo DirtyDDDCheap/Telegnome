@@ -9,11 +9,12 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
-    CallbackQueryPayloadData, CallbackQueryPayloadDataWithPassword,
+    CallbackQueryPayloadData, CallbackQueryPayloadDataWithPassword, CallbackQueryPayloadGame,
     LoginUrlInfoRequestConfirmation, TargetChatTypes,
 };
 
 use crate::components::links;
+use crate::features::media::paid;
 use crate::libs::tdlib::{self, TdError, call};
 
 /// Telegram's error for a bot that is down or slow.
@@ -25,6 +26,8 @@ pub struct Pressed {
     pub kind: Kind,
     pub bot_name: String,
     pub own_name: String,
+    /// What the bot calls the game of the message.
+    pub game: Option<String>,
 }
 
 #[derive(Debug)]
@@ -84,9 +87,15 @@ pub fn press(parent: &gtk::Widget, pressed: Pressed, emit: impl Fn(Outcome) + Cl
                 TargetChat::InternalLink(_) => Outcome::Toast(unsupported()),
             });
         }
-        Kind::WebApp(_) | Kind::CallbackGame | Kind::Buy => {
-            emit(Outcome::Toast(unsupported()));
+        Kind::CallbackGame => {
+            let Some(game_short_name) = pressed.game.clone() else {
+                return emit(Outcome::Toast(unsupported()));
+            };
+            let payload = CallbackQueryPayload::Game(CallbackQueryPayloadGame { game_short_name });
+            ask_bot(parent, &pressed, payload, emit);
         }
+        Kind::Buy => emit(Outcome::Toast(paid::unavailable())),
+        Kind::WebApp(_) => emit(Outcome::Toast(unsupported())),
     }
 }
 

@@ -60,7 +60,10 @@ pub fn add_source(widget: &impl IsA<gtk::Widget>, media: &Rc<RefCell<Option<Medi
 
 /// The full file, or the shown size of a photo whose full one isn't there yet.
 fn file_to_drag(media: &Media) -> Option<PathBuf> {
-    if matches!(media.kind, MediaKind::Sticker | MediaKind::Embed) {
+    if matches!(
+        media.kind,
+        MediaKind::Sticker | MediaKind::Embed | MediaKind::Locked
+    ) {
         return None;
     }
     let shown = media

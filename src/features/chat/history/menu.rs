@@ -148,14 +148,19 @@ fn copy_image(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
         .media
         .as_ref()
         .is_some_and(|media| media.kind == MediaKind::Photo);
-    item(gettext("Copy Image"), "msg.copy-image", row).filter(|_| is_photo && row.can_forward)
+    let is_alone = row.paid.len() < 2;
+    item(gettext("Copy Image"), "msg.copy-image", row)
+        .filter(|_| is_photo && is_alone && row.can_forward)
 }
 
 fn save_as(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
-    let is_file = row
-        .media
-        .as_ref()
-        .is_some_and(|media| !matches!(media.kind, MediaKind::Sticker | MediaKind::Embed));
+    let is_file = row.media.as_ref().is_some_and(|media| {
+        let has_file = !matches!(
+            media.kind,
+            MediaKind::Sticker | MediaKind::Embed | MediaKind::Locked
+        );
+        has_file && row.paid.len() < 2
+    });
     item(gettext("Save As…"), "msg.save-as", row).filter(|_| is_file && row.can_forward)
 }
 

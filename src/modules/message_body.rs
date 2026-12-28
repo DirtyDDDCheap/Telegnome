@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 
-use gettextrs::gettext;
+use gettextrs::{gettext, ngettext};
 use tdlib_rs::enums::{
-    CallDiscardReason, ChatTheme, MessageContent, MessageSender, MessageSendingState,
+    CallDiscardReason, ChatTheme, MessageContent, MessageSender, MessageSendingState, PaidMedia,
 };
 use tdlib_rs::types::{Audio, Chat, FormattedText, Message, MessageCall};
 
-use crate::libs::format::format_timer;
+use crate::libs::format::{format_price, format_timer};
 use crate::modules::{rich_message, rich_text};
 
 /// What became of a message the user sent.
@@ -52,6 +52,7 @@ pub fn is_text_above(content: &MessageContent) -> Option<bool> {
         MessageContent::MessagePhoto(photo) => Some(photo.show_caption_above_media),
         MessageContent::MessageVideo(video) => Some(video.show_caption_above_media),
         MessageContent::MessageAnimation(animation) => Some(animation.show_caption_above_media),
+        MessageContent::MessagePaidMedia(paid) => Some(paid.show_caption_above_media),
         _ => None,
     }
 }
@@ -73,6 +74,7 @@ impl<'a> MessageBody<'a> {
             MessageContent::MessageAnimation(m) => media(gettext("GIF"), &m.caption),
             MessageContent::MessageAudio(m) => media(song_name(&m.audio), &m.caption),
             MessageContent::MessageVoiceNote(m) => media(gettext("Voice message"), &m.caption),
+            MessageContent::MessagePaidMedia(m) => media(paid_label(&m.media), &m.caption),
             other => MessageBody::Service(service_text(other)),
         }
     }
@@ -121,6 +123,23 @@ impl<'a> MessageBody<'a> {
             _ => None,
         }
     }
+}
+
+/// "Photo", or how many there are.
+fn paid_label(media: &[PaidMedia]) -> String {
+    let has_video = media.iter().any(|it| match it {
+        PaidMedia::Video(_) => true,
+        PaidMedia::Preview(preview) => preview.duration > 0,
+        PaidMedia::Photo(_) | PaidMedia::Unsupported => false,
+    });
+    let count = media.len() as u32;
+    match (has_video, count) {
+        (false, 0 | 1) => gettext("Photo"),
+        (true, 0 | 1) => gettext("Video"),
+        (false, _) => ngettext("{count} Photo", "{count} Photos", count),
+        (true, _) => ngettext("{count} Video", "{count} Videos", count),
+    }
+    .replace("{count}", &count.to_string())
 }
 
 /// "Artist – Title", or the file's name.
@@ -196,10 +215,53 @@ fn service_text(content: &MessageContent) -> String {
         MessageContent::MessageCall(_) => gettext("Call"),
         MessageContent::MessageVenue(_) => gettext("Location"),
         MessageContent::MessageStory(_) => gettext("Story"),
-        MessageContent::MessageGame(_) => gettext("Game"),
-        MessageContent::MessageInvoice(_) => gettext("Invoice"),
-        MessageContent::MessageChecklist(_) => gettext("Checklist"),
-        MessageContent::MessagePaidMedia(_) => gettext("Paid media"),
+        MessageContent::MessageGame(m) => format!("🎮 {}", m.game.title),
+        MessageContent::MessageInvoice(m) => m.product_info.title.clone(),
+        MessageContent::MessageChecklist(m) => format!("☑️ {}", m.list.title.text),
+        MessageContent::MessageGameScore(m) => {
+            gettext("Scored {score} in the game").replace("{score}", &m.score.to_string())
+        }
+        MessageContent::MessageChecklistTasksDone(m) if m.marked_as_done_task_ids.is_empty() => {
+            let count = m.marked_as_not_done_task_ids.len() as u32;
+            ngettext(
+                "Marked {count} task as not done",
+                "Marked {count} tasks as not done",
+                count,
+            )
+            .replace("{count}", &count.to_string())
+        }
+        MessageContent::MessageChecklistTasksDone(m) => {
+            let count = m.marked_as_done_task_ids.len() as u32;
+            ngettext(
+                "Marked {count} task as done",
+                "Marked {count} tasks as done",
+                count,
+            )
+            .replace("{count}", &count.to_string())
+        }
+        MessageContent::MessageChecklistTasksAdded(m) => {
+            let names: Vec<String> = (m.tasks.iter())
+                .map(|task| format!("“{}”", task.text.text))
+                .collect();
+            ngettext(
+                "Added a new task {names}",
+                "Added new tasks {names}",
+                names.len() as u32,
+            )
+            .replace("{names}", &names.join(", "))
+        }
+        MessageContent::MessagePaymentSuccessful(m) => {
+            let price = format_price(m.total_amount, &m.currency);
+            if m.invoice_name.is_empty() {
+                gettext("You have successfully transferred {price}")
+            } else {
+                gettext("You have successfully transferred {price} for {name}")
+                    .replace("{name}", &m.invoice_name)
+            }
+            .replace("{price}", &price)
+        }
+        MessageContent::MessagePaymentRefunded(m) => gettext("Refunded {price}")
+            .replace("{price}", &format_price(m.total_amount, &m.currency)),
         MessageContent::MessageExpiredPhoto | MessageContent::MessageExpiredVideo => {
             gettext("Expired media")
         }

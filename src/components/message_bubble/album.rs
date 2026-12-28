@@ -35,6 +35,8 @@ pub struct Album {
     /// Of the message that carries the album's comments, or else the first.
     pub stats_id: i64,
     pub stats: SharedStats,
+    /// Its pictures are in one message.
+    pub is_one_message: bool,
 }
 
 /// One picture of an album, in whose place a press picks only that one.
@@ -94,6 +96,7 @@ fn combine_run(run: &mut [MessageRow]) {
             translation: caption.unwrap_or(&run[0]).translation.clone(),
             stats_id: commented.id,
             stats: commented.stats.clone(),
+            is_one_message: false,
         }
     });
     let Some((lead, rest)) = run.split_first_mut() else {
@@ -101,11 +104,26 @@ fn combine_run(run: &mut [MessageRow]) {
     };
     lead.is_hidden = false;
     lead.ends_group = ends_group;
-    lead.album = album;
+    lead.album = album.or_else(|| of_paid(lead));
     for row in rest {
         row.is_hidden = true;
         row.album = None;
     }
+}
+
+/// Several pictures that are sold together.
+fn of_paid(row: &MessageRow) -> Option<Album> {
+    (row.paid.len() > 1).then(|| Album {
+        items: row.paid.iter().map(|it| (row.id, it.clone())).collect(),
+        markup: row.markup.clone(),
+        plain: row.plain.clone(),
+        formatted: row.formatted.clone(),
+        is_text_above: row.is_text_above == Some(true),
+        translation: row.translation.clone(),
+        stats_id: row.id,
+        stats: row.stats.clone(),
+        is_one_message: true,
+    })
 }
 
 /// Rows of tile sizes: each row fills the width, its height follows from its pictures.
@@ -229,6 +247,9 @@ impl AlbumContent {
                 };
                 let is_last = index + 1 == album.items.len();
                 let content = &tile.content;
+                content
+                    .part
+                    .set(album.is_one_message.then_some(index as i32));
                 content.bind(*id, Some(&media), is_last && has_stamp, date);
                 content.picture_box.set_hexpand(true);
                 content.picture_box.add_css_class(TILE_CLASS);

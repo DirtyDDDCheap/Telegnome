@@ -5,6 +5,8 @@ mod aside;
 pub mod beside;
 pub mod bubble_media;
 pub mod card;
+pub mod checklist;
+pub mod offer;
 pub mod picking;
 mod quote;
 pub mod rich;
@@ -39,7 +41,7 @@ use crate::components::widgets::{add_context_menu_with, animations_enabled};
 use crate::features::bot::inline_keyboard::{self, InlineKeyboard};
 use crate::features::chat::history::menu::{Clicked, fill_message_menu};
 use crate::features::forward;
-use crate::features::media::{self, Media, MediaKind, Preview};
+use crate::features::media::{self, Media, MediaKind, Preview, paid};
 use crate::features::reactions::{self, Reaction};
 use crate::features::readers;
 use crate::features::transcript::{self, Transcript};
@@ -48,7 +50,9 @@ use crate::modules::big_emoji;
 use crate::modules::markup;
 use crate::modules::media_edits;
 use crate::modules::message_body::{self, MessageBody, Receipt};
+use crate::modules::permissions::is_channel;
 use crate::modules::rich_text;
+use crate::modules::store;
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
@@ -178,6 +182,8 @@ pub struct MessageRow {
     /// One line describing the message, for reply bars: a caption, "Photo" without one.
     pub summary: String,
     pub media: Option<Media>,
+    /// Everything that the message sells; `media` is the first of it.
+    pub paid: Vec<Media>,
     pub card: Option<Card>,
     /// Drawn instead of the text.
     pub rich: Option<Rich>,
@@ -293,7 +299,10 @@ impl MessageRow {
         let body = MessageBody::of(content);
         self.translation = Rc::default();
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
-        self.media = media::media_of(content);
+        self.paid = paid::media_in(content);
+        let is_seller = self.is_from_own_channel();
+        paid::mark(&mut self.paid, content, is_seller);
+        self.media = (self.paid.first().cloned()).or_else(|| media::media_of(content));
         self.is_text_above = message_body::is_text_above(content);
         self.transcript = Transcript::of(content);
         self.card = Card::of(content, self.is_outgoing);
@@ -335,6 +344,14 @@ impl MessageRow {
             .as_ref()
             .filter(|_| is_alone)
             .and_then(big_emoji::scale);
+    }
+
+    fn is_from_own_channel(&self) -> bool {
+        store::shared().is_some_and(|store| {
+            let store = store.borrow();
+            let chat = store.chats.get(&self.chat_id);
+            chat.is_some_and(|chat| is_channel(chat) && store.can_send(chat))
+        })
     }
 
     /// Recomputes grouping flags against the neighbours; `true` if any changed.
@@ -759,7 +776,7 @@ impl MessageRow {
         let is_framed = |media: &&Media| {
             matches!(
                 media.kind,
-                MediaKind::Photo | MediaKind::Video | MediaKind::Animation
+                MediaKind::Photo | MediaKind::Video | MediaKind::Animation | MediaKind::Locked
             )
         };
         let picture = match (&self.album, &self.media) {

@@ -41,7 +41,7 @@ use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
 use crate::features::location;
-use crate::features::media::{self, Media, MediaKind, save, viewer};
+use crate::features::media::{self, Media, MediaKind, paid, save, viewer};
 use crate::features::members::sender_of;
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
@@ -285,6 +285,8 @@ pub enum HistoryMsg {
     },
     /// A button under a bot's message.
     PressButton(inline_keyboard::Place),
+    /// One of the pictures that a message sells.
+    OpenPart(i64, i32),
     Notice(String),
     /// A click on the preview of a message's link.
     OpenPreview(i64),
@@ -757,6 +759,22 @@ impl Component for MessageHistory {
             }
         });
         actions.add_action(&press);
+        let part = gio::SimpleAction::new("open-part", Some(&<(i64, i32)>::static_variant_type()));
+        let part_sender = sender.clone();
+        part.connect_activate(move |_, part| {
+            if let Some((message_id, index)) = part.and_then(glib::Variant::get) {
+                part_sender.input(HistoryMsg::OpenPart(message_id, index));
+            }
+        });
+        actions.add_action(&part);
+        let notice = gio::SimpleAction::new("notice", Some(glib::VariantTy::STRING));
+        let notice_sender = sender.clone();
+        notice.connect_activate(move |_, text| {
+            if let Some(text) = text.and_then(glib::Variant::get) {
+                notice_sender.input(HistoryMsg::Notice(text));
+            }
+        });
+        actions.add_action(&notice);
         root.insert_action_group("msg", Some(&actions));
         let attention_sender = sender.clone();
         root.insert_action_group(
@@ -965,6 +983,9 @@ impl Component for MessageHistory {
                 }
             },
             HistoryMsg::PressButton(place) => self.press_button(place, root, &sender),
+            HistoryMsg::OpenPart(message_id, index) => {
+                self.open_paid(message_id, index as usize, root, &sender);
+            }
             HistoryMsg::Notice(text) => {
                 let _ = sender.output(HistoryOutput::Toast(text));
             }
@@ -1258,6 +1279,13 @@ impl MessageHistory {
             return self.open_preview_media(message_id, root, sender);
         };
 
+        if self
+            .find_row(message_id)
+            .is_some_and(|(_, row)| !row.paid.is_empty())
+        {
+            return self.open_paid(message_id, 0, root, sender);
+        }
+
         match media.kind {
             MediaKind::Sticker if media.sticker_set != 0 => {
                 let (on_pick, on_error) = set_handlers(sender);
@@ -1267,6 +1295,28 @@ impl MessageHistory {
             MediaKind::VideoNote => self.media_action(message_id, root),
             kind if kind.is_visual() => self.present_viewer(message_id, &media, root),
             _ => self.media_action(message_id, root),
+        }
+    }
+
+    fn open_paid(
+        &self,
+        message_id: i64,
+        index: usize,
+        root: &gtk::Overlay,
+        sender: &ComponentSender<Self>,
+    ) {
+        if self.selection.is_some() {
+            return;
+        }
+        let Some((_, row)) = self.find_row(message_id) else {
+            return;
+        };
+        match row.paid.get(index) {
+            Some(media) if media.kind == MediaKind::Locked => {
+                sender.input(HistoryMsg::Notice(paid::unavailable()));
+            }
+            Some(_) => viewer::present_page(root, row.paid, index),
+            None => {}
         }
     }
 
@@ -1551,6 +1601,10 @@ impl MessageHistory {
             kind: button.r#type.clone(),
             bot_name: message.author.clone(),
             own_name: own_name.unwrap_or_default(),
+            game: match &message.card {
+                Some(Card::Offer(offer)) => offer.game.clone(),
+                _ => None,
+            },
         };
         let username = match (&message.via_bot, &message.sender) {
             (Some(username), _) => username.clone(),

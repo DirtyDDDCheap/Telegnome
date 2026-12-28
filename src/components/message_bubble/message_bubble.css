@@ -335,6 +335,24 @@ window.dark .bubble.outgoing .waveform {
   color: var(--error-color);
 }
 
+.message-card .task check {
+  margin: 0 8px 0 0;
+}
+
+/* In place of a check that can't be pressed. */
+.message-card .task-mark {
+  min-width: 16px;
+  min-height: 16px;
+  margin-top: 2px;
+}
+
+.message-card .task-mark.open {
+  min-width: 13px;
+  min-height: 13px;
+  border: 1.5px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 9999px;
+}
+
 .message-card .poll-option {
   padding: 6px 10px;
   font-weight: normal;

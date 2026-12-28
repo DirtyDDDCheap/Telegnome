@@ -46,7 +46,7 @@ pub fn downloads(media: &Media) -> bool {
         }
         MediaKind::Document | MediaKind::Audio => allows(Kind::Files, size),
         // The photo in the chat is another size of it than the one to open.
-        MediaKind::Photo | MediaKind::Sticker | MediaKind::Embed => false,
+        MediaKind::Photo | MediaKind::Sticker | MediaKind::Embed | MediaKind::Locked => false,
     }
 }
 

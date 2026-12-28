@@ -335,6 +335,7 @@ impl MessageHistory {
             plain: String::new(),
             summary: String::new(),
             media: None,
+            paid: Vec::new(),
             card: None,
             rich: None,
             link: None,
