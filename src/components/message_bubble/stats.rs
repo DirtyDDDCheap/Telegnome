@@ -1,7 +1,7 @@
 //! A channel post's views and comments. Both change all the time, so the row that shows them
 //! is told to read them again: replacing it would cost the list its place.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use gettextrs::gettext;
@@ -73,6 +73,10 @@ pub struct Stamp {
     pub effect_id: i64,
 }
 
+/// About as wide as the mark that says what became of a message.
+const RECEIPT_CHARS: i32 = 2;
+const VIEWS_CHARS: i32 = 4;
+
 /// The views and the time, in the text row or on a chip over a picture.
 #[derive(Clone)]
 pub struct Meta {
@@ -84,8 +88,9 @@ pub struct Meta {
     edited: gtk::Label,
     date: gtk::Label,
     receipt: gtk::Image,
-    /// Every part has its place then, also when it is empty.
-    is_column: Rc<Cell<bool>>,
+    /// Before all other parts when the times of all messages stand in a column: as wide as
+    /// what this message lacks, so that nothing parts the rest.
+    room: Rc<OnceCell<gtk::Label>>,
 }
 
 impl Meta {
@@ -115,36 +120,47 @@ impl Meta {
             edited,
             date,
             receipt,
-            is_column: Rc::default(),
+            room: Rc::default(),
         }
     }
 
-    /// The same width for every message, so that all of them end at one line, and the mark
-    /// before the time, so that nothing follows the times.
+    /// About the same width for every message, so that all of them end at one line, and the
+    /// mark before the time, so that nothing follows the times.
     pub fn align_in_column(&self) {
-        self.is_column.set(true);
         self.root
             .reorder_child_after(&self.date, Some(&self.receipt));
-        let edited = i32::try_from(gettext("edited").chars().count()).unwrap_or(-1);
-        self.edited.set_width_chars(edited);
-        self.edited.set_xalign(1.0);
-        self.receipt.set_width_request(self.receipt.pixel_size());
+        let room = self.room.get_or_init(gtk::Label::default);
+        self.root.prepend(room);
+        self.fit_room();
+    }
+
+    fn fit_room(&self) {
+        let Some(room) = self.room.get() else {
+            return;
+        };
+        let length = |text: &str| i32::try_from(text.chars().count()).unwrap_or_default();
         let time = if format::has_12_hours() { 8 } else { 5 };
-        self.date.set_width_chars(time);
-        self.date.set_xalign(1.0);
+        let mut lacks = (time - length(&self.date.label())).max(0);
+        if !self.edited.get_visible() {
+            lacks += length(&gettext("edited"));
+        }
+        if !self.receipt.get_visible() {
+            lacks += RECEIPT_CHARS;
+        }
+        if let Some((_, views)) = self.views.get().filter(|(eye, _)| eye.get_visible()) {
+            lacks += (VIEWS_CHARS - length(&views.label())).max(0);
+        }
+        room.set_width_chars(lacks);
     }
 
     pub fn set_date(&self, stamp: &Stamp) {
         self.set_effect(stamp);
-        let is_column = self.is_column.get();
         self.date.set_label(&stamp.time);
         let edited = stamp.is_edited.then(|| gettext("edited"));
         self.edited.set_label(edited.as_deref().unwrap_or_default());
-        self.edited.set_visible(is_column || stamp.is_edited);
+        self.edited.set_visible(stamp.is_edited);
         receipt::show(&self.receipt, stamp.receipt);
-        if is_column {
-            self.receipt.set_visible(true);
-        }
+        self.fit_room();
     }
 
     fn set_effect(&self, stamp: &Stamp) {
@@ -153,12 +169,7 @@ impl Meta {
         }
         let mark = self.mark.get_or_init(|| {
             let mark = Mark::new();
-            self.root.prepend(&mark.root);
-            if self.is_column.get() {
-                // The room kept for "edited" would part it from the time.
-                self.root
-                    .reorder_child_after(&mark.root, Some(&self.edited));
-            }
+            self.root.insert_child_after(&mark.root, self.room.get());
             mark
         });
         mark.show(stamp.message_id, stamp.effect_id);
@@ -169,6 +180,7 @@ impl Meta {
             if let Some((eye, views)) = self.views.get() {
                 eye.set_visible(false);
                 views.set_visible(false);
+                self.fit_room();
             }
             return;
         }
@@ -177,6 +189,7 @@ impl Meta {
         views.set_visible(true);
         views.set_label(&format::short_count(count));
         views.update_property(&[gtk::accessible::Property::Label(&format::views(count))]);
+        self.fit_room();
     }
 
     fn make_views(&self) -> (gtk::Image, gtk::Label) {
@@ -185,12 +198,8 @@ impl Meta {
             .pixel_size(14)
             .build();
         let views = gtk::Label::builder().margin_end(4).build();
-        if self.is_column.get() {
-            views.set_width_chars(4);
-            views.set_xalign(0.0);
-        }
-        self.root.prepend(&views);
-        self.root.prepend(&eye);
+        self.root.insert_child_after(&views, self.room.get());
+        self.root.insert_child_after(&eye, self.room.get());
         (eye, views)
     }
 }

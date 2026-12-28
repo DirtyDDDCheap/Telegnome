@@ -3,6 +3,17 @@ headerbar.sidebar-header {
   min-height: 47px;
 }
 
+/* libadwaita adds 3 px around each bar once there are several: the buttons would stand lower on
+ * the pages with a search box than on those without. */
+toolbarview.sidebar-page > .top-bar .collapse-spacing {
+  padding-top: 0;
+}
+
+toolbarview.sidebar-page > .top-bar headerbar > windowhandle > box {
+  padding-top: 6px;
+  padding-bottom: 7px;
+}
+
 /* Keeps the status beside the title. */
 headerbar.sidebar-header .title {
   padding: 0;

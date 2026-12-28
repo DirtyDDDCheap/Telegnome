@@ -206,6 +206,7 @@ impl SimpleComponent for Sidebar {
                     set_transition_type: gtk::StackTransitionType::None,
 
                     add_named[Some("chats")] = &adw::ToolbarView {
+                        add_css_class: "sidebar-page",
                         add_top_bar = &adw::HeaderBar {
                             add_css_class: "sidebar-header",
                             #[wrap(Some)]
@@ -298,6 +299,7 @@ impl SimpleComponent for Sidebar {
 
                     // Calls aren't supported (no tgcalls): the page is a placeholder.
                     add_named[Some("calls")] = &adw::ToolbarView {
+                        add_css_class: "sidebar-page",
                         add_top_bar = &adw::HeaderBar {
                             add_css_class: "sidebar-header",
                             #[wrap(Some)]

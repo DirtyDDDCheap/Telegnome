@@ -91,6 +91,7 @@ impl Component for Contacts {
 
     view! {
         adw::ToolbarView {
+            add_css_class: "sidebar-page",
             add_top_bar = &adw::HeaderBar {
                 add_css_class: "sidebar-header",
                 #[wrap(Some)]
