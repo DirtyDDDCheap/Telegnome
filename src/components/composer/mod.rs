@@ -49,7 +49,7 @@ use tdlib_rs::functions;
 use tdlib_rs::types::{
     Chat, ChatMessageSender, ChatTypePrivate, DraftMessage, Error, FormattedText, ForumTopicInfo,
     InputMessageLocation, InputMessageText, InputTextQuote, KeyboardButton, LinkPreviewOptions,
-    Location, Message, MessageSendOptions, SupergroupFullInfo, User,
+    Location, Message, MessageSendOptions, SupergroupFullInfo, UpdateAvailableMessageEffects, User,
 };
 
 use crate::components::custom_emoji::{EmojiLabel, PREVIEW_SIDE};
@@ -69,9 +69,12 @@ use crate::features::forward::{self, Forward};
 use crate::features::location;
 use crate::features::media::animation::set_resting;
 use crate::features::media::{self, Media, Preview};
+use crate::features::message_effect::chooser::Offer;
+use crate::features::message_effect::{self, SharedEffect};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
 use crate::features::schedule::{self, Purpose, Question};
+use crate::libs::emoji::as_picture;
 use crate::libs::format::{format_timer, format_timer_short};
 use crate::libs::recording_edit::Piece;
 use crate::libs::tdlib;
@@ -138,6 +141,7 @@ pub struct Composer {
     delivery: Delivery,
     /// Mirrors [`Composer::ways`] for the send button's menu, which must know it at once.
     ways: Rc<Cell<Option<Ways>>>,
+    effects: Offer,
     text: RichText,
     state: ComposerState,
     thumbnail: Thumbnail,
@@ -201,6 +205,8 @@ pub enum ComposerMsg {
     OpenSchedule(i64),
     /// The button for the messages that wait for their time.
     ShowSchedule,
+    EffectMenu,
+    EffectPicked,
     AutoDeleteMenu,
     /// Sends what the inner message says in another way than usual.
     Deliver(Delivery, Box<ComposerMsg>),
@@ -336,6 +342,8 @@ pub enum ComposerOutput {
     /// As the back button.
     StepBack,
     Step(Step),
+    /// What the picked effect looks like.
+    PreviewEffect(i64),
     /// Another chat was picked for the messages.
     ForwardIn {
         chat_id: i64,
@@ -803,6 +811,22 @@ impl Component for Composer {
                                 set_pixel_size: 20,
                             },
                         },
+                        add_overlay: effect_button = &gtk::Button {
+                            set_halign: gtk::Align::End,
+                            set_valign: gtk::Align::End,
+                            set_margin_bottom: 4,
+                            #[watch]
+                            set_margin_end: 4 + 36 * (model.fixed_buttons() - 1),
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            set_focus_on_click: false,
+                            #[watch]
+                            set_visible: model.shown_effect().is_some(),
+                            #[watch]
+                            set_label: &model.shown_effect().map(|effect| as_picture(&effect.emoji)).unwrap_or_default(),
+                            set_tooltip_text: Some(&gettext("Message Effect")),
+                            connect_clicked => ComposerMsg::EffectMenu,
+                        },
                         add_overlay: timer_button = &gtk::Button {
                             set_halign: gtk::Align::End,
                             set_valign: gtk::Align::End,
@@ -1011,6 +1035,16 @@ impl Component for Composer {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .single_line_mode(true)
             .build();
+        let (input, output) = (
+            sender.input_sender().clone(),
+            sender.output_sender().clone(),
+        );
+        let effects = Offer::new(move |effect| {
+            input.emit(ComposerMsg::EffectPicked);
+            if let Some(effect) = effect {
+                output.emit(ComposerOutput::PreviewEffect(effect.id));
+            }
+        });
         let mut model = Composer {
             store,
             chat_id: None,
@@ -1024,6 +1058,7 @@ impl Component for Composer {
             is_schedule: false,
             delivery: Delivery::Now,
             ways: Rc::default(),
+            effects,
             text: RichText::new(),
             state: ComposerState::Idle,
             thumbnail: Thumbnail::new(),
@@ -1073,6 +1108,7 @@ impl Component for Composer {
         let (ways, input) = (model.ways.clone(), sender.input_sender().clone());
         send_menu::install(
             &widgets.send_button,
+            model.effects.clone(),
             move || ways.get(),
             move |delivery| input.emit(ComposerMsg::Deliver(delivery, Box::new(ComposerMsg::Send))),
         );
@@ -1172,6 +1208,11 @@ impl Component for Composer {
             ComposerMsg::ShowSchedule => {
                 let _ = sender.output(ComposerOutput::OpenSchedule);
             }
+            ComposerMsg::EffectMenu => {
+                send_menu::show_effects(widgets.effect_button.upcast_ref(), &self.effects);
+            }
+            // The mark in the message box follows with the view.
+            ComposerMsg::EffectPicked => {}
             ComposerMsg::AutoDeleteMenu => self.show_auto_delete(&widgets.timer_button, &sender),
             ComposerMsg::OpenSchedule(chat_id) => {
                 self.is_schedule = true;
@@ -1346,6 +1387,7 @@ impl Component for Composer {
                     paths,
                     &caption,
                     ways,
+                    &self.effects,
                     move |attachments, delivery| {
                         let send = ComposerMsg::SendFiles(attachments);
                         sender.input(match delivery {
@@ -1443,6 +1485,8 @@ impl Component for Composer {
             widgets.composer_view.grab_focus();
         }
         self.ways.set(self.ways());
+        self.effects
+            .set(self.available_effects(), self.store.borrow().is_premium());
         self.is_recording.set(is_recording);
         self.check_markup(&sender);
         let can_write = self.takes_messages();
@@ -1624,7 +1668,22 @@ impl Composer {
 
     /// Those that stay while there is text.
     fn fixed_buttons(&self) -> i32 {
-        1 + i32::from(self.keyboard.is_some()) + i32::from(self.has_schedule_button())
+        1 + i32::from(self.keyboard.is_some())
+            + i32::from(self.has_schedule_button())
+            + i32::from(self.shown_effect().is_some())
+    }
+
+    /// Edited messages keep what they were sent with.
+    fn shown_effect(&self) -> Option<SharedEffect> {
+        self.effects.picked().filter(|_| !self.state.is_editing())
+    }
+
+    /// Only people take them.
+    fn available_effects(&self) -> Option<UpdateAvailableMessageEffects> {
+        let is_person = self.thread.is_none()
+            && self
+                .chat_is(|store, chat| store::is_private(chat) && !store.is_saved_messages(chat));
+        is_person.then(|| self.store.borrow().effects.clone())
     }
 
     /// Of a chat with a timer, while nothing is written.
@@ -1805,6 +1864,7 @@ impl Composer {
 
     fn close(&mut self) {
         self.discard_recording();
+        self.effects.take();
         let Some(chat_id) = self.chat_id.take() else {
             return;
         };
@@ -2049,6 +2109,7 @@ impl Composer {
         if let ComposerState::Edit(target) = state {
             return save_edit(chat_id, target, text, sender);
         }
+        let options = message_effect::add_to(options, self.effects.take());
         run(sender, async move {
             let id = tdlib::client_id();
             let content = text_content(parse_markdown(text, id).await, link_options);
@@ -2283,6 +2344,7 @@ impl Composer {
         let (topic, options) = (self.topic(), self.take_options());
         run(sender, async move {
             let id = tdlib::client_id();
+            let mut effect_id = attachments.effect_id;
             let caption = std::mem::take(&mut attachments.caption);
             let caption = if caption.text.is_empty() {
                 None
@@ -2292,7 +2354,9 @@ impl Composer {
             // One after another, so they arrive in this order; only the first is a reply.
             let messages = gio::spawn_blocking(move || attachments.into_messages(caption)).await;
             for mut contents in messages.map_err(|_| attach::unreadable())? {
-                let (topic, reply, options) = (topic.clone(), reply.take(), options.clone());
+                let (topic, reply) = (topic.clone(), reply.take());
+                let options =
+                    message_effect::add_to(options.clone(), std::mem::take(&mut effect_id));
                 if contents.len() > 1 {
                     functions::send_message_album(chat_id, topic, reply, options, contents, id)
                         .await?;

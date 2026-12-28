@@ -58,6 +58,14 @@ pub fn reactions(count: i32) -> String {
     )
 }
 
+/// "1 share", "1,234 shares".
+pub fn shares(count: i32) -> String {
+    counted(
+        ngettext("{count} share", "{count} shares", plural_count(count)),
+        count,
+    )
+}
+
 /// "1 comment", "1,234 comments".
 pub fn comments(count: i32) -> String {
     counted(
@@ -94,6 +102,11 @@ fn plural_count(count: i32) -> u32 {
 
 /// Fills `{count}` with the digits grouped by thousands.
 fn counted(template: String, count: i32) -> String {
+    template.replace("{count}", &grouped(count))
+}
+
+/// "1,234".
+pub fn grouped(count: i32) -> String {
     let digits = count.to_string();
     let mut grouped = String::new();
     for (i, digit) in digits.chars().enumerate() {
@@ -102,7 +115,7 @@ fn counted(template: String, count: i32) -> String {
         }
         grouped.push(digit);
     }
-    template.replace("{count}", &grouped)
+    grouped
 }
 
 /// Day separator text: "Today", "Yesterday", "12 Nov", "12 Nov 2024".
@@ -153,6 +166,19 @@ pub fn format_date(unix_time: i32) -> String {
         return weekday_abbreviation(date.day_of_week());
     }
     short_day_month(&date)
+}
+
+/// "12 Nov" as Telegram's statistics count days.
+pub fn utc_day(unix_time: i64) -> String {
+    glib::DateTime::from_unix_utc(unix_time)
+        .map(|date| short_day_month(&date))
+        .unwrap_or_default()
+}
+
+pub fn utc_time(unix_time: i64) -> String {
+    glib::DateTime::from_unix_utc(unix_time)
+        .map(|date| clock(&date))
+        .unwrap_or_default()
 }
 
 /// "14:05", whatever the day: message bubbles show the day in separators.

@@ -624,6 +624,7 @@ dependencies = [
  "pbkdf2",
  "qrcode",
  "relm4",
+ "serde_json",
  "sha2",
  "tdlib-rs",
  "whatlang",

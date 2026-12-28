@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 00:53+0000\n"
+"POT-Creation-Date: 2026-12-28 01:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -80,16 +80,16 @@ msgstr ""
 msgid "Calls"
 msgstr ""
 
-#: src/app/mod.rs:155 src/components/widgets.rs:435
-#: src/components/widgets.rs:441
+#: src/app/mod.rs:155 src/components/widgets.rs:436
+#: src/components/widgets.rs:442
 msgid "Toggle Chat List"
 msgstr ""
 
 #: src/app/mod.rs:161 src/app/mod.rs:1540 src/components/chat_header.rs:116
 #: src/components/chat_header.rs:117 src/features/auth/mod.rs:175
 #: src/features/auth/mod.rs:176 src/features/contacts/mod.rs:99
-#: src/features/media/viewer/mod.rs:279 src/features/profile/mod.rs:118
-#: src/features/profile/mod.rs:119 src/features/settings/mod.rs:100
+#: src/features/media/viewer/mod.rs:279 src/features/profile/mod.rs:126
+#: src/features/profile/mod.rs:127 src/features/settings/mod.rs:100
 #: src/features/settings/mod.rs:101 src/features/settings/mod.rs:290
 #: src/features/sidebar/mod.rs:233 src/features/sidebar/mod.rs:305
 msgid "Back"
@@ -240,19 +240,19 @@ msgstr ""
 msgid "New message"
 msgstr ""
 
-#: src/app/router.rs:179
+#: src/app/router.rs:180
 msgid "Waiting for network…"
 msgstr ""
 
-#: src/app/router.rs:180
+#: src/app/router.rs:181
 msgid "Connecting to proxy…"
 msgstr ""
 
-#: src/app/router.rs:181
+#: src/app/router.rs:182
 msgid "Connecting…"
 msgstr ""
 
-#: src/app/router.rs:182
+#: src/app/router.rs:183
 msgid "Updating…"
 msgstr ""
 
@@ -294,7 +294,7 @@ msgid "Reminders"
 msgstr ""
 
 #: src/components/chat_header.rs:424 src/components/chat_header.rs:475
-#: src/components/composer/mod.rs:787 src/components/composer/mod.rs:788
+#: src/components/composer/mod.rs:795 src/components/composer/mod.rs:796
 #: src/features/chat/history/schedule.rs:109
 msgid "Scheduled Messages"
 msgstr ""
@@ -304,7 +304,7 @@ msgid "Comments"
 msgstr ""
 
 #: src/components/chat_header.rs:464 src/components/composer/channel.rs:12
-#: src/features/profile/mod.rs:534 src/features/sidebar/chat_list/row.rs:303
+#: src/features/profile/mod.rs:581 src/features/sidebar/chat_list/row.rs:303
 #: src/features/sidebar/community/mod.rs:500
 #: src/features/sidebar/row_actions/mod.rs:85
 #: src/features/sidebar/topics/menu.rs:103
@@ -312,7 +312,7 @@ msgid "Unmute"
 msgstr ""
 
 #: src/components/chat_header.rs:466 src/components/composer/channel.rs:14
-#: src/features/profile/mod.rs:536 src/features/schedule/mod.rs:112
+#: src/features/profile/mod.rs:583 src/features/schedule/mod.rs:112
 #: src/features/schedule/mod.rs:295 src/features/sidebar/chat_list/row.rs:305
 #: src/features/sidebar/community/mod.rs:502
 #: src/features/sidebar/row_actions/mod.rs:87
@@ -363,30 +363,30 @@ msgstr ""
 msgid "FAKE"
 msgstr ""
 
-#: src/components/composer/attach.rs:115
-#: src/components/composer/attach_preview.rs:172
+#: src/components/composer/attach.rs:117
+#: src/components/composer/attach_preview.rs:175
 msgid "Add Files"
 msgstr ""
 
-#: src/components/composer/attach.rs:157
+#: src/components/composer/attach.rs:159
 msgid "Can't read the files"
 msgstr ""
 
-#: src/components/composer/attach.rs:297
+#: src/components/composer/attach.rs:299
 msgid "Send Contact"
 msgstr ""
 
-#: src/components/composer/attach.rs:311
+#: src/components/composer/attach.rs:313
 msgid "Send Contact?"
 msgstr ""
 
-#: src/components/composer/attach.rs:313
+#: src/components/composer/attach.rs:315
 #, rust-format
 msgid "{name}'s name and phone number will be sent to this chat"
 msgstr ""
 
-#: src/components/composer/attach.rs:317 src/components/composer/bots.rs:170
-#: src/components/widgets.rs:485 src/features/article/mod.rs:684
+#: src/components/composer/attach.rs:319 src/components/composer/bots.rs:170
+#: src/components/widgets.rs:486 src/features/article/mod.rs:684
 #: src/features/bot/press.rs:151 src/features/bot/press.rs:233
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
 #: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
@@ -397,99 +397,100 @@ msgstr ""
 msgid "_Cancel"
 msgstr ""
 
-#: src/components/composer/attach.rs:317
+#: src/components/composer/attach.rs:319
 msgid "_Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:68
-#: src/components/composer/attach_preview.rs:71
+#: src/components/composer/attach_preview.rs:70
+#: src/components/composer/attach_preview.rs:73
 msgid "Options"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:105
+#: src/components/composer/attach_preview.rs:107
 msgid "Compress Image"
 msgid_plural "Compress Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:107
+#: src/components/composer/attach_preview.rs:109
 msgid "Send as Video"
 msgid_plural "Send as Videos"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:109
+#: src/components/composer/attach_preview.rs:111
 msgid "Send as Photos and Videos"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:112
+#: src/components/composer/attach_preview.rs:114
 msgid "Group Images"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:114
+#: src/components/composer/attach_preview.rs:116
 msgid "Group Media"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:120
+#: src/components/composer/attach_preview.rs:122
 msgid "Hide with Spoiler"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:121
-#: src/components/composer/mod.rs:467 src/components/composer/mod.rs:468
+#: src/components/composer/attach_preview.rs:123
+#: src/components/composer/mod.rs:475 src/components/composer/mod.rs:476
 msgid "Text Above Media"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:163
+#: src/components/composer/attach_preview.rs:166
 #: src/components/composer/poll_dialog.rs:54 src/features/article/mod.rs:87
 msgid "Send"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:317
-#: src/components/composer/attach_preview.rs:405
-#: src/components/composer/format.rs:154 src/features/folder_editor/mod.rs:390
-#: src/features/members/list.rs:522
+#: src/components/composer/attach_preview.rs:335
+#: src/components/composer/attach_preview.rs:423
+#: src/components/composer/format.rs:154
+#: src/components/composer/send_menu.rs:78
+#: src/features/folder_editor/mod.rs:390 src/features/members/list.rs:522
 #: src/features/settings/stickers/installed.rs:93
 msgid "Remove"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:321
+#: src/components/composer/attach_preview.rs:339
 #: src/features/media/cut/mod.rs:313
 msgid "Edit Video"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:323
+#: src/components/composer/attach_preview.rs:341
 #: src/features/photo_editor/mod.rs:184
 msgid "Edit Photo"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:521
+#: src/components/composer/attach_preview.rs:539
 #, rust-format
 msgid "Discard Image?"
 msgid_plural "Discard {count} Images?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:523
+#: src/components/composer/attach_preview.rs:541
 #, rust-format
 msgid "Discard File?"
 msgid_plural "Discard {count} Files?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:525
+#: src/components/composer/attach_preview.rs:543
 msgid "It won't be sent."
 msgid_plural "They won't be sent."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:631
+#: src/components/composer/attach_preview.rs:649
 #, rust-format
 msgid "{count} Image"
 msgid_plural "{count} Images"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:633 src/features/media/mod.rs:416
+#: src/components/composer/attach_preview.rs:651 src/features/media/mod.rs:416
 #: src/modules/message_body.rs:140
 #, rust-format
 msgid "{count} Video"
@@ -497,20 +498,20 @@ msgid_plural "{count} Videos"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:635
+#: src/components/composer/attach_preview.rs:653
 #, rust-format
 msgid "{count} Photos and Videos"
 msgstr ""
 
-#: src/components/composer/attach_preview.rs:637
+#: src/components/composer/attach_preview.rs:655
 #, rust-format
 msgid "{count} File"
 msgid_plural "{count} Files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/composer/attach_preview.rs:719
-#: src/components/message_bubble/bubble_media.rs:656
+#: src/components/composer/attach_preview.rs:738
+#: src/components/message_bubble/bubble_media.rs:658
 #: src/features/media/cut/mod.rs:124 src/modules/message_body.rs:74
 #: src/modules/rich_message.rs:157
 msgid "GIF"
@@ -524,9 +525,9 @@ msgstr ""
 msgid "Send anonymously"
 msgstr ""
 
-#: src/components/composer/bots.rs:140 src/components/composer/mod.rs:733
-#: src/features/chat/history/live.rs:452 src/features/chat/history/reply.rs:236
-#: src/features/profile/mod.rs:225
+#: src/components/composer/bots.rs:140 src/components/composer/mod.rs:741
+#: src/features/chat/history/live.rs:460 src/features/chat/history/reply.rs:236
+#: src/features/profile/mod.rs:233
 msgid "Message"
 msgstr ""
 
@@ -555,7 +556,7 @@ msgid "Take Photo"
 msgstr ""
 
 #: src/components/composer/camera_dialog.rs:51
-#: src/components/composer/mod.rs:2202
+#: src/components/composer/mod.rs:2263
 msgid "Camera"
 msgstr ""
 
@@ -624,8 +625,8 @@ msgstr ""
 msgid "Create Link"
 msgstr ""
 
-#: src/components/composer/format.rs:152 src/components/composer/mod.rs:481
-#: src/components/composer/mod.rs:482 src/components/composer/mod.rs:891
+#: src/components/composer/format.rs:152 src/components/composer/mod.rs:489
+#: src/components/composer/mod.rs:490 src/components/composer/mod.rs:915
 #: src/features/sidebar/mod.rs:391
 msgid "Cancel"
 msgstr ""
@@ -642,189 +643,193 @@ msgstr ""
 msgid "A bot of this chat decides who may join"
 msgstr ""
 
-#: src/components/composer/mod.rs:456 src/components/composer/mod.rs:457
+#: src/components/composer/mod.rs:464 src/components/composer/mod.rs:465
 msgid "Forwarding Options"
 msgstr ""
 
-#: src/components/composer/mod.rs:534 src/components/composer/mod.rs:535
+#: src/components/composer/mod.rs:542 src/components/composer/mod.rs:543
 msgid "Link Preview Options"
 msgstr ""
 
-#: src/components/composer/mod.rs:543 src/components/composer/mod.rs:544
+#: src/components/composer/mod.rs:551 src/components/composer/mod.rs:552
 msgid "Remove Link Preview"
 msgstr ""
 
-#: src/components/composer/mod.rs:553
+#: src/components/composer/mod.rs:561
 msgid "Join Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:553
+#: src/components/composer/mod.rs:561
 msgid "Join Group"
 msgstr ""
 
-#: src/components/composer/mod.rs:591 src/components/composer/mod.rs:592
+#: src/components/composer/mod.rs:599 src/components/composer/mod.rs:600
 msgid "Message Channel"
 msgstr ""
 
-#: src/components/composer/mod.rs:608
+#: src/components/composer/mod.rs:616
 msgid "This topic is closed"
 msgstr ""
 
-#: src/components/composer/mod.rs:619
+#: src/components/composer/mod.rs:627
 msgid "Open Chat"
 msgstr ""
 
-#: src/components/composer/mod.rs:669 src/components/composer/mod.rs:670
+#: src/components/composer/mod.rs:677 src/components/composer/mod.rs:678
 msgid "Attach"
 msgstr ""
 
-#: src/components/composer/mod.rs:685 src/components/composer/mod.rs:686
+#: src/components/composer/mod.rs:693 src/components/composer/mod.rs:694
 msgid "Bot Commands"
 msgstr ""
 
-#: src/components/composer/mod.rs:744 src/components/composer/mod.rs:745
+#: src/components/composer/mod.rs:752 src/components/composer/mod.rs:753
 msgid "Emoji, Stickers and GIFs"
 msgstr ""
 
-#: src/components/composer/mod.rs:764 src/components/composer/mod.rs:765
+#: src/components/composer/mod.rs:772 src/components/composer/mod.rs:773
 msgid "Bot Keyboard"
 msgstr ""
 
-#: src/components/composer/mod.rs:882
+#: src/components/composer/mod.rs:827
+msgid "Message Effect"
+msgstr ""
+
+#: src/components/composer/mod.rs:906
 msgid "Release outside of circle to cancel"
 msgstr ""
 
-#: src/components/composer/mod.rs:900 src/components/composer/mod.rs:901
+#: src/components/composer/mod.rs:924 src/components/composer/mod.rs:925
 msgid "Pause Recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:921 src/components/composer/mod.rs:922
+#: src/components/composer/mod.rs:945 src/components/composer/mod.rs:946
 msgid "Delete Recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:935 src/components/composer/mod.rs:936
+#: src/components/composer/mod.rs:959 src/components/composer/mod.rs:960
 msgid "Continue Recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:1333 src/features/picker/dock.rs:116
+#: src/components/composer/mod.rs:1374 src/features/picker/dock.rs:116
 msgid "Nothing can be sent here"
 msgstr ""
 
-#: src/components/composer/mod.rs:1646
+#: src/components/composer/mod.rs:1705
 #, rust-format
 msgid ""
 "Messages in this chat are automatically deleted {time} after they have been "
 "sent"
 msgstr ""
 
-#: src/components/composer/mod.rs:1751
+#: src/components/composer/mod.rs:1810
 msgid "This channel has no direct messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:1889 src/features/chat/history/menu.rs:85
+#: src/components/composer/mod.rs:1949 src/features/chat/history/menu.rs:86
 msgid "Reply"
 msgstr ""
 
-#: src/components/composer/mod.rs:1985 src/features/article/mod.rs:370
+#: src/components/composer/mod.rs:2045 src/features/article/mod.rs:370
 msgid "Edit Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:1987 src/features/settings/general/mod.rs:71
+#: src/components/composer/mod.rs:2047 src/features/settings/general/mod.rs:71
 msgid "Edit Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:2012
+#: src/components/composer/mod.rs:2072
 msgid "The file of this message can't be changed"
 msgstr ""
 
-#: src/components/composer/mod.rs:2085
+#: src/components/composer/mod.rs:2146
 msgid "Show Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:2087
+#: src/components/composer/mod.rs:2148
 msgid "Hide Sender Name"
 msgstr ""
 
-#: src/components/composer/mod.rs:2092
+#: src/components/composer/mod.rs:2153
 msgid "Show Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:2094
+#: src/components/composer/mod.rs:2155
 msgid "Hide Caption"
 msgstr ""
 
-#: src/components/composer/mod.rs:2099
+#: src/components/composer/mod.rs:2160
 msgid "Change Recipient"
 msgstr ""
 
-#: src/components/composer/mod.rs:2109
+#: src/components/composer/mod.rs:2170
 msgid "Below the Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:2111
+#: src/components/composer/mod.rs:2172
 msgid "Above the Message"
 msgstr ""
 
-#: src/components/composer/mod.rs:2116
+#: src/components/composer/mod.rs:2177
 msgid "Smaller Media"
 msgstr ""
 
-#: src/components/composer/mod.rs:2118
+#: src/components/composer/mod.rs:2179
 msgid "Larger Media"
 msgstr ""
 
-#: src/components/composer/mod.rs:2126
+#: src/components/composer/mod.rs:2187
 #, rust-format
 msgid "Preview {link}"
 msgstr ""
 
-#: src/components/composer/mod.rs:2138 src/features/chat/history/mod.rs:1712
+#: src/components/composer/mod.rs:2199 src/features/chat/history/mod.rs:1779
 msgid "Forward To"
 msgstr ""
 
-#: src/components/composer/mod.rs:2201 src/features/article/mod.rs:201
+#: src/components/composer/mod.rs:2262 src/features/article/mod.rs:201
 msgid "Photo or File"
 msgstr ""
 
-#: src/components/composer/mod.rs:2204
+#: src/components/composer/mod.rs:2265
 msgid "Poll"
 msgstr ""
 
-#: src/components/composer/mod.rs:2206 src/components/page/mod.rs:284
+#: src/components/composer/mod.rs:2267 src/components/page/mod.rs:284
 #: src/features/location/picker.rs:72 src/features/location/preview.rs:34
 #: src/modules/message_body.rs:203 src/modules/message_body.rs:216
 #: src/modules/rich_message.rs:165
 msgid "Location"
 msgstr ""
 
-#: src/components/composer/mod.rs:2207
+#: src/components/composer/mod.rs:2268
 #: src/features/sidebar/global_search/row.rs:26
 msgid "Contact"
 msgstr ""
 
-#: src/components/composer/mod.rs:2210 src/features/article/editor.rs:93
+#: src/components/composer/mod.rs:2271 src/features/article/editor.rs:93
 #: src/features/article/mod.rs:102
 msgid "Article"
 msgstr ""
 
-#: src/components/composer/mod.rs:2348
+#: src/components/composer/mod.rs:2412
 msgid "Sending video messages isn't allowed in this group."
 msgstr ""
 
-#: src/components/composer/mod.rs:2350
+#: src/components/composer/mod.rs:2414
 msgid "Sending voice messages isn't allowed in this group."
 msgstr ""
 
-#: src/components/composer/mod.rs:2381
+#: src/components/composer/mod.rs:2445
 #, rust-format
 msgid "{name} doesn't accept voice and video messages"
 msgstr ""
 
-#: src/components/composer/mod.rs:2403
+#: src/components/composer/mod.rs:2467
 msgid "Could not stop recording"
 msgstr ""
 
-#: src/components/composer/mod.rs:2504
+#: src/components/composer/mod.rs:2568
 #, rust-format
 msgid "Reply to {author}"
 msgstr ""
@@ -873,7 +878,7 @@ msgstr ""
 msgid "What you typed will be lost"
 msgstr ""
 
-#: src/components/composer/poll_dialog.rs:176 src/components/widgets.rs:521
+#: src/components/composer/poll_dialog.rs:176 src/components/widgets.rs:522
 #: src/features/folder_editor/mod.rs:218
 msgid "_Discard"
 msgstr ""
@@ -951,27 +956,27 @@ msgstr ""
 msgid "Personal account"
 msgstr ""
 
-#: src/components/composer/send_as.rs:250 src/modules/store.rs:780
+#: src/components/composer/send_as.rs:250 src/modules/store.rs:801
 msgid "Channel"
 msgstr ""
 
-#: src/components/composer/send_as.rs:252 src/modules/store.rs:802
+#: src/components/composer/send_as.rs:252 src/modules/store.rs:823
 msgid "Group"
 msgstr ""
 
-#: src/components/composer/send_menu.rs:84
+#: src/components/composer/send_menu.rs:103
 msgid "Send Without Sound"
 msgstr ""
 
-#: src/components/composer/send_menu.rs:88 src/features/schedule/mod.rs:110
+#: src/components/composer/send_menu.rs:107 src/features/schedule/mod.rs:110
 msgid "Set a Reminder"
 msgstr ""
 
-#: src/components/composer/send_menu.rs:90 src/features/schedule/mod.rs:109
+#: src/components/composer/send_menu.rs:109 src/features/schedule/mod.rs:109
 msgid "Schedule Message"
 msgstr ""
 
-#: src/components/composer/send_menu.rs:110 src/features/schedule/mod.rs:148
+#: src/components/composer/send_menu.rs:129 src/features/schedule/mod.rs:148
 msgid "Send When Online"
 msgstr ""
 
@@ -1113,7 +1118,7 @@ msgid "Show Location on a Map"
 msgstr ""
 
 #: src/components/message_bubble/card.rs:368
-#: src/features/chat/history/menu.rs:109
+#: src/features/chat/history/menu.rs:110
 msgid "View Profile"
 msgstr ""
 
@@ -1139,22 +1144,22 @@ msgstr ""
 msgid "Completing checklists is available to Premium users."
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:624
+#: src/components/message_bubble/mod.rs:630
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:629
+#: src/components/message_bubble/mod.rs:635
 #, rust-format
 msgid "via <b>{bot}</b>"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:688
-#: src/components/message_bubble/mod.rs:692
+#: src/components/message_bubble/mod.rs:694
+#: src/components/message_bubble/mod.rs:698
 msgid "Retry"
 msgstr ""
 
-#: src/components/message_bubble/mod.rs:1551
+#: src/components/message_bubble/mod.rs:1557
 msgid "Unread messages"
 msgstr ""
 
@@ -1170,20 +1175,20 @@ msgstr ""
 #: src/components/page/mod.rs:677 src/features/invites/row.rs:208
 #: src/features/settings/stickers/others.rs:72
 #: src/features/sidebar/global_search/mod.rs:597
-#: src/features/translate/mod.rs:245
+#: src/features/statistics/post.rs:136 src/features/translate/mod.rs:245
 msgid "Show More"
 msgstr ""
 
-#: src/components/message_bubble/stats.rs:121
-#: src/components/message_bubble/stats.rs:133
+#: src/components/message_bubble/stats.rs:128
+#: src/components/message_bubble/stats.rs:141
 msgid "edited"
 msgstr ""
 
-#: src/components/message_bubble/stats.rs:190
+#: src/components/message_bubble/stats.rs:215
 msgid "Leave a Comment"
 msgstr ""
 
-#: src/components/message_bubble/stats.rs:202
+#: src/components/message_bubble/stats.rs:227
 msgid "New comments"
 msgstr ""
 
@@ -1228,12 +1233,12 @@ msgid "Next Year"
 msgstr ""
 
 #: src/components/range_calendar.rs:136 src/features/readers/read_date.rs:51
-#: src/libs/format.rs:119
+#: src/libs/format.rs:132
 msgid "Today"
 msgstr ""
 
 #: src/components/range_calendar.rs:137 src/features/readers/read_date.rs:53
-#: src/libs/format.rs:122
+#: src/libs/format.rs:135
 msgid "Yesterday"
 msgstr ""
 
@@ -1303,12 +1308,12 @@ msgstr ""
 msgid "You can't have public groups."
 msgstr ""
 
-#: src/components/widgets.rs:544 src/features/article/mod.rs:578
+#: src/components/widgets.rs:545 src/features/article/mod.rs:578
 #: src/features/folder_editor/mod.rs:216
 msgid "Discard Changes?"
 msgstr ""
 
-#: src/components/widgets.rs:545 src/features/folder_editor/mod.rs:217
+#: src/components/widgets.rs:546 src/features/folder_editor/mod.rs:217
 msgid "Are you sure you want to discard all changes?"
 msgstr ""
 
@@ -1356,7 +1361,7 @@ msgstr ""
 msgid "Insert"
 msgstr ""
 
-#: src/features/article/mod.rs:171 src/features/picker/mod.rs:91
+#: src/features/article/mod.rs:171 src/features/picker/mod.rs:92
 msgid "Emoji"
 msgstr ""
 
@@ -1414,18 +1419,18 @@ msgid "Heading {size}"
 msgstr ""
 
 #: src/features/article/mod.rs:363 src/features/article/mod.rs:367
-#: src/features/chat/history/menu.rs:213
+#: src/features/chat/history/menu.rs:219
 #: src/features/photo_editor/canvas.rs:915 src/features/profile/edit.rs:114
-#: src/features/profile/mod.rs:125 src/features/profile/mod.rs:126
+#: src/features/profile/mod.rs:133 src/features/profile/mod.rs:134
 #: src/features/proxy/mod.rs:265
 msgid "Edit"
 msgstr ""
 
-#: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:225
+#: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:231
 #: src/features/chat/selection/mod.rs:81 src/features/chat_removal/mod.rs:231
 #: src/features/invites/row.rs:79 src/features/media/viewer/mod.rs:1231
 #: src/features/media/viewer/mod.rs:1312
-#: src/features/photo_editor/canvas.rs:928 src/features/picker/mod.rs:544
+#: src/features/photo_editor/canvas.rs:928 src/features/picker/mod.rs:545
 #: src/features/proxy/mod.rs:266
 #: src/features/settings/notifications/sounds.rs:141
 #: src/features/settings/stickers/others.rs:165
@@ -1859,104 +1864,104 @@ msgstr ""
 msgid "This message isn't available"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:70
+#: src/features/chat/history/menu.rs:71
 msgid "Send Now"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:74
+#: src/features/chat/history/menu.rs:75
 msgid "Reschedule"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:83
+#: src/features/chat/history/menu.rs:84
 msgid "Quote and Reply"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:96
+#: src/features/chat/history/menu.rs:97
 msgid "Quote in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:98
+#: src/features/chat/history/menu.rs:99
 msgid "Reply in Another Chat"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:114
+#: src/features/chat/history/menu.rs:115
 msgid "Retract Vote"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:121 src/features/chat/history/mod.rs:1764
+#: src/features/chat/history/menu.rs:122 src/features/chat/history/mod.rs:1831
 msgid "Stop Poll"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:125 src/features/report/mod.rs:39
+#: src/features/chat/history/menu.rs:131 src/features/report/mod.rs:39
 #: src/features/report/mod.rs:126 src/features/report/mod.rs:151
 msgid "Report"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:130
+#: src/features/chat/history/menu.rs:136
 msgid "Copy Message Link"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:139
+#: src/features/chat/history/menu.rs:145
 msgid "Copy Selected Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:141
+#: src/features/chat/history/menu.rs:147
 msgid "Copy Text"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:152 src/features/media/viewer/mod.rs:1209
+#: src/features/chat/history/menu.rs:158 src/features/media/viewer/mod.rs:1209
 msgid "Copy Image"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:164 src/features/media/viewer/mod.rs:1215
+#: src/features/chat/history/menu.rs:170 src/features/media/viewer/mod.rs:1215
 msgid "Save As…"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:172
+#: src/features/chat/history/menu.rs:178
 msgid "Save GIF"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:183
+#: src/features/chat/history/menu.rs:189
 msgid "View Sticker Set"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:188 src/features/picker/mod.rs:533
+#: src/features/chat/history/menu.rs:194 src/features/picker/mod.rs:534
 msgid "Remove from Favorites"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:190 src/features/picker/mod.rs:536
+#: src/features/chat/history/menu.rs:196 src/features/picker/mod.rs:537
 msgid "Add to Favorites"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:197
+#: src/features/chat/history/menu.rs:203
 msgid "Cancel Editing"
 msgstr ""
 
-#: src/features/chat/history/menu.rs:231
+#: src/features/chat/history/menu.rs:237
 #, rust-format
 msgid "This message contains emoji from {count} set"
 msgid_plural "This message contains emoji from {count} sets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/chat/history/mod.rs:566 src/features/chat/history/mod.rs:567
+#: src/features/chat/history/mod.rs:577 src/features/chat/history/mod.rs:578
 msgid "Say Hello"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:616 src/features/chat/history/mod.rs:617
+#: src/features/chat/history/mod.rs:627 src/features/chat/history/mod.rs:628
 msgid "Scroll to Bottom"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:951 src/features/chat/history/mod.rs:1510
-#: src/features/chat/history/mod.rs:1810
+#: src/features/chat/history/mod.rs:969 src/features/chat/history/mod.rs:1577
+#: src/features/chat/history/mod.rs:1877
 msgid "Text copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1015
+#: src/features/chat/history/mod.rs:1033
 msgid "GIF saved"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1160
+#: src/features/chat/history/mod.rs:1180
 #: src/features/folder_editor/links.rs:121
 #: src/features/folder_editor/links.rs:212 src/features/invites/details.rs:106
 #: src/features/invites/qr_dialog.rs:52 src/features/invites/row.rs:54
@@ -1965,57 +1970,57 @@ msgstr ""
 msgid "Link copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1202
+#: src/features/chat/history/mod.rs:1222
 msgid "Choose a Chat"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1591
+#: src/features/chat/history/mod.rs:1658
 msgid "Telegnome can't open this kind of link yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1657
+#: src/features/chat/history/mod.rs:1724
 msgid "No Scheduled Messages"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1661
+#: src/features/chat/history/mod.rs:1728
 msgid "What can this bot do?"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1664 src/features/chat/history/mod.rs:1666
+#: src/features/chat/history/mod.rs:1731 src/features/chat/history/mod.rs:1733
 msgid "No Messages Yet"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1667
+#: src/features/chat/history/mod.rs:1734
 msgid "Say hello to start the conversation"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1732
+#: src/features/chat/history/mod.rs:1799
 msgid "Forwarded to Saved Messages"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1760
+#: src/features/chat/history/mod.rs:1827
 msgid "Stop Poll?"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1762
+#: src/features/chat/history/mod.rs:1829
 msgid ""
 "If you stop this poll now, nobody will be able to vote in it anymore. This "
 "action cannot be undone."
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1818
+#: src/features/chat/history/mod.rs:1885
 msgid "Message copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:1990
+#: src/features/chat/history/mod.rs:2057
 msgid "Messages copied"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:2037
+#: src/features/chat/history/mod.rs:2104
 msgid "Tags are available only with Premium"
 msgstr ""
 
-#: src/features/chat/history/mod.rs:2122 src/features/media/viewer/mod.rs:1272
+#: src/features/chat/history/mod.rs:2189 src/features/media/viewer/mod.rs:1272
 msgid "Image copied"
 msgstr ""
 
@@ -2073,11 +2078,11 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: src/features/chat/mod.rs:332
+#: src/features/chat/mod.rs:333
 msgid "No Chat Selected"
 msgstr ""
 
-#: src/features/chat/mod.rs:333
+#: src/features/chat/mod.rs:334
 msgid "Select a chat to start messaging"
 msgstr ""
 
@@ -2689,7 +2694,7 @@ msgid "Non-Contacts"
 msgstr ""
 
 #: src/features/folder_editor/draft.rs:36
-#: src/features/profile/shared_media.rs:105
+#: src/features/profile/shared_media.rs:111
 #: src/features/settings/data/auto_download.rs:14
 #: src/features/settings/notifications/mod.rs:37
 msgid "Groups"
@@ -3041,48 +3046,48 @@ msgstr ""
 msgid "Link created and copied to clipboard"
 msgstr ""
 
-#: src/features/invites/mod.rs:45
+#: src/features/invites/mod.rs:47
 #, rust-format
 msgid "{count} joined"
 msgid_plural "{count} joined"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/invites/mod.rs:51
+#: src/features/invites/mod.rs:53
 msgid "nobody joined yet"
 msgstr ""
 
-#: src/features/invites/mod.rs:55
+#: src/features/invites/mod.rs:57
 #, rust-format
 msgid "{count} request"
 msgid_plural "{count} requests"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/invites/mod.rs:58
+#: src/features/invites/mod.rs:60
 msgid "no one requested yet"
 msgstr ""
 
-#: src/features/invites/mod.rs:62
+#: src/features/invites/mod.rs:64
 msgid "revoked"
 msgstr ""
 
-#: src/features/invites/mod.rs:63
+#: src/features/invites/mod.rs:65
 msgid "expired"
 msgstr ""
 
-#: src/features/invites/mod.rs:64
+#: src/features/invites/mod.rs:66
 msgid "limit reached"
 msgstr ""
 
-#: src/features/invites/mod.rs:68
+#: src/features/invites/mod.rs:70
 #, rust-format
 msgid "{count} remaining"
 msgid_plural "{count} remaining"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/features/invites/mod.rs:73
+#: src/features/invites/mod.rs:75
 #, rust-format
 msgid "expires on {date} at {time}"
 msgstr ""
@@ -3160,7 +3165,7 @@ msgid "Zoom In"
 msgstr ""
 
 #: src/features/location/map.rs:53 src/features/media/viewer/mod.rs:288
-#: src/features/photo_editor/mod.rs:288
+#: src/features/photo_editor/mod.rs:288 src/features/statistics/section.rs:50
 msgid "Zoom Out"
 msgstr ""
 
@@ -3381,7 +3386,7 @@ msgid "Playing a video"
 msgstr ""
 
 #: src/features/media/viewer/mod.rs:192 src/features/media/viewer/mod.rs:334
-#: src/features/profile/shared_media.rs:100
+#: src/features/profile/shared_media.rs:106
 #: src/features/sidebar/global_search/mod.rs:110
 msgid "Media"
 msgstr ""
@@ -3457,7 +3462,7 @@ msgstr ""
 msgid "A title that members will see instead of “admin”."
 msgstr ""
 
-#: src/features/members/list.rs:111 src/features/profile/mod.rs:269
+#: src/features/members/list.rs:111 src/features/profile/mod.rs:277
 #: src/features/recent_actions/mod.rs:69
 #: src/features/sidebar/quick_switcher.rs:53
 #: src/features/translate/choice.rs:83
@@ -3714,6 +3719,14 @@ msgstr ""
 msgid "Create Topics"
 msgstr ""
 
+#: src/features/message_effect/chooser.rs:125
+msgid "Add an animation effect"
+msgstr ""
+
+#: src/features/message_effect/chooser.rs:164
+msgid "More Effects"
+msgstr ""
+
 #: src/features/mute/mod.rs:51
 msgid "For 1 Hour"
 msgstr ""
@@ -3789,7 +3802,8 @@ msgstr ""
 msgid "Group Name"
 msgstr ""
 
-#: src/features/new_group/mod.rs:185 src/features/profile/shared_media.rs:99
+#: src/features/new_group/mod.rs:185 src/features/profile/shared_media.rs:105
+#: src/features/statistics/group.rs:26
 msgid "Members"
 msgstr ""
 
@@ -3882,7 +3896,8 @@ msgstr ""
 msgid "Draw"
 msgstr ""
 
-#: src/features/photo_editor/mod.rs:76 src/features/picker/mod.rs:92
+#: src/features/photo_editor/mod.rs:76 src/features/picker/effect_chooser.rs:80
+#: src/features/picker/mod.rs:93
 msgid "Stickers"
 msgstr ""
 
@@ -4023,7 +4038,15 @@ msgstr ""
 msgid "Panel width"
 msgstr ""
 
-#: src/features/picker/load.rs:33 src/features/picker/mod.rs:406
+#: src/features/picker/effect_chooser.rs:30
+msgid "No Effects"
+msgstr ""
+
+#: src/features/picker/effect_chooser.rs:79
+msgid "Message Effects"
+msgstr ""
+
+#: src/features/picker/load.rs:33 src/features/picker/mod.rs:407
 #: src/features/sidebar/global_search/mod.rs:649
 #: src/features/sidebar/quick_switcher.rs:131
 msgid "Recent"
@@ -4037,61 +4060,61 @@ msgstr ""
 msgid "Results"
 msgstr ""
 
-#: src/features/picker/mod.rs:93 src/features/settings/data/storage.rs:82
+#: src/features/picker/mod.rs:94 src/features/settings/data/storage.rs:82
 #: src/features/settings/general/mod.rs:135
 #: src/features/sidebar/global_search/mod.rs:115
 msgid "GIFs"
 msgstr ""
 
-#: src/features/picker/mod.rs:224 src/features/picker/status_chooser.rs:39
+#: src/features/picker/mod.rs:225 src/features/picker/status_chooser.rs:39
 msgid "No Emoji Found"
 msgstr ""
 
-#: src/features/picker/mod.rs:239
+#: src/features/picker/mod.rs:240
 msgid ""
 "No Stickers\n"
 "Click a sticker in a chat to add its set."
 msgstr ""
 
-#: src/features/picker/mod.rs:245
+#: src/features/picker/mod.rs:246
 msgid ""
 "No Saved GIFs\n"
 "Right-click a GIF in a chat to save it."
 msgstr ""
 
-#: src/features/picker/mod.rs:430
+#: src/features/picker/mod.rs:431
 msgid "Smileys & Emotions"
 msgstr ""
 
-#: src/features/picker/mod.rs:431
+#: src/features/picker/mod.rs:432
 msgid "People"
 msgstr ""
 
-#: src/features/picker/mod.rs:432
+#: src/features/picker/mod.rs:433
 msgid "Animals & Nature"
 msgstr ""
 
-#: src/features/picker/mod.rs:433
+#: src/features/picker/mod.rs:434
 msgid "Food & Drink"
 msgstr ""
 
-#: src/features/picker/mod.rs:434
+#: src/features/picker/mod.rs:435
 msgid "Travel & Places"
 msgstr ""
 
-#: src/features/picker/mod.rs:435
+#: src/features/picker/mod.rs:436
 msgid "Activities"
 msgstr ""
 
-#: src/features/picker/mod.rs:436
+#: src/features/picker/mod.rs:437
 msgid "Objects"
 msgstr ""
 
-#: src/features/picker/mod.rs:437
+#: src/features/picker/mod.rs:438
 msgid "Symbols"
 msgstr ""
 
-#: src/features/picker/mod.rs:438
+#: src/features/picker/mod.rs:439
 msgid "Flags"
 msgstr ""
 
@@ -4140,8 +4163,8 @@ msgstr ""
 msgid "Remove Status"
 msgstr ""
 
-#: src/features/picker/status_chooser.rs:71 src/features/profile/mod.rs:193
-#: src/features/profile/mod.rs:194
+#: src/features/picker/status_chooser.rs:71 src/features/profile/mod.rs:201
+#: src/features/profile/mod.rs:202
 msgid "Emoji Status"
 msgstr ""
 
@@ -4240,8 +4263,12 @@ msgid ""
 "everyone and anyone can join."
 msgstr ""
 
-#: src/features/profile/mod.rs:135
+#: src/features/profile/mod.rs:143
 msgid "Profile"
+msgstr ""
+
+#: src/features/profile/mod.rs:299 src/features/statistics/mod.rs:104
+msgid "Statistics"
 msgstr ""
 
 #: src/features/profile/rows.rs:33
@@ -4260,27 +4287,31 @@ msgstr ""
 msgid "Copied to clipboard"
 msgstr ""
 
-#: src/features/profile/shared_media.rs:101
+#: src/features/profile/shared_media.rs:107
 #: src/features/settings/data/auto_download.rs:23
 #: src/features/settings/data/storage.rs:83
 #: src/features/sidebar/global_search/mod.rs:112
 msgid "Files"
 msgstr ""
 
-#: src/features/profile/shared_media.rs:102
+#: src/features/profile/shared_media.rs:108
 #: src/features/sidebar/global_search/mod.rs:111
 msgid "Links"
 msgstr ""
 
-#: src/features/profile/shared_media.rs:103
+#: src/features/profile/shared_media.rs:109
 #: src/features/settings/data/storage.rs:84
 #: src/features/sidebar/global_search/mod.rs:113
 msgid "Music"
 msgstr ""
 
-#: src/features/profile/shared_media.rs:104
+#: src/features/profile/shared_media.rs:110
 #: src/features/sidebar/global_search/mod.rs:114
 msgid "Voice"
+msgstr ""
+
+#: src/features/profile/shared_media.rs:112
+msgid "Similar Channels"
 msgstr ""
 
 #: src/features/proxy/editor.rs:62
@@ -4879,6 +4910,7 @@ msgstr ""
 #: src/features/recent_actions/filters.rs:86
 #: src/features/sidebar/global_search/mod.rs:109
 #: src/features/sidebar/global_search/mod.rs:581
+#: src/features/statistics/group.rs:27 src/features/statistics/group.rs:45
 msgid "Messages"
 msgstr ""
 
@@ -5170,8 +5202,8 @@ msgstr ""
 msgid "Yes, this is just right"
 msgstr ""
 
-#: src/features/settings/appearance/preview.rs:58 src/modules/store.rs:444
-#: src/modules/store.rs:492
+#: src/features/settings/appearance/preview.rs:58 src/modules/store.rs:460
+#: src/modules/store.rs:508
 msgid "You"
 msgstr ""
 
@@ -5317,7 +5349,7 @@ msgid ""
 msgstr ""
 
 #: src/features/settings/data/storage.rs:378
-#: src/features/settings/privacy/mod.rs:440 src/libs/format.rs:277
+#: src/features/settings/privacy/mod.rs:440 src/libs/format.rs:303
 #, rust-format
 msgid "{count} month"
 msgid_plural "{count} months"
@@ -5325,7 +5357,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/features/settings/data/storage.rs:379
-#: src/features/settings/privacy/mod.rs:436 src/libs/format.rs:275
+#: src/features/settings/privacy/mod.rs:436 src/libs/format.rs:301
 #, rust-format
 msgid "{count} day"
 msgid_plural "{count} days"
@@ -5604,6 +5636,7 @@ msgstr ""
 #: src/features/settings/notifications/exception.rs:78
 #: src/features/settings/notifications/exception.rs:82
 #: src/features/settings/notifications/exception.rs:88
+#: src/features/statistics/mod.rs:198
 msgid "Notifications"
 msgstr ""
 
@@ -6495,6 +6528,192 @@ msgstr ""
 msgid "Show “General”"
 msgstr ""
 
+#: src/features/statistics/chart.rs:360
+msgid "Total"
+msgstr ""
+
+#: src/features/statistics/group.rs:28
+msgid "Viewing Members"
+msgstr ""
+
+#: src/features/statistics/group.rs:29
+msgid "Posting Members"
+msgstr ""
+
+#: src/features/statistics/group.rs:33 src/features/statistics/mod.rs:196
+msgid "Growth"
+msgstr ""
+
+#: src/features/statistics/group.rs:34
+msgid "Group Members"
+msgstr ""
+
+#: src/features/statistics/group.rs:36
+msgid "New Members by Source"
+msgstr ""
+
+#: src/features/statistics/group.rs:41
+msgid "Members' Primary Language"
+msgstr ""
+
+#: src/features/statistics/group.rs:46
+msgid "Actions"
+msgstr ""
+
+#: src/features/statistics/group.rs:47
+msgid "Top Hours"
+msgstr ""
+
+#: src/features/statistics/group.rs:48
+msgid "Top Days of Week"
+msgstr ""
+
+#: src/features/statistics/group.rs:59
+#, rust-format
+msgid "{count} character per message"
+msgid_plural "{count} characters per message"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/group.rs:67
+msgid "Top Members"
+msgstr ""
+
+#: src/features/statistics/group.rs:71
+#, rust-format
+msgid "{count} deletion"
+msgid_plural "{count} deletions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/group.rs:74
+#, rust-format
+msgid "{count} ban"
+msgid_plural "{count} bans"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/group.rs:77
+#, rust-format
+msgid "{count} restriction"
+msgid_plural "{count} restrictions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/group.rs:85
+msgid "Top Admins"
+msgstr ""
+
+#: src/features/statistics/group.rs:90
+#, rust-format
+msgid "{count} invitation"
+msgid_plural "{count} invitations"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/group.rs:94
+msgid "Top Inviters"
+msgstr ""
+
+#: src/features/statistics/group.rs:126
+#, rust-format
+msgid "Show {count} More"
+msgid_plural "Show {count} More"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/features/statistics/mod.rs:54
+msgid "View Statistics"
+msgstr ""
+
+#: src/features/statistics/mod.rs:66
+msgid "Channel Statistics"
+msgstr ""
+
+#: src/features/statistics/mod.rs:68
+msgid "Group Statistics"
+msgstr ""
+
+#: src/features/statistics/mod.rs:172
+msgid "No Statistics"
+msgstr ""
+
+#: src/features/statistics/mod.rs:182 src/features/statistics/mod.rs:197
+msgid "Followers"
+msgstr ""
+
+#: src/features/statistics/mod.rs:184
+msgid "Enabled Notifications"
+msgstr ""
+
+#: src/features/statistics/mod.rs:187
+msgid "Views Per Post"
+msgstr ""
+
+#: src/features/statistics/mod.rs:188
+msgid "Shares Per Post"
+msgstr ""
+
+#: src/features/statistics/mod.rs:190
+msgid "Reactions Per Post"
+msgstr ""
+
+#: src/features/statistics/mod.rs:200
+msgid "Views by Hours (UTC)"
+msgstr ""
+
+#: src/features/statistics/mod.rs:205
+msgid "Views by Source"
+msgstr ""
+
+#: src/features/statistics/mod.rs:210
+msgid "Followers by Source"
+msgstr ""
+
+#: src/features/statistics/mod.rs:214
+msgid "Languages"
+msgstr ""
+
+#: src/features/statistics/mod.rs:216 src/features/statistics/post.rs:85
+msgid "Interactions"
+msgstr ""
+
+#: src/features/statistics/mod.rs:221
+msgid "Reactions by Emoji"
+msgstr ""
+
+#: src/features/statistics/overview.rs:79
+msgid "Overview"
+msgstr ""
+
+#: src/features/statistics/post.rs:25
+msgid "Message Statistics"
+msgstr ""
+
+#: src/features/statistics/post.rs:75
+msgid "Views"
+msgstr ""
+
+#: src/features/statistics/post.rs:77 src/features/statistics/post.rs:100
+msgid "Public Shares"
+msgstr ""
+
+#: src/features/statistics/post.rs:80
+msgid "Private Shares"
+msgstr ""
+
+#: src/features/statistics/post.rs:90
+msgid "Reactions"
+msgstr ""
+
+#: src/features/statistics/recent.rs:36
+msgid "Top Recent Posts"
+msgstr ""
+
+#: src/features/statistics/strip.rs:45
+msgid "Shown Period"
+msgstr ""
+
 #: src/features/strangers/add_contact.rs:30 src/features/strangers/mod.rs:52
 #: src/features/strangers/mod.rs:189
 msgid "Share My Phone Number"
@@ -7211,195 +7430,202 @@ msgstr[1] ""
 
 #: src/libs/format.rs:64
 #, rust-format
+msgid "{count} share"
+msgid_plural "{count} shares"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/libs/format.rs:72
+#, rust-format
 msgid "{count} comment"
 msgid_plural "{count} comments"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:71
+#: src/libs/format.rs:79
 #, rust-format
 msgid "{count} message"
 msgid_plural "{count} messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:202
+#: src/libs/format.rs:228
 #, rust-format
 msgid "at {time}"
 msgstr ""
 
-#: src/libs/format.rs:222
+#: src/libs/format.rs:248
 msgid "Jan"
 msgstr ""
 
-#: src/libs/format.rs:223
+#: src/libs/format.rs:249
 msgid "Feb"
 msgstr ""
 
-#: src/libs/format.rs:224
+#: src/libs/format.rs:250
 msgid "Mar"
 msgstr ""
 
-#: src/libs/format.rs:225
+#: src/libs/format.rs:251
 msgid "Apr"
 msgstr ""
 
-#: src/libs/format.rs:226
+#: src/libs/format.rs:252
 msgid "May"
 msgstr ""
 
-#: src/libs/format.rs:227
+#: src/libs/format.rs:253
 msgid "Jun"
 msgstr ""
 
-#: src/libs/format.rs:228
+#: src/libs/format.rs:254
 msgid "Jul"
 msgstr ""
 
-#: src/libs/format.rs:229
+#: src/libs/format.rs:255
 msgid "Aug"
 msgstr ""
 
-#: src/libs/format.rs:230
+#: src/libs/format.rs:256
 msgid "Sep"
 msgstr ""
 
-#: src/libs/format.rs:231
+#: src/libs/format.rs:257
 msgid "Oct"
 msgstr ""
 
-#: src/libs/format.rs:232
+#: src/libs/format.rs:258
 msgid "Nov"
 msgstr ""
 
-#: src/libs/format.rs:233
+#: src/libs/format.rs:259
 msgid "Dec"
 msgstr ""
 
-#: src/libs/format.rs:240
+#: src/libs/format.rs:266
 msgid "January"
 msgstr ""
 
-#: src/libs/format.rs:241
+#: src/libs/format.rs:267
 msgid "February"
 msgstr ""
 
-#: src/libs/format.rs:242
+#: src/libs/format.rs:268
 msgid "March"
 msgstr ""
 
-#: src/libs/format.rs:243
+#: src/libs/format.rs:269
 msgid "April"
 msgstr ""
 
-#: src/libs/format.rs:245
+#: src/libs/format.rs:271
 msgctxt "full month name"
 msgid "May"
 msgstr ""
 
-#: src/libs/format.rs:246
+#: src/libs/format.rs:272
 msgid "June"
 msgstr ""
 
-#: src/libs/format.rs:247
+#: src/libs/format.rs:273
 msgid "July"
 msgstr ""
 
-#: src/libs/format.rs:248
+#: src/libs/format.rs:274
 msgid "August"
 msgstr ""
 
-#: src/libs/format.rs:249
+#: src/libs/format.rs:275
 msgid "September"
 msgstr ""
 
-#: src/libs/format.rs:250
+#: src/libs/format.rs:276
 msgid "October"
 msgstr ""
 
-#: src/libs/format.rs:251
+#: src/libs/format.rs:277
 msgid "November"
 msgstr ""
 
-#: src/libs/format.rs:252
+#: src/libs/format.rs:278
 msgid "December"
 msgstr ""
 
-#: src/libs/format.rs:260
+#: src/libs/format.rs:286
 msgid "Mon"
 msgstr ""
 
-#: src/libs/format.rs:261
+#: src/libs/format.rs:287
 msgid "Tue"
 msgstr ""
 
-#: src/libs/format.rs:262
+#: src/libs/format.rs:288
 msgid "Wed"
 msgstr ""
 
-#: src/libs/format.rs:263
+#: src/libs/format.rs:289
 msgid "Thu"
 msgstr ""
 
-#: src/libs/format.rs:264
+#: src/libs/format.rs:290
 msgid "Fri"
 msgstr ""
 
-#: src/libs/format.rs:265
+#: src/libs/format.rs:291
 msgid "Sat"
 msgstr ""
 
-#: src/libs/format.rs:266
+#: src/libs/format.rs:292
 msgid "Sun"
 msgstr ""
 
-#: src/libs/format.rs:276
+#: src/libs/format.rs:302
 #, rust-format
 msgid "{count} week"
 msgid_plural "{count} weeks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:278
+#: src/libs/format.rs:304
 #, rust-format
 msgid "{count} year"
 msgid_plural "{count} years"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:287
+#: src/libs/format.rs:313
 #, rust-format
 msgid "{count}d"
 msgstr ""
 
-#: src/libs/format.rs:288
+#: src/libs/format.rs:314
 #, rust-format
 msgid "{count}w"
 msgstr ""
 
-#: src/libs/format.rs:289
+#: src/libs/format.rs:315
 #, rust-format
 msgid "{count}M"
 msgstr ""
 
-#: src/libs/format.rs:290
+#: src/libs/format.rs:316
 #, rust-format
 msgid "{count}y"
 msgstr ""
 
-#: src/libs/format.rs:321
+#: src/libs/format.rs:347
 #, rust-format
 msgid "{count} Star"
 msgid_plural "{count} Stars"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/libs/format.rs:363
+#: src/libs/format.rs:389
 #, rust-format
 msgid "{count} m"
 msgstr ""
 
-#: src/libs/format.rs:365
+#: src/libs/format.rs:391
 #, rust-format
 msgid "{count} km"
 msgstr ""
@@ -7711,62 +7937,62 @@ msgstr ""
 msgid "Video chat ended"
 msgstr ""
 
-#: src/modules/saved.rs:57 src/modules/store.rs:727
+#: src/modules/saved.rs:57 src/modules/store.rs:748
 msgid "Unknown"
 msgstr ""
 
-#: src/modules/store.rs:427
+#: src/modules/store.rs:443
 #, rust-format
 msgid "{count} people are {verb}…"
 msgstr ""
 
-#: src/modules/store.rs:436
+#: src/modules/store.rs:452
 #, rust-format
 msgid "{name} is {verb}…"
 msgstr ""
 
-#: src/modules/store.rs:807
+#: src/modules/store.rs:828
 #, rust-format
 msgid "{members}, {online} online"
 msgstr ""
 
-#: src/modules/store.rs:887
+#: src/modules/store.rs:908
 msgid "online"
 msgstr ""
 
-#: src/modules/store.rs:889
+#: src/modules/store.rs:910
 #, rust-format
 msgid "last seen {when}"
 msgstr ""
 
-#: src/modules/store.rs:891
+#: src/modules/store.rs:912
 msgid "last seen recently"
 msgstr ""
 
-#: src/modules/store.rs:892
+#: src/modules/store.rs:913
 msgid "last seen within a week"
 msgstr ""
 
-#: src/modules/store.rs:893
+#: src/modules/store.rs:914
 msgid "last seen within a month"
 msgstr ""
 
-#: src/modules/store.rs:894
+#: src/modules/store.rs:915
 msgid "last seen a long time ago"
 msgstr ""
 
-#: src/modules/store.rs:902
+#: src/modules/store.rs:923
 msgid "recording"
 msgstr ""
 
-#: src/modules/store.rs:907
+#: src/modules/store.rs:928
 msgid "sending a file"
 msgstr ""
 
-#: src/modules/store.rs:908
+#: src/modules/store.rs:929
 msgid "choosing a sticker"
 msgstr ""
 
-#: src/modules/store.rs:909
+#: src/modules/store.rs:930
 msgid "typing"
 msgstr ""

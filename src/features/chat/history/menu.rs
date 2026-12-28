@@ -11,7 +11,7 @@ use crate::features::forward;
 use crate::features::media::{Media, MediaKind};
 use crate::features::members::sender_of;
 use crate::features::picker::favorites;
-use crate::features::{transcript, translate};
+use crate::features::{statistics, transcript, translate};
 
 /// The message a menu opened on.
 pub struct Clicked {
@@ -47,6 +47,7 @@ const ENTRIES: &[EntryOf] = &[
     stop_poll,
     select,
     edit,
+    statistics,
     report,
     cancel_edit,
     delete,
@@ -119,6 +120,11 @@ fn stop_poll(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     let is_own = row.is_outgoing && row.forwarded_from.is_none();
     let can_stop = is_open && is_own && row.scheduled.is_none() && !row.is_unsent();
     item(gettext("Stop Poll"), "msg.stop-poll", row).filter(|_| can_stop)
+}
+
+fn statistics(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let (id, views) = row.shown_stats();
+    statistics::menu_entry(id, views.views, row.offers_statistics.get())
 }
 
 fn report(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
@@ -246,6 +252,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
         msg: HistoryMsg::Reschedule,
     },
     IdAction {
+        name: "play-effect",
+        msg: HistoryMsg::PlayEffect,
+    },
+    IdAction {
         name: "reply",
         msg: HistoryMsg::Reply,
     },
@@ -272,6 +282,10 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "stop-poll",
         msg: HistoryMsg::StopPoll,
+    },
+    IdAction {
+        name: "statistics",
+        msg: HistoryMsg::ShowStatistics,
     },
     IdAction {
         name: "report",

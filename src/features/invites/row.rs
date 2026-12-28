@@ -183,7 +183,7 @@ pub(super) fn share(frame: &Frame, link: &str) {
     });
 }
 
-pub(super) fn person_row(frame: &Frame, user_id: i64, subtitle: &str) -> adw::ActionRow {
+pub fn person_row(frame: &Frame, user_id: i64, subtitle: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .use_markup(false)
         .title(frame.name_of(user_id))

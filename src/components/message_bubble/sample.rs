@@ -104,6 +104,7 @@ pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
         scheduled: None,
         day: String::new(),
         time: "12:00".to_owned(),
+        effect_id: 0,
         is_edited: false,
         transcript: None,
         is_transcript_open: false,
@@ -113,6 +114,7 @@ pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
         can_forward: false,
         has_link: false,
         can_report: false,
+        offers_statistics: Rc::default(),
         receipt: if sample.is_own {
             Receipt::Read
         } else {

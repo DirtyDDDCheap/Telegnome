@@ -1,4 +1,5 @@
-//! The groups that the user and another person are both in.
+//! Chats beside the media of a profile: the groups that the user and a person are both in, or
+//! the channels like this one.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,12 +12,29 @@ use tdlib_rs::functions;
 
 use super::shared_media::SharedMediaOutput;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
-use crate::libs::tdlib::{call, client_id};
+use crate::libs::tdlib::{call, client_id, fire};
 use crate::modules::store::SharedStore;
 
 const PAGE_SIZE: i32 = 100;
 
-pub struct CommonGroups {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The user.
+    GroupsWith(i64),
+    /// The channel.
+    SimilarTo(i64),
+}
+
+impl Source {
+    /// A private chat has its user's id.
+    pub fn chat_id(self) -> i64 {
+        match self {
+            Source::GroupsWith(id) | Source::SimilarTo(id) => id,
+        }
+    }
+}
+
+pub struct ChatRows {
     pub root: gtk::ScrolledWindow,
     list: Rc<List>,
 }
@@ -25,14 +43,14 @@ struct List {
     store: SharedStore,
     output: Sender<SharedMediaOutput>,
     rows: RefCell<TypedListView<Row, gtk::NoSelection>>,
-    user_id: Cell<i64>,
-    /// The last group shown; `None` once there are no more.
+    source: Cell<Option<Source>>,
+    /// The last chat shown; `None` once there are no more.
     from: Cell<Option<i64>>,
     /// Bumped by every person: late answers are dropped.
     epoch: Cell<u32>,
 }
 
-impl CommonGroups {
+impl ChatRows {
     pub fn new(store: &SharedStore, output: &Sender<SharedMediaOutput>) -> Self {
         let rows = TypedListView::<Row, gtk::NoSelection>::new();
         rows.view.add_css_class("navigation-sidebar");
@@ -48,7 +66,7 @@ impl CommonGroups {
             store: store.clone(),
             output: output.clone(),
             rows: RefCell::new(rows),
-            user_id: Cell::default(),
+            source: Cell::default(),
             from: Cell::default(),
             epoch: Cell::default(),
         });
@@ -57,6 +75,9 @@ impl CommonGroups {
             let row = shown.rows.borrow().get(position);
             if let Some(row) = row {
                 let id = row.borrow().chat_id;
+                if let Some(Source::SimilarTo(chat_id)) = shown.source.get() {
+                    fire(functions::open_chat_similar_chat(chat_id, id, client_id()));
+                }
                 shown.output.emit(SharedMediaOutput::Chat(id));
             }
         });
@@ -69,9 +90,9 @@ impl CommonGroups {
         Self { root, list }
     }
 
-    pub fn open(&self, user_id: i64) {
+    pub fn open(&self, source: Source) {
         self.list.rows.borrow_mut().clear();
-        self.list.user_id.set(user_id);
+        self.list.source.set(Some(source));
         self.list.epoch.set(self.list.epoch.get() + 1);
         self.list.from.set(Some(0));
         self.list.load();
@@ -81,20 +102,31 @@ impl CommonGroups {
 impl List {
     fn load(self: &Rc<Self>) {
         // Taken, so a second edge while loading asks for nothing.
-        let Some(from) = self.from.take() else {
+        let (Some(from), Some(source)) = (self.from.take(), self.source.get()) else {
             return;
         };
-        let request =
-            functions::get_groups_in_common(self.user_id.get(), from, PAGE_SIZE, client_id());
         let (this, epoch) = (self.clone(), self.epoch.get());
         relm4::spawn_local(async move {
-            let found = call(request).await;
+            let id = client_id();
+            let found = match source {
+                Source::GroupsWith(user_id) => {
+                    call(functions::get_groups_in_common(
+                        user_id, from, PAGE_SIZE, id,
+                    ))
+                    .await
+                }
+                Source::SimilarTo(chat_id) => {
+                    call(functions::get_chat_similar_chats(chat_id, id)).await
+                }
+            };
             if this.epoch.get() != epoch {
                 return;
             }
             match found {
                 Ok(Chats::Chats(found)) => {
-                    this.from.set(found.chat_ids.last().copied());
+                    let has_pages = matches!(source, Source::GroupsWith(_));
+                    this.from
+                        .set(found.chat_ids.last().copied().filter(|_| has_pages));
                     let store = this.store.borrow();
                     let rows = found.chat_ids.iter().filter_map(|id| {
                         let chat = store.chats.get(id)?;

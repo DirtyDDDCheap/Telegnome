@@ -124,6 +124,7 @@ src/features/members/permissions.rs
 src/features/members/person_menu.rs
 src/features/members/restrict.rs
 src/features/members/rights.rs
+src/features/message_effect/chooser.rs
 src/features/mute/mod.rs
 src/features/new_channel/mod.rs
 src/features/new_group/mod.rs
@@ -137,6 +138,7 @@ src/features/picker/mod.rs
 src/features/picker/reaction_chooser.rs
 src/features/picker/set_dialog.rs
 src/features/picker/status_chooser.rs
+src/features/picker/effect_chooser.rs
 src/features/player/bar.rs
 src/features/player/floating.rs
 src/features/player/mod.rs
@@ -204,6 +206,14 @@ src/features/sidebar/saved_chats.rs
 src/features/sidebar/topics/editor.rs
 src/features/sidebar/topics/menu.rs
 src/features/sidebar/topics/mod.rs
+src/features/statistics/chart.rs
+src/features/statistics/group.rs
+src/features/statistics/mod.rs
+src/features/statistics/overview.rs
+src/features/statistics/post.rs
+src/features/statistics/recent.rs
+src/features/statistics/section.rs
+src/features/statistics/strip.rs
 src/features/strangers/add_contact.rs
 src/features/strangers/mod.rs
 src/features/telegram_link/mod.rs

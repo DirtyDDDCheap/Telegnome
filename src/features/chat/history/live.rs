@@ -95,6 +95,9 @@ impl MessageHistory {
         self.regroup(position.saturating_sub(1));
         self.regroup(position);
         self.note_new(position, message);
+        if !message.is_outgoing || message.sending_state.is_some() {
+            self.note_effect(message);
+        }
         self.look_soon(sender);
 
         match follow {
@@ -124,6 +127,9 @@ impl MessageHistory {
         {
             picked.insert(message.id);
             picking::set(self.selection.clone());
+        }
+        if self.due_effects.remove(&old_id) {
+            self.due_effects.insert(message.id);
         }
         let stays_at_bottom = self.stays_at_bottom();
         let row = self.build_row(message, sender, false, &[]);
@@ -350,6 +356,7 @@ impl MessageHistory {
             day,
             time,
             scheduled,
+            effect_id: message.effect_id,
             is_edited: message.edit_date > 0,
             transcript: None,
             is_transcript_open: false,
@@ -359,6 +366,7 @@ impl MessageHistory {
             can_forward: is_sent && chat.is_some_and(|chat| !chat.has_protected_content),
             has_link: is_sent
                 && chat.is_some_and(|chat| matches!(chat.r#type, ChatType::Supergroup(_))),
+            offers_statistics: self.offers_statistics.clone(),
             can_report: is_sent
                 && !message.is_outgoing
                 && chat.is_some_and(|chat| can_report(&store, chat)),

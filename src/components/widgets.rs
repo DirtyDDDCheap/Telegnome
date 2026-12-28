@@ -133,6 +133,7 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.search-from" => "ggram-search-symbolic",
         "msg.stop-poll" => "ggram-stop-symbolic",
         "msg.report" => "ggram-report-symbolic",
+        "msg.statistics" => "ggram-poll-symbolic",
         "msg.forward" => "ggram-forward-symbolic",
         "msg.select" | "msg.select-picture" => "ggram-select-symbolic",
         "msg.edit" => "ggram-edit-symbolic",

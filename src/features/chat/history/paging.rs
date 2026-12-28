@@ -549,6 +549,10 @@ impl MessageHistory {
     pub(super) fn note_page(&mut self, messages: &[Message], sender: &ComponentSender<Self>) {
         self.note_waiting(messages);
         let last_read_id = self.last_read_id();
+        messages
+            .iter()
+            .filter(|message| !message.is_outgoing && message.id > last_read_id)
+            .for_each(|message| self.note_effect(message));
         let read = messages
             .iter()
             .map(|m| m.id)

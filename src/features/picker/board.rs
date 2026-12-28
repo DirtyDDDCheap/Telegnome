@@ -237,6 +237,11 @@ impl Board {
         this
     }
 
+    /// For a board with a few sections that all show at once.
+    pub fn hide_strip(&self) {
+        self.strip.root.set_visible(false);
+    }
+
     /// Keeps the scroll position unless the rows change.
     pub fn set(self: &Rc<Self>, sections: Vec<Section>) {
         let has_items = sections.iter().any(|section| section.count > 0);

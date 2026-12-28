@@ -331,6 +331,8 @@ impl MediaContent {
             parts.chip.set_valign(down);
             self.bind_picture(message_id, media);
             parts.stamp.set_date(date);
+            // A click on its effect plays it.
+            parts.stamp.root.set_can_target(date.effect_id != 0);
             parts.stamp.root.set_visible(has_stamp);
         } else {
             let parts = self.carded();

@@ -76,12 +76,13 @@ impl App {
             | Update::MessageInteractionInfo(_)
             | Update::MessageContent(_)
             | Update::MessageEdited(_)
-            | Update::ForumTopicInfo(_)
-            | Update::SupergroupFullInfo(_) => {
+            | Update::ForumTopicInfo(_) => {
                 self.refresh_album(&update);
                 self.tell_update(update);
             }
-            Update::MessageUnreadReactions(_) | Update::MessageMentionRead(_) => {
+            Update::MessageUnreadReactions(_)
+            | Update::MessageMentionRead(_)
+            | Update::SupergroupFullInfo(_) => {
                 self.tell_update(update.clone());
                 self.apply_to_chat(update);
             }

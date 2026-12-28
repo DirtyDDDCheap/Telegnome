@@ -214,7 +214,10 @@ impl MessageHistory {
     }
 
     pub(super) fn look_soon(&mut self, sender: &ComponentSender<Self>) {
-        let has_reason = self.has_unread || !self.waiting.is_empty() || self.awaits_translation();
+        let has_reason = self.has_unread
+            || !self.waiting.is_empty()
+            || !self.due_effects.is_empty()
+            || self.awaits_translation();
         if self.looks_soon || !has_reason {
             return;
         }

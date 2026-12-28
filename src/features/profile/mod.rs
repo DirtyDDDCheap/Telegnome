@@ -1,5 +1,5 @@
 mod block;
-mod common_groups;
+mod chat_rows;
 pub mod edit;
 mod rows;
 mod shared_media;
@@ -23,6 +23,7 @@ use crate::features::media::photos;
 use crate::features::members;
 use crate::features::picker::set_dialog;
 use crate::features::player;
+use crate::features::statistics;
 use crate::libs::tdlib::fire;
 use crate::modules::chats;
 use crate::modules::identity::Identity;
@@ -47,6 +48,7 @@ pub struct Profile {
     can_search: bool,
     has_photo: bool,
     can_edit: bool,
+    has_statistics: bool,
     block: Option<Action>,
     badge: IdentityBadge,
     identity: Option<Identity>,
@@ -73,6 +75,7 @@ pub enum ProfileMsg {
     ShowPhotos,
     Block,
     Edit,
+    ShowStatistics,
     /// The bio, description or username was changed here.
     Edited,
     Link(String),
@@ -93,6 +96,11 @@ pub enum ProfileOutput {
     Person(MessageSender),
     /// A group in common.
     Chat(i64),
+    /// A post that was forwarded.
+    OpenMessage {
+        chat_id: i64,
+        message_id: i64,
+    },
     /// Its chats show in the sidebar.
     Community(i64),
     Toast(String),
@@ -270,6 +278,28 @@ impl Component for Profile {
                                             },
                                         },
                                 },
+
+                                gtk::Button {
+                                    #[watch]
+                                    set_visible: model.has_statistics,
+                                    add_css_class: "stacked-action",
+                                    connect_clicked => ProfileMsg::ShowStatistics,
+
+                                    #[wrap(Some)]
+                                    set_child = &gtk::Box {
+                                            set_orientation: gtk::Orientation::Vertical,
+                                            set_spacing: 4,
+
+                                            gtk::Image {
+                                                set_icon_name: Some("ggram-poll-symbolic"),
+                                            },
+
+                                            gtk::Label {
+                                                set_ellipsize: gtk::pango::EllipsizeMode::End,
+                                                set_label: &gettext("Statistics"),
+                                            },
+                                        },
+                                },
                             },
 
                             #[local_ref]
@@ -333,6 +363,7 @@ impl Component for Profile {
             avatar: None,
             has_photo: false,
             can_edit: false,
+            has_statistics: false,
             block: None,
             is_muted: false,
             can_search: false,
@@ -419,6 +450,21 @@ impl Component for Profile {
                     edit::present(root, &self.store, chat_id, on_saved, on_person);
                 }
             }
+            ProfileMsg::ShowStatistics => {
+                if let Some(chat_id) = self.chat_id {
+                    let (person, output) = (sender.clone(), sender.output_sender().clone());
+                    let leave = statistics::Leave {
+                        to_person: Box::new(move |id| person.input(ProfileMsg::Person(id))),
+                        to_message: Box::new(move |chat_id, message_id| {
+                            output.emit(ProfileOutput::OpenMessage {
+                                chat_id,
+                                message_id,
+                            });
+                        }),
+                    };
+                    statistics::present(root, &self.store, chat_id, leave);
+                }
+            }
             ProfileMsg::Edited => {
                 self.refresh(&sender);
                 self.show_details(&widgets.info, &widgets.toasts, &sender);
@@ -448,6 +494,7 @@ impl Profile {
         self.is_muted = store.is_muted(chat);
         self.has_photo = chat.photo.is_some();
         self.can_edit = store.can_edit_info(chat) || members::manage::is_manager(&store, chat.id);
+        self.has_statistics = store.has_statistics(chat);
         self.block = Action::of(&store, chat);
         self.identity = store.identity(chat, false);
         self.badge.set(self.identity);

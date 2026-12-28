@@ -1,0 +1,30 @@
+.mirrored {
+  transform: scaleX(-1);
+}
+
+.effect-mark {
+  font-size: 11px;
+}
+
+.menu-reactions.menu-effects {
+  padding: 8px;
+  border-radius: 18px;
+}
+
+.menu-effects .caption {
+  margin-bottom: 4px;
+}
+
+.reaction-quick.picked {
+  background-color: var(--selected);
+}
+
+/* On the send button of the window for files, which has no message box to show it in. */
+.effect-badge {
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 10px;
+  background-color: var(--bubble-in);
+  box-shadow: var(--shadow-card);
+  font-size: 11px;
+}

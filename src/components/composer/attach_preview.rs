@@ -16,7 +16,9 @@ use super::tray::{Entry, Tray};
 use crate::components::widgets::{ask_before_closing, refit};
 use crate::features::media;
 use crate::features::media::cut::{self, Cut};
+use crate::features::message_effect::chooser::Offer;
 use crate::features::photo_editor::{self, Edit};
+use crate::libs::emoji::as_picture;
 use crate::libs::format::{format_duration, format_file_size};
 use crate::libs::video_clip::VideoClip;
 use crate::modules::delivery::Delivery;
@@ -151,6 +153,7 @@ pub fn present(
     paths: Vec<PathBuf>,
     text: &FormattedText,
     ways: Option<Ways>,
+    effects: &Offer,
     on_send: impl Fn(Attachments, Delivery) + 'static,
 ) {
     let vertical = |spacing| gtk::Box::new(gtk::Orientation::Vertical, spacing);
@@ -171,7 +174,20 @@ pub fn present(
     let options = Options::new();
     let add = icon_button("list-add-symbolic", &gettext("Add Files"));
     let header = adw::HeaderBar::new();
-    header.pack_end(&send);
+    let badge = gtk::Label::builder()
+        .css_classes(["effect-badge"])
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::End)
+        .can_target(false)
+        .visible(false)
+        .build();
+    let send_place = gtk::Overlay::builder().child(&send).build();
+    send_place.add_overlay(&badge);
+    let effects = effects.another(move |effect| {
+        badge.set_visible(effect.is_some());
+        badge.set_label(&effect.map(|it| as_picture(&it.emoji)).unwrap_or_default());
+    });
+    header.pack_end(&send_place);
     header.pack_end(&add);
     header.pack_end(&options.button);
 
@@ -254,12 +270,14 @@ pub fn present(
     });
     dialog.add_controller(paste_shortcut(&preview));
 
-    let sending = preview.clone();
+    let (sending, picked) = (preview.clone(), effects.clone());
     let on_send = Rc::new(move |delivery| {
-        on_send(sending.attachments(), delivery);
+        let mut attachments = sending.attachments();
+        attachments.effect_id = picked.take();
+        on_send(attachments, delivery);
         sending.close();
     });
-    send_menu::install(&send, move || ways, {
+    send_menu::install(&send, effects, move || ways, {
         let on_send = on_send.clone();
         move |delivery| on_send(delivery)
     });
@@ -664,6 +682,7 @@ impl Preview {
             is_grouped: Options::is_on(&self.options.group),
             is_hidden: Options::is_on(&self.options.hide),
             is_text_above: self.is_text_above(),
+            effect_id: 0,
         }
     }
 }

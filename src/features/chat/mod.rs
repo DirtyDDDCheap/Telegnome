@@ -196,6 +196,7 @@ pub enum ChatPageMsg {
     Escape,
     /// The back button, or closing the chat where there is none.
     StepBack,
+    PreviewEffect(i64),
     Step(Step),
     Type(char),
     Paste,
@@ -409,6 +410,7 @@ impl Component for ChatPage {
                     }
                     ComposerOutput::OpenInfo => ChatPageMsg::OpenProfile,
                     ComposerOutput::StepBack => ChatPageMsg::StepBack,
+                    ComposerOutput::PreviewEffect(id) => ChatPageMsg::PreviewEffect(id),
                     ComposerOutput::Step(step) => ChatPageMsg::Scroll(step),
                     ComposerOutput::TogglePicker => ChatPageMsg::TogglePicker,
                     ComposerOutput::CanWrite(can_write) => ChatPageMsg::CanWrite(can_write),
@@ -738,6 +740,7 @@ impl Component for ChatPage {
                 self.header.emit(HeaderMsg::SetSearching(false));
             }
             ChatPageMsg::Escape | ChatPageMsg::StepBack => self.step_back(&sender),
+            ChatPageMsg::PreviewEffect(id) => self.history.emit(HistoryMsg::PreviewEffect(id)),
             ChatPageMsg::Step(step) => self.composer.emit(ComposerMsg::Step(step)),
             ChatPageMsg::Scroll(step) => self.history.emit(HistoryMsg::Step(step)),
             // The message box isn't there to show it.
@@ -1376,6 +1379,13 @@ impl ChatPage {
                 }
             }
             ProfileOutput::Chat(chat_id) => self.visit(Place::Chat(chat_id), sender),
+            ProfileOutput::OpenMessage {
+                chat_id,
+                message_id,
+            } => {
+                self.pending_jump = Some((chat_id, message_id.into()));
+                self.visit(Place::Chat(chat_id), sender);
+            }
             ProfileOutput::Hide => self.back(sender),
             ProfileOutput::Search => {
                 self.back(sender);

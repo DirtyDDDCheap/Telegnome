@@ -47,6 +47,8 @@ pub struct Attachments {
     /// They stay blurred until a click.
     pub is_hidden: bool,
     pub is_text_above: bool,
+    /// Goes with the first message.
+    pub effect_id: i64,
 }
 
 impl Attachments {

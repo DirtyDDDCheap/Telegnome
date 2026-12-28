@@ -8,6 +8,8 @@ mod qr_dialog;
 pub mod requests;
 mod row;
 
+pub use row::person_row;
+
 use gettextrs::{gettext, ngettext};
 use relm4::gtk::glib;
 use tdlib_rs::types::ChatInviteLink;

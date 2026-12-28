@@ -19,8 +19,8 @@ use tdlib_rs::enums::{
 use tdlib_rs::types::{
     AccentColor, Background, BasicGroup, Chat, ChatFolderInfo, ChatPosition, DraftMessage,
     EmojiChatTheme, File, FormattedText, Message, MessageSenderChat, MessageSenderUser,
-    ScopeNotificationSettings, Supergroup, UpdateChatAction, UpdateScopeNotificationSettings, User,
-    Usernames,
+    ScopeNotificationSettings, Supergroup, UpdateAvailableMessageEffects, UpdateChatAction,
+    UpdateScopeNotificationSettings, User, Usernames,
 };
 
 pub type SharedStore = Rc<RefCell<Store>>;
@@ -61,6 +61,7 @@ pub struct Store {
     pub communities: Communities,
     pub albums: Albums,
     pub saved: Saved,
+    pub effects: UpdateAvailableMessageEffects,
     /// The wallpapers of all chats, for the light and the dark theme.
     pub default_backgrounds: [Option<Background>; 2],
     pub chat_themes: Vec<EmojiChatTheme>,
@@ -69,6 +70,8 @@ pub struct Store {
     pub own_accent_ids: Vec<i32>,
     /// What a double click gives, if the user chose so.
     pub quick_reaction: Option<ReactionType>,
+    /// The supergroups and channels whose statistics the user may see.
+    with_statistics: HashSet<i64>,
     /// The chat of each group, learned from `updateNewChat`.
     supergroup_chats: HashMap<i64, i64>,
     basic_group_chats: HashMap<i64, i64>,
@@ -157,6 +160,19 @@ impl Store {
             Update::ChatViewAsTopics(u) => {
                 self.chats.get_mut(&u.chat_id)?.view_as_topics = u.view_as_topics;
                 Some(u.chat_id)
+            }
+            Update::SupergroupFullInfo(u) => {
+                let id = u.supergroup_id;
+                let is_new = if u.supergroup_full_info.can_get_statistics {
+                    self.with_statistics.insert(id)
+                } else {
+                    self.with_statistics.remove(&id)
+                };
+                self.chat_of_supergroup(id).filter(|_| is_new)
+            }
+            Update::AvailableMessageEffects(u) => {
+                self.effects = u;
+                None
             }
             Update::SavedMessagesTopic(u) => {
                 self.saved.set_chat(u.topic);
@@ -598,6 +614,11 @@ impl Store {
 
     pub fn chat_of_supergroup(&self, supergroup_id: i64) -> Option<i64> {
         self.supergroup_chats.get(&supergroup_id).copied()
+    }
+
+    pub fn has_statistics(&self, chat: &Chat) -> bool {
+        matches!(&chat.r#type, ChatType::Supergroup(t)
+            if self.with_statistics.contains(&t.supergroup_id))
     }
 
     pub fn supergroup(&self, chat: &Chat) -> Option<&Supergroup> {

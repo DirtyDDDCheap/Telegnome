@@ -304,7 +304,7 @@ fn motion(before: &[(i64, f64)], after: &[(i64, f64)], page: f64) -> Motion {
     }
 }
 
-fn row_widget(view: &gtk::ListView, id: i64) -> Option<gtk::Widget> {
+pub(super) fn row_widget(view: &gtk::ListView, id: i64) -> Option<gtk::Widget> {
     std::iter::successors(view.first_child(), |item| item.next_sibling())
         .filter(|item| item.is_mapped())
         .filter_map(|item| item.first_child())

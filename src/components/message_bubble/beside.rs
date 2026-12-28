@@ -11,6 +11,7 @@ use relm4::gtk::{gdk, glib, graphene};
 
 use super::picking::{self, Spot};
 use super::{album, id_and_day};
+use crate::features::message_effect::EFFECT_CLASS;
 
 /// The actions of a message's row. The menu's takes the click's place in the row.
 pub const REPLY: &str = "row.reply";
@@ -175,7 +176,7 @@ impl Picking {
         };
 
         self.pointer.set((x, y));
-        if picking::is_on() || is_on(area, x, y, |widget| widget.has_css_class(TIME_CLASS)) {
+        if picking::is_on() || is_on_time(area, x, y) {
             let state = gesture.current_event_state();
             let is_range = state.contains(gdk::ModifierType::SHIFT_MASK);
             self.start(gesture, spot, is_range);
@@ -271,6 +272,12 @@ fn is_part_of_message(widget: &gtk::Widget) -> bool {
         || widget.is::<gtk::Label>()
         || widget.is::<gtk::Button>()
         || widget.is::<relm4::adw::Avatar>()
+}
+
+/// The mark of an effect stands beside the time, but has a click of its own.
+fn is_on_time(area: &gtk::Widget, x: f64, y: f64) -> bool {
+    is_on(area, x, y, |widget| widget.has_css_class(TIME_CLASS))
+        && !is_on(area, x, y, |widget| widget.has_css_class(EFFECT_CLASS))
 }
 
 fn is_on(area: &gtk::Widget, x: f64, y: f64, test: fn(&gtk::Widget) -> bool) -> bool {

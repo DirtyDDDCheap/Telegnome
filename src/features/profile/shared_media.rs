@@ -10,11 +10,13 @@ use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, RelmWidgetExt,
     adw, gtk,
 };
-use tdlib_rs::enums::{FoundChatMessages, MessageContent, SearchMessagesFilter, UserFullInfo};
+use tdlib_rs::enums::{
+    Count, FoundChatMessages, MessageContent, SearchMessagesFilter, UserFullInfo,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
-use super::common_groups::CommonGroups;
+use super::chat_rows::{ChatRows, Source};
 use crate::components::cover::Cover;
 use crate::components::links;
 use crate::features::media::downloads::{self, Watch};
@@ -27,6 +29,7 @@ use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody};
+use crate::modules::permissions::is_channel;
 use crate::modules::store::SharedStore;
 
 const PAGE_SIZE: i32 = 50;
@@ -47,8 +50,8 @@ pub struct SharedMedia {
     members_of: Option<Group>,
     people: Controller<MemberList>,
     /// The person whose groups have a tab.
-    groups_with: Option<i64>,
-    groups: CommonGroups,
+    chats_of: Option<Source>,
+    groups: ChatRows,
     chat_id: Option<i64>,
     tab: Tab,
     /// Bumped by every chat and tab change: answers of an older epoch are dropped.
@@ -69,10 +72,11 @@ pub enum Tab {
     Music,
     Voice,
     Groups,
+    Similar,
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    const ALL: [Tab; 8] = [
         Tab::Members,
         Tab::Media,
         Tab::Files,
@@ -80,6 +84,7 @@ impl Tab {
         Tab::Music,
         Tab::Voice,
         Tab::Groups,
+        Tab::Similar,
     ];
 
     fn name(self) -> &'static str {
@@ -91,6 +96,7 @@ impl Tab {
             Tab::Music => "music",
             Tab::Voice => "voice",
             Tab::Groups => "groups",
+            Tab::Similar => "similar",
         }
     }
 
@@ -103,13 +109,19 @@ impl Tab {
             Tab::Music => gettext("Music"),
             Tab::Voice => gettext("Voice"),
             Tab::Groups => gettext("Groups"),
+            Tab::Similar => gettext("Similar Channels"),
         }
     }
 
-    /// `None` for the tabs that show people or groups, not messages.
+    /// Those that show the rows of `groups`.
+    fn has_chats(self) -> bool {
+        matches!(self, Tab::Groups | Tab::Similar)
+    }
+
+    /// `None` for the tabs that show people or chats, not messages.
     fn filter(self) -> Option<SearchMessagesFilter> {
         Some(match self {
-            Tab::Members | Tab::Groups => return None,
+            Tab::Members | Tab::Groups | Tab::Similar => return None,
             Tab::Media => SearchMessagesFilter::PhotoAndVideo,
             Tab::Files => SearchMessagesFilter::Document,
             Tab::Links => SearchMessagesFilter::Url,
@@ -127,8 +139,8 @@ pub enum SharedMediaMsg {
         epoch: u64,
         members_of: Option<Group>,
     },
-    /// The user has groups in common with the person that was opened.
-    HaveGroups(i64),
+    /// There are groups in common with the person that was opened, or channels like the one.
+    HaveChats(Source),
     Close,
     Show(Tab),
     LoadMore,
@@ -185,7 +197,7 @@ impl Component for SharedMedia {
             #[local_ref]
             groups -> gtk::ScrolledWindow {
                 #[watch]
-                set_visible: model.tab == Tab::Groups,
+                set_visible: model.tab.has_chats(),
             },
 
             gtk::ScrolledWindow {
@@ -205,7 +217,7 @@ impl Component for SharedMedia {
                 set_vexpand: true,
                 set_hscrollbar_policy: gtk::PolicyType::Never,
                 #[watch]
-                set_visible: !matches!(model.tab, Tab::Media | Tab::Members | Tab::Groups),
+                set_visible: model.tab != Tab::Media && model.tab.filter().is_some(),
                 set_child: Some(&model.list.view),
                 connect_edge_reached[sender] => move |_, edge| {
                     if edge == gtk::PositionType::Bottom {
@@ -222,7 +234,7 @@ impl Component for SharedMedia {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let tabs = adw::ToggleGroup::new();
-        fill_tabs(&tabs, false, false);
+        fill_tabs(&tabs, false, None);
         let input = sender.input_sender().clone();
         let on_tab = tabs.connect_active_name_notify(move |tabs| {
             let name = tabs.active_name();
@@ -267,8 +279,8 @@ impl Component for SharedMedia {
             on_tab,
             members_of: None,
             people,
-            groups_with: None,
-            groups: CommonGroups::new(&store, sender.output_sender()),
+            chats_of: None,
+            groups: ChatRows::new(&store, sender.output_sender()),
             chat_id: None,
             tab: Tab::Media,
             epoch: 0,
@@ -295,11 +307,11 @@ impl Component for SharedMedia {
                 self.restart(&sender);
             }
             SharedMediaMsg::Opened { .. } => {}
-            SharedMediaMsg::HaveGroups(user_id) if self.chat_id == Some(user_id) => {
-                self.groups_with = Some(user_id);
+            SharedMediaMsg::HaveChats(source) if self.chat_id == Some(source.chat_id()) => {
+                self.chats_of = Some(source);
                 self.show_tabs();
             }
-            SharedMediaMsg::HaveGroups(_) => {}
+            SharedMediaMsg::HaveChats(_) => {}
             SharedMediaMsg::Close => {
                 self.chat_id = None;
                 self.people.emit(MemberListMsg::Close);
@@ -378,11 +390,12 @@ fn shown_list(parent: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
         })
 }
 
-fn fill_tabs(group: &adw::ToggleGroup, has_members: bool, has_groups: bool) {
+fn fill_tabs(group: &adw::ToggleGroup, has_members: bool, chats: Option<Source>) {
     group.remove_all();
     let tabs = Tab::ALL.into_iter().filter(|tab| match tab {
         Tab::Members => has_members,
-        Tab::Groups => has_groups,
+        Tab::Groups => matches!(chats, Some(Source::GroupsWith(_))),
+        Tab::Similar => matches!(chats, Some(Source::SimilarTo(_))),
         _ => true,
     });
     for tab in tabs {
@@ -413,6 +426,7 @@ impl SharedMedia {
                 members_of: None,
             });
             self.look_for_groups(chat_id, sender);
+            self.look_for_similar(chat_id, sender);
             return;
         };
         let sender = sender.clone();
@@ -429,10 +443,10 @@ impl SharedMedia {
 
     fn set_members(&mut self, members_of: Option<Group>) {
         self.members_of = members_of;
-        self.groups_with = None;
+        self.chats_of = None;
         self.tab = match (members_of, self.tab) {
             (Some(_), _) => Tab::Members,
-            (None, Tab::Members | Tab::Groups) => Tab::Media,
+            (None, Tab::Members | Tab::Groups | Tab::Similar) => Tab::Media,
             (None, tab) => tab,
         };
         self.show_tabs();
@@ -444,11 +458,7 @@ impl SharedMedia {
 
     fn show_tabs(&self) {
         self.tabs.block_signal(&self.on_tab);
-        fill_tabs(
-            &self.tabs,
-            self.members_of.is_some(),
-            self.groups_with.is_some(),
-        );
+        fill_tabs(&self.tabs, self.members_of.is_some(), self.chats_of);
         self.tabs.set_active_name(Some(self.tab.name()));
         self.tabs.unblock_signal(&self.on_tab);
     }
@@ -464,7 +474,24 @@ impl SharedMedia {
             if let Ok(UserFullInfo::UserFullInfo(info)) = call(request).await
                 && info.group_in_common_count > 0
             {
-                sender.input(SharedMediaMsg::HaveGroups(user_id));
+                sender.input(SharedMediaMsg::HaveChats(Source::GroupsWith(user_id)));
+            }
+        });
+    }
+
+    fn look_for_similar(&self, chat_id: i64, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        if !store.chats.get(&chat_id).is_some_and(is_channel) {
+            return;
+        }
+        let sender = sender.clone();
+        relm4::spawn_local(async move {
+            let request =
+                functions::get_chat_similar_chat_count(chat_id, false, tdlib::client_id());
+            if let Ok(Count::Count(found)) = call(request).await
+                && found.count > 0
+            {
+                sender.input(SharedMediaMsg::HaveChats(Source::SimilarTo(chat_id)));
             }
         });
     }
@@ -476,9 +503,9 @@ impl SharedMedia {
         self.cursor = self.chat_id.map(|_| 0);
         self.media.clear();
         self.list.clear();
-        match (self.tab, self.groups_with) {
-            (Tab::Groups, Some(user_id)) => self.groups.open(user_id),
-            _ => self.load_more(sender),
+        match self.chats_of.filter(|_| self.tab.has_chats()) {
+            Some(source) => self.groups.open(source),
+            None => self.load_more(sender),
         }
     }
 
@@ -687,7 +714,7 @@ impl SharedRow {
     fn from_message(tab: Tab, message: &Message) -> Option<Self> {
         let date = format::format_day(message.date);
         match tab {
-            Tab::Members | Tab::Media | Tab::Groups => None,
+            Tab::Members | Tab::Media | Tab::Groups | Tab::Similar => None,
             Tab::Links => {
                 let MessageBody::Text(text) = MessageBody::of(&message.content) else {
                     return None;

@@ -1,0 +1,53 @@
+.chart-card {
+  padding: 12px;
+}
+
+.statistics-tile {
+  padding: 10px 12px;
+}
+
+.chart-plot,
+.chart-strip {
+  border-radius: 6px;
+}
+
+.chart-strip {
+  color: color-mix(in srgb, var(--fg) 45%, var(--card-bg));
+}
+
+.chart-tip {
+  min-width: 120px;
+  margin-top: 20px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--popover-bg);
+  box-shadow: var(--shadow-popover);
+}
+
+button.chart-name {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+button.chart-name:checked {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+button.chart-name:checked:hover {
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+button.chart-name:not(:checked) {
+  color: var(--fg-dim);
+  background: none;
+}
+
+button.chart-zoom-out {
+  min-height: 24px;
+  padding: 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}

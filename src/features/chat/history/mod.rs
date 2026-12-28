@@ -1,6 +1,6 @@
 use gettextrs::{gettext, ngettext};
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,6 +48,7 @@ use crate::features::player::Origin;
 use crate::features::proxy;
 use crate::features::reactions::{self, Pick, Reaction, Symbol};
 use crate::features::report;
+use crate::features::statistics;
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
 use crate::features::translate::{self, bar};
@@ -63,6 +64,7 @@ use arriving::{Arriving, End};
 use attention::{Attention, Waiting};
 use cache::HistoryCache;
 use delete::DeleteChoice;
+use effects::preview_effect;
 use jump::Target;
 use menu::MESSAGE_ACTIONS;
 use older::Older;
@@ -76,6 +78,7 @@ mod cache;
 mod day_menu;
 mod delete;
 mod edit;
+mod effects;
 pub mod jump;
 mod live;
 pub mod menu;
@@ -134,6 +137,10 @@ pub struct MessageHistory {
     /// Messages that arrived while scrolled up.
     unseen_count: u32,
     waiting: Waiting,
+    /// The user may see the statistics of the chat's posts.
+    offers_statistics: Rc<Cell<bool>>,
+    /// Messages whose effects play once they are on the screen.
+    due_effects: BTreeSet<i64>,
     translation: ChatTranslation,
     /// A look at the visible rows is due.
     looks_soon: bool,
@@ -245,6 +252,7 @@ pub enum HistoryMsg {
     CopyLink(i64),
     StopPoll(i64),
     Report(i64),
+    ShowStatistics(i64),
     ForwardTo {
         chat_id: i64,
         forward: Box<Forward>,
@@ -322,6 +330,9 @@ pub enum HistoryMsg {
     SendGreeting,
     /// A pill or a quick reaction: adds the reaction, or removes it when chosen.
     React(Pick),
+    PlayEffect(i64),
+    /// Shows what an effect that was just picked looks like.
+    PreviewEffect(i64),
     /// The messages with this tag.
     ShowTag(Symbol),
     NameTag(Symbol),
@@ -667,6 +678,8 @@ impl Component for MessageHistory {
             is_at_bottom: true,
             unseen_count: 0,
             waiting: Waiting::default(),
+            offers_statistics: Rc::default(),
+            due_effects: BTreeSet::new(),
             translation: ChatTranslation::default(),
             looks_soon: false,
             sticky_day: String::new(),
@@ -852,6 +865,7 @@ impl Component for MessageHistory {
             HistoryMsg::ChatChanged => {
                 self.refresh_receipts();
                 self.refresh_tags();
+                self.look_for_statistics();
             }
             HistoryMsg::Scrolled | HistoryMsg::InsertSome => {}
             HistoryMsg::MessageStyleChanged => {
@@ -887,6 +901,7 @@ impl Component for MessageHistory {
             HistoryMsg::Look => {
                 self.looks_soon = false;
                 self.see_waiting();
+                self.play_due_effects(root);
                 self.read_at_bottom();
                 self.find_language();
                 self.translate_visible(&sender);
@@ -929,6 +944,9 @@ impl Component for MessageHistory {
                         },
                     );
                 }
+            }
+            HistoryMsg::ShowStatistics(message_id) => {
+                self.show_statistics(message_id, root, &sender);
             }
             HistoryMsg::ForwardTo { chat_id, forward } => {
                 self.end_selection();
@@ -1041,6 +1059,8 @@ impl Component for MessageHistory {
             HistoryMsg::Retry(message_id) => self.retry(message_id, &sender),
             HistoryMsg::SendGreeting => self.send_greeting(&sender),
             HistoryMsg::React(pick) => self.react(pick, root, &sender),
+            HistoryMsg::PlayEffect(message_id) => self.play_effect(message_id, root),
+            HistoryMsg::PreviewEffect(effect_id) => preview_effect(effect_id, root),
             HistoryMsg::ShowTag(tag) => {
                 if self.may_use_tags(&sender) {
                     let _ = sender.output(HistoryOutput::ShowTag(tag.into_type()));
@@ -1229,10 +1249,56 @@ impl MessageHistory {
     fn open(&mut self, chat_id: i64, sender: &ComponentSender<Self>) {
         self.close(sender);
         self.chat_id = Some(chat_id);
+        self.look_for_statistics();
+        self.ask_for_statistics();
         self.generation += 1;
         self.open_history(chat_id, sender);
         self.load_waiting(sender);
         self.begin_translation();
+    }
+
+    fn look_for_statistics(&self) {
+        let store = self.store.borrow();
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        self.offers_statistics
+            .set(chat.is_some_and(|chat| store.has_statistics(chat)));
+    }
+
+    /// The answer comes as an update, which reaches `look_for_statistics`.
+    fn ask_for_statistics(&self) {
+        let store = self.store.borrow();
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        if let Some(ChatType::Supergroup(group)) = chat.map(|chat| &chat.r#type) {
+            fire(functions::get_supergroup_full_info(
+                group.supergroup_id,
+                tdlib::client_id(),
+            ));
+        }
+    }
+
+    fn show_statistics(
+        &self,
+        message_id: i64,
+        root: &impl IsA<gtk::Widget>,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let (person, message) = (
+            sender.input_sender().clone(),
+            sender.command_sender().clone(),
+        );
+        let leave = statistics::Leave {
+            to_person: Box::new(move |id| person.emit(HistoryMsg::OpenPerson(sender_of(id)))),
+            to_message: Box::new(move |chat_id, id| {
+                message.emit(HistoryCmd::OpenMessage {
+                    chat_id,
+                    target: id.into(),
+                });
+            }),
+        };
+        statistics::present_post(root, &self.store, chat_id, message_id, leave);
     }
 
     fn close(&mut self, sender: &ComponentSender<Self>) {
@@ -1245,6 +1311,7 @@ impl MessageHistory {
             return;
         };
         self.waiting = Waiting::default();
+        self.due_effects.clear();
         self.pressed_day = None;
         if self.thread.take().is_some() || std::mem::take(&mut self.is_schedule) {
             self.reset_history();

@@ -12,6 +12,7 @@ use tdlib_rs::types::MessageInteractionInfo;
 use crate::components::faces::{self, Face, MAX_FACES};
 use crate::components::new_row::part;
 use crate::components::receipt;
+use crate::features::message_effect::Mark;
 use crate::libs::format;
 use crate::modules::message_body::Receipt;
 use crate::modules::store::Store;
@@ -67,6 +68,9 @@ pub struct Stamp {
     pub is_edited: bool,
     pub receipt: Receipt,
     pub time: String,
+    pub message_id: i64,
+    /// Of the animation that came with the message, or 0.
+    pub effect_id: i64,
 }
 
 /// The views and the time, in the text row or on a chip over a picture.
@@ -75,6 +79,8 @@ pub struct Meta {
     pub root: gtk::Box,
     /// The eye and the number, made for the first post of a channel.
     views: Rc<OnceCell<(gtk::Image, gtk::Label)>>,
+    /// Made for the first message with an effect.
+    mark: Rc<OnceCell<Mark>>,
     edited: gtk::Label,
     date: gtk::Label,
     receipt: gtk::Image,
@@ -105,6 +111,7 @@ impl Meta {
         Self {
             root,
             views: Rc::default(),
+            mark: Rc::default(),
             edited,
             date,
             receipt,
@@ -128,6 +135,7 @@ impl Meta {
     }
 
     pub fn set_date(&self, stamp: &Stamp) {
+        self.set_effect(stamp);
         let is_column = self.is_column.get();
         self.date.set_label(&stamp.time);
         let edited = stamp.is_edited.then(|| gettext("edited"));
@@ -137,6 +145,23 @@ impl Meta {
         if is_column {
             self.receipt.set_visible(true);
         }
+    }
+
+    fn set_effect(&self, stamp: &Stamp) {
+        if stamp.effect_id == 0 && self.mark.get().is_none() {
+            return;
+        }
+        let mark = self.mark.get_or_init(|| {
+            let mark = Mark::new();
+            self.root.prepend(&mark.root);
+            if self.is_column.get() {
+                // The room kept for "edited" would part it from the time.
+                self.root
+                    .reorder_child_after(&mark.root, Some(&self.edited));
+            }
+            mark
+        });
+        mark.show(stamp.message_id, stamp.effect_id);
     }
 
     pub fn set_views(&self, count: i32) {

@@ -209,6 +209,8 @@ pub struct MessageRow {
     /// Day separator text, also the sticky header while this row is at the top.
     pub day: String,
     pub time: String,
+    /// Of the animation that came with the message, or 0.
+    pub effect_id: i64,
     pub is_edited: bool,
     /// A voice or video message as text, as far as Telegram recognized it.
     pub transcript: Option<Transcript>,
@@ -222,6 +224,8 @@ pub struct MessageRow {
     /// A link can lead to it: in supergroups and channels.
     pub has_link: bool,
     pub can_report: bool,
+    /// Of the chat. Shared by its rows: Telegram may tell it after they are made.
+    pub offers_statistics: Rc<Cell<bool>>,
     pub receipt: Receipt,
     /// Shows the "Unread messages" line.
     pub starts_unread: bool,
@@ -427,6 +431,8 @@ impl MessageRow {
                 self.receipt
             },
             time: self.time.clone(),
+            message_id: self.id,
+            effect_id: self.effect_id,
         }
     }
 
@@ -800,7 +806,7 @@ impl MessageRow {
 
     /// The message whose comments the row opens, with its stats: in an album the one that
     /// carries the comments.
-    fn shown_stats(&self) -> (i64, Stats) {
+    pub fn shown_stats(&self) -> (i64, Stats) {
         let (id, stats) = match &self.album {
             Some(album) => (album.stats_id, &album.stats),
             None => (self.id, &self.stats),
