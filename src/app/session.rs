@@ -211,6 +211,8 @@ impl App {
         for chat_id in chat_ids {
             self.finish_removal(chat_id, sender);
         }
+        self.is_draft_saved = false;
+        self.close_windows();
         self.chat_page.emit(if self.is_quitting {
             ChatPageMsg::FlushDraft
         } else {
@@ -223,6 +225,11 @@ impl App {
         window: &adw::ApplicationWindow,
         sender: &ComponentSender<Self>,
     ) {
+        // The other windows have drafts of their own.
+        if !self.is_draft_saved || self.has_windows() {
+            return;
+        }
+        self.is_draft_saved = false;
         if self.is_quitting {
             for client in self
                 .accounts
@@ -320,6 +327,10 @@ impl App {
     fn reset_session(&mut self) {
         viewer::dismiss();
         viewer::pip::close();
+        self.drop_windows();
+        if let Some(preview) = &self.preview {
+            preview.reset();
+        }
         self.is_ready = false;
         self.open_chat = None;
         self.shows_chat = false;

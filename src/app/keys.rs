@@ -17,14 +17,20 @@ use crate::features::sidebar::{RowKey, SelectDirection, SidebarMsg, recent_switc
 use crate::libs::keyboard_layout::latin;
 
 pub struct Keys {
+    pub chat_page: gtk::Widget,
+    pub shown: Rc<Cell<Shown>>,
+    pub chat: Sender<ChatPageMsg>,
+    /// `None` in the window of a single chat.
+    pub main: Option<Main>,
+}
+
+/// What only the main window has.
+pub struct Main {
     pub split_view: adw::OverlaySplitView,
     pub settings: gtk::Widget,
-    pub chat_page: gtk::Widget,
     pub search_entry: gtk::SearchEntry,
-    pub shown: Rc<Cell<Shown>>,
     pub app: Sender<AppMsg>,
     pub sidebar: Sender<SidebarMsg>,
-    pub chat: Sender<ChatPageMsg>,
 }
 
 /// What the keys work on.
@@ -41,10 +47,10 @@ pub fn install(window: &adw::ApplicationWindow, keys: Keys) {
     let controller = gtk::EventControllerKey::new();
     // Before the focused widget, or a row of a list would take the arrows.
     controller.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let app = keys.app.clone();
+    let app = keys.main.as_ref().map(|main| main.app.clone());
     controller.connect_key_released(move |_, key, _, _| {
         // A quick tap ends before the switcher has the focus.
-        if recent_switcher::is_control(key) {
+        if let Some(app) = app.as_ref().filter(|_| recent_switcher::is_control(key)) {
             app.emit(AppMsg::PickRecentChat);
         }
     });
@@ -71,8 +77,10 @@ pub fn install(window: &adw::ApplicationWindow, keys: Keys) {
 
 impl Keys {
     fn ground(&self) -> Ground {
-        let is_list_over = self.split_view.is_collapsed() && self.split_view.shows_sidebar();
-        if self.settings.is_mapped() && !is_list_over {
+        let main = self.main.as_ref();
+        let is_list_over = main
+            .is_some_and(|main| main.split_view.is_collapsed() && main.split_view.shows_sidebar());
+        if main.is_some_and(|main| main.settings.is_mapped()) && !is_list_over {
             return Ground::Page;
         }
         let shown = if is_list_over {
@@ -85,7 +93,9 @@ impl Keys {
         match shown {
             Shown::Chat => Ground::Chat,
             Shown::Profile => Ground::Page,
-            Shown::Nothing if self.search_entry.is_mapped() => Ground::List,
+            Shown::Nothing if main.is_some_and(|main| main.search_entry.is_mapped()) => {
+                Ground::List
+            }
             Shown::Nothing | Shown::Results => Ground::Other,
         }
     }
@@ -110,7 +120,7 @@ impl Keys {
         let ground = self.ground();
         if let Some(typed) = typed.filter(|_| (state - gdk::ModifierType::SHIFT_MASK).is_empty()) {
             match ground {
-                Ground::List => self.sidebar.emit(SidebarMsg::TypeSearch(typed)),
+                Ground::List => self.tell_list(SidebarMsg::TypeSearch(typed)),
                 Ground::Chat => self.chat.emit(ChatPageMsg::Type(typed)),
                 Ground::Page | Ground::Other => return false,
             }
@@ -133,7 +143,7 @@ impl Keys {
                 self.highlight(SelectDirection::Next)
             }
             (Ground::List, Some(Stroke::Open)) if focus.as_ref().is_some_and(is_in_chat_list) => {
-                self.sidebar.emit(SidebarMsg::Key(RowKey::OpenHighlighted));
+                self.tell_list(SidebarMsg::Key(RowKey::OpenHighlighted));
             }
             (Ground::Chat, Some(Stroke::Move(step))) => self.chat.emit(ChatPageMsg::Step(step)),
             (Ground::Chat, Some(Stroke::Right)) => self.chat.emit(ChatPageMsg::OpenProfile),
@@ -145,15 +155,24 @@ impl Keys {
             {
                 self.chat.emit(ChatPageMsg::FocusComposer);
             }
-            (Ground::Chat | Ground::Page, Some(Stroke::Left)) => self.app.emit(AppMsg::StepBack),
+            (Ground::Chat | Ground::Page, Some(Stroke::Left)) => match &self.main {
+                Some(main) => main.app.emit(AppMsg::StepBack),
+                // It must not close the window.
+                None => self.chat.emit(ChatPageMsg::Back),
+            },
             _ => return false,
         }
         true
     }
 
     fn highlight(&self, direction: SelectDirection) {
-        self.sidebar
-            .emit(SidebarMsg::Key(RowKey::Highlight(direction)));
+        self.tell_list(SidebarMsg::Key(RowKey::Highlight(direction)));
+    }
+
+    fn tell_list(&self, msg: SidebarMsg) {
+        if let Some(main) = &self.main {
+            main.sidebar.emit(msg);
+        }
     }
 }
 

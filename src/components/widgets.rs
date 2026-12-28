@@ -84,6 +84,9 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         }
         "chat.archive" => "ggram-archive-symbolic",
         "chat.folders" => "ggram-folder-symbolic",
+        "win.preview-chat" => "ggram-eye-symbolic",
+        "win.open-window" => "ggram-pip-out-symbolic",
+        "chat.leave-folder" => "ggram-close-symbolic",
         "header.schedule" | "send.later" | "msg.reschedule" => "ggram-calendar-symbolic",
         "header.delete" => "ggram-delete-symbolic",
         "header.auto-delete" => "ggram-clock-symbolic",
@@ -421,7 +424,12 @@ pub fn sidebar_button(is_in_sidebar: bool) -> gtk::Button {
         let mut ancestor = button.parent();
         while let Some(widget) = ancestor {
             ancestor = widget.parent();
-            split = widget.downcast::<adw::OverlaySplitView>().ok().or(split);
+            // Only the chat list is on this side. A chat's own window has none.
+            split = widget
+                .downcast::<adw::OverlaySplitView>()
+                .ok()
+                .filter(|split| split.sidebar_position() == gtk::PackType::Start)
+                .or(split);
         }
         let Some(split) = split else {
             return;

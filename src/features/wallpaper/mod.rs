@@ -9,6 +9,8 @@ mod picker;
 mod picture;
 mod themes;
 
+use std::cell::Cell;
+
 use relm4::adw;
 use relm4::gtk::{self, gdk};
 use tdlib_rs::enums::{BackgroundFill, BackgroundType, ChatTheme};
@@ -89,21 +91,27 @@ fn plain(background: Background) -> Look {
     }
 }
 
-/// The class of a pane with the colors of a chat's theme.
-pub const THEMED_CLASS: &str = "chat-themed";
-
-/// The colors that a chat's theme changes inside its pane.
+/// The colors that a chat's theme changes inside its pane, for [`PaneColors`].
 pub fn colors_of(store: &Store, chat: &Chat) -> Option<String> {
     theme_of(store, chat).map(|theme| {
         let bubble = theme.outgoing_message_fill.as_ref().map(average);
-        let tokens = theme_tokens(theme.accent_color, bubble, is_dark());
-        format!(".{THEMED_CLASS} {{ {tokens} }}")
+        theme_tokens(theme.accent_color, bubble, is_dark())
     })
 }
 
-thread_local! {
-    /// The colors of the open chat's theme.
-    static COLORS: gtk::CssProvider = {
+/// The colors of a chat's theme in one pane: windows may show chats with different ones.
+pub struct PaneColors {
+    class: String,
+    tokens: Option<String>,
+    provider: gtk::CssProvider,
+}
+
+impl PaneColors {
+    pub fn new() -> Self {
+        thread_local! {
+            static COUNT: Cell<u32> = const { Cell::new(0) };
+        }
+        let number = COUNT.replace(COUNT.get() + 1);
         let provider = gtk::CssProvider::new();
         if let Some(display) = gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
@@ -112,12 +120,36 @@ thread_local! {
                 crate::STYLE_PRIORITY + 2,
             );
         }
-        provider
-    };
+        Self {
+            class: format!("chat-themed-{number}"),
+            tokens: None,
+            provider,
+        }
+    }
+
+    pub fn show(&mut self, tokens: Option<String>) {
+        // Loading a style makes GTK look at every widget again.
+        if self.tokens != tokens {
+            let style = tokens
+                .as_ref()
+                .map(|it| format!(".{} {{ {it} }}", self.class));
+            self.provider.load_from_string(&style.unwrap_or_default());
+            self.tokens = tokens;
+        }
+    }
+
+    /// The pane's class, while there are any.
+    pub fn class(&self) -> Option<&str> {
+        self.tokens.as_ref().map(|_| self.class.as_str())
+    }
 }
 
-pub fn set_colors(colors: Option<&str>) {
-    COLORS.with(|provider| provider.load_from_string(colors.unwrap_or_default()));
+impl Drop for PaneColors {
+    fn drop(&mut self) {
+        if let Some(display) = gdk::Display::default() {
+            gtk::style_context_remove_provider_for_display(&display, &self.provider);
+        }
+    }
 }
 
 /// The style of a theme from its accent and the color of the user's own bubbles.

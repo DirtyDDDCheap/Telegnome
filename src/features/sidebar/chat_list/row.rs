@@ -17,6 +17,7 @@ use crate::components::thumbnail::Thumbnail;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{MenuEntry, add_context_menu_with, fill_menu};
 use crate::features::chat_removal;
+use crate::features::folder_editor::membership;
 use crate::features::media::{self, ListPicture};
 use crate::features::mute;
 use crate::features::sidebar::archive;
@@ -38,7 +39,7 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) tile: ChatTileData,
     /// "You" or a group member's first name, or "Draft", highlighted on a line above the preview.
     pub(in crate::features::sidebar) preview_author: Option<String>,
-    /// The last message's picture, shown before the preview text.
+    /// That of the last message, or the first of its album, shown before the preview text.
     pub(in crate::features::sidebar) picture: Option<ListPicture>,
     pub(in crate::features::sidebar) is_typing: bool,
     pub(in crate::features::sidebar) is_draft: bool,
@@ -51,6 +52,8 @@ pub(in crate::features::sidebar) struct ChatRow {
     pub(in crate::features::sidebar) is_muted: bool,
     pub(in crate::features::sidebar) is_pinned: bool,
     pub(in crate::features::sidebar) is_archived: bool,
+    /// The row is in the list of a folder.
+    pub(in crate::features::sidebar) is_in_folder: bool,
     /// Marked as unread by hand: a dot instead of a count.
     pub(in crate::features::sidebar) is_marked_unread: bool,
     /// The last items of its menu.
@@ -83,6 +86,7 @@ impl ChatRow {
         activity: Option<String>,
     ) -> Self {
         let last_message = chat.last_message.as_ref();
+        let album = last_message.map_or_else(Vec::new, |last| store.albums.ending_with(last));
         let draft = store::draft_text(chat).filter(|_| activity.is_none());
         let (preview_author, preview, receipt, date) = match draft {
             Some((text, date)) => (
@@ -93,7 +97,7 @@ impl ChatRow {
             ),
             None => (
                 last_message.and_then(|m| store.preview_author(chat, m)),
-                last_message.map(|m| message_body::two_line_snippet(&media::preview_text(m))),
+                last_message.map(|_| message_body::two_line_snippet(&media::album_text(&album))),
                 last_message.map_or(Receipt::None, |m| message_body::receipt(chat, m)),
                 last_message
                     .map(|m| format_date(m.date))
@@ -106,9 +110,10 @@ impl ChatRow {
             .map(message_body::plain)
             .or(preview)
             .unwrap_or_default();
-        let picture = last_message
+        let picture = album
+            .iter()
             .filter(|_| draft.is_none() && !is_typing)
-            .and_then(|m| media::list_picture(&m.content, THUMBNAIL_SIZE));
+            .find_map(|m| media::list_picture(&m.content, THUMBNAIL_SIZE));
         Self {
             id: chat.id,
             order,
@@ -129,6 +134,7 @@ impl ChatRow {
             is_muted: store.is_muted(chat),
             is_pinned,
             is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
+            is_in_folder: false,
             is_marked_unread: chat.is_marked_as_unread,
             removal: chat_removal::menu_entries(store, chat),
             topic: None,
@@ -214,6 +220,7 @@ impl ChatRow {
             is_muted: true,
             is_pinned: true,
             is_archived: false,
+            is_in_folder: false,
             is_marked_unread: false,
             removal: Vec::new(),
             has_mention: false,
@@ -242,6 +249,7 @@ impl ChatRow {
             is_muted,
             is_pinned,
             is_archived,
+            is_in_folder,
             is_marked_unread,
             removal,
             has_mention,
@@ -257,6 +265,7 @@ impl ChatRow {
             && (*is_pinned, *is_archived) == (other.is_pinned, other.is_archived)
             && (*is_marked_unread, *is_community) == (other.is_marked_unread, other.is_community)
             && (*has_mention, *has_reaction) == (other.has_mention, other.has_reaction)
+            && *is_in_folder == other.is_in_folder
             && *receipt == other.receipt
             && *date == other.date
             && *tile == other.tile
@@ -413,6 +422,7 @@ impl RelmListItem for ChatRow {
                 let chat_id = row.and_then(|row| row.widget_name().parse().ok());
                 mute::attach_to(menu, "chat.mute", chat_id);
                 mute::attach_to(menu, "topic.mute", None);
+                membership::attach_to(menu, "chat.folders", chat_id);
             },
         );
 
@@ -514,6 +524,7 @@ impl RelmListItem for ChatRow {
                 is_muted: self.is_muted,
                 has_unread: self.has_unread(),
                 is_archived: self.is_archived,
+                is_in_folder: self.is_in_folder,
             },
             &self.removal,
         );

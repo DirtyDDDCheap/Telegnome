@@ -3,7 +3,7 @@
 pub mod chat_picker;
 mod draft;
 mod links;
-mod membership;
+pub mod membership;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -21,8 +21,6 @@ use crate::libs::tdlib::{self, TdError, call, option_integer};
 use crate::modules::store::SharedStore;
 use draft::Kind;
 use links::Links;
-
-pub use membership::present as present_membership;
 
 const DIALOG_WIDTH: i32 = 440;
 const DIALOG_HEIGHT: i32 = 640;

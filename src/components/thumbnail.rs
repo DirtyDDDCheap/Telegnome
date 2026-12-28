@@ -1,6 +1,6 @@
 //! The small square picture in a reply bar or a chat row.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -23,6 +23,8 @@ pub struct Thumbnail {
     pub root: gtk::Overlay,
     picture: gtk::Picture,
     side: i32,
+    /// Made for the first video.
+    play_mark: Rc<OnceCell<gtk::Image>>,
     /// The file shown now; a picture that is decoded too late is dropped.
     file_id: Rc<Cell<i32>>,
 }
@@ -54,6 +56,7 @@ impl Thumbnail {
             root,
             picture,
             side,
+            play_mark: Rc::default(),
             file_id: Rc::default(),
         }
     }
@@ -86,6 +89,25 @@ impl Thumbnail {
         }
     }
 
+    fn mark_as_video(&self, is_video: bool) {
+        if is_video {
+            self.play_mark.get_or_init(|| {
+                let mark = gtk::Image::builder()
+                    .icon_name("ggram-play-symbolic")
+                    .pixel_size(self.side / 2)
+                    .halign(gtk::Align::Center)
+                    .valign(gtk::Align::Center)
+                    .css_classes(["play-mark"])
+                    .build();
+                self.root.add_overlay(&mark);
+                mark
+            });
+        }
+        if let Some(mark) = self.play_mark.get() {
+            mark.set_visible(is_video);
+        }
+    }
+
     pub fn show(&self, image: Option<&File>) {
         self.root.set_visible(image.is_some());
         self.picture.set_paintable(gdk::Paintable::NONE);
@@ -95,6 +117,7 @@ impl Thumbnail {
     /// Shows the tiny picture that came with the message until the real one is there.
     pub fn show_list_picture(&self, picture: Option<&ListPicture>) {
         self.set_round(picture.is_some_and(|picture| picture.is_round));
+        self.mark_as_video(picture.is_some_and(|picture| picture.is_video));
         self.root.set_visible(picture.is_some());
         self.picture.set_paintable(gdk::Paintable::NONE);
         let Some(shown) = picture else {

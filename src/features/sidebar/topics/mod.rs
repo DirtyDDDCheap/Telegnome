@@ -26,6 +26,7 @@ use crate::components::widgets::{
 };
 use crate::features::mute;
 use crate::libs::tdlib::{TdError, call, client_id};
+use crate::modules::albums;
 use crate::modules::store::{self, SharedStore};
 use menu::Powers;
 use state::{Change, Topics};
@@ -84,6 +85,8 @@ pub enum TopicListMsg {
     },
     LoadMore,
     Refresh(u64),
+    /// The album that a topic ends with is there.
+    AlbumFound(i32),
     Refreshed {
         epoch: u64,
         topic_id: i32,
@@ -270,6 +273,7 @@ impl Component for TopicList {
                     self.load(offset, &sender);
                 }
             }
+            TopicListMsg::AlbumFound(topic_id) => self.show_row(topic_id),
             TopicListMsg::Refresh(epoch) => {
                 self.is_refresh_due = false;
                 if self.epoch == epoch {
@@ -287,6 +291,7 @@ impl Component for TopicList {
                         Err(_) => self.topics.remove(topic_id),
                     }
                     self.show_row(topic_id);
+                    self.complete_albums(&sender);
                 }
             }
             TopicListMsg::SelectionChanged => {
@@ -505,6 +510,20 @@ impl TopicList {
             self.topics.set(topic);
         }
         self.show_rows();
+        self.complete_albums(sender);
+    }
+
+    /// For the topics that end with an album.
+    fn complete_albums(&self, sender: &ComponentSender<Self>) {
+        for (order, topic) in self.topics.shown() {
+            let Some(last) = &topic.last_message else {
+                continue;
+            };
+            let (input, id) = (sender.input_sender().clone(), topic.info.forum_topic_id);
+            albums::ask(&self.store, last, order, move || {
+                input.emit(TopicListMsg::AlbumFound(id));
+            });
+        }
     }
 
     fn on_update(&mut self, update: &Update, sender: &ComponentSender<Self>) {

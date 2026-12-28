@@ -48,7 +48,12 @@ impl Lines {
     }
 
     /// One of several, with a check mark on the one in use. The menu closes with it.
-    pub fn add_choice(&self, label: &str, is_current: bool, on_pick: impl Fn() + 'static) {
+    pub fn add_choice(
+        &self,
+        label: &str,
+        is_current: bool,
+        on_pick: impl Fn() + 'static,
+    ) -> gtk::Button {
         let (button, _) = menu_item(label, is_current.then_some(CHECK));
         if is_current {
             let state = gettext("Selected");
@@ -62,6 +67,7 @@ impl Lines {
             on_pick();
         });
         self.list.append(&button);
+        button
     }
 
     /// Only says something.

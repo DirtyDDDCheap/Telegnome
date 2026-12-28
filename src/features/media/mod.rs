@@ -12,7 +12,7 @@ pub mod save;
 mod sizes;
 pub mod viewer;
 
-use gettextrs::gettext;
+use gettextrs::{gettext, ngettext};
 use relm4::gtk::gdk_pixbuf::Pixbuf;
 use relm4::gtk::prelude::{Cast, IsA};
 use relm4::gtk::{self, gdk, gio, glib};
@@ -119,6 +119,7 @@ pub struct ListPicture {
     pub mini: Option<Vec<u8>>,
     pub size: (i32, i32),
     pub is_round: bool,
+    pub is_video: bool,
 }
 
 /// The state of a file changes, its picture doesn't.
@@ -127,7 +128,8 @@ impl PartialEq for ListPicture {
         let id = |it: &Self| it.file.as_ref().map(|file| file.id);
         id(self) == id(other)
             && self.mini == other.mini
-            && (self.size, self.is_round) == (other.size, other.is_round)
+            && (self.size, self.is_round, self.is_video)
+                == (other.size, other.is_round, other.is_video)
     }
 }
 
@@ -369,18 +371,40 @@ fn base(kind: MediaKind, size: (i32, i32), file: &File) -> Media {
     }
 }
 
-/// The text of a message beside its preview picture, which already says that it's a photo.
+/// The text of a message in a list. A photo or video with a caption is only its caption there.
 pub fn preview_text(message: &Message) -> FormattedText {
     let body = MessageBody::of(&message.content);
     match &message.content {
-        content @ MessageContent::MessagePhoto(_) if list_picture(content, 1).is_some() => body
-            .formatted()
-            .cloned()
-            .unwrap_or_else(|| body.formatted_summary()),
+        MessageContent::MessagePhoto(_) | MessageContent::MessageVideo(_) => {
+            let caption = body.formatted().cloned();
+            caption.unwrap_or_else(|| body.formatted_summary())
+        }
         MessageContent::MessageAnimatedEmoji(single) => custom_emoji::of_single(single).0,
         MessageContent::MessageCall(_) => message_body::plain(message_body::text_of(message)),
         _ => body.formatted_summary(),
     }
+}
+
+/// The caption of an album, whichever of its messages has it, or what the album holds.
+pub fn album_text(album: &[&Message]) -> FormattedText {
+    let has_caption = |message: &&&Message| {
+        MessageBody::of(&message.content)
+            .caption()
+            .is_some_and(|caption| !caption.text.is_empty())
+    };
+    let Some(first) = album.iter().find(has_caption).or(album.first()) else {
+        return FormattedText::default();
+    };
+    if album.len() == 1 || has_caption(&first) {
+        return preview_text(first);
+    }
+    let count = album.len() as u32;
+    let label = match first.content {
+        MessageContent::MessagePhoto(_) => ngettext("{count} Photo", "{count} Photos", count),
+        MessageContent::MessageVideo(_) => ngettext("{count} Video", "{count} Videos", count),
+        _ => return preview_text(first),
+    };
+    message_body::plain(label.replace("{count}", &count.to_string()))
 }
 
 /// A photo, video, animation, video note or sticker as a picture with sides of at most `side`.
@@ -405,6 +429,7 @@ pub fn list_picture(content: &MessageContent, side: i32) -> Option<ListPicture> 
         mini: media.mini,
         size,
         is_round: media.kind == MediaKind::VideoNote,
+        is_video: media.kind == MediaKind::Video,
     })
 }
 

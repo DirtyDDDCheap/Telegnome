@@ -1,3 +1,4 @@
+pub mod albums;
 pub mod auto_download;
 pub mod big_emoji;
 pub mod chats;

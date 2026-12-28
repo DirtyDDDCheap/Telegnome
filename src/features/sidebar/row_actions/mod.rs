@@ -4,6 +4,7 @@ use std::future::Future;
 use std::rc::Rc;
 
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu, id_actions};
+use crate::features::folder_editor::membership;
 use crate::features::mute;
 use crate::libs::tdlib::TdError;
 use crate::modules::chats;
@@ -22,6 +23,8 @@ pub struct RowState {
     pub is_muted: bool,
     pub has_unread: bool,
     pub is_archived: bool,
+    /// The list is that of a folder.
+    pub is_in_folder: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -30,7 +33,7 @@ enum Action {
     Mute(i64),
     Read(i64),
     Archive(i64),
-    Folders(i64),
+    LeaveFolder(i64),
 }
 
 const ACTIONS: &[IdAction<Action>] = &[
@@ -55,8 +58,8 @@ const ACTIONS: &[IdAction<Action>] = &[
         msg: Action::Archive,
     },
     IdAction {
-        name: "folders",
-        msg: Action::Folders,
+        name: "leave-folder",
+        msg: Action::LeaveFolder,
     },
 ];
 
@@ -67,7 +70,8 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &
         target: Some(chat_id),
     };
 
-    let entries = [
+    let mut entries = vec![
+        entry(gettext("Open in Window"), "win.open-window"),
         entry(
             if state.is_pinned {
                 gettext("Unpin")
@@ -96,6 +100,7 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &
             },
             "chat.read",
         ),
+        entry(gettext("Preview"), "win.preview-chat"),
         entry(
             if state.is_archived {
                 gettext("Unarchive")
@@ -104,15 +109,18 @@ pub fn fill_row_menu(menu: &gio::Menu, chat_id: i64, state: RowState, removal: &
             },
             "chat.archive",
         ),
-        entry(gettext("Add to Folder…"), "chat.folders"),
+        entry(gettext("Add to Folder"), "chat.folders"),
     ];
-    fill_menu(menu, &[&entries[..], removal].concat());
+    if state.is_in_folder {
+        entries.push(entry(gettext("Remove from Folder"), "chat.leave-folder"));
+    }
+    entries.extend_from_slice(removal);
+    fill_menu(menu, &entries);
 }
 
 pub fn row_actions(
     store: SharedStore,
     shown_list: ShownList,
-    on_folders: impl Fn(i64) + Clone + 'static,
     on_error: impl Fn(String) + 'static,
 ) -> gio::SimpleActionGroup {
     let on_error = Rc::new(on_error);
@@ -127,14 +135,15 @@ pub fn row_actions(
             spawn(chats::mute_for(chat_id, settings, seconds), &on_error);
         })
     };
+    let folder = {
+        let on_error = on_error.clone();
+        membership::action(move |error| on_error(error))
+    };
     let actions = id_actions(ACTIONS, move |action| {
-        if let Action::Folders(chat_id) = action {
-            on_folders(chat_id);
-        } else {
-            run(&store, &shown_list.borrow(), action, &on_error);
-        }
+        run(&store, &shown_list.borrow(), action, &on_error);
     });
     actions.add_action(&mute);
+    actions.add_action(&folder);
     actions
 }
 
@@ -203,7 +212,14 @@ fn run(
             let is_archived = store::list_order(chat, &ChatList::Archive) != 0;
             spawn(chats::set_archived(chat_id, !is_archived), on_error);
         }
-        Action::Folders(_) => {}
+        Action::LeaveFolder(chat_id) => {
+            if let ChatList::Folder(folder) = list {
+                let on_error = on_error.clone();
+                membership::set(folder.chat_folder_id, chat_id, false, move |error| {
+                    on_error(error);
+                });
+            }
+        }
     }
 }
 

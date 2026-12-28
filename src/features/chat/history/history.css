@@ -180,6 +180,14 @@ listview.messages {
   margin-top: calc(71px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
+.chat-preview listview.messages {
+  padding-top: 6px;
+}
+
+.chat-preview .sticky-day {
+  margin-top: 12px;
+}
+
 .pinned-shown listview.messages {
   padding-top: calc(119px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }

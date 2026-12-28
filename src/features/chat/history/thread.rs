@@ -196,7 +196,10 @@ impl MessageHistory {
     }
 
     pub(super) fn mark_read(&self, message_ids: Vec<i64>) {
-        let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) else {
+        let Some(chat_id) = self
+            .chat_id
+            .filter(|_| !self.is_schedule && !self.is_preview)
+        else {
             return;
         };
         let source = self.thread.as_ref().map(|thread| match thread.kind {

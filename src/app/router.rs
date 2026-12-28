@@ -1,5 +1,4 @@
 use gettextrs::gettext;
-use relm4::adw::prelude::*;
 use relm4::{ComponentController, ComponentSender, adw};
 use tdlib_rs::enums::{ConnectionState, Update};
 use tdlib_rs::types::User;
@@ -14,6 +13,7 @@ use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
 use crate::features::transcript;
 use crate::libs::frame_log;
+use crate::modules::albums;
 use crate::modules::{communities, preferences};
 
 impl App {
@@ -24,7 +24,7 @@ impl App {
         sender: &ComponentSender<Self>,
     ) {
         let _step = frame_log::step("update");
-        self.track_scheduled(&update, window.is_active(), sender);
+        self.track_scheduled(&update, self.is_active(window), sender);
         transcript::follow(&update);
         if topics_of(&update).is_some_and(|id| self.store.borrow().shows_topics(id)) {
             self.sidebar
@@ -38,11 +38,11 @@ impl App {
                 .sidebar
                 .emit(SidebarMsg::Connection(connection_text(&u.state))),
             Update::NewMessage(ref u) => {
-                let is_wanted = !window.is_active() || preferences::load().notifies_in_focus;
+                let is_wanted = !self.is_active(window) || preferences::load().notifies_in_focus;
                 if is_wanted && u.message.scheduling_state.is_none() {
                     self.notify(&u.message);
                 }
-                self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
+                self.tell_update(update);
             }
             Update::File(u) => media::downloads::file_updated(u.file),
             Update::UnreadMessageCount(_) => {
@@ -58,7 +58,7 @@ impl App {
                 let chat_ids = self.store.borrow_mut().set_default_notifications(u);
                 for chat_id in chat_ids {
                     self.sidebar.emit(SidebarMsg::Changed(chat_id));
-                    self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
+                    self.tell_chats(|| ChatPageMsg::ChatChanged(chat_id));
                 }
             }
             Update::DeleteMessages(ref u) => {
@@ -66,7 +66,8 @@ impl App {
                     player::forget(u.chat_id, &u.message_ids);
                     pip::forget(u.chat_id, &u.message_ids);
                 }
-                self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
+                self.refresh_album(&update);
+                self.tell_update(update);
             }
             Update::MessageSendSucceeded(_)
             | Update::MessageSendFailed(_)
@@ -76,11 +77,11 @@ impl App {
             | Update::MessageEdited(_)
             | Update::ForumTopicInfo(_)
             | Update::SupergroupFullInfo(_) => {
-                self.chat_page.emit(ChatPageMsg::Td(Box::new(update)));
+                self.refresh_album(&update);
+                self.tell_update(update);
             }
             Update::MessageUnreadReactions(_) | Update::MessageMentionRead(_) => {
-                self.chat_page
-                    .emit(ChatPageMsg::Td(Box::new(update.clone())));
+                self.tell_update(update.clone());
                 self.apply_to_chat(update);
             }
             Update::InstalledStickerSets(_) | Update::DefaultReactionType(_) => {
@@ -93,11 +94,11 @@ impl App {
             }
             Update::User(ref u) if self.has_new_color(&u.user) => {
                 self.apply_to_chat(update);
-                self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
+                self.tell_chats(|| ChatPageMsg::MessageStyleChanged);
             }
             Update::DefaultBackground(_) | Update::EmojiChatThemes(_) => {
                 self.store.borrow_mut().apply(update);
-                self.chat_page.emit(ChatPageMsg::LookChanged);
+                self.tell_chats(|| ChatPageMsg::LookChanged);
             }
             _ => self.apply_to_chat(update),
         }
@@ -118,7 +119,30 @@ impl App {
         if let Some(id) = communities::from_row_id(chat_id) {
             self.load_community(id);
         } else {
-            self.chat_page.emit(ChatPageMsg::ChatChanged(chat_id));
+            self.tell_chats(|| ChatPageMsg::ChatChanged(chat_id));
+            self.complete_album(chat_id);
+        }
+    }
+
+    /// For a chat of a list that ends with an album.
+    fn complete_album(&self, chat_id: i64) {
+        let store = self.store.borrow();
+        let Some(chat) = store.chats.get(&chat_id) else {
+            return;
+        };
+        let order = chat.positions.iter().map(|position| position.order).max();
+        if let (Some(last), Some(order)) = (&chat.last_message, order) {
+            let sidebar = self.sidebar.sender().clone();
+            albums::ask(&self.store, last, order, move || {
+                sidebar.emit(SidebarMsg::Changed(chat_id));
+            });
+        }
+    }
+
+    fn refresh_album(&self, update: &Update) {
+        let changed = self.store.borrow_mut().albums.apply(update);
+        if let Some(chat_id) = changed {
+            self.sidebar.emit(SidebarMsg::Changed(chat_id));
         }
     }
 

@@ -20,7 +20,7 @@ use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout, bind_avat
 use crate::components::widgets::{
     IdAction, MenuEntry, confirm, fill_menu, icon_button, id_actions, popup_menu,
 };
-use crate::features::{communities as dialogs, folder_editor};
+use crate::features::communities as dialogs;
 use crate::libs::tdlib::TdError;
 use crate::modules::communities::{self, Powers};
 use crate::modules::store::{SharedStore, Store};
@@ -219,15 +219,9 @@ impl Component for CommunityList {
         let input = sender.input_sender().clone();
         let own = id_actions(ACTIONS, move |msg| input.emit(msg));
         root.insert_action_group("community-list", Some(&own));
-        let (known, parent) = (store.clone(), root.downgrade());
         let chat_actions = row_actions(
             store.clone(),
             Rc::new(RefCell::new(TdChatList::Main)),
-            move |chat_id| {
-                if let Some(parent) = parent.upgrade() {
-                    folder_editor::present_membership(&parent, &known, chat_id);
-                }
-            },
             on_error,
         );
         root.insert_action_group("chat", Some(&chat_actions));

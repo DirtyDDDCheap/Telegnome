@@ -36,7 +36,19 @@ use photo::{Photo, Room};
 /// On the overlay that covers a window with the viewer.
 pub const STAGE_CLASS: &str = "viewer-stage";
 /// Shows a message in its chat; takes the ids of both.
-pub const SHOW_MESSAGE_ACTION: &str = "win.show-message";
+const SHOW_MESSAGE_ACTION: &str = "win.show-message";
+
+/// The window's side of it.
+pub fn show_message_action(on_show: impl Fn(i64, i64) + 'static) -> gio::SimpleAction {
+    let name = SHOW_MESSAGE_ACTION.trim_start_matches("win.");
+    let action = gio::SimpleAction::new(name, Some(&<(i64, i64)>::static_variant_type()));
+    action.connect_activate(move |_, ids| {
+        if let Some((chat_id, message_id)) = ids.and_then(|ids| ids.get::<(i64, i64)>()) {
+            on_show(chat_id, message_id);
+        }
+    });
+    action
+}
 
 const SAVE_ACTION: &str = "save";
 const COPY_ACTION: &str = "copy";

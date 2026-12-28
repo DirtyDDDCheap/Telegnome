@@ -124,6 +124,8 @@ pub struct MessageHistory {
     unread_line: Option<i64>,
     /// Loaded messages wait to be seen.
     has_unread: bool,
+    /// Only a look at the chat: what it shows stays unread.
+    is_preview: bool,
     pending_target: Option<i64>,
     has_more: bool,
     /// After jumping to an old message: newer messages exist below the loaded ones.
@@ -179,6 +181,8 @@ struct PendingDelete {
 #[derive(Debug)]
 pub enum HistoryMsg {
     Open(i64),
+    /// Shows the chat, but reads nothing.
+    Preview(i64),
     /// The user came back to the window.
     Watched,
     /// Shows the comments of a channel post.
@@ -642,6 +646,7 @@ impl Component for MessageHistory {
             reveals_unread: None,
             unread_line: None,
             has_unread: false,
+            is_preview: false,
             pending_target: None,
             has_more: true,
             has_newer: false,
@@ -789,6 +794,10 @@ impl Component for MessageHistory {
             HistoryMsg::Open(chat_id) => {
                 self.open(chat_id, &sender);
                 self.load_bot_about(chat_id, &sender);
+            }
+            HistoryMsg::Preview(chat_id) => {
+                self.is_preview = true;
+                self.open(chat_id, &sender);
             }
             HistoryMsg::OpenThread(thread) => self.open_thread(thread, &sender),
             HistoryMsg::OpenSchedule(chat_id) => self.open_schedule(chat_id, &sender),

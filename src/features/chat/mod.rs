@@ -28,7 +28,7 @@ use crate::features::player;
 use crate::features::profile::{Profile, ProfileMsg, ProfileOutput};
 use crate::features::strangers::StrangerBar;
 use crate::features::translate::bar::{self, TranslateBar};
-use crate::features::wallpaper::{self, Backdrop};
+use crate::features::wallpaper::{self, Backdrop, PaneColors};
 use crate::libs::tdlib;
 use crate::modules::permissions::is_channel;
 use crate::modules::store::{self, SharedStore};
@@ -44,6 +44,7 @@ use trail::{Place, Visit};
 pub mod history;
 pub mod message_search;
 pub mod pinned;
+pub mod preview;
 pub mod selection;
 mod trail;
 
@@ -70,8 +71,7 @@ pub struct ChatPage {
     is_schedule: bool,
     backdrop: Backdrop,
     has_look: bool,
-    /// The style of the chat's theme.
-    colors: Option<String>,
+    colors: PaneColors,
     /// The chat that the wallpaper and the colors are of.
     look_id: Option<i64>,
     /// Whose profile covers the chat.
@@ -465,7 +465,7 @@ impl Component for ChatPage {
             is_schedule: false,
             backdrop: Backdrop::new(),
             has_look: false,
-            colors: None,
+            colors: PaneColors::new(),
             look_id: None,
             person_id: None,
             person,
@@ -970,11 +970,11 @@ impl ChatPage {
         }
     }
 
-    fn ground_classes(&self) -> Vec<&'static str> {
+    fn ground_classes(&self) -> Vec<&str> {
         let mut classes = vec!["chat-ground"];
         // Telegram's backgrounds take the place of the app's own.
         classes.extend((!self.has_look).then_some("chat-wallpaper"));
-        classes.extend(self.colors.as_ref().map(|_| wallpaper::THEMED_CLASS));
+        classes.extend(self.colors.class());
         classes
     }
 
@@ -987,11 +987,7 @@ impl ChatPage {
         drop(store);
         self.has_look = look.is_some();
         self.backdrop.show(look);
-        // Loading a style makes GTK look at every widget again.
-        if self.colors != colors {
-            wallpaper::set_colors(colors.as_deref());
-            self.colors = colors;
-        }
+        self.colors.show(colors);
     }
 
     fn on_group_info(&self, update: &UpdateSupergroupFullInfo) {

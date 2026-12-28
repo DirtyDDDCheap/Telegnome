@@ -52,6 +52,17 @@ pub fn search_tag(parent: &impl IsA<gtk::Widget>, tag: &str, chat_id: Option<i64
     let _ = parent.activate_action(TAG_ACTION, Some(&target));
 }
 
+pub fn tag_action(on_tag: impl Fn(String, i64) + 'static) -> gio::SimpleAction {
+    let name = TAG_ACTION.trim_start_matches("win.");
+    let action = gio::SimpleAction::new(name, Some(&<(String, i64)>::static_variant_type()));
+    action.connect_activate(move |_, target| {
+        if let Some((tag, chat_id)) = target.and_then(|it| it.get::<(String, i64)>()) {
+            on_tag(tag, chat_id);
+        }
+    });
+    action
+}
+
 pub fn time_link(seconds: i32) -> String {
     format!("{TIME_SCHEME}{seconds}")
 }
@@ -97,6 +108,17 @@ pub fn person(uri: &str) -> Option<Person> {
 
 /// The window opens links to Telegram itself.
 pub const TELEGRAM_ACTION: &str = "win.telegram-link";
+
+pub fn telegram_action(on_link: impl Fn(String) + 'static) -> gio::SimpleAction {
+    let name = TELEGRAM_ACTION.trim_start_matches("win.");
+    let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+    action.connect_activate(move |_, uri| {
+        if let Some(uri) = uri.and_then(|uri| uri.get::<String>()) {
+            on_link(uri);
+        }
+    });
+    action
+}
 
 /// Whether Telegram may have a place for the link.
 pub fn is_telegram(uri: &str) -> bool {

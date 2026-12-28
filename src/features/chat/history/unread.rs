@@ -1,6 +1,10 @@
 //! Unread messages: a chat opens at the first one, below the "Unread messages" line, and they
 //! count as read once the end of the chat is on the screen of an active window.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 use relm4::{ComponentSender, gtk};
 use tdlib_rs::types::Message;
@@ -152,7 +156,7 @@ impl MessageHistory {
     /// Whether the user can see the chat at all.
     pub(super) fn is_watched(&self) -> bool {
         let window = self.messages.view.root().and_downcast::<gtk::Window>();
-        !lock::is_locked() && window.is_none_or(|window| window.is_active())
+        !self.is_preview && !lock::is_locked() && window.is_none_or(|window| window.is_active())
     }
 
     pub(super) fn read_at_bottom(&mut self) {
@@ -174,15 +178,24 @@ impl MessageHistory {
 /// The user comes back to the window.
 pub(super) fn follow_window(view: &gtk::ListView, sender: &ComponentSender<MessageHistory>) {
     let sender = sender.clone();
+    let followed: Rc<RefCell<Option<(gtk::Window, glib::SignalHandlerId)>>> = Rc::default();
+    let left = followed.clone();
     view.connect_realize(move |view| {
         let Some(window) = view.root().and_downcast::<gtk::Window>() else {
             return;
         };
         let sender = sender.clone();
-        window.connect_is_active_notify(move |window| {
+        let handler = window.connect_is_active_notify(move |window| {
             if window.is_active() {
                 sender.input(HistoryMsg::Watched);
             }
         });
+        followed.replace(Some((window, handler)));
+    });
+    // A preview goes from one dialog to the next.
+    view.connect_unrealize(move |_| {
+        if let Some((window, handler)) = left.take() {
+            window.disconnect(handler);
+        }
     });
 }

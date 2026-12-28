@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 use crate::libs::format::{self, format_last_seen};
+use crate::modules::albums::Albums;
 use crate::modules::communities::{self, Communities};
 use crate::modules::identity::{Identity, Special, identity_of};
 use crate::modules::permissions::{
@@ -57,6 +58,7 @@ pub struct Store {
     supergroups: HashMap<i64, Supergroup>,
     basic_groups: HashMap<i64, BasicGroup>,
     pub communities: Communities,
+    pub albums: Albums,
     /// The wallpapers of all chats, for the light and the dark theme.
     pub default_backgrounds: [Option<Background>; 2],
     pub chat_themes: Vec<EmojiChatTheme>,

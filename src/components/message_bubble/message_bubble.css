@@ -102,6 +102,11 @@
   border-radius: 999px;
 }
 
+.reply-thumbnail .play-mark {
+  color: white;
+  -gtk-icon-shadow: 0 0 3px rgb(0 0 0 / 60%);
+}
+
 .waveform {
   color: var(--accent);
 }

@@ -20,7 +20,6 @@ use super::folders::strip::TabStrip;
 use super::row_actions::{ShownList, row_actions};
 use super::{RowKey, SWITCH_MS, archive};
 use crate::features::communities as communities_ui;
-use crate::features::folder_editor;
 use crate::libs::frame_log;
 use crate::libs::tdlib;
 use crate::libs::tdlib::{TdError, call};
@@ -152,17 +151,11 @@ impl SimpleComponent for ChatList {
         });
         root.insert_action_group(communities_ui::ACTION_GROUP, Some(&actions));
         let error_sender = sender.clone();
-        let (folders_store, parent) = (model.store.clone(), root.downgrade());
         root.insert_action_group(
             "chat",
             Some(&row_actions(
                 model.store.clone(),
                 model.shown.clone(),
-                move |chat_id| {
-                    if let Some(parent) = parent.upgrade() {
-                        folder_editor::present_membership(&parent, &folders_store, chat_id);
-                    }
-                },
                 move |error| error_sender.input(ChatListMsg::Failed(error)),
             )),
         );
@@ -497,7 +490,9 @@ impl ChatList {
 
         let is_pinned = store::is_pinned(chat, list);
         let activity = store.chat_activity(chat);
-        Some(ChatRow::of(&store, chat, order, is_pinned, activity))
+        let mut row = ChatRow::of(&store, chat, order, is_pinned, activity);
+        row.is_in_folder = matches!(list, TdChatList::Folder(_));
+        Some(row)
     }
 
     fn selected_id(&self) -> Option<i64> {

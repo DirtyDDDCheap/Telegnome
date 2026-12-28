@@ -1,4 +1,5 @@
 mod accounts;
+mod chat_window;
 mod keys;
 mod last_chat;
 mod notifications;
@@ -7,6 +8,7 @@ mod router;
 mod scheduled;
 mod session;
 mod sidebar_resize;
+mod windows;
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -27,6 +29,7 @@ use crate::components::crop;
 use crate::components::links;
 use crate::components::widgets::{close_dialogs_on_outside_click, confirm, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
+use crate::features::chat::preview::ChatPreview;
 use crate::features::chat::{ChatPage, ChatPageMsg, ChatPageOutput, Shown};
 use crate::features::chat_removal::{self, Removal};
 use crate::features::communities;
@@ -48,9 +51,11 @@ use crate::modules::shortcuts::{self, Shortcut};
 use crate::modules::store::SharedStore;
 use crate::modules::{power, preferences};
 use accounts::Accounts;
+use chat_window::ChatWindowOutput;
 use recent_switcher::RecentSwitcher;
 use scheduled::Scheduled;
 use session::{Replay, Target};
+use windows::OwnWindow;
 
 const COLLAPSED_SIDEBAR_MIN_WIDTH: f64 = 0.0;
 const COLLAPSED_SIDEBAR_MAX_WIDTH: f64 = 10_000.0;
@@ -264,6 +269,13 @@ pub struct App {
     auth: Controller<AuthPage>,
     sidebar: Controller<Sidebar>,
     chat_page: Controller<ChatPage>,
+    /// The chats in windows of their own.
+    chat_windows: Vec<OwnWindow>,
+    /// A chat that gets its own window once the draft written here is stored.
+    awaited_window: Option<i64>,
+    preview: Option<ChatPreview>,
+    /// While everything closes: the main window's draft is stored.
+    is_draft_saved: bool,
     settings: Controller<Settings>,
     new_group: Controller<NewGroup>,
     is_ready: bool,
@@ -306,6 +318,10 @@ pub enum AppMsg {
     SwitchAccount(u32),
     ShowAccountChat(u32, i64),
     OpenChat(i64),
+    OpenWindow(i64),
+    /// From a chat's own window, by its number.
+    Window(usize, ChatWindowOutput),
+    PreviewChat(i64),
     /// A group with topics, as one chat.
     OpenWhole(i64),
     OpenTopics(i64),
@@ -568,6 +584,10 @@ impl Component for App {
             auth,
             sidebar,
             chat_page,
+            chat_windows: Vec::new(),
+            awaited_window: None,
+            preview: None,
+            is_draft_saved: false,
             settings,
             new_group,
             // The benchmark has no login: its synthetic chats show at once.
@@ -607,14 +627,16 @@ impl Component for App {
         keys::install(
             &root,
             keys::Keys {
-                split_view: widgets.split_view.clone(),
-                settings: model.settings.widget().clone().upcast(),
                 chat_page: model.chat_page.widget().clone().upcast(),
-                search_entry: model.sidebar.model().search_entry(),
                 shown,
-                app: sender.input_sender().clone(),
-                sidebar: model.sidebar.sender().clone(),
                 chat: model.chat_page.sender().clone(),
+                main: Some(keys::Main {
+                    split_view: widgets.split_view.clone(),
+                    settings: model.settings.widget().clone().upcast(),
+                    search_entry: model.sidebar.model().search_entry(),
+                    app: sender.input_sender().clone(),
+                    sidebar: model.sidebar.sender().clone(),
+                }),
             },
         );
         let (input, toasts) = (sender.input_sender().clone(), sender.input_sender().clone());
@@ -681,6 +703,7 @@ impl Component for App {
             }
             AppMsg::Lock if lock::is_set() => {
                 viewer::pip::close();
+                self.show_windows(false);
                 let input = sender.input_sender().clone();
                 lock::lock(root, move |event| input.emit(AppMsg::Unlock(event)));
             }
@@ -693,6 +716,7 @@ impl Component for App {
                     self.log_out_everywhere();
                 }
                 lock::unlock(root);
+                self.show_windows(true);
                 self.chat_page.emit(ChatPageMsg::Watched);
                 if !self.shows_list(&widgets.split_view) {
                     self.chat_page.emit(ChatPageMsg::FocusComposer);
@@ -723,6 +747,13 @@ impl Component for App {
                     self.switch_account(id, &sender);
                 }
             }
+            AppMsg::OpenWindow(chat_id) => self.open_window(chat_id, &sender),
+            AppMsg::Window(number, output) => self.on_window(number, output, root, &sender),
+            AppMsg::PreviewChat(chat_id) => {
+                self.preview_chat(chat_id, root);
+            }
+            AppMsg::OpenChat(chat_id) | AppMsg::OpenWhole(chat_id)
+                if self.present_window(chat_id) => {}
             AppMsg::OpenChat(chat_id) if self.store.borrow().shows_topics(chat_id) => {
                 self.open_topics(chat_id, &widgets.split_view);
             }
@@ -760,6 +791,10 @@ impl Component for App {
                 chat_id,
                 message_id,
             } => {
+                if self.present_window(chat_id) {
+                    self.tell_window(chat_id, ChatPageMsg::JumpTo(message_id));
+                    return;
+                }
                 self.show_chat(chat_id, &widgets.split_view);
                 self.chat_page.emit(ChatPageMsg::JumpTo(message_id));
             }
@@ -792,6 +827,7 @@ impl Component for App {
                 self.sidebar.emit(SidebarMsg::Loaded);
                 self.follow_waiting_link(&sender);
             }
+            AppMsg::ShowChat(chat_id) if self.present_window(chat_id) => {}
             AppMsg::ShowChat(chat_id) => {
                 root.present();
                 if self.store.borrow().shows_topics(chat_id) {
@@ -801,6 +837,10 @@ impl Component for App {
                 }
             }
             AppMsg::DropFiles { chat_id, paths } => {
+                if self.present_window(chat_id) {
+                    self.tell_window(chat_id, ChatPageMsg::SendFiles { chat_id, paths });
+                    return;
+                }
                 self.show_chat(chat_id, &widgets.split_view);
                 self.chat_page
                     .emit(ChatPageMsg::SendFiles { chat_id, paths });
@@ -960,13 +1000,11 @@ impl Component for App {
                 self.sidebar.emit(SidebarMsg::ShowPage(page));
             }
             AppMsg::BadgeChanged => self.sidebar.emit(SidebarMsg::UnreadChanged),
-            AppMsg::LookChanged => self.chat_page.emit(ChatPageMsg::LookChanged),
+            AppMsg::LookChanged => self.tell_chats(|| ChatPageMsg::LookChanged),
             AppMsg::MessageStyleChanged => {
-                self.chat_page.emit(ChatPageMsg::MessageStyleChanged);
+                self.tell_chats(|| ChatPageMsg::MessageStyleChanged);
             }
-            AppMsg::Toast(text) => widgets
-                .toasts
-                .add_toast(adw::Toast::builder().title(&text).use_markup(false).build()),
+            AppMsg::Toast(text) => widgets.toasts.add_toast(text_toast(&text)),
             AppMsg::DeletePending(message_id) => {
                 self.show_delete_toast(message_id, &widgets.toasts);
             }
@@ -974,6 +1012,7 @@ impl Component for App {
                 if self.open_chat == Some(removal.chat_id) {
                     sender.input(AppMsg::CloseChat);
                 }
+                self.close_window(removal.chat_id);
                 self.hold_removal(removal, &widgets.toasts, &sender);
             }
             AppMsg::UndoRemoval(chat_id) => {
@@ -988,7 +1027,15 @@ impl Component for App {
                     sender.input(AppMsg::Toast(error));
                 }
             }
-            AppMsg::DraftSaved => self.on_draft_saved(root, &sender),
+            AppMsg::DraftSaved if self.awaited_window.is_some() => {
+                if let Some(chat_id) = self.awaited_window.take() {
+                    self.open_window(chat_id, &sender);
+                }
+            }
+            AppMsg::DraftSaved => {
+                self.is_draft_saved = true;
+                self.on_draft_saved(root, &sender);
+            }
             AppMsg::NewGroup => {
                 self.new_group.emit(NewGroupMsg::Open);
                 self.new_group.widget().present(Some(root));
@@ -1152,21 +1199,7 @@ impl App {
     }
 
     fn show_delete_toast(&mut self, message_id: i64, toasts: &adw::ToastOverlay) {
-        let toast = adw::Toast::builder()
-            .title(gettext("Message deleted"))
-            .button_label(gettext("Undo"))
-            .timeout(DELETE_UNDO_SECONDS)
-            .build();
-        let undo_sender = self.chat_page.sender().clone();
-        let finish_sender = undo_sender.clone();
-        toast.connect_button_clicked(move |toast| {
-            undo_sender.emit(ChatPageMsg::UndoDelete(message_id));
-            toast.dismiss();
-        });
-        toast.connect_dismissed(move |_| {
-            finish_sender.emit(ChatPageMsg::FinishDelete(message_id));
-        });
-
+        let toast = delete_toast(self.chat_page.sender(), message_id);
         toasts.add_toast(toast.clone());
         self.delete_toast = Some(toast);
     }
@@ -1329,48 +1362,34 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
             .collect(),
     );
 
-    let link = gio::SimpleAction::new(
-        links::TELEGRAM_ACTION.trim_start_matches("win."),
-        Some(glib::VariantTy::STRING),
-    );
     let input = sender.input_sender().clone();
-    link.connect_activate(move |_, uri| {
-        if let Some(uri) = uri.and_then(|uri| uri.get::<String>()) {
-            input.emit(AppMsg::TelegramLink(uri));
-        }
-    });
-    window.add_action(&link);
-
-    let tag = gio::SimpleAction::new(
-        links::TAG_ACTION.trim_start_matches("win."),
-        Some(&<(String, i64)>::static_variant_type()),
-    );
+    window.add_action(&links::telegram_action(move |uri| {
+        input.emit(AppMsg::TelegramLink(uri));
+    }));
     let input = sender.input_sender().clone();
-    tag.connect_activate(move |_, target| {
-        if let Some((tag, chat_id)) = target.and_then(|it| it.get::<(String, i64)>()) {
-            let chat_id = Some(chat_id).filter(|&id| id != 0);
-            let input = input.clone();
-            relm4::spawn_local(async move {
-                let (tag, chat_id) = global_search::messages::place_of(&tag, chat_id).await;
-                input.emit(AppMsg::SearchTag(tag, chat_id));
-            });
-        }
-    });
-    window.add_action(&tag);
-
-    let ids = Some(<(i64, i64)>::static_variant_type());
-    let name = viewer::SHOW_MESSAGE_ACTION.trim_start_matches("win.");
-    let message = gio::SimpleAction::new(name, ids.as_deref());
+    window.add_action(&links::tag_action(move |tag, chat_id| {
+        search_tag(tag, chat_id, input.clone());
+    }));
     let input = sender.input_sender().clone();
-    message.connect_activate(move |_, ids| {
-        if let Some((chat_id, message_id)) = ids.and_then(|ids| ids.get::<(i64, i64)>()) {
-            input.emit(AppMsg::OpenMessage {
-                chat_id,
-                message_id,
-            });
-        }
-    });
-    window.add_action(&message);
+    window.add_action(&viewer::show_message_action(move |chat_id, message_id| {
+        input.emit(AppMsg::OpenMessage {
+            chat_id,
+            message_id,
+        });
+    }));
+    for name in ["open-window", "preview-chat"] {
+        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::INT64));
+        let input = sender.input_sender().clone();
+        action.connect_activate(move |_, chat_id| {
+            if let Some(chat_id) = chat_id.and_then(|id| id.get()) {
+                input.emit(match name {
+                    "open-window" => AppMsg::OpenWindow(chat_id),
+                    _ => AppMsg::PreviewChat(chat_id),
+                });
+            }
+        });
+        window.add_action(&action);
+    }
 
     let account = gio::SimpleAction::new("account", Some(glib::VariantTy::UINT32));
     let input = sender.input_sender().clone();
@@ -1415,8 +1434,13 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
             &[&format!("<Control><Alt>{number}")],
         );
     }
-    let escape = gio::SimpleAction::new("escape", None);
     let input = sender.input_sender().clone();
+    add_escape(window, move || input.emit(AppMsg::Escape));
+}
+
+/// Escape closes a dialog, or goes one step back in the window.
+fn add_escape(window: &adw::ApplicationWindow, on_escape: impl Fn() + 'static) {
+    let escape = gio::SimpleAction::new("escape", None);
     let weak = window.downgrade();
     escape.connect_activate(move |_, _| {
         // A dialog without a focus lets the key through; the chat behind it has to stay.
@@ -1424,7 +1448,7 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
             Some(dialog) => {
                 dialog.close();
             }
-            None => input.emit(AppMsg::Escape),
+            None => on_escape(),
         }
     });
     window.add_action(&escape);
@@ -1437,6 +1461,35 @@ fn add_actions(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     let controller = gtk::ShortcutController::new();
     controller.add_shortcut(escape);
     window.add_controller(controller);
+}
+
+/// The chat is where the tag was clicked, 0 without one.
+fn search_tag(tag: String, chat_id: i64, input: relm4::Sender<AppMsg>) {
+    let chat_id = Some(chat_id).filter(|&id| id != 0);
+    relm4::spawn_local(async move {
+        let (tag, chat_id) = global_search::messages::place_of(&tag, chat_id).await;
+        input.emit(AppMsg::SearchTag(tag, chat_id));
+    });
+}
+
+fn text_toast(text: &str) -> adw::Toast {
+    adw::Toast::builder().title(text).use_markup(false).build()
+}
+
+/// Its end deletes the message for good, unless its button took that back.
+fn delete_toast(page: &relm4::Sender<ChatPageMsg>, message_id: i64) -> adw::Toast {
+    let toast = adw::Toast::builder()
+        .title(gettext("Message deleted"))
+        .button_label(gettext("Undo"))
+        .timeout(DELETE_UNDO_SECONDS)
+        .build();
+    let (undo, finish) = (page.clone(), page.clone());
+    toast.connect_button_clicked(move |toast| {
+        undo.emit(ChatPageMsg::UndoDelete(message_id));
+        toast.dismiss();
+    });
+    toast.connect_dismissed(move |_| finish.emit(ChatPageMsg::FinishDelete(message_id)));
+    toast
 }
 
 fn shortcuts_dialog() -> adw::ShortcutsDialog {

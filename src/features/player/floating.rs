@@ -44,10 +44,13 @@ struct Floating {
     origin: Cell<(f64, f64)>,
 }
 
-/// Rests below the cards over `chat`, which has one of the classes for each. Goes before `install`.
+/// Rests below the cards over the main window's `chat`, the first one, which has one of the
+/// classes for each. Goes before `install`.
 pub fn keep_below_cards(chat: &gtk::Overlay, classes: &'static [&'static str]) {
     let chat = chat.clone();
-    CARDS.set(Some(Cards { chat, classes }));
+    CARDS.with_borrow_mut(|cards| {
+        cards.get_or_insert(Cards { chat, classes });
+    });
 }
 
 fn top() -> i32 {
