@@ -142,6 +142,7 @@ pub enum ChatPageMsg {
     Person(ProfileOutput),
     ShowInfo(i64),
     ViewAsTopics,
+    CreateGroup,
     /// The header's profile button.
     OpenProfile,
     OpenSchedule,
@@ -231,6 +232,8 @@ pub enum ChatPageOutput {
     OpenChat(i64),
     /// The topics of a group instead of its messages.
     OpenTopics(i64),
+    /// A new group with this user.
+    CreateGroup(i64),
     OpenCommunity(i64),
     /// A message is hidden until its Undo toast ends.
     DeletePending(i64),
@@ -412,6 +415,7 @@ impl Component for ChatPage {
                     HeaderOutput::StopSelecting => ChatPageMsg::Selection(SelectionOutput::Cancel),
                     HeaderOutput::Schedule => ChatPageMsg::OpenSchedule,
                     HeaderOutput::ViewAsTopics => ChatPageMsg::ViewAsTopics,
+                    HeaderOutput::CreateGroup => ChatPageMsg::CreateGroup,
                     HeaderOutput::ClearSchedule => ChatPageMsg::ClearSchedule,
                     HeaderOutput::Profile => ChatPageMsg::OpenProfile,
                     HeaderOutput::SearchToggled(is_searching) => {
@@ -598,6 +602,11 @@ impl Component for ChatPage {
             ChatPageMsg::ViewAsTopics => {
                 if let Some(chat_id) = self.chat_id {
                     let _ = sender.output(ChatPageOutput::OpenTopics(chat_id));
+                }
+            }
+            ChatPageMsg::CreateGroup => {
+                if let Some(user_id) = self.chat_id {
+                    let _ = sender.output(ChatPageOutput::CreateGroup(user_id));
                 }
             }
             ChatPageMsg::OpenOther(chat_id) => self.visit(Place::Chat(chat_id), &sender),

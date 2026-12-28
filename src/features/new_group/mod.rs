@@ -1,5 +1,7 @@
 use gettextrs::gettext;
+use std::cell::Cell;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use relm4::adw::prelude::*;
 use relm4::{Component, ComponentParts, ComponentSender, Sender, adw, gtk};
@@ -30,6 +32,8 @@ pub struct NewGroup {
     members: Vec<Member>,
     /// User ids in the order they were picked.
     picked: Vec<i64>,
+    /// How many were picked when the dialog opened: those are no work to lose.
+    given: Rc<Cell<u32>>,
     title: String,
     is_creating: bool,
 }
@@ -43,10 +47,14 @@ struct Member {
 
 #[derive(Debug)]
 pub enum NewGroupMsg {
-    Open,
+    /// With these users, it starts at the name of the group.
+    Open(Vec<i64>),
     Loaded(Result<Fetched, TdError>),
     Search(String),
-    Pick { user_id: i64, is_picked: bool },
+    Pick {
+        user_id: i64,
+        is_picked: bool,
+    },
     Title(String),
     Next,
     Create,
@@ -130,6 +138,7 @@ impl Component for NewGroup {
                                 set_child = &gtk::ListBox {
                                     set_selection_mode: gtk::SelectionMode::None,
                                     add_css_class: "boxed-list",
+                                    add_css_class: "new-group-people",
                                     // Enter and Space on a row; the mouse meets the check button.
                                     connect_row_activated => |_, row| {
                                         if let Some(check) = row.child().and_downcast::<gtk::CheckButton>() {
@@ -162,6 +171,7 @@ impl Component for NewGroup {
 
                         #[wrap(Some)]
                         set_content = &adw::PreferencesPage {
+                            #[name = "name_group"]
                             add = &adw::PreferencesGroup {
                                 #[name = "title_row"]
                                 add = &adw::EntryRow {
@@ -169,6 +179,15 @@ impl Component for NewGroup {
                                     connect_changed[sender] => move |row| {
                                         sender.input(NewGroupMsg::Title(row.text().into()));
                                     },
+                                },
+                            },
+                            add = &adw::PreferencesGroup {
+                                set_title: &gettext("Members"),
+                                #[name = "chosen"]
+                                add = &gtk::ListBox {
+                                    set_selection_mode: gtk::SelectionMode::None,
+                                    add_css_class: "boxed-list",
+                                    add_css_class: "new-group-people",
                                 },
                             },
                         },
@@ -187,13 +206,15 @@ impl Component for NewGroup {
             store,
             members: Vec::new(),
             picked: Vec::new(),
+            given: Rc::default(),
             title: String::new(),
             is_creating: false,
         };
         let widgets = view_output!();
         let (chips, title) = (widgets.chips.clone(), widgets.title_row.clone());
+        let given = model.given.clone();
         ask_before_discarding(&root, move || {
-            chips.first_child().is_some() || !title.text().is_empty()
+            chips.observe_children().n_items() > given.get() || !title.text().is_empty()
         });
 
         ComponentParts { model, widgets }
@@ -208,7 +229,7 @@ impl Component for NewGroup {
     ) {
         let view_sender = sender.clone();
         match msg {
-            NewGroupMsg::Open => {
+            NewGroupMsg::Open(user_ids) => {
                 widgets.navigation.pop();
                 widgets.search.set_text("");
                 widgets.title_row.set_text("");
@@ -216,9 +237,15 @@ impl Component for NewGroup {
                     widgets.list.remove(&row);
                 }
                 self.members.clear();
-                self.picked.clear();
+                self.given.set(user_ids.len() as u32);
+                self.picked = user_ids;
                 self.show_chips(&widgets.chips);
+                self.show_chosen(&widgets.chosen);
                 self.is_creating = false;
+                if !self.picked.is_empty() {
+                    widgets.navigation.push(&widgets.name_page);
+                    widgets.title_row.grab_focus();
+                }
 
                 let known: HashSet<i64> = self.store.borrow().users.keys().copied().collect();
                 relm4::spawn(async move {
@@ -227,7 +254,11 @@ impl Component for NewGroup {
                 });
             }
             NewGroupMsg::Loaded(Ok(fetched)) => {
-                let ids = load::cache(&self.store, fetched);
+                let mut ids = load::cache(&self.store, fetched);
+                // Someone who is no contact can be picked in their chat.
+                let strangers = self.picked.iter().filter(|id| !ids.contains(id));
+                let strangers: Vec<i64> = strangers.copied().collect();
+                ids.splice(0..0, strangers);
                 let store = self.store.borrow();
                 self.members = ids
                     .iter()
@@ -236,7 +267,11 @@ impl Component for NewGroup {
                     .collect();
                 for member in &self.members {
                     widgets.list.append(&member.row);
+                    if self.picked.contains(&member.user_id) {
+                        member.check.set_active(true);
+                    }
                 }
+                self.show_chips(&widgets.chips);
             }
             NewGroupMsg::Loaded(Err(error)) => {
                 let _ = sender.output(NewGroupOutput::Toast(error.to_string()));
@@ -257,7 +292,11 @@ impl Component for NewGroup {
                 self.show_chips(&widgets.chips);
             }
             NewGroupMsg::Title(title) => self.title = title,
-            NewGroupMsg::Next => widgets.navigation.push(&widgets.name_page),
+            NewGroupMsg::Next => {
+                self.show_chosen(&widgets.chosen);
+                widgets.navigation.push(&widgets.name_page);
+                widgets.title_row.grab_focus();
+            }
             NewGroupMsg::Create => {
                 self.is_creating = true;
                 let user_ids = self.picked.clone();
@@ -293,6 +332,21 @@ impl Component for NewGroup {
 }
 
 impl NewGroup {
+    /// The members, below the name of the group.
+    fn show_chosen(&self, list: &gtk::ListBox) {
+        list.remove_all();
+        let store = self.store.borrow();
+        for user in self.picked.iter().filter_map(|id| store.users.get(id)) {
+            let tile = ChatTile::new(MEMBER_TILE);
+            tile.bind(&ChatTileData::from_user(user));
+            let row = gtk::ListBoxRow::builder()
+                .activatable(false)
+                .child(&tile.root)
+                .build();
+            list.append(&row);
+        }
+    }
+
     /// One chip per picked member; a chip's click unchecks its row.
     fn show_chips(&self, chips: &gtk::Box) {
         while let Some(chip) = chips.first_child() {

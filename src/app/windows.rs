@@ -117,6 +117,10 @@ impl App {
                 root.present();
             }
             ChatWindowOutput::OpenChat(chat_id) => self.show_in_window(number, chat_id),
+            ChatWindowOutput::CreateGroup(user_id) => {
+                root.present();
+                sender.input(AppMsg::NewGroup(vec![user_id]));
+            }
             ChatWindowOutput::OpenTopics(chat_id) => {
                 root.present();
                 sender.input(AppMsg::OpenTopics(chat_id));

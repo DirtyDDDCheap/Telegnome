@@ -71,6 +71,7 @@ pub enum HeaderMsg {
     MuteFor(i32),
     Wallpaper,
     Theme,
+    CreateGroup,
     Schedule,
     ClearSchedule,
     /// Brings the translation bar back.
@@ -84,6 +85,8 @@ pub enum HeaderOutput {
     StopSelecting,
     Schedule,
     ViewAsTopics,
+    /// A new group with the person of this chat.
+    CreateGroup,
     ClearSchedule,
     /// The profile button: the page shows its side panel or the profile as a page.
     Profile,
@@ -317,6 +320,9 @@ impl Component for Header {
             }
             HeaderMsg::Wallpaper => self.pick_wallpaper(&widgets.menu_button),
             HeaderMsg::Theme => self.pick_theme(&widgets.menu_button, &sender),
+            HeaderMsg::CreateGroup => {
+                let _ = sender.output(HeaderOutput::CreateGroup);
+            }
             HeaderMsg::Schedule => {
                 let _ = sender.output(HeaderOutput::Schedule);
             }
@@ -442,6 +448,9 @@ impl Header {
             entries.push(entry(gettext("View as Topics"), "header.topics"));
         }
         if !self.is_part() && matches!(chat.r#type, ChatType::Private(_)) {
+            if !store.is_saved_messages(chat) && chat.id != store::SERVICE_CHAT {
+                entries.push(entry(gettext("Create Group"), "header.create-group"));
+            }
             if !message_bubble::is_list_mode() {
                 entries.push(entry(gettext("Change Wallpaper"), "header.wallpaper"));
             }
@@ -595,6 +604,10 @@ const ACTIONS: &[PlainAction<HeaderMsg>] = &[
     PlainAction {
         name: "theme",
         msg: || HeaderMsg::Theme,
+    },
+    PlainAction {
+        name: "create-group",
+        msg: || HeaderMsg::CreateGroup,
     },
     PlainAction {
         name: "schedule",

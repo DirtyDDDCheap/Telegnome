@@ -3,6 +3,11 @@
   padding: 4px 8px;
 }
 
+/* The people of a new group, on a card of their own. */
+.new-group-people > row {
+  padding: 4px 12px;
+}
+
 .online-dot {
   min-width: 14px;
   min-height: 14px;

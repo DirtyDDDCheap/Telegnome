@@ -11,7 +11,7 @@ use crate::components::submenu::{self, Level, Lines};
 use crate::components::widgets::MenuParts;
 use crate::libs::format::format_timer;
 use crate::libs::tdlib::{self, call};
-use crate::modules::store::Store;
+use crate::modules::store::{SERVICE_CHAT, Store};
 
 /// The line in the chat's menu.
 pub const ACTION: &str = "header.auto-delete";
@@ -19,8 +19,6 @@ pub const ACTION: &str = "header.auto-delete";
 const DAY: i32 = 24 * 60 * 60;
 /// Telegram's month has 31 days here.
 const TIMES: [i32; 4] = [0, DAY, 7 * DAY, 31 * DAY];
-/// Telegram itself writes there.
-const SERVICE_CHAT: i64 = 777_000;
 
 pub fn can_change(store: &Store, chat: &Chat) -> bool {
     match &chat.r#type {

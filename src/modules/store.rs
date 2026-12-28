@@ -77,6 +77,9 @@ pub struct Store {
     replies_chat_id: i64,
 }
 
+/// Telegram itself writes there.
+pub const SERVICE_CHAT: i64 = 777_000;
+
 /// Telegram's id of the sound that each app has of its own.
 pub const DEFAULT_SOUND: i64 = -1;
 

@@ -91,6 +91,7 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "header.delete" => "ggram-delete-symbolic",
         "header.auto-delete" => "ggram-clock-symbolic",
         "header.wallpaper" => "ggram-picture-symbolic",
+        "header.create-group" => "ggram-users-symbolic",
         "header.theme" => "ggram-palette-symbolic",
         "send.silent" => "ggram-muted-symbolic",
         "send.online" => "ggram-person-symbolic",

@@ -208,7 +208,7 @@ const ACTIONS: &[WindowAction] = &[
         name: "new-group",
         title: || gettext("New Group"),
         accels: &["<Control>n"],
-        msg: || AppMsg::NewGroup,
+        msg: || AppMsg::NewGroup(Vec::new()),
     },
     WindowAction {
         name: "new-channel",
@@ -396,7 +396,8 @@ pub enum AppMsg {
     DraftSaved,
     /// Asks the sidebar for it, which answers with `Page`.
     ShowPage(Page),
-    NewGroup,
+    /// With these users in it already.
+    NewGroup(Vec<i64>),
     NewChannel,
     ShowShortcuts,
     ShowAbout,
@@ -536,7 +537,7 @@ impl Component for App {
                 SidebarOutput::OpenInfo(chat_id) => AppMsg::OpenInfo(chat_id),
                 SidebarOutput::Restore(chat_id) => AppMsg::RestoreChat(chat_id),
                 SidebarOutput::Drop { chat_id, paths } => AppMsg::DropFiles { chat_id, paths },
-                SidebarOutput::NewGroup => AppMsg::NewGroup,
+                SidebarOutput::NewGroup => AppMsg::NewGroup(Vec::new()),
                 SidebarOutput::NewChannel => AppMsg::NewChannel,
                 SidebarOutput::Page(page) => AppMsg::Page(page),
                 SidebarOutput::Toast(text) => AppMsg::Toast(text),
@@ -556,6 +557,7 @@ impl Component for App {
                 ChatPageOutput::DeletePending(message_id) => AppMsg::DeletePending(message_id),
                 ChatPageOutput::OpenChat(chat_id) => AppMsg::OpenWhole(chat_id),
                 ChatPageOutput::OpenTopics(chat_id) => AppMsg::OpenTopics(chat_id),
+                ChatPageOutput::CreateGroup(user_id) => AppMsg::NewGroup(vec![user_id]),
                 ChatPageOutput::OpenCommunity(id) => AppMsg::OpenCommunity(id),
                 ChatPageOutput::Back => AppMsg::CloseChat,
                 ChatPageOutput::DraftSaved => AppMsg::DraftSaved,
@@ -1036,8 +1038,8 @@ impl Component for App {
                 self.is_draft_saved = true;
                 self.on_draft_saved(root, &sender);
             }
-            AppMsg::NewGroup => {
-                self.new_group.emit(NewGroupMsg::Open);
+            AppMsg::NewGroup(user_ids) => {
+                self.new_group.emit(NewGroupMsg::Open(user_ids));
                 self.new_group.widget().present(Some(root));
             }
             AppMsg::NewChannel => {

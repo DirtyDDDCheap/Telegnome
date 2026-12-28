@@ -51,6 +51,7 @@ pub enum ChatWindowOutput {
     Closed,
     OpenChat(i64),
     OpenTopics(i64),
+    CreateGroup(i64),
     OpenCommunity(i64),
     SearchTag(String, i64),
     OpenMessage {
@@ -185,6 +186,9 @@ impl Component for ChatWindow {
                 }
                 ChatPageOutput::OpenChat(chat_id) => {
                     let _ = sender.output(ChatWindowOutput::OpenChat(chat_id));
+                }
+                ChatPageOutput::CreateGroup(user_id) => {
+                    let _ = sender.output(ChatWindowOutput::CreateGroup(user_id));
                 }
                 ChatPageOutput::OpenTopics(chat_id) => {
                     let _ = sender.output(ChatWindowOutput::OpenTopics(chat_id));
