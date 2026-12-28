@@ -413,13 +413,13 @@ impl RelmListItem for ChatRow {
         tile.add_subtitle_end(&badge);
 
         let menu = gio::Menu::new();
+        let row = tile.root.downgrade();
         let _ = add_context_menu_with(
             &tile.root,
             &menu,
             |_, _| {},
-            |menu| {
-                let row = menu.popover.parent();
-                let chat_id = row.and_then(|row| row.widget_name().parse().ok());
+            move |menu| {
+                let chat_id = row.upgrade().and_then(|row| row.widget_name().parse().ok());
                 mute::attach_to(menu, "chat.mute", chat_id);
                 mute::attach_to(menu, "topic.mute", None);
                 membership::attach_to(menu, "chat.folders", chat_id);

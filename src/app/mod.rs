@@ -37,7 +37,7 @@ use crate::features::lock;
 use crate::features::media::{self, viewer};
 use crate::features::new_channel;
 use crate::features::new_group::{NewGroup, NewGroupMsg, NewGroupOutput};
-use crate::features::picker::dock;
+use crate::features::picker::{dock, favorites};
 use crate::features::player;
 use crate::features::settings::{self, Settings, SettingsMsg, SettingsOutput};
 use crate::features::sidebar::{
@@ -1286,6 +1286,8 @@ impl App {
                         quick_switcher::opened_last(recent_switcher::LIMIT as i32).await,
                     ));
                 });
+                favorites::set([]);
+                relm4::spawn_local(favorites::fetch());
                 // The answer is only their ids: each comes as an update, which the router takes.
                 relm4::spawn_local(async {
                     if let Err(error) = communities::load_joined().await {

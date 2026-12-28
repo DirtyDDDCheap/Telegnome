@@ -6,6 +6,7 @@ pub mod communities;
 pub mod delivery;
 pub mod identity;
 pub mod markup;
+pub mod media_edits;
 pub mod message_body;
 pub mod night;
 pub mod permissions;

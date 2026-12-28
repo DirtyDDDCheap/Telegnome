@@ -171,6 +171,10 @@ pub enum ChatPageMsg {
     /// A click on the chat that is open in the list.
     ScrollToBottom,
     EditLast,
+    MediaEditChanged {
+        chat_id: i64,
+        message_id: i64,
+    },
     Scroll(Step),
     ForwardIn {
         chat_id: i64,
@@ -377,6 +381,13 @@ impl Component for ChatPage {
                     ComposerOutput::Toast(text) => ChatPageMsg::Toast(text),
                     ComposerOutput::OpenChat(chat_id) => ChatPageMsg::OpenOther(chat_id),
                     ComposerOutput::EditLast => ChatPageMsg::EditLast,
+                    ComposerOutput::MediaEditChanged {
+                        chat_id,
+                        message_id,
+                    } => ChatPageMsg::MediaEditChanged {
+                        chat_id,
+                        message_id,
+                    },
                     ComposerOutput::StepReply { from, is_older } => {
                         ChatPageMsg::StepReply { from, is_older }
                     }
@@ -728,6 +739,13 @@ impl Component for ChatPage {
                 }
             }
             ChatPageMsg::EditLast => self.history.emit(HistoryMsg::EditLast),
+            ChatPageMsg::MediaEditChanged {
+                chat_id,
+                message_id,
+            } => self.history.emit(HistoryMsg::MediaEditChanged {
+                chat_id,
+                message_id,
+            }),
             ChatPageMsg::StepReply { from, is_older } => {
                 self.history.emit(HistoryMsg::StepReply { from, is_older });
             }

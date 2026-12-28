@@ -4,6 +4,8 @@ use super::*;
 use crate::components::composer::{EditTarget, MediaTarget};
 use crate::components::glide::Step;
 use crate::features::article;
+use crate::features::picker::favorites;
+use crate::modules::media_edits;
 
 impl MessageHistory {
     /// Arrow up in the empty composer.
@@ -22,6 +24,46 @@ impl MessageHistory {
         } else {
             self.glide.step(Step::LineUp);
         }
+    }
+
+    /// Keeps the file that the message has, though a new one is on its way.
+    pub(super) fn cancel_edit(&mut self, message_id: i64, sender: &ComponentSender<Self>) {
+        let Some(chat_id) = self.chat_id else {
+            return;
+        };
+        let mut ids = self.album_ids(message_id).into_iter();
+        let Some(edited) = ids.find(|id| media_edits::is_running(chat_id, *id)) else {
+            return;
+        };
+        let (input, output) = (
+            sender.input_sender().clone(),
+            sender.output_sender().clone(),
+        );
+        relm4::spawn_local(async move {
+            if let Err(error) = media_edits::cancel(chat_id, edited).await {
+                output.emit(HistoryOutput::Toast(error.message));
+            }
+            input.emit(HistoryMsg::MediaEditChanged {
+                chat_id,
+                message_id: edited,
+            });
+        });
+    }
+
+    pub(super) fn toggle_favorite(&self, message_id: i64, sender: &ComponentSender<Self>) {
+        let Some(media) = self.media_of(message_id) else {
+            return;
+        };
+        let output = sender.output_sender().clone();
+        relm4::spawn_local(async move {
+            output.emit(HistoryOutput::Toast(
+                match favorites::toggle(media.file).await {
+                    Ok(true) => gettext("Sticker added to Favorites"),
+                    Ok(false) => gettext("Sticker removed from Favorites"),
+                    Err(error) => error.message,
+                },
+            ));
+        });
     }
 
     pub(super) fn start_edit(&self, message_id: i64, sender: &ComponentSender<Self>) {

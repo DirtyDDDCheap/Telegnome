@@ -294,6 +294,13 @@ pub enum HistoryMsg {
     CopyImage(i64),
     SaveAs(i64),
     SaveGif(i64),
+    ToggleFavorite(i64),
+    /// Of the new file for a sent message.
+    CancelEdit(i64),
+    MediaEditChanged {
+        chat_id: i64,
+        message_id: i64,
+    },
     /// The sets of the custom emoji in the text.
     ShowEmojiSets(i64),
     /// Who reacted to the message and who saw it.
@@ -973,6 +980,16 @@ impl Component for MessageHistory {
                 if let Some(media) = self.media_of(message_id) {
                     picker::save_gif(&media.file);
                     let _ = sender.output(HistoryOutput::Toast(gettext("GIF saved")));
+                }
+            }
+            HistoryMsg::ToggleFavorite(message_id) => self.toggle_favorite(message_id, &sender),
+            HistoryMsg::CancelEdit(message_id) => self.cancel_edit(message_id, &sender),
+            HistoryMsg::MediaEditChanged {
+                chat_id,
+                message_id,
+            } => {
+                if self.chat_id == Some(chat_id) {
+                    self.update_row(message_id, |_| {});
                 }
             }
             HistoryMsg::CopyImage(message_id) => self.copy_image(message_id, &sender),

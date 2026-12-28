@@ -321,6 +321,11 @@ pub enum ComposerOutput {
         parameter: String,
     },
     EditLast,
+    /// A new file for a sent message is on its way, or no more.
+    MediaEditChanged {
+        chat_id: i64,
+        message_id: i64,
+    },
     StepReply {
         from: Option<i64>,
         is_older: bool,
@@ -348,6 +353,12 @@ pub enum ComposerCmd {
     OpenChat(i64),
     Failed(String),
     Done,
+    EditDone {
+        chat_id: i64,
+        /// Whose file could change.
+        message_id: Option<i64>,
+        error: Option<String>,
+    },
     DraftSaved,
     LinkPreview {
         generation: u64,
@@ -1442,6 +1453,21 @@ impl Component for Composer {
                     self.set_draft_reply(&reply_to, replied.as_deref());
                 }
             }
+            ComposerCmd::EditDone {
+                chat_id,
+                message_id,
+                error,
+            } => {
+                if let Some(error) = error {
+                    let _ = sender.output(ComposerOutput::Toast(error));
+                }
+                if let Some(message_id) = message_id {
+                    let _ = sender.output(ComposerOutput::MediaEditChanged {
+                        chat_id,
+                        message_id,
+                    });
+                }
+            }
             ComposerCmd::Failed(error) => {
                 let _ = sender.output(ComposerOutput::Toast(error));
             }
@@ -1978,12 +2004,11 @@ impl Composer {
         let link_options = self.link.options();
         let options = self.take_options();
 
+        if let ComposerState::Edit(target) = state {
+            return save_edit(chat_id, target, text, sender);
+        }
         run(sender, async move {
             let id = tdlib::client_id();
-            if let ComposerState::Edit(target) = state {
-                let edit = target.edit.unwrap_or_default();
-                return edit.save(chat_id, target.message_id, text, id).await;
-            }
             let content = text_content(parse_markdown(text, id).await, link_options);
             functions::send_message(chat_id, topic, state.reply_to(), options, content, id)
                 .await
@@ -2544,6 +2569,32 @@ fn run<T: Send + 'static>(
         match request.await {
             Ok(_) => ComposerCmd::Done,
             Err(error) => ComposerCmd::Failed(error.message),
+        }
+    });
+}
+
+fn save_edit(
+    chat_id: i64,
+    target: ComposeTarget,
+    text: FormattedText,
+    sender: &ComponentSender<Composer>,
+) {
+    let edit = target.edit.unwrap_or_default();
+    let edited = edit.media.as_ref().map(|media| media.message_id);
+    let running = edit.begin(chat_id);
+    if let Some(message_id) = edited.filter(|_| running.is_some()) {
+        let _ = sender.output(ComposerOutput::MediaEditChanged {
+            chat_id,
+            message_id,
+        });
+    }
+    sender.oneshot_command(async move {
+        let client = tdlib::client_id();
+        let saved = edit.save(chat_id, target.message_id, text, client, running);
+        ComposerCmd::EditDone {
+            chat_id,
+            message_id: edited,
+            error: saved.await.err().map(|error| error.message),
         }
     });
 }

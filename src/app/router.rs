@@ -8,6 +8,7 @@ use crate::components::name_colors;
 use crate::features::chat::ChatPageMsg;
 use crate::features::communities as communities_ui;
 use crate::features::media::{self, viewer::pip};
+use crate::features::picker::favorites;
 use crate::features::player;
 use crate::features::settings::SettingsMsg;
 use crate::features::sidebar::SidebarMsg;
@@ -84,6 +85,7 @@ impl App {
                 self.tell_update(update.clone());
                 self.apply_to_chat(update);
             }
+            Update::FavoriteStickers(u) => favorites::set(u.sticker_ids),
             Update::InstalledStickerSets(_) | Update::DefaultReactionType(_) => {
                 self.store.borrow_mut().apply(update);
                 self.settings.emit(SettingsMsg::StickersChanged);

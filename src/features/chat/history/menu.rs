@@ -8,8 +8,9 @@ use crate::components::message_bubble::card::Card;
 use crate::components::widgets::{IdAction, MenuEntry, fill_menu};
 use crate::features::chat::{pinned, selection};
 use crate::features::forward;
-use crate::features::media::MediaKind;
+use crate::features::media::{Media, MediaKind};
 use crate::features::members::sender_of;
+use crate::features::picker::favorites;
 use crate::features::{transcript, translate};
 
 /// The message a menu opened on.
@@ -34,6 +35,8 @@ const ENTRIES: &[EntryOf] = &[
     copy_link,
     save_as,
     save_gif,
+    sticker_set,
+    favorite,
     transcribe,
     copy_transcript,
     translate,
@@ -45,6 +48,7 @@ const ENTRIES: &[EntryOf] = &[
     select,
     edit,
     report,
+    cancel_edit,
     delete,
     emoji_sets,
 ];
@@ -163,6 +167,31 @@ fn save_gif(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     item(gettext("Save GIF"), "msg.save-gif", row).filter(|_| is_gif && row.can_forward)
 }
 
+/// The sticker of a message, which protected chats keep to themselves.
+fn sticker(row: &MessageRow) -> Option<&Media> {
+    let media = row.media.as_ref();
+    media.filter(|media| media.kind == MediaKind::Sticker && row.can_forward)
+}
+
+fn sticker_set(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let has_set = sticker(row).is_some_and(|media| media.sticker_set != 0);
+    item(gettext("View Sticker Set"), "msg.open-media", row).filter(|_| has_set)
+}
+
+fn favorite(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    let label = if favorites::contains(&sticker(row)?.file) {
+        gettext("Remove from Favorites")
+    } else {
+        gettext("Add to Favorites")
+    };
+    item(label, "msg.favorite", row)
+}
+
+/// A new file for the message is still being sent.
+fn cancel_edit(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
+    item(gettext("Cancel Editing"), "msg.cancel-edit", row).filter(|_| row.gets_new_media())
+}
+
 fn transcribe(Clicked { row, .. }: &Clicked) -> Option<MenuEntry> {
     transcript::menu_entry(row)
 }
@@ -254,6 +283,14 @@ pub(super) const MESSAGE_ACTIONS: &[IdAction<HistoryMsg>] = &[
     IdAction {
         name: "save-gif",
         msg: HistoryMsg::SaveGif,
+    },
+    IdAction {
+        name: "favorite",
+        msg: HistoryMsg::ToggleFavorite,
+    },
+    IdAction {
+        name: "cancel-edit",
+        msg: HistoryMsg::CancelEdit,
     },
     IdAction {
         name: "emoji-sets",

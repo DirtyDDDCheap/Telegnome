@@ -59,12 +59,6 @@ listview.navigation-sidebar.chat-list > row:selected {
   color: var(--accent-on);
 }
 
-/* The menu of the row is inside it. */
-.chat-list > row:selected popover label,
-.chat-list > row:selected popover image {
-  color: inherit;
-}
-
 .chat-list > row:selected .unread-badge {
   background-color: var(--accent-on);
   color: var(--accent-bg);

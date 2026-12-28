@@ -134,6 +134,9 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "msg.forward" => "ggram-forward-symbolic",
         "msg.select" => "ggram-select-symbolic",
         "msg.edit" => "ggram-edit-symbolic",
+        "msg.cancel-edit" => "ggram-close-symbolic",
+        "msg.favorite" => "ggram-star-symbolic",
+        "msg.open-media" => "ggram-emoji-symbolic",
         "msg.delete" => "ggram-delete-symbolic",
         "mark.edit" => "ggram-edit-symbolic",
         "mark.style" => "ggram-fill-symbolic",
@@ -355,13 +358,30 @@ fn menu_popover(parent: &gtk::Widget, x: f64, y: f64) -> gtk::Popover {
         .halign(gtk::Align::Start)
         .css_classes(["message-menu"])
         .build();
-    popover.set_parent(parent);
+    let (host, x, y) = menu_host(parent, x, y);
+    popover.set_parent(&host);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
     popover.connect_closed(|popover| {
         let popover = popover.clone();
         glib::idle_add_local_once(move || popover.unparent());
     });
     popover
+}
+
+/// What a menu hangs on. A list scrolls all of a row into view as soon as the focus is inside it,
+/// and that includes the row's own popovers, so a row's menu hangs on what is around the list.
+/// The list itself closes a popover at once, and what has no layout manager doesn't place one.
+fn menu_host(parent: &gtk::Widget, x: f64, y: f64) -> (gtk::Widget, f64, f64) {
+    let point = gtk::graphene::Point::new(x as f32, y as f32);
+    parent
+        .ancestor(gtk::ListView::static_type())
+        .and_then(|list| {
+            let around = std::iter::successors(list.parent(), WidgetExt::parent)
+                .find(|around| around.layout_manager().is_some())?;
+            let point = parent.compute_point(&around, &point)?;
+            Some((around, point.x().into(), point.y().into()))
+        })
+        .unwrap_or_else(|| (parent.clone(), x, y))
 }
 
 fn is_destructive(action: &str) -> bool {

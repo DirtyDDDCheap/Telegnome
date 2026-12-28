@@ -46,6 +46,7 @@ use crate::features::transcript::{self, Transcript};
 use crate::libs::frame_log;
 use crate::modules::big_emoji;
 use crate::modules::markup;
+use crate::modules::media_edits;
 use crate::modules::message_body::{self, MessageBody, Receipt};
 use crate::modules::rich_text;
 use album::{Album, AlbumContent};
@@ -388,12 +389,23 @@ impl MessageRow {
             && next.date_unix - self.date_unix <= GROUP_GAP_SECONDS
     }
 
+    /// A new file for the message, or for one of its album, is on its way.
+    pub fn gets_new_media(&self) -> bool {
+        let is_running = |id| media_edits::is_running(self.chat_id, id);
+        match &self.album {
+            Some(album) => album.items.iter().any(|(id, _)| is_running(*id)),
+            None => is_running(self.id),
+        }
+    }
+
     fn stamp(&self) -> Stamp {
         Stamp {
             is_edited: self.is_edited,
             // A failed message shows its mark as the retry button beside the bubble.
             receipt: if self.is_failed() {
                 Receipt::None
+            } else if self.gets_new_media() {
+                Receipt::Pending
             } else {
                 self.receipt
             },

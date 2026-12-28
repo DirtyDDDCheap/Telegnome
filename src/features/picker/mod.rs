@@ -2,6 +2,7 @@
 
 mod board;
 pub mod dock;
+pub mod favorites;
 mod load;
 pub mod reaction_chooser;
 mod recent;

@@ -173,7 +173,7 @@ impl Component for MemberList {
             .connect_activate(move |_, position| input.emit(MemberListMsg::Activate(position)));
         let input = sender.input_sender().clone();
         let actions = id_actions(ACTIONS, move |msg| input.emit(msg));
-        rows.view.insert_action_group("member", Some(&actions));
+        root.insert_action_group("member", Some(&actions));
 
         let (add_content, add_label) =
             contacts::action_content("ggram-person-add-symbolic", "", AVATAR);

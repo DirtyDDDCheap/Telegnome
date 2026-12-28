@@ -10,6 +10,7 @@ use super::attach::{file_content, is_photo, is_video, unreadable};
 use super::drafts::parse_markdown;
 use super::text_content;
 use crate::features::media::Preview;
+use crate::modules::media_edits::{self, Running};
 
 /// The message to edit, as the history knows it.
 #[derive(Clone, Debug)]
@@ -51,6 +52,12 @@ pub struct Edit {
 }
 
 impl Edit {
+    /// Marks the message until its new file is there.
+    pub fn begin(&self, chat_id: i64) -> Option<Running> {
+        let media = self.media.as_ref().filter(|_| self.new_file.is_some())?;
+        Some(media_edits::begin(chat_id, media.message_id))
+    }
+
     /// Only a caption may be empty.
     pub fn takes(&self, text: &FormattedText) -> bool {
         !text.text.is_empty() || self.is_caption || self.new_file.is_some()
@@ -62,6 +69,7 @@ impl Edit {
         message_id: i64,
         text: FormattedText,
         client_id: i32,
+        running: Option<Running>,
     ) -> Result<(), Error> {
         let is_changed = text != self.original || self.is_text_above != self.was_text_above;
         let is_above = self.is_text_above.unwrap_or_default();
@@ -79,7 +87,13 @@ impl Edit {
                 gio::spawn_blocking(move || file_content(&path, Some(caption), is_above, as_media))
                     .await;
             let content = content.map_err(|_| unreadable())?;
-            functions::edit_message_media(chat_id, media.message_id, content, client_id).await?;
+            let sent =
+                functions::edit_message_media(chat_id, media.message_id, content, client_id).await;
+            // Whoever canceled it knows.
+            if !running.is_none_or(Running::finish) {
+                return Ok(());
+            }
+            sent?;
             if has_text {
                 return Ok(());
             }
