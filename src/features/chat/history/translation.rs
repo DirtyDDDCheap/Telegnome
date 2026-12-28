@@ -323,7 +323,7 @@ impl MessageHistory {
     }
 
     /// Of one row or of all, also those that wait outside the view.
-    fn redraw_texts(&self, message_id: Option<i64>) {
+    pub(super) fn redraw_texts(&self, message_id: Option<i64>) {
         let first = self.messages.view.first_child();
         std::iter::successors(first, |item| item.next_sibling())
             .filter_map(|item| item.first_child())

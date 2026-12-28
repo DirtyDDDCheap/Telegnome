@@ -96,7 +96,7 @@ impl Keys {
             Shown::Nothing if main.is_some_and(|main| main.search_entry.is_mapped()) => {
                 Ground::List
             }
-            Shown::Nothing | Shown::Results => Ground::Other,
+            Shown::Nothing => Ground::Other,
         }
     }
 

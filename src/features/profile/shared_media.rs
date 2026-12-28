@@ -19,6 +19,7 @@ use tdlib_rs::types::Message;
 use super::chat_rows::{ChatRows, Source};
 use crate::components::cover::Cover;
 use crate::components::links;
+use crate::components::name_tag;
 use crate::components::touchpad;
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{self as media, Media, MediaKind, viewer};
@@ -645,7 +646,7 @@ impl RelmGridItem for MediaCell {
 
     fn bind(&mut self, widgets: &mut MediaCellWidgets, picture: &mut gtk::Picture) {
         widgets.bound.set(self.message_id);
-        picture.set_widget_name(&viewer::picture_name(self.message_id));
+        name_tag::set(picture, viewer::picture_name(self.message_id));
         widgets.watch = self
             .media
             .image

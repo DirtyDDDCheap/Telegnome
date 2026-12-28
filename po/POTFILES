@@ -66,11 +66,13 @@ src/features/chat/history/mod.rs
 src/features/chat/history/reply.rs
 src/features/chat/history/schedule.rs
 src/features/chat/history/translation.rs
+src/features/chat/message_search/found.rs
 src/features/chat/message_search/mod.rs
 src/features/chat/message_search/sender_picker.rs
 src/features/chat/mod.rs
 src/features/chat/pinned/geometry.rs
 src/features/chat/pinned/mod.rs
+src/features/chat/pinned/window.rs
 src/features/chat/selection/mod.rs
 src/features/chat_removal/mod.rs
 src/features/communities/add.rs

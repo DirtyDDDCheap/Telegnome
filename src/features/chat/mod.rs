@@ -16,6 +16,7 @@ use tdlib_rs::types::{
 };
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
+use crate::components::classes::Classes;
 use crate::components::composer::state::ComposeTarget;
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
 use crate::components::glide::Step;
@@ -39,7 +40,7 @@ use crate::modules::{auto_download, preferences};
 use history::jump::Target;
 use history::thread::{Kind, Thread};
 use history::{HistoryMsg, HistoryOutput, MessageHistory};
-use message_search::{ChatSearch, ChatSearchInit, ChatSearchMsg, ChatSearchOutput};
+use message_search::{ChatSearch, ChatSearchMsg, ChatSearchOutput};
 use pinned::{PinnedBar, PinnedMsg, PinnedOutput};
 use selection::{SelectionBar, SelectionMsg, SelectionOutput, Summary};
 use trail::{Place, Visit};
@@ -99,14 +100,14 @@ pub struct ChatPage {
     dock: Dock,
     /// The user keeps the picker open beside the chat.
     wants_picker: bool,
+    /// A search in the chat has results, which take the place of the picker.
+    has_results: bool,
     can_write: bool,
     header: Controller<Header>,
     search: Controller<ChatSearch>,
     history: Controller<MessageHistory>,
     /// The in-chat search bar is open.
     is_searching: bool,
-    /// A query ran: the results page replaces the history.
-    has_search_results: bool,
     composer: Controller<Composer>,
     pinned: Controller<PinnedBar>,
     selection: Controller<SelectionBar>,
@@ -222,7 +223,9 @@ pub enum ChatPageMsg {
     },
     SearchToggled(bool),
     SearchClosed,
-    SearchHasResults(bool),
+    SearchQuery(String),
+    /// Whether the search has results for the panel.
+    SearchPanel(bool),
     SearchJump(i64),
     UndoDelete(i64),
     FinishDelete(i64),
@@ -235,8 +238,6 @@ pub enum Shown {
     #[default]
     Nothing,
     Chat,
-    /// Of the search in the chat.
-    Results,
     Profile,
 }
 
@@ -303,13 +304,13 @@ impl Component for ChatPage {
                 #[name = "look"]
                 add_named[Some("chat")] = &gtk::Overlay {
                 #[watch]
-                set_css_classes: &model.ground_classes(),
+                put_css_classes: &model.ground_classes(),
                 set_child: Some(model.backdrop.widget()),
 
                 #[name = "pane"]
                 add_overlay = &adw::ToolbarView {
                 #[watch]
-                set_css_classes: pane_classes(model.chat_id.is_some()),
+                put_css_classes: pane_classes(model.chat_id.is_some()),
                 // The header cards float over the history, which scrolls under them.
                 set_extend_content_to_top_edge: true,
 
@@ -344,7 +345,6 @@ impl Component for ChatPage {
                     },
 
                     add_named: (model.history.widget(), Some("chat")),
-                    add_named: (&search_page, Some("search")),
 
                     // After the pages, so the names exist when first applied.
                     #[watch]
@@ -467,20 +467,16 @@ impl Component for ChatPage {
                     }
                     HeaderOutput::Toast(text) => ChatPageMsg::Toast(text),
                 });
-        let search_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let search = ChatSearch::builder()
-            .launch(ChatSearchInit {
-                store: store.clone(),
-                results_page: search_page.clone(),
-            })
-            .forward(sender.input_sender(), |output| match output {
-                ChatSearchOutput::JumpTo(message_id) => ChatPageMsg::SearchJump(message_id),
-                ChatSearchOutput::Closed => ChatPageMsg::SearchClosed,
-                ChatSearchOutput::HasResults(has_results) => {
-                    ChatPageMsg::SearchHasResults(has_results)
-                }
-                ChatSearchOutput::Toast(text) => ChatPageMsg::Toast(text),
-            });
+        let search =
+            ChatSearch::builder()
+                .launch(store.clone())
+                .forward(sender.input_sender(), |output| match output {
+                    ChatSearchOutput::JumpTo(message_id) => ChatPageMsg::SearchJump(message_id),
+                    ChatSearchOutput::Closed => ChatPageMsg::SearchClosed,
+                    ChatSearchOutput::Query(query) => ChatPageMsg::SearchQuery(query),
+                    ChatSearchOutput::Panel(is_shown) => ChatPageMsg::SearchPanel(is_shown),
+                    ChatSearchOutput::Toast(text) => ChatPageMsg::Toast(text),
+                });
         let history = MessageHistory::builder()
             .launch(store.clone())
             .forward(sender.input_sender(), |output| {
@@ -528,12 +524,12 @@ impl Component for ChatPage {
             panel: root.clone(),
             dock: Dock::new(),
             wants_picker: preferences::load().picker_panel,
+            has_results: false,
             can_write: true,
             header,
             search,
             history,
             is_searching: false,
-            has_search_results: false,
             composer,
             pinned,
             selection,
@@ -565,6 +561,9 @@ impl Component for ChatPage {
         for overlay in model.composer.model().overlays() {
             content.add_overlay(&overlay);
         }
+        place_results(&content, &model.search);
+        model.dock.set_results(&model.search.model().panel());
+        model.search.emit(ChatSearchMsg::Dock(!root.is_collapsed()));
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
@@ -727,7 +726,8 @@ impl Component for ChatPage {
             ChatPageMsg::OpenRequests => self.open_requests(&sender),
             ChatPageMsg::ClearSchedule => self.history.emit(HistoryMsg::ClearSchedule),
             ChatPageMsg::TogglePicker => {
-                self.wants_picker = !self.panel.shows_sidebar();
+                let shows_results = std::mem::take(&mut self.has_results);
+                self.wants_picker = shows_results || !self.panel.shows_sidebar();
                 let wants_picker = self.wants_picker;
                 preferences::update(|preferences| preferences.picker_panel = wants_picker);
             }
@@ -738,6 +738,7 @@ impl Component for ChatPage {
             ChatPageMsg::DropFiles(paths) => self.composer.emit(ComposerMsg::Preview(paths)),
             ChatPageMsg::PanelCollapsed(is_collapsed) => {
                 self.composer.emit(ComposerMsg::SetDocking(!is_collapsed));
+                self.search.emit(ChatSearchMsg::Dock(!is_collapsed));
             }
             ChatPageMsg::JumpTo(message_id) => {
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
@@ -766,11 +767,11 @@ impl Component for ChatPage {
             ChatPageMsg::ForwardIn { chat_id, forward } => {
                 self.compose_in(chat_id, ComposerMsg::Forward(forward), &sender);
             }
-            ChatPageMsg::Escape if self.panel.shows_sidebar() => {
-                sender.input(ChatPageMsg::TogglePicker);
-            }
             ChatPageMsg::Escape if self.is_searching && self.person_id.is_none() => {
                 self.header.emit(HeaderMsg::SetSearching(false));
+            }
+            ChatPageMsg::Escape if self.panel.shows_sidebar() => {
+                sender.input(ChatPageMsg::TogglePicker);
             }
             ChatPageMsg::Escape | ChatPageMsg::StepBack => self.step_back(&sender),
             ChatPageMsg::PreviewEffect(id) => self.history.emit(HistoryMsg::PreviewEffect(id)),
@@ -833,9 +834,9 @@ impl Component for ChatPage {
                 self.end_search();
                 self.composer.emit(ComposerMsg::Focus);
             }
-            ChatPageMsg::SearchHasResults(has_results) => self.has_search_results = has_results,
+            ChatPageMsg::SearchPanel(is_shown) => self.has_results = is_shown,
+            ChatPageMsg::SearchQuery(query) => self.history.emit(HistoryMsg::Searched(query)),
             ChatPageMsg::SearchJump(message_id) => {
-                self.end_search();
                 self.history.emit(HistoryMsg::JumpTo(message_id.into()));
             }
             ChatPageMsg::Selection(output) => self.history.emit(match output {
@@ -894,9 +895,6 @@ impl ChatPage {
         if self.chat_id.is_none() {
             return "empty";
         }
-        if self.is_searching && self.has_search_results {
-            return "search";
-        }
         "chat"
     }
 
@@ -904,7 +902,6 @@ impl ChatPage {
         self.shown.set(match self.page() {
             _ if self.person_id.is_some() => Shown::Profile,
             "empty" => Shown::Nothing,
-            "search" => Shown::Results,
             _ => Shown::Chat,
         });
         let has_back = self.is_collapsed || !self.trail.is_empty();
@@ -922,8 +919,13 @@ impl ChatPage {
     }
 
     fn update_picker(&self, sender: &ComponentSender<Self>) {
-        let is_shown = self.wants_picker && !self.panel.is_collapsed();
+        let has_room = !self.panel.is_collapsed();
+        let is_shown = (self.wants_picker || self.has_results) && has_room;
+        // While the panel slides away it keeps what it shows.
         if is_shown {
+            self.dock.show_results(self.has_results);
+        }
+        if self.wants_picker && has_room {
             let composer = self.composer.sender().clone();
             let input = sender.input_sender().clone();
             self.dock.build(
@@ -1465,7 +1467,6 @@ impl ChatPage {
 
     fn end_search(&mut self) {
         self.is_searching = false;
-        self.has_search_results = false;
         // Hidden, not just collapsed: the top-bar box adds its 6 px spacing before any
         // visible child, so a closed search bar made the header 53 px instead of 47.
         self.search.widget().set_visible(false);
@@ -1481,6 +1482,27 @@ fn pane_classes(has_chat: bool) -> &'static [&'static str] {
     } else {
         &["chat-pane", "no-chat"]
     }
+}
+
+/// Lays the found messages over the chat. A click beside them closes them.
+fn place_results(content: &gtk::Overlay, search: &Controller<ChatSearch>) {
+    let results = search.model().results();
+    content.add_overlay(&results);
+    let click = gtk::GestureClick::builder()
+        .button(0)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    let input = search.sender().clone();
+    click.connect_pressed(move |click, _, x, y| {
+        let picked = click
+            .widget()
+            .and_then(|content| content.pick(x, y, gtk::PickFlags::DEFAULT));
+        let is_beside = picked.is_none_or(|it| it != results && !it.is_ancestor(&results));
+        if results.is_visible() && is_beside {
+            input.emit(ChatSearchMsg::CloseList);
+        }
+    });
+    content.add_controller(click);
 }
 
 fn mirror_visibility(widget: &impl IsA<gtk::Widget>, target: &gtk::Overlay, class: &'static str) {

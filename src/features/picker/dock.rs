@@ -13,13 +13,17 @@ use crate::features::media::animation::set_resting;
 use crate::modules::preferences::{self, PICKER_WIDTH};
 
 const MARGIN: i32 = 8;
+const PAGE_FADE_MS: u32 = 150;
 
 /// Its content is made when it is first shown.
 #[derive(Clone)]
 pub struct Dock {
     /// Has the handle that resizes the panel over it.
     pub root: gtk::Overlay,
+    /// The picker, or what a search in the chat found.
+    pages: gtk::Stack,
     view: adw::ToolbarView,
+    results: adw::ToolbarView,
     chat_id: Rc<Cell<i64>>,
     picker: Rc<OnceCell<Rc<Picker>>>,
     /// Over the picker while it can't be used.
@@ -29,9 +33,20 @@ pub struct Dock {
 impl Dock {
     pub fn new() -> Self {
         let view = adw::ToolbarView::new();
+        let results = adw::ToolbarView::new();
+        let title = adw::WindowTitle::new(&gettext("Results"), "");
+        results.add_top_bar(&adw::HeaderBar::builder().title_widget(&title).build());
+        let pages = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(PAGE_FADE_MS)
+            .build();
+        pages.add_child(&view);
+        pages.add_child(&results);
         Self {
-            root: gtk::Overlay::builder().child(&view).build(),
+            root: gtk::Overlay::builder().child(&pages).build(),
+            pages,
             view,
+            results,
             chat_id: Rc::default(),
             picker: Rc::default(),
             note: gtk::Box::builder()
@@ -42,6 +57,18 @@ impl Dock {
                 .css_classes(["card", "picker-note"])
                 .visible(false)
                 .build(),
+        }
+    }
+
+    pub fn set_results(&self, results: &gtk::Widget) {
+        self.results.set_content(Some(results));
+    }
+
+    /// Puts the results in the place of the picker.
+    pub fn show_results(&self, is_shown: bool) {
+        let page = if is_shown { &self.results } else { &self.view };
+        if self.pages.visible_child().as_ref() != Some(page.upcast_ref()) {
+            self.pages.set_visible_child(page);
         }
     }
 

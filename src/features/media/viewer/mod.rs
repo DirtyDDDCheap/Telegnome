@@ -23,6 +23,7 @@ pub(super) use gallery::{Gallery, Item};
 
 use super::downloads::{self, Watch};
 use super::{self as media, Media, MediaKind, MediaState, playback, save};
+use crate::components::name_tag;
 use crate::components::widgets::{confirm, icon_button, menu_button};
 use crate::libs::format::{format_day, format_time};
 use crate::libs::keyboard_layout::latin;
@@ -560,7 +561,7 @@ impl Viewer {
             Gallery::Chat(_) => {
                 let name = picture_name(item.id);
                 let root = self.parent.root()?;
-                find(root.upcast_ref(), &|widget| widget.widget_name() == name)?
+                find(root.upcast_ref(), &|widget| name_tag::is(widget, &name))?
             }
             Gallery::Photos(_) => find(&self.parent, &|widget| widget.is::<adw::Avatar>())?,
             Gallery::Page(_) => return None,

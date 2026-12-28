@@ -9,6 +9,7 @@ use tdlib_rs::enums::EmojiReaction;
 use tdlib_rs::functions;
 
 use super::{Pick, Symbol};
+use crate::components::name_tag;
 use crate::components::widgets::animations_enabled;
 use crate::features::media::{self, animation};
 use crate::libs::tdlib;
@@ -86,7 +87,7 @@ fn find(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     if !widget.is_mapped() {
         return None;
     }
-    if widget.widget_name() == name && widget.has_css_class("chosen") {
+    if name_tag::is(widget, name) && widget.has_css_class("chosen") {
         return Some(widget.clone());
     }
     std::iter::successors(widget.first_child(), |child| child.next_sibling())

@@ -58,19 +58,44 @@ impl Drop for Turn {
     }
 }
 
+/// A widget that waits. Told from others by its address: hundreds wait, and asking each weak
+/// reference for its widget took longer than all the rest of a new row.
+struct Place {
+    address: usize,
+    widget: glib::WeakRef<gtk::Widget>,
+}
+
+impl Place {
+    fn new(widget: &gtk::Widget) -> Self {
+        Self {
+            address: address_of(widget),
+            widget: widget.downgrade(),
+        }
+    }
+}
+
+fn address_of(widget: &gtk::Widget) -> usize {
+    widget.as_ptr() as usize
+}
+
 struct Waiting {
     load: Load,
     file_id: i32,
     /// Empty for something outside of lists that has to come at once.
-    widgets: Vec<glib::WeakRef<gtk::Widget>>,
+    widgets: Vec<Place>,
     is_urgent: bool,
     starts: Vec<oneshot::Sender<Rc<Turn>>>,
 }
 
 impl Waiting {
     fn forget(&mut self, widget: &gtk::Widget) {
+        let address = address_of(widget);
+        self.widgets.retain(|place| place.address != address);
+    }
+
+    fn forget_gone(&mut self) {
         self.widgets
-            .retain(|it| it.upgrade().is_some_and(|it| it != *widget));
+            .retain(|place| place.widget.upgrade().is_some());
     }
 
     fn is_wanted(&self) -> bool {
@@ -111,7 +136,7 @@ pub fn wait(
         match widget {
             Some(widget) => {
                 place.forget(widget);
-                place.widgets.push(widget.downgrade());
+                place.widgets.push(Place::new(widget));
             }
             None => place.is_urgent = true,
         }
@@ -154,6 +179,8 @@ fn look_later() {
 fn start_next() {
     let _step = frame_log::step("turns");
     let next = WAITING.with_borrow_mut(|waiting| {
+        waiting.iter_mut().for_each(Waiting::forget_gone);
+        waiting.retain(Waiting::is_wanted);
         let mut rows = Rows::default();
         let mut next = Vec::new();
         for load in Load::ALL {
@@ -220,7 +247,7 @@ impl Rows {
         if place.is_urgent {
             return Some(0);
         }
-        let widgets = place.widgets.iter().filter_map(glib::WeakRef::upgrade);
+        let widgets = place.widgets.iter().filter_map(|it| it.widget.upgrade());
         let nearest = widgets.filter_map(|widget| self.distance(&widget)).min()?;
         (nearest <= REACH).then_some(nearest)
     }

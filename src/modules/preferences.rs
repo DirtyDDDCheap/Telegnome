@@ -20,6 +20,7 @@ const POWER: &str = "power";
 const SHORTCUTS: &str = "shortcuts";
 const COLOR_THEME_KEYS: [&str; 2] = ["light-colors", "dark-colors"];
 pub const TEXT_SIZE: i32 = 15;
+const WINDOW_SIZE: (i32, i32) = (1024, 600);
 pub const SIDEBAR_WIDTH: i32 = 392;
 /// Nine emoji in a row.
 pub const PICKER_WIDTH: i32 = SIDEBAR_WIDTH;
@@ -277,6 +278,9 @@ pub struct Preferences {
     pub unread_badge: UnreadBadge,
     pub language: Language,
     /// The chat list's width in a window wide enough for two panes.
+    /// Of the main window when it isn't maximized.
+    pub window_size: (i32, i32),
+    pub is_maximized: bool,
     pub sidebar_width: i32,
     pub picker_width: i32,
     /// Only the main menu leads to the archive then.
@@ -334,6 +338,8 @@ impl Default for Preferences {
                 counts_messages: false,
             },
             language: Language::Ukrainian,
+            window_size: WINDOW_SIZE,
+            is_maximized: false,
             sidebar_width: SIDEBAR_WIDTH,
             picker_width: PICKER_WIDTH,
             picker_panel: false,
@@ -519,6 +525,15 @@ fn read() -> Preferences {
         language: file
             .string(APPEARANCE, "language")
             .map_or(defaults.language, |key| Language::from_key(&key)),
+        window_size: (
+            file.integer(WINDOW, "width")
+                .unwrap_or(defaults.window_size.0),
+            file.integer(WINDOW, "height")
+                .unwrap_or(defaults.window_size.1),
+        ),
+        is_maximized: file
+            .boolean(WINDOW, "maximized")
+            .unwrap_or(defaults.is_maximized),
         sidebar_width: file
             .integer(WINDOW, "sidebar-width")
             .unwrap_or(defaults.sidebar_width),
@@ -617,6 +632,9 @@ pub fn save(preferences: &Preferences) {
     file.set_boolean(NOTIFICATIONS, "badge-muted", badge.counts_muted);
     file.set_boolean(NOTIFICATIONS, "badge-messages", badge.counts_messages);
     file.set_string(APPEARANCE, "language", preferences.language.key());
+    file.set_integer(WINDOW, "width", preferences.window_size.0);
+    file.set_integer(WINDOW, "height", preferences.window_size.1);
+    file.set_boolean(WINDOW, "maximized", preferences.is_maximized);
     file.set_integer(WINDOW, "sidebar-width", preferences.sidebar_width);
     file.set_integer(WINDOW, "picker-width", preferences.picker_width);
     file.set_boolean(WINDOW, "picker-panel", preferences.picker_panel);

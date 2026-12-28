@@ -8,7 +8,7 @@ use crate::modules::message_body::Receipt;
 /// 50 → 25 took chat switching from 28 to 19 ms p95 (make bench).
 pub(super) const PAGE_SIZE: i32 = 25;
 /// Screens of history kept loaded ahead of the view, enough for a fast scroll.
-const PREFETCH_SCREENS: f64 = 3.0;
+const PREFETCH_SCREENS: f64 = 5.0;
 /// Keep loading history until the viewport has at least this many messages.
 pub(super) const MIN_LOADED: u32 = 20;
 
@@ -238,6 +238,7 @@ impl MessageHistory {
     pub(super) fn reset_history(&mut self) {
         self.glide.stop();
         self.arriving = None;
+        self.ahead = Ahead::default();
         self.messages.clear();
         self.generation += 1;
         self.shows_skeleton = false;
@@ -654,6 +655,9 @@ impl MessageHistory {
 
         self.look_soon(sender);
         let is_at_bottom = self.is_at_bottom();
+        if !is_at_bottom {
+            self.fetch_ahead(sender);
+        }
         let sticky_day = if value > 0.0 {
             self.top_day()
         } else {
@@ -739,9 +743,11 @@ impl MessageHistory {
         );
     }
 
-    /// At the bottom, or on the way there: a new row counts only after its layout.
+    /// At the bottom, or on the way there: a new row counts only after its layout. Rows that a
+    /// jump has just put there have no layout yet, and would seem to end on the screen.
     pub(super) fn stays_at_bottom(&self) -> bool {
-        self.glide.is_following() || self.is_at_bottom()
+        !self.has_newer
+            && (self.glide.is_following() || !self.transition.is_held() && self.is_at_bottom())
     }
 }
 

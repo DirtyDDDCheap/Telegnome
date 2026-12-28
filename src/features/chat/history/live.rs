@@ -180,7 +180,7 @@ impl MessageHistory {
         };
 
         // The end of the list may still show a part of the newest message, which goes.
-        let is_newest = position + 1 == self.messages.len();
+        let is_newest = !self.has_newer && position + 1 == self.messages.len();
         let ends_in_view = self.stays_at_bottom()
             || is_newest
                 && visible_rows(&self.messages.view)

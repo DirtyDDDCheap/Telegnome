@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use relm4::gtk::{self, prelude::*};
+use relm4::gtk::{self, glib, prelude::*};
 
 static IS_ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("GGRAM_FRAME_LOG").is_some());
 
@@ -23,6 +23,7 @@ const PAUSE: Duration = Duration::from_millis(60);
 thread_local! {
     static STEPS: RefCell<Vec<(&'static str, u32, Duration)>> = const { RefCell::new(Vec::new()) };
     static SCROLLED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static HELD: Cell<(Duration, Duration)> = const { Cell::new((Duration::ZERO, Duration::ZERO)) };
 }
 
 /// The app starts now.
@@ -73,6 +74,26 @@ pub fn scrolled() {
     if *IS_ON {
         SCROLLED.set(Some(Instant::now()));
     }
+}
+
+/// A scroll wants to go on, but the list has nothing more there yet: up or down.
+pub fn held(is_up: bool, time: Duration) {
+    if !*IS_ON {
+        return;
+    }
+    let (up, down) = HELD.get();
+    if up.is_zero() && down.is_zero() {
+        glib::timeout_add_local_once(Duration::from_secs(1), || {
+            let (up, down) = HELD.take();
+            let (up, down) = (up.as_millis(), down.as_millis());
+            eprintln!("frames: held up for {up} ms at the top, {down} ms at the bottom");
+        });
+    }
+    HELD.set(if is_up {
+        (up + time, down)
+    } else {
+        (up, down + time)
+    });
 }
 
 /// How long this thread has run, and how long it was ready but had to wait for a processor.

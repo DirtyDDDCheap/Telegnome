@@ -1,5 +1,6 @@
 use gettextrs::gettext;
 use std::cell::Cell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use relm4::adw::prelude::*;
@@ -195,6 +196,11 @@ impl ChatTile {
         };
         self.subtitle_lines.set_orientation(orientation);
         self.subtitle_lines.set_spacing(spacing);
+    }
+
+    /// Marks parts of the subtitle, in bytes.
+    pub fn set_found(&self, places: Vec<Range<usize>>) {
+        self.subtitle_emoji.set_found(places);
     }
 
     /// Room for two lines under the title, taken up even by shorter subtitles so that all

@@ -6,6 +6,8 @@ use std::cell::Cell;
 
 use relm4::gtk;
 use relm4::gtk::prelude::*;
+use relm4::gtk::subclass::prelude::*;
+use relm4::gtk::{glib, graphene};
 
 use crate::components::message_bubble;
 use crate::components::new_row::part;
@@ -26,6 +28,9 @@ const SHAPES: [(&[i32], bool); 10] = [
 ];
 const LINE: i32 = 12;
 const PHOTO: i32 = 36;
+/// How many times the shapes repeat: more than a fast swipe gets through before the messages
+/// are there.
+const REPEATS: i32 = 6;
 
 #[derive(Default)]
 pub(super) struct Older(Cell<bool>);
@@ -39,12 +44,89 @@ impl Older {
             let factory = gtk::SignalListItemFactory::new();
             factory.connect_setup(|_, header| {
                 if let Some(header) = header.downcast_ref::<gtk::ListHeader>() {
-                    header.set_child(Some(&shapes()));
+                    header.set_child(Some(&Repeated::new(&shapes())));
                 }
             });
             factory
         });
         view.set_header_factory(shapes.as_ref());
+    }
+}
+
+mod imp {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Repeated(pub RefCell<Option<gtk::Widget>>);
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Repeated {
+        const NAME: &'static str = "GgramRepeated";
+        type Type = super::Repeated;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for Repeated {
+        fn dispose(&self) {
+            if let Some(child) = self.0.take() {
+                child.unparent();
+            }
+        }
+    }
+
+    impl WidgetImpl for Repeated {
+        fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            let child = self.0.borrow();
+            let Some(child) = child.as_ref() else {
+                return (0, 0, -1, -1);
+            };
+            if orientation == gtk::Orientation::Horizontal {
+                let (min, natural, ..) = child.measure(orientation, -1);
+                return (min, natural, -1, -1);
+            }
+            let (min, natural, ..) = child.measure(orientation, for_size);
+            (min * REPEATS, natural * REPEATS, -1, -1)
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
+            if let Some(child) = &*self.0.borrow() {
+                child.allocate(width, height / REPEATS, -1, None);
+            }
+        }
+
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let child = self.0.borrow();
+            let Some(child) = child.as_ref() else {
+                return;
+            };
+            let height = self.obj().height() / REPEATS;
+            for index in 0..REPEATS {
+                snapshot.save();
+                snapshot.translate(&graphene::Point::new(0.0, (index * height) as f32));
+                self.obj().snapshot_child(child, snapshot);
+                snapshot.restore();
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    /// Draws its child several times, one below the other: hundreds of shapes for the price of
+    /// ten.
+    pub struct Repeated(ObjectSubclass<imp::Repeated>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Repeated {
+    fn new(child: &impl IsA<gtk::Widget>) -> Self {
+        let this: Self = glib::Object::new();
+        this.set_can_target(false);
+        child.set_parent(&this);
+        this.imp().0.replace(Some(child.clone().upcast()));
+        this
     }
 }
 

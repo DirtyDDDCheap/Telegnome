@@ -11,6 +11,7 @@ use relm4::gtk::{gdk, glib};
 
 use super::is_chat;
 use crate::components::media_drag;
+use crate::components::name_tag;
 
 const OPEN_DELAY: Duration = Duration::from_millis(600);
 const DROP_CLASS: &str = "drop-row";
@@ -94,11 +95,11 @@ fn hover(chat_id: i64, row: &gtk::Widget, on_open: Rc<impl Fn(i64) + 'static>) -
     }
 }
 
-/// The chat's id and the list's own widget of its row. Rows carry the id as their name.
+/// The chat's id and the list's own widget of its row. Rows carry the id as their name tag.
 pub(super) fn chat_at(list: &gtk::Widget, x: f64, y: f64) -> Option<(i64, gtk::Widget)> {
     let picked = list.pick(x, y, gtk::PickFlags::DEFAULT)?;
     let row = std::iter::successors(Some(picked), gtk::Widget::parent)
         .find(|widget| widget.parent().as_ref() == Some(list))?;
-    let chat_id = row.first_child()?.widget_name().parse().ok()?;
+    let chat_id = name_tag::id(&row.first_child()?)?;
     is_chat(chat_id).then_some((chat_id, row))
 }

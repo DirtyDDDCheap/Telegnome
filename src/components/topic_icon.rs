@@ -5,6 +5,7 @@ use relm4::gtk::prelude::*;
 use tdlib_rs::types::{ForumTopicIcon, ForumTopicInfo};
 
 use super::custom_emoji::CustomEmoji;
+use crate::components::classes::Classes;
 use crate::features::media::animation::set_resting;
 
 /// The only colours that Telegram takes, with the style class for each.
@@ -104,7 +105,7 @@ impl TopicIcon {
         self.bubble.set_visible(!has_emoji);
         self.bubble.set_label(&mark.letter);
         self.bubble
-            .set_css_classes(&["topic-bubble", mark.color_class()]);
+            .put_css_classes(&["topic-bubble", mark.color_class()]);
     }
 }
 

@@ -12,6 +12,7 @@ use super::bubble_media::MediaContent;
 use super::picking;
 use super::stats::{SharedStats, Stamp};
 use super::{MessageRow, SharedTranslation};
+use crate::components::name_tag;
 use crate::components::new_row::part;
 use crate::features::media::{Media, MediaKind};
 
@@ -46,7 +47,7 @@ const TILE_CLASS: &str = "album-tile";
 pub fn tile_message(widget: &gtk::Widget) -> Option<i64> {
     widget
         .has_css_class(TILE_CLASS)
-        .then(|| widget.widget_name().parse().ok())?
+        .then(|| name_tag::id(widget))?
 }
 
 /// Whether both belong to one album that is drawn as a grid. Albums of files stay separate cards.
@@ -253,7 +254,7 @@ impl AlbumContent {
                 content.bind(*id, Some(&media), is_last && has_stamp, date);
                 content.picture_box.set_hexpand(true);
                 content.picture_box.add_css_class(TILE_CLASS);
-                content.picture_box.set_widget_name(&id.to_string());
+                name_tag::set(&content.picture_box, id.to_string());
                 tile.show_pick();
                 row.append(&content.picture_box);
             }

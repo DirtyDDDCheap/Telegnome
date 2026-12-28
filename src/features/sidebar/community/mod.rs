@@ -427,7 +427,9 @@ impl CommunityList {
                 action: "community-list.remove",
                 target: Some(chat.id.into()),
             };
-            row.removal.insert(0, remove);
+            row.removal = std::iter::once(remove)
+                .chain(row.removal.iter().cloned())
+                .collect();
         }
         row
     }

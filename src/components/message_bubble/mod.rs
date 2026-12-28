@@ -13,6 +13,7 @@ pub mod picking;
 mod quote;
 pub mod rich;
 pub mod sample;
+pub mod searched;
 mod sender_photo;
 pub mod stats;
 pub mod text_selection;
@@ -32,10 +33,12 @@ use relm4::{adw, gtk};
 use tdlib_rs::enums::{MessageContent, MessageSchedulingState, MessageSender};
 use tdlib_rs::types::{File, FormattedText, TextQuote};
 
+use crate::components::classes::Classes;
 use crate::components::custom_emoji::{self, EmojiLabel, Places};
 use crate::components::link_card::{LinkCard, LinkCardView};
 use crate::components::links;
 use crate::components::name_colors;
+use crate::components::name_tag;
 use crate::components::new_row::{self, part};
 use crate::components::spoiler::{self, Hidden};
 use crate::components::swipe::Sliding;
@@ -496,7 +499,14 @@ impl MessageRow {
     /// The same as its label has it, without the rest of folded quotes.
     pub fn folded_formatted(&self) -> FormattedText {
         let text = self.drawn_formatted();
-        text_blocks::folded(&text, self.id).unwrap_or(text)
+        self.folded(&text).unwrap_or(text)
+    }
+
+    /// Without the rest of long quotes, unless a search found something there.
+    fn folded(&self, text: &FormattedText) -> Option<FormattedText> {
+        let folded = text_blocks::folded(text, self.id)?;
+        let found = |text: &str| searched::places_in(self.chat_id, text).len();
+        (found(&folded.text) == found(&text.text)).then_some(folded)
     }
 
     pub fn is_translated(&self) -> bool {
@@ -525,7 +535,7 @@ impl MessageRow {
     fn draw_text(&self, emoji: &EmojiLabel, label: &gtk::Label) {
         let translation = self.shown_translation().borrow();
         let whole = translation.as_ref().or(self.shown_formatted_ref());
-        let folded = whole.and_then(|text| text_blocks::folded(text, self.id));
+        let folded = whole.and_then(|text| self.folded(text));
         let (markup, length, formatted) = match folded.as_ref().or(translation.as_ref()) {
             _ if self.rich.is_some() => ("".into(), 0, None),
             Some(text) => (
@@ -540,6 +550,7 @@ impl MessageRow {
             ),
         };
         label.set_markup(&markup);
+        emoji.set_found(searched::places_in(self.chat_id, &label.text()));
         let mut places = formatted.map(custom_emoji::places_in).unwrap_or_default();
         if spoiler::is_uncovered(Hidden::Text, self.id) {
             places.hidden.clear();
@@ -723,7 +734,7 @@ impl MessageRow {
         tail.set_visible(true);
         tail.set_icon_name(Some(icon));
         tail.set_halign(side);
-        tail.set_css_classes(&["bubble-tail", class]);
+        tail.put_css_classes(&["bubble-tail", class]);
     }
 
     /// The button of a message that Telegram didn't take.
@@ -1362,7 +1373,7 @@ impl RelmListItem for MessageRow {
     fn bind(&mut self, widgets: &mut MessageRowWidgets, root: &mut gtk::Box) {
         let _step = frame_log::step("row");
         new_row::enter_quietly(root);
-        root.set_widget_name(&format!("{} {}", self.id, self.day));
+        name_tag::set(root, format!("{} {}", self.id, self.day));
         if self.can_reply_somewhere() {
             root.add_css_class(CAN_REPLY_CLASS);
         } else {
@@ -1453,7 +1464,7 @@ impl RelmListItem for MessageRow {
         widgets.row.set_margin_bottom(inset);
         widgets
             .bubble
-            .set_css_classes(&self.bubble_classes(is_list));
+            .put_css_classes(&self.bubble_classes(is_list));
         // The user's own bubbles have a color already.
         let has_name_colors = is_list || !self.is_outgoing;
         dress(&widgets.bubble, has_name_colors.then_some(self.accent));
@@ -1719,9 +1730,9 @@ fn add_row_actions(
     root.insert_action_group("row", Some(&actions));
 }
 
-/// The message's id and day, which `bind` leaves in the name of its row.
+/// The message's id and day, which `bind` leaves in the name tag of its row.
 pub fn id_and_day(row: &gtk::Widget) -> Option<(i64, String)> {
-    let name = row.widget_name();
+    let name = name_tag::get(row)?;
     let (id, day) = name.split_once(' ')?;
     Some((id.parse().ok()?, day.to_owned()))
 }
@@ -1751,5 +1762,5 @@ fn dress(widget: &impl IsA<gtk::Widget>, accent: Option<i32>) {
         None => classes.push("unnamed".to_owned()),
     }
     let classes: Vec<&str> = classes.iter().map(String::as_str).collect();
-    widget.set_css_classes(&classes);
+    widget.put_css_classes(&classes);
 }

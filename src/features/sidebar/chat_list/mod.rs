@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;
@@ -34,6 +35,10 @@ use row::ChatRow;
 use swipe_buttons::SwipeButtons;
 
 const CHATS_PAGE_SIZE: i32 = 50;
+/// Of a frame, for rows that are not in view yet.
+const FLUSH_LASTS: Duration = Duration::from_millis(4);
+/// The priority right after a frame is drawn (120): idle there is none while the list moves.
+const AFTER_FRAME: i32 = 130;
 
 pub struct ChatList {
     store: SharedStore,
@@ -53,6 +58,8 @@ pub struct ChatList {
     /// startup or when a chat opens); each row is rebuilt and re-sorted once per burst.
     dirty: HashSet<i64>,
     is_flush_scheduled: bool,
+    /// The first chats are there. All others may take their time.
+    is_loaded: bool,
     is_growing: bool,
     /// Shared with the row actions, which live outside the model.
     shown: ShownList,
@@ -149,6 +156,7 @@ impl SimpleComponent for ChatList {
             restore: None,
             dirty: HashSet::new(),
             is_flush_scheduled: false,
+            is_loaded: false,
             is_growing: false,
             shown,
         };
@@ -190,6 +198,7 @@ impl SimpleComponent for ChatList {
             ChatListMsg::Grow => self.grow(&sender),
             ChatListMsg::Restore(chat_id) => self.restore = Some(chat_id),
             ChatListMsg::Loaded => {
+                self.is_loaded = true;
                 let first = self.chat_ids().take(preload::CHATS).collect();
                 glib::spawn_future_local(preload::fetch_newest(first));
                 let Some(saved) = self.restore else {
@@ -426,12 +435,25 @@ impl ChatList {
         let _step = frame_log::step("chat list");
         self.is_flush_scheduled = false;
 
-        let dirty = std::mem::take(&mut self.dirty);
-        for chat_id in dirty {
+        let start = Instant::now();
+        let mut dirty = std::mem::take(&mut self.dirty).into_iter();
+        for chat_id in dirty.by_ref() {
             self.refresh_row(chat_id);
             if self.restore == Some(Some(chat_id)) {
                 self.restore_chat(chat_id, sender);
             }
+            if self.is_loaded && start.elapsed() > FLUSH_LASTS {
+                break;
+            }
+        }
+        self.dirty.extend(dirty);
+        if !self.dirty.is_empty() {
+            self.is_flush_scheduled = true;
+            let sender = sender.clone();
+            glib::idle_add_local_full(AFTER_FRAME.into(), move || {
+                sender.input(ChatListMsg::Flush);
+                glib::ControlFlow::Break
+            });
         }
         let buttons = self.swipe_buttons.clone();
         glib::idle_add_local_once(move || buttons.check());

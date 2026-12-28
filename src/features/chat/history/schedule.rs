@@ -15,6 +15,21 @@ impl MessageHistory {
         self.load_older(sender);
     }
 
+    pub(super) fn show_only(
+        &mut self,
+        chat_id: i64,
+        messages: &[Message],
+        sender: &ComponentSender<Self>,
+    ) {
+        self.close(sender);
+        self.chat_id = Some(chat_id);
+        (self.is_fixed, self.is_preview) = (true, true);
+        self.generation += 1;
+        (self.has_more, self.has_newer) = (false, false);
+        self.insert_messages(0, messages, sender);
+        self.scroll_to_bottom();
+    }
+
     /// In the order they go out, which is the order of their ids.
     pub(super) fn insert_scheduled(&mut self, message: &Message, sender: &ComponentSender<Self>) {
         let position = self

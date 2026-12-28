@@ -915,7 +915,8 @@ pub(crate) fn face(number: i64) -> Option<t::ChatPhotoInfo> {
 pub(crate) fn fill(account: &mut Client) {
     let me = account.me().id;
     for chat in &CHATS {
-        let messages = history(chat, me);
+        let mut messages = history(chat, me);
+        pin_some(&mut messages);
         let mut it = match chat.kind {
             Kind::Private => made_up::private_chat(chat.id),
             kind => {
@@ -944,6 +945,16 @@ pub(crate) fn fill(account: &mut Client) {
             .insert(chat.id, oldest);
         account.messages.insert(chat.id, messages);
         account.chats.push(it);
+    }
+}
+
+/// A few of each chat, old and new.
+fn pin_some(messages: &mut [t::Message]) {
+    let count = messages.len();
+    for back in [4, 9, 23, 60, 61, 140, 300] {
+        if let Some(at) = count.checked_sub(back) {
+            messages[at].is_pinned = !messages[at].is_channel_post || back < 100;
+        }
     }
 }
 

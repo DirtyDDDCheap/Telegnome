@@ -10,6 +10,16 @@ use crate::libs::day_range::DayRange;
 use crate::libs::tdlib::{self, TdError, call};
 
 const PAGE_SIZE: i32 = 50;
+
+#[derive(Debug)]
+pub struct Page {
+    pub messages: Vec<Message>,
+    /// Where the next page starts: 0 after the last one.
+    pub next: i64,
+    /// Of all pages, where Telegram counts them.
+    pub total: Option<i32>,
+}
+
 const NOT_FOUND: i32 = 404;
 
 #[derive(Clone, Default)]
@@ -31,9 +41,8 @@ impl Search {
             && self.tag.is_none()
     }
 
-    /// The messages from `from` on, or from the newest one with 0, and where the next page
-    /// starts: 0 after the last one.
-    pub async fn page(self, chat_id: i64, from: i64) -> Result<(Vec<Message>, i64), TdError> {
+    /// The messages from `from` on, or from the newest one with 0.
+    pub async fn page(self, chat_id: i64, from: i64) -> Result<Page, TdError> {
         let mut from = from;
         // Telegram can't search by date in a chat, so the search starts at the last message of
         // the last day and stops before the first one.
@@ -43,14 +52,24 @@ impl Search {
         {
             match last_message_by(chat_id, days.end()).await? {
                 Some(message) => (from, is_exact) = (message.id, true),
-                None => return Ok((Vec::new(), 0)),
+                None => {
+                    return Ok(Page {
+                        messages: Vec::new(),
+                        next: 0,
+                        total: None,
+                    });
+                }
             }
         }
 
         loop {
             // One newer message: the page would start after `from` otherwise.
             let offset = if is_exact { -1 } else { 0 };
-            let (mut found, mut next) = self.request(chat_id, from, offset).await?;
+            let Page {
+                messages: mut found,
+                mut next,
+                total,
+            } = self.request(chat_id, from, offset).await?;
             if !is_exact && from != 0 {
                 found.retain(|message| message.id < from);
             }
@@ -61,18 +80,17 @@ impl Search {
                 found.retain(|message| days.contains(message.date));
             }
             if !found.is_empty() || next == 0 || next == from {
-                return Ok((found, next));
+                return Ok(Page {
+                    messages: found,
+                    next,
+                    total: total.filter(|_| self.days.is_none()),
+                });
             }
             (from, is_exact) = (next, false);
         }
     }
 
-    async fn request(
-        &self,
-        chat_id: i64,
-        from: i64,
-        offset: i32,
-    ) -> Result<(Vec<Message>, i64), TdError> {
+    async fn request(&self, chat_id: i64, from: i64, offset: i32) -> Result<Page, TdError> {
         let saved_id = match &self.topic {
             Some(MessageTopic::SavedMessages(saved)) => saved.saved_messages_topic_id,
             _ => 0,
@@ -88,7 +106,7 @@ impl Search {
                 tdlib::client_id(),
             );
             let FoundChatMessages::FoundChatMessages(found) = call(request).await?;
-            return Ok((found.messages, found.next_from_message_id));
+            return Ok(page_of(found));
         }
         if self.query.trim().is_empty() && self.sender.is_none() && self.topic.is_none() {
             let history = functions::get_chat_history(
@@ -102,7 +120,11 @@ impl Search {
             let Messages::Messages(found) = call(history).await?;
             let messages: Vec<Message> = found.messages.into_iter().flatten().collect();
             let next = messages.last().map_or(0, |message| message.id);
-            return Ok((messages, next));
+            return Ok(Page {
+                messages,
+                next,
+                total: None,
+            });
         }
 
         let FoundChatMessages::FoundChatMessages(found) = call(functions::search_chat_messages(
@@ -117,7 +139,15 @@ impl Search {
             tdlib::client_id(),
         ))
         .await?;
-        Ok((found.messages, found.next_from_message_id))
+        Ok(page_of(found))
+    }
+}
+
+fn page_of(found: tdlib_rs::types::FoundChatMessages) -> Page {
+    Page {
+        messages: found.messages,
+        next: found.next_from_message_id,
+        total: Some(found.total_count).filter(|total| *total >= 0),
     }
 }
 

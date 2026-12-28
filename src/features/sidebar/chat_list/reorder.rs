@@ -1,6 +1,7 @@
 //! Pinned chats change places: dragged by the mouse, or with Ctrl+Shift+Up and Down on the row
 //! that has the focus.
 
+use crate::components::name_tag;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -171,7 +172,7 @@ fn add_keys(view: &gtk::ListView, pins: Pins) {
         let order = (pins.order)();
         let neighbour = (keys.widget())
             .and_then(|view| view.focus_child())
-            .and_then(|row| row.first_child()?.widget_name().parse::<i64>().ok())
+            .and_then(|row| name_tag::id(&row.first_child()?))
             .and_then(|id| {
                 let from = order.iter().position(|other| *other == id)?;
                 Some((id, *order.get(from.checked_add_signed(step)?)?))

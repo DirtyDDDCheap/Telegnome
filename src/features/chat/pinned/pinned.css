@@ -40,3 +40,17 @@
   line-height: 20px;
   color: var(--fg-dim);
 }
+
+.pinned-window .chat-preview listview.messages {
+  padding-bottom: 12px;
+}
+
+/* The pinned messages in their own window: a click anywhere on a row picks it. */
+.pinned-window .messages > row {
+  border-radius: 12px;
+  transition: background-color 120ms;
+}
+
+.pinned-window .messages > row:hover {
+  background-color: var(--hover);
+}

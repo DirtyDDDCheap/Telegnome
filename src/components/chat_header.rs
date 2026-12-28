@@ -9,6 +9,7 @@ use tdlib_rs::functions;
 
 use crate::components::avatar;
 use crate::components::chat_tile::{IdentityBadge, avatar_text};
+use crate::components::classes::Classes;
 use crate::components::message_bubble;
 use crate::components::topic_icon::{TopicIcon, TopicMark};
 use crate::components::widgets::{
@@ -186,7 +187,7 @@ impl Component for Header {
 
                             gtk::Label {
                                 #[watch]
-                                set_css_classes: model.status_classes(),
+                                put_css_classes: model.status_classes(),
                                 set_xalign: 0.0,
                                 set_ellipsize: gtk::pango::EllipsizeMode::End,
                                 #[watch]
@@ -197,7 +198,7 @@ impl Component for Header {
                                 set_spacing: 4,
                                 set_valign: gtk::Align::Center,
                                 #[watch]
-                                set_css_classes: model.typing_dots_classes(),
+                                put_css_classes: model.typing_dots_classes(),
                                 #[watch]
                                 set_visible: model.is_typing,
 

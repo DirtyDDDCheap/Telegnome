@@ -24,6 +24,10 @@ use crate::libs::tdlib::{call, client_id};
 pub const SIDE: i32 = 20;
 /// In the smaller text of previews.
 pub const PREVIEW_SIDE: i32 = 18;
+/// Behind what matches a search: amber, which stands out from the blue of links and reads on
+/// light and dark bubbles.
+const FOUND_COLOR: [u8; 3] = [0xff, 0xb3, 0x00];
+const FOUND_ALPHA: u16 = 0x7000;
 /// Out of sight.
 const NOWHERE: i32 = -10_000;
 /// Marks the "…" of a cut text (PANGO_ANALYSIS_FLAG_IS_ELLIPSIS).
@@ -245,6 +249,8 @@ struct Parts {
     spots: RefCell<Vec<Spot>>,
     /// Such as a highlight.
     extra: RefCell<Vec<pango::Attribute>>,
+    /// The bytes that match a search.
+    found: RefCell<Vec<Range<usize>>>,
     /// In pixels, where it isn't the label's own.
     size: Cell<Option<i32>>,
     /// The bytes of quotes and code.
@@ -447,6 +453,14 @@ impl EmojiLabel {
         self.style();
     }
 
+    /// Marks the places that match a search.
+    pub fn set_found(&self, found: Vec<Range<usize>>) {
+        if *self.parts.found.borrow() != found {
+            self.parts.found.replace(found);
+            self.style();
+        }
+    }
+
     /// Makes what is under the pictures and the grain transparent.
     fn style(&self) {
         style(&self.label, &self.parts);
@@ -605,6 +619,18 @@ fn style(label: &gtk::Label, parts: &Parts) {
     }
     for attribute in parts.extra.borrow().iter() {
         attributes.insert(attribute.clone());
+    }
+    for range in parts.found.borrow().iter() {
+        let [red, green, blue] = FOUND_COLOR.map(|channel| u16::from(channel) * 257);
+        let (start, end) = (range.start as u32, range.end as u32);
+        let mut background = pango::AttrColor::new_background(red, green, blue);
+        background.set_start_index(start);
+        background.set_end_index(end);
+        attributes.insert(background);
+        let mut alpha = pango::AttrInt::new_background_alpha(FOUND_ALPHA);
+        alpha.set_start_index(start);
+        alpha.set_end_index(end);
+        attributes.insert(alpha);
     }
     for range in parts.boxed.borrow().iter() {
         let mut taller = pango::AttrFloat::new_line_height(text_blocks::LINE_HEIGHT);

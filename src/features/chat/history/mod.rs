@@ -29,7 +29,7 @@ use crate::components::message_bubble::beside::{self, Press};
 use crate::components::message_bubble::card::{self, Card};
 use crate::components::message_bubble::picking::{self, PICK_ACTION, Spot};
 use crate::components::message_bubble::stats::{STATS_ACTION, Stats};
-use crate::components::message_bubble::{self, MessageRow, Reply, album, text_selection};
+use crate::components::message_bubble::{self, MessageRow, Reply, album, searched, text_selection};
 use crate::components::spoiler;
 use crate::components::text_blocks;
 use crate::components::transition::Transition;
@@ -61,6 +61,7 @@ use crate::modules::markup;
 use crate::modules::rich_text;
 use crate::modules::store;
 use crate::modules::store::{SharedStore, Store};
+use ahead::Ahead;
 use arriving::{Arriving, End};
 use attention::{Attention, Waiting};
 use cache::HistoryCache;
@@ -73,6 +74,7 @@ use thread::Thread;
 use translation::ChatTranslation;
 use unread::{Follow, Unread};
 
+mod ahead;
 mod arriving;
 mod attention;
 mod cache;
@@ -113,10 +115,13 @@ pub struct MessageHistory {
     thread: Option<Arc<Thread>>,
     /// Set while only the messages are shown that wait for their time.
     is_schedule: bool,
+    /// Shows only the messages that it was given.
+    is_fixed: bool,
     newest_comment_id: i64,
     messages: TypedListView<MessageRow, gtk::NoSelection>,
     /// The rest of a page that is on its way into the list.
     arriving: Option<Arriving>,
+    ahead: Ahead,
     glide: Glide,
     older: Older,
     is_loading: bool,
@@ -196,6 +201,11 @@ pub enum HistoryMsg {
     /// Shows the comments of a channel post.
     OpenThread(Arc<Thread>),
     OpenSchedule(i64),
+    /// These, newest first, and no others; nothing is read.
+    ShowOnly {
+        chat_id: i64,
+        messages: Vec<Message>,
+    },
     ClearSchedule,
     SendNow(i64),
     Reschedule(i64),
@@ -229,6 +239,8 @@ pub enum HistoryMsg {
     Look,
     Translation(bar::Action),
     LanguagePicked,
+    /// The texts mark what the user searches for; empty ends it.
+    Searched(String),
     Reply(i64),
     ReplyElsewhere(i64),
     Edit(i64),
@@ -427,6 +439,11 @@ pub enum HistoryCmd {
         chat_id: i64,
         generation: u64,
         messages: Vec<Message>,
+    },
+    /// TDLib has these older messages at hand from now on.
+    Ahead {
+        generation: u64,
+        ids: Vec<i64>,
     },
     /// A newer page after a jump, newest first.
     Newer {
@@ -665,9 +682,11 @@ impl Component for MessageHistory {
             chat_id: None,
             thread: None,
             is_schedule: false,
+            is_fixed: false,
             newest_comment_id: 0,
             messages: TypedListView::new(),
             arriving: None,
+            ahead: Ahead::default(),
             glide: Glide::install(scroller),
             older: Older::default(),
             is_loading: false,
@@ -862,6 +881,9 @@ impl Component for MessageHistory {
             }
             HistoryMsg::OpenThread(thread) => self.open_thread(thread, &sender),
             HistoryMsg::OpenSchedule(chat_id) => self.open_schedule(chat_id, &sender),
+            HistoryMsg::ShowOnly { chat_id, messages } => {
+                self.show_only(chat_id, &messages, &sender);
+            }
             HistoryMsg::ClearSchedule => self.ask_clear_schedule(root, &sender),
             HistoryMsg::SendNow(message_id) => self.send_now(message_id, &sender),
             HistoryMsg::Reschedule(message_id) => self.ask_reschedule(message_id, root, &sender),
@@ -923,6 +945,12 @@ impl Component for MessageHistory {
             HistoryMsg::Watched => self.look_soon(&sender),
             HistoryMsg::Translation(action) => self.act_on_translation(action, root, &sender),
             HistoryMsg::LanguagePicked => self.change_language(),
+            HistoryMsg::Searched(query) => {
+                if let Some(chat_id) = self.chat_id {
+                    searched::set(chat_id, &query);
+                    self.redraw_texts(None);
+                }
+            }
             HistoryMsg::Reply(message_id) => self.start_reply(message_id, &sender),
             HistoryMsg::ReplyElsewhere(message_id) => self.ask_reply_elsewhere(message_id, &sender),
             HistoryMsg::Edit(message_id) => self.start_edit(message_id, &sender),
@@ -1126,6 +1154,7 @@ impl Component for MessageHistory {
                 generation,
                 messages,
             } => self.prepend_history(chat_id, generation, messages, &sender),
+            HistoryCmd::Ahead { generation, ids } => self.note_ahead(generation, &ids, &sender),
             HistoryCmd::Newer {
                 chat_id,
                 generation,
@@ -1331,7 +1360,8 @@ impl MessageHistory {
         self.waiting = Waiting::default();
         self.due_effects.clear();
         self.pressed_day = None;
-        if self.thread.take().is_some() || std::mem::take(&mut self.is_schedule) {
+        let is_page = std::mem::take(&mut self.is_schedule) || std::mem::take(&mut self.is_fixed);
+        if self.thread.take().is_some() || is_page {
             self.reset_history();
             return;
         }

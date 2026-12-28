@@ -9,10 +9,12 @@ mod router;
 mod scheduled;
 mod session;
 mod sidebar_resize;
+mod window_size;
 mod windows;
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -62,6 +64,9 @@ use windows::OwnWindow;
 const COLLAPSED_SIDEBAR_MIN_WIDTH: f64 = 0.0;
 const COLLAPSED_SIDEBAR_MAX_WIDTH: f64 = 10_000.0;
 const ARCHIVED_CHATS: i32 = 20;
+const CHATS_AT_ONCE: i32 = 100;
+/// The rows of the last ones are made meanwhile.
+const BETWEEN_CHATS: Duration = Duration::from_millis(300);
 const QUIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 /// How long a deleted message can be brought back with Undo.
 const DELETE_UNDO_SECONDS: u32 = 5;
@@ -419,7 +424,6 @@ impl Component for App {
     view! {
         adw::ApplicationWindow {
             set_title: Some("Telegnome"),
-            set_default_size: (1024, 600),
             set_width_request: 360,
             set_height_request: 294,
 
@@ -615,6 +619,7 @@ impl Component for App {
         };
         let player_bar = player::bar::bar();
         let widgets = view_output!();
+        window_size::install(&root);
         player::floating::install(&widgets.stage);
         close_dialogs_on_outside_click(&root);
 
@@ -1338,12 +1343,25 @@ fn load_main_chat_list(sender: &ComponentSender<App>) {
     relm4::spawn(async move {
         let chat_list = Some(tdlib_rs::enums::ChatList::Main);
         let client = tdlib::client_id();
-        run(tdlib_rs::functions::load_chats(chat_list, 100, client)).await;
+        run(tdlib_rs::functions::load_chats(
+            chat_list,
+            CHATS_AT_ONCE,
+            client,
+        ))
+        .await;
         frame_log::milestone("chats", "");
         sender.input(AppMsg::ChatsLoaded);
         // The first row of the chat list names some of them. Fails when there are none.
         let archive = Some(tdlib_rs::enums::ChatList::Archive);
         let _ = tdlib_rs::functions::load_chats(archive, ARCHIVED_CHATS, client).await;
+        // A swipe through the list shouldn't have to wait for its rest. Fails at the end.
+        let rest = || Some(tdlib_rs::enums::ChatList::Main);
+        while tdlib_rs::functions::load_chats(rest(), CHATS_AT_ONCE, client)
+            .await
+            .is_ok()
+        {
+            relm4::tokio::time::sleep(BETWEEN_CHATS).await;
+        }
     });
 }
 

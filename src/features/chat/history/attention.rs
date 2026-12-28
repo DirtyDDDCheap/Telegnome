@@ -132,7 +132,7 @@ impl MessageHistory {
     /// Asks for what waits in a chat that was just opened.
     pub(super) fn load_waiting(&mut self, sender: &ComponentSender<Self>) {
         self.waiting = Waiting::default();
-        let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule) else {
+        let Some(chat_id) = self.chat_id.filter(|_| !self.is_schedule && !self.is_fixed) else {
             return;
         };
         let topic = self.thread.as_ref().map(|thread| thread.topic());
@@ -208,7 +208,7 @@ impl MessageHistory {
         } else if self.thread.is_some() {
             // It may be in another topic.
             self.load_waiting(sender);
-        } else if !self.is_schedule {
+        } else if !self.is_schedule && !self.is_fixed {
             self.waiting.of_mut(kind).insert(message_id);
         }
     }

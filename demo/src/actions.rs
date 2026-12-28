@@ -505,6 +505,17 @@ pub(crate) fn handle(
             }));
             ok()
         }
+        "unpinAllChatMessages" => {
+            for message in account.messages.get_mut(&chat)? {
+                if std::mem::take(&mut message.is_pinned) {
+                    late.push(json!({
+                        "@type":"updateMessageIsPinned","chat_id":chat,"message_id":message.id,
+                        "is_pinned":false
+                    }));
+                }
+            }
+            ok()
+        }
         "toggleChatIsMarkedAsUnread" => {
             let is_marked = request["is_marked_as_unread"] == true;
             let it = account.chats.iter_mut().find(|it| it.id == chat)?;
@@ -595,8 +606,21 @@ pub(crate) fn handle(
             info
         }
         "getSavedAnimations" => {
-            let clips: Vec<_> = (0..9).map(clip).collect();
+            let removed = numbers(account.options.get("removedClips").unwrap_or(&Value::Null));
+            let clips: Vec<_> = (0..9)
+                .map(clip)
+                .filter(|it| !removed.contains(&number(&it["animation"], "id")))
+                .collect();
             json!({"@type":"animations","animations":clips})
+        }
+        "removeSavedAnimation" => {
+            let file = number(&request["animation"], "id");
+            let removed = account.options.entry("removedClips".into());
+            removed
+                .or_insert(json!([]))
+                .as_array_mut()?
+                .push(file.into());
+            ok()
         }
         "getRecentStickers" | "getStickers" => {
             let stickers: Vec<_> = (0..8).map(|at| picture_sticker(990, at)).collect();

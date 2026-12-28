@@ -8,6 +8,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, gio, glib};
 
 use crate::components::glide::Glide;
+use crate::libs::frame_log;
 
 /// Pixels per unit of finger movement. Measured on Telegram Desktop 7.5 (Wayland).
 pub const SPEED: f64 = 6.0;
@@ -137,6 +138,7 @@ pub fn quicken(list: &gtk::ScrolledWindow) -> (gtk::EventControllerScroll, Rc<Fi
             && scroll.unit() == gdk::ScrollUnit::Surface
             && let Some(list) = scroll.widget().and_downcast::<gtk::ScrolledWindow>()
         {
+            frame_log::scrolled();
             here.moved(scroll.current_event_time(), dy);
             let adjustment = list.vadjustment();
             adjustment.set_value(adjustment.value() + dy * (SPEED - GTK_SPEED));

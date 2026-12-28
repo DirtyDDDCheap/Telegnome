@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
@@ -10,6 +11,7 @@ use relm4::{adw, gtk};
 
 use crate::components::hover_rest::HoverRest;
 use crate::components::touchpad;
+use crate::libs::frame_log;
 
 /// The next two match GtkScrolledWindow, and the first also Telegram Desktop.
 const FRICTION: f64 = 4.0;
@@ -277,6 +279,7 @@ fn start(
 
 impl Motion {
     fn advance(&self, adjustment: &gtk::Adjustment, seconds: f64) {
+        frame_log::scrolled();
         let moved = adjustment.value() - self.shown.get();
         if moved.abs() >= 1.0 {
             self.position.set(self.position.get() + moved);
@@ -286,8 +289,12 @@ impl Motion {
         let slowed = velocity * (-FRICTION * seconds).exp();
         let bottom = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
         // At an edge the glide waits for more messages until it runs out.
-        let position = (self.position.get() + (velocity - slowed) / FRICTION)
-            .clamp(adjustment.lower(), bottom);
+        let wanted = self.position.get() + (velocity - slowed) / FRICTION;
+        let position = wanted.clamp(adjustment.lower(), bottom);
+        // Slower than this nobody notices.
+        if position != wanted && slowed.abs() > 200.0 {
+            frame_log::held(velocity < 0.0, Duration::from_secs_f64(seconds));
+        }
         self.velocity.set(slowed);
         self.position.set(position);
         adjustment.set_value(position);

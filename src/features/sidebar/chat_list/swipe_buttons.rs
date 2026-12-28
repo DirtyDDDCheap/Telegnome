@@ -10,6 +10,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
 use tdlib_rs::enums::ChatList as TdChatList;
 
+use crate::components::name_tag;
 use crate::components::swipe::{self, Slide, Swiped, Way};
 use crate::features::chat_removal;
 use crate::features::sidebar::row_actions::ShownList;
@@ -179,7 +180,7 @@ impl SwipeButtons {
         let is_same = row.is_mapped()
             && row
                 .first_child()
-                .is_some_and(|tile| tile.widget_name() == self.0.chat_id.get().to_string());
+                .is_some_and(|tile| name_tag::id(&tile) == Some(self.0.chat_id.get()));
         if !is_same {
             self.close_now();
         }
@@ -263,7 +264,7 @@ fn row_under(stage: &gtk::Widget, x: f64, y: f64) -> Option<(gtk::Widget, i64)> 
             .parent()
             .is_some_and(|parent| parent.is::<gtk::ListView>())
     })?;
-    let chat_id = row.first_child()?.widget_name().parse().ok()?;
+    let chat_id = name_tag::id(&row.first_child()?)?;
     Some((row, chat_id))
 }
 

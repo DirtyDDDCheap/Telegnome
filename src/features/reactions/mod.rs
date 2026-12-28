@@ -19,6 +19,7 @@ use tdlib_rs::types::{
 
 use crate::components::custom_emoji::CustomEmoji;
 use crate::components::faces::{self, Face, MAX_FACES};
+use crate::components::name_tag;
 use crate::components::new_row::part;
 use crate::features::picker::reaction_chooser;
 use crate::features::readers;
@@ -389,8 +390,10 @@ impl Pill {
         } else {
             self.button.remove_css_class("has-faces");
         }
-        self.button
-            .set_widget_name(&effect::pill_name(message_id, &reaction.symbol));
+        name_tag::set(
+            &self.button,
+            effect::pill_name(message_id, &reaction.symbol),
+        );
         let is_custom = matches!(reaction.symbol, Symbol::Custom(_));
         self.picture.root().set_visible(is_custom);
         // The target comes first: GtkActionable checks it against the action's type.

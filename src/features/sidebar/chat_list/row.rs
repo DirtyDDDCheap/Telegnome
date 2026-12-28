@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
@@ -10,8 +12,10 @@ use tdlib_rs::types::Chat;
 
 use crate::components::badge::Badge;
 use crate::components::chat_tile::{ChatTile, ChatTileData, TileLayout};
+use crate::components::classes::Classes;
 use crate::components::custom_emoji;
 use crate::components::folder_tags::FolderTags;
+use crate::components::name_tag;
 use crate::components::new_row::{self, part};
 use crate::components::receipt;
 use crate::components::thumbnail::Thumbnail;
@@ -24,6 +28,7 @@ use crate::features::mute;
 use crate::features::sidebar::archive;
 use crate::features::sidebar::row_actions::{RowState, fill_row_menu};
 use crate::libs::format::format_date;
+use crate::libs::frame_log;
 use crate::modules::communities;
 use crate::modules::folder_tags::FolderTag;
 use crate::modules::identity::Special;
@@ -62,7 +67,7 @@ pub(in crate::features::sidebar) struct ChatRow {
     /// Marked as unread by hand: a dot instead of a count.
     pub(in crate::features::sidebar) is_marked_unread: bool,
     /// The last items of its menu.
-    pub(in crate::features::sidebar) removal: Vec<MenuEntry>,
+    pub(in crate::features::sidebar) removal: Rc<[MenuEntry]>,
     pub(in crate::features::sidebar) has_mention: bool,
     pub(in crate::features::sidebar) has_reaction: bool,
     /// Set when the row is a topic of a group instead of a chat.
@@ -74,7 +79,7 @@ pub(in crate::features::sidebar) struct ChatRow {
     /// The bytes of the preview that are paler than the rest, in the archive's row.
     quiet: Option<Vec<(u32, u32)>>,
     /// Set when the menu isn't that of a chat.
-    pub(in crate::features::sidebar) menu: Option<Vec<MenuEntry>>,
+    pub(in crate::features::sidebar) menu: Option<Rc<[MenuEntry]>>,
 }
 
 #[derive(PartialEq)]
@@ -149,7 +154,7 @@ impl ChatRow {
             is_archived: store::list_order(chat, &TdChatList::Archive) != 0,
             is_in_folder: false,
             is_marked_unread: chat.is_marked_as_unread,
-            removal: chat_removal::menu_entries(store, chat),
+            removal: chat_removal::menu_entries(store, chat).into(),
             topic: None,
             tags: Vec::new(),
             is_community: false,
@@ -207,7 +212,7 @@ impl ChatRow {
             has_mention: chats.iter().any(|chat| chat.unread_mention_count > 0),
             has_reaction: chats.iter().any(|chat| chat.unread_reaction_count > 0),
             is_community: true,
-            menu: Some(community_menu(id, store.communities.is_muted(id))),
+            menu: Some(community_menu(id, store.communities.is_muted(id)).into()),
             ..row
         })
     }
@@ -236,14 +241,14 @@ impl ChatRow {
             is_archived: false,
             is_in_folder: false,
             is_marked_unread: false,
-            removal: Vec::new(),
+            removal: Rc::default(),
             has_mention: false,
             has_reaction: false,
             topic: None,
             tags: Vec::new(),
             is_community: false,
             quiet: Some(quiet),
-            menu: Some(archive::menu()),
+            menu: Some(archive::menu().into()),
         })
     }
 
@@ -362,7 +367,26 @@ pub struct ChatRowWidgets {
     badge: Badge,
     mention: Badge,
     reaction: gtk::Image,
-    menu: gio::Menu,
+    menu: Rc<RefCell<RowMenu>>,
+}
+
+/// What the row's menu offers. The entries are made when it opens: most rows only pass by.
+#[derive(Default)]
+enum RowMenu {
+    #[default]
+    Empty,
+    Chat(i64, RowState, Rc<[MenuEntry]>),
+    Other(Rc<[MenuEntry]>),
+}
+
+impl RowMenu {
+    fn fill(&self, menu: &gio::Menu) {
+        match self {
+            Self::Empty => menu.remove_all(),
+            Self::Chat(chat_id, state, removal) => fill_row_menu(menu, *chat_id, *state, removal),
+            Self::Other(entries) => fill_menu(menu, entries),
+        }
+    }
 }
 
 impl RelmListItem for ChatRow {
@@ -431,14 +455,16 @@ impl RelmListItem for ChatRow {
         tile.add_subtitle_end(&reaction);
         tile.add_subtitle_end(&badge);
 
-        let menu = gio::Menu::new();
+        let menu: Rc<RefCell<RowMenu>> = Rc::default();
+        let model = gio::Menu::new();
+        let (offered, filled) = (menu.clone(), model.clone());
         let row = tile.root.downgrade();
         let _ = add_context_menu_with(
             &tile.root,
-            &menu,
-            |_, _| {},
+            &model,
+            move |_, _| offered.borrow().fill(&filled),
             move |menu| {
-                let chat_id = row.upgrade().and_then(|row| row.widget_name().parse().ok());
+                let chat_id = row.upgrade().and_then(|row| name_tag::id(&row));
                 mute::attach_to(menu, "chat.mute", chat_id);
                 mute::attach_to(menu, "topic.mute", None);
                 membership::attach_to(menu, "chat.folders", chat_id);
@@ -466,9 +492,10 @@ impl RelmListItem for ChatRow {
     }
 
     fn bind(&mut self, widgets: &mut ChatRowWidgets, root: &mut gtk::Box) {
+        let _step = frame_log::step("chat row");
         new_row::enter_quietly(root);
         // Files dropped on the list find their chat by it.
-        root.set_widget_name(&self.id.to_string());
+        name_tag::set(root, self.id.to_string());
         widgets.tile.bind(&self.tile);
         self.bind_topic(widgets);
         if self.is_community {
@@ -477,13 +504,13 @@ impl RelmListItem for ChatRow {
             widgets.tile.avatar.remove_css_class("community-avatar");
         }
         widgets.mention.set_visible(self.has_mention);
-        widgets.mention.set_css_classes(if self.is_muted {
+        widgets.mention.put_css_classes(if self.is_muted {
             &["unread-badge", "mention", "muted"]
         } else {
             &["unread-badge", "mention"]
         });
         widgets.reaction.set_visible(self.has_reaction);
-        widgets.reaction.set_css_classes(if self.is_muted {
+        widgets.reaction.put_css_classes(if self.is_muted {
             &["unread-badge", "reaction", "muted"]
         } else {
             &["unread-badge", "reaction"]
@@ -512,7 +539,7 @@ impl RelmListItem for ChatRow {
             .tile
             .subtitle
             .set_lines(if author.is_some() || has_tags { 1 } else { 2 });
-        widgets.preview_author.set_css_classes(if self.is_draft {
+        widgets.preview_author.put_css_classes(if self.is_draft {
             &["draft"]
         } else {
             &["accent"]
@@ -521,7 +548,7 @@ impl RelmListItem for ChatRow {
         widgets
             .tile
             .subtitle
-            .set_css_classes(match (&self.quiet, self.is_typing) {
+            .put_css_classes(match (&self.quiet, self.is_typing) {
                 (Some(_), _) => &["archive-names"],
                 (None, true) => &["accent"],
                 (None, false) => &["dim-label"],
@@ -537,24 +564,22 @@ impl RelmListItem for ChatRow {
         let mut badge_classes = vec!["unread-badge"];
         badge_classes.extend(self.is_muted.then_some("muted"));
         badge_classes.extend(is_dot.then_some("dot"));
-        widgets.badge.set_css_classes(&badge_classes);
+        widgets.badge.put_css_classes(&badge_classes);
         widgets.badge.set_visible(self.has_unread());
-        if let Some(entries) = &self.menu {
-            fill_menu(&widgets.menu, entries);
-            return;
-        }
-        fill_row_menu(
-            &widgets.menu,
-            self.id,
-            RowState {
-                is_pinned: self.is_pinned,
-                is_muted: self.is_muted,
-                has_unread: self.has_unread(),
-                is_archived: self.is_archived,
-                is_in_folder: self.is_in_folder,
-            },
-            &self.removal,
-        );
+        widgets.menu.replace(match &self.menu {
+            Some(entries) => RowMenu::Other(entries.clone()),
+            None => RowMenu::Chat(
+                self.id,
+                RowState {
+                    is_pinned: self.is_pinned,
+                    is_muted: self.is_muted,
+                    has_unread: self.has_unread(),
+                    is_archived: self.is_archived,
+                    is_in_folder: self.is_in_folder,
+                },
+                self.removal.clone(),
+            ),
+        });
     }
 }
 

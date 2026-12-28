@@ -1,6 +1,6 @@
 mod geometry;
-mod list;
 mod requests;
+mod window;
 
 use gettextrs::gettext;
 use std::future::Future;
@@ -18,6 +18,7 @@ use crate::features::media;
 use crate::modules::message_body;
 use crate::modules::store::SharedStore;
 use geometry::{next_pinned_index, pinned_title};
+use window::PinnedWindow;
 
 /// The design's 36 px thumbnail of the pinned message's picture.
 const THUMBNAIL_SIZE: i32 = 36;
@@ -28,6 +29,9 @@ pub struct PinnedBar {
     topic_id: Option<i32>,
     /// Message id, one-line text and the picture to show, newest first.
     messages: Vec<(i64, FormattedText, Option<File>)>,
+    /// The same as they are, for the window.
+    whole: Vec<Message>,
+    window: Option<PinnedWindow>,
     index: usize,
     /// "Hide" on a bar the user can't unpin: gone until the chat is opened again.
     is_hidden: bool,
@@ -49,10 +53,13 @@ pub enum PinnedMsg {
     Pin(i64),
     Unpin(i64),
     Jump,
-    JumpAt(usize),
+    /// Picked in the window.
+    JumpTo(i64),
     Button,
     RequestUnpin,
     RequestUnpinAll,
+    /// The button of the window: unpins or hides all, as the user may.
+    All,
     Hide,
     ConfirmUnpin(i64),
     ConfirmUnpinAll,
@@ -157,7 +164,6 @@ impl Component for PinnedBar {
                 },
             },
 
-            #[name = "button"]
             gtk::Button {
                 add_css_class: "flat",
                 add_css_class: "pinned-button",
@@ -188,6 +194,8 @@ impl Component for PinnedBar {
             chat_id: None,
             topic_id: None,
             messages: Vec::new(),
+            whole: Vec::new(),
+            window: None,
             index: 0,
             is_hidden: false,
             thumbnail: gtk::Picture::new(),
@@ -225,6 +233,7 @@ impl Component for PinnedBar {
             PinnedMsg::Close => {
                 self.chat_id = None;
                 self.messages.clear();
+                self.whole.clear();
                 self.is_hidden = false;
                 self.sync(&sender);
             }
@@ -247,11 +256,9 @@ impl Component for PinnedBar {
                 self.sync(&sender);
                 let _ = sender.output(PinnedOutput::JumpTo(message_id));
             }
-            PinnedMsg::JumpAt(index) => {
-                let Some(&(message_id, _, _)) = self.messages.get(index) else {
-                    return;
-                };
-                self.index = index;
+            PinnedMsg::JumpTo(message_id) => {
+                let index = self.messages.iter().position(|it| it.0 == message_id);
+                self.index = index.unwrap_or(self.index);
                 self.sync(&sender);
                 let _ = sender.output(PinnedOutput::JumpTo(message_id));
             }
@@ -259,10 +266,10 @@ impl Component for PinnedBar {
                 0 => {}
                 1 => self.request_unpin(root, &sender),
                 _ => {
-                    let sender = sender.clone();
-                    list::show(&widgets.button, &self.messages, move |index| {
-                        sender.input(PinnedMsg::JumpAt(index));
-                    });
+                    self.fill_window(&sender);
+                    if let Some(window) = &self.window {
+                        window.present(root);
+                    }
                 }
             },
             PinnedMsg::RequestUnpin => self.request_unpin(root, &sender),
@@ -277,6 +284,13 @@ impl Component for PinnedBar {
                 );
             }
             PinnedMsg::Hide => self.is_hidden = true,
+            PinnedMsg::All => {
+                sender.input(if self.can_pin() {
+                    PinnedMsg::RequestUnpinAll
+                } else {
+                    PinnedMsg::Hide
+                });
+            }
             PinnedMsg::ConfirmUnpinAll => self.unpin_all(&sender),
         }
 
@@ -392,7 +406,29 @@ impl PinnedBar {
                     .position(|(entry_id, _, _)| *entry_id == id)
             })
             .unwrap_or_default();
+        self.whole = messages.to_vec();
         self.sync(sender);
+        if self.window.as_ref().is_some_and(PinnedWindow::is_open) {
+            self.fill_window(sender);
+        }
+    }
+
+    fn fill_window(&mut self, sender: &ComponentSender<Self>) {
+        let can_unpin = self.can_pin();
+        let window = self.window.get_or_insert_with(|| {
+            let (picks, all) = (sender.input_sender().clone(), sender.input_sender().clone());
+            PinnedWindow::new(
+                &self.store,
+                move |message_id| picks.emit(PinnedMsg::JumpTo(message_id)),
+                move || all.emit(PinnedMsg::All),
+            )
+        });
+        match self.chat_id {
+            Some(chat_id) if !self.whole.is_empty() => {
+                window.show(&self.store, chat_id, &self.whole, can_unpin);
+            }
+            _ => window.close(),
+        }
     }
 
     fn show_text(&self) {

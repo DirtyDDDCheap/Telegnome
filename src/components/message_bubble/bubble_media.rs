@@ -10,8 +10,10 @@ use tdlib_rs::types::File;
 use super::MessageRow;
 use super::picking;
 use super::stats::{Meta, Stamp};
+use crate::components::classes::Classes;
 use crate::components::cover::Cover;
 use crate::components::media_drag;
+use crate::components::name_tag;
 use crate::components::new_row::part;
 use crate::components::spoiler::{self, Hidden};
 use crate::features::media;
@@ -553,13 +555,11 @@ impl MediaContent {
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
         }
-        parts
-            .picture
-            .set_widget_name(&viewer::picture_name(message_id));
+        name_tag::set(&parts.picture, viewer::picture_name(message_id));
         self.picture_box.set_visible(true);
         self.picture_box.set_size_request(-1, size.1);
         self.widen(media);
-        self.picture_box.set_css_classes(match media.kind {
+        self.picture_box.put_css_classes(match media.kind {
             MediaKind::VideoNote => &["media", "circle"],
             MediaKind::Sticker => &["media", "sticker"],
             _ => &["media"],

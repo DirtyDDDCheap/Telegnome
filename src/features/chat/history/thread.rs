@@ -199,6 +199,7 @@ impl MessageHistory {
 
     pub(super) fn is_shown_here(&self, message: &Message) -> bool {
         self.chat_id == Some(message.chat_id)
+            && !self.is_fixed
             && self.is_schedule == message.scheduling_state.is_some()
             && self
                 .thread

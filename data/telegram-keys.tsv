@@ -1285,6 +1285,7 @@
 	{count} File	#PeerMedia.Title.Search.Files	count
 	{count} GIF	#SharedMedia.GifCount	count
 	{count} Pending Request	#InviteLink.Requested	count
+	{count} Pinned Message	#Chat.Title.PinnedMessages	count
 	{count} Photo	#PeerMedia.Title.Search.Photos	count
 	{count} Selected	#Message.ActionsPanel.SelectedCount	count
 	{count} Star	#ChannelBoost.Booster.Stars	count

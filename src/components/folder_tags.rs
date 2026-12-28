@@ -7,6 +7,7 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::subclass::prelude::*;
 use relm4::gtk::{glib, graphene, gsk, pango};
 
+use crate::components::classes::Classes;
 use crate::components::name_colors;
 use crate::modules::folder_tags::FolderTag;
 
@@ -175,7 +176,7 @@ impl FolderTags {
             };
             label.set_label(&tag.name);
             let [named, color] = name_colors::classes(tag.color);
-            label.set_css_classes(&["folder-tag", &named, &color]);
+            label.put_css_classes(&["folder-tag", &named, &color]);
         }
         drop(labels);
         imp.shown.set(tags.len());

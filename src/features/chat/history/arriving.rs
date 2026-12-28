@@ -10,6 +10,8 @@ use super::*;
 const CHUNK: usize = 2;
 /// Chunks per frame when the user is about to reach the end of what is there.
 const HURRY: usize = 3;
+/// Screens.
+const NEAR: f64 = 2.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum End {
@@ -120,7 +122,7 @@ impl MessageHistory {
                 End::Top => it.value() - older::height(&self.messages.view),
                 End::Bottom => it.upper() - it.page_size() - it.value(),
             };
-            room < it.page_size() / 2.0
+            room < it.page_size() * NEAR
         })
     }
 

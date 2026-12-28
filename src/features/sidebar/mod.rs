@@ -22,6 +22,7 @@ use tdlib_rs::enums::{ChatList as TdChatList, Update};
 use tdlib_rs::types::ForumTopic;
 
 use crate::components::chat_tile::IdentityBadge;
+use crate::components::classes::Classes;
 use crate::components::swipe;
 use crate::components::widgets::{icon_button, sidebar_button};
 use crate::features::contacts::{Contacts, ContactsMsg, ContactsOutput};
@@ -191,7 +192,7 @@ impl SimpleComponent for Sidebar {
         #[name = "overlay"]
         gtk::Overlay {
             #[watch]
-            set_css_classes: if model.is_collapsed { &["chat-sidebar", "collapsed-sidebar"] } else { &["chat-sidebar"] },
+            put_css_classes: if model.is_collapsed { &["chat-sidebar", "collapsed-sidebar"] } else { &["chat-sidebar"] },
 
             #[wrap(Some)]
             set_child = &gtk::Box {

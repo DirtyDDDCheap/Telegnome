@@ -437,7 +437,7 @@ fn row(store: &Store, own: &Chat, chat: &SavedMessagesTopic) -> ChatRow {
     row.is_muted = false;
     row.preview_author = None;
     row.receipt = Receipt::None;
-    row.menu = Some(entries(chat));
+    row.menu = Some(entries(chat).into());
     row
 }
 

@@ -1,3 +1,4 @@
+mod found;
 pub mod request;
 mod row;
 mod sender_picker;
@@ -5,11 +6,10 @@ mod sender_picker;
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, glib};
-use relm4::typed_view::list::TypedListView;
-use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
-use tdlib_rs::enums::{MessageSender, MessageTopic, ReactionType, SavedMessagesTags};
+use relm4::{Component, ComponentParts, ComponentSender, gtk};
+use tdlib_rs::enums::{ChatType, MessageSender, MessageTopic, ReactionType, SavedMessagesTags};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Message, SavedMessagesTag};
+use tdlib_rs::types::SavedMessagesTag;
 
 use crate::components::filter_button::FilterButton;
 use crate::components::range_calendar::RangeCalendar;
@@ -17,11 +17,14 @@ use crate::features::reactions::tags::Strip;
 use crate::libs::day_range::DayRange;
 use crate::libs::format;
 use crate::libs::tdlib;
-use crate::modules::message_body;
 use crate::modules::store::{SharedStore, is_group};
-use request::Search;
-use row::SearchResultRow;
+use found::Found;
+use request::{Page, Search};
+use row::{Author, SearchResultRow};
 use sender_picker::SenderPicker;
+
+/// The next page is asked for this many results before the end.
+const LOAD_AHEAD: u32 = 8;
 
 pub struct ChatSearch {
     store: SharedStore,
@@ -32,8 +35,17 @@ pub struct ChatSearch {
     run: u32,
     /// Where the next page starts; `None` while it loads and after the last one.
     next_from: Option<i64>,
-    results: TypedListView<SearchResultRow, gtk::SingleSelection>,
-    no_results: adw::StatusPage,
+    /// How many messages match, where Telegram counts them.
+    total: Option<i32>,
+    found: Found,
+    /// The first page is there, maybe an empty one.
+    has_answer: bool,
+    /// The results show; picking one leaves only the bar.
+    is_open: bool,
+    /// The result that the chat shows.
+    place: Option<u32>,
+    /// What the page was told about the panel, and in which run.
+    told: (bool, u32),
     from: FilterButton,
     senders: SenderPicker,
     dates: FilterButton,
@@ -44,12 +56,6 @@ pub struct ChatSearch {
     strip: Strip,
 }
 
-pub struct ChatSearchInit {
-    pub store: SharedStore,
-    /// Where the results page goes: the chat page's stack shows it in place of the history.
-    pub results_page: gtk::Box,
-}
-
 #[derive(Debug)]
 pub enum ChatSearchMsg {
     /// A chat, or one topic of it.
@@ -57,7 +63,8 @@ pub enum ChatSearchMsg {
     Activate(bool),
     /// The bar is open already: back to typing.
     Focus,
-    BarChanged(bool),
+    /// Opened or closed, maybe by its own Escape.
+    BarChanged,
     Search(String),
     From(Option<MessageSender>),
     Days(Option<DayRange>),
@@ -72,14 +79,33 @@ pub enum ChatSearchMsg {
     /// The results reached their end: the next page, if any.
     LoadMore,
     ResultPicked(u32),
+    /// The next match up in the chat, or down.
+    Step {
+        is_older: bool,
+    },
+    /// In the open list down is the next row, which is older; in the chat older is up.
+    Arrow {
+        is_down: bool,
+    },
+    /// Enter: the marked result, or the next match.
+    Enter {
+        is_older: bool,
+    },
+    OpenList,
+    CloseList,
+    ToggleList,
+    /// Whether the window has room for the panel beside the chat.
+    Dock(bool),
 }
 
 #[derive(Debug)]
 pub enum ChatSearchOutput {
     JumpTo(i64),
     Closed,
-    /// The results page has rows to show.
-    HasResults(bool),
+    /// What the messages should mark; empty ends it.
+    Query(String),
+    /// Whether the panel beside the chat should show the results.
+    Panel(bool),
     Toast(String),
 }
 
@@ -88,8 +114,7 @@ pub enum ChatSearchCmd {
     Found {
         run: u32,
         is_first: bool,
-        messages: Vec<Message>,
-        next_from: i64,
+        page: Page,
     },
     Day(Result<Option<i64>, String>),
     Tags {
@@ -104,7 +129,7 @@ pub enum ChatSearchCmd {
 
 #[relm4::component(pub)]
 impl Component for ChatSearch {
-    type Init = ChatSearchInit;
+    type Init = SharedStore;
     type Input = ChatSearchMsg;
     type Output = ChatSearchOutput;
     type CommandOutput = ChatSearchCmd;
@@ -112,10 +137,8 @@ impl Component for ChatSearch {
     view! {
         #[name = "bar"]
         gtk::SearchBar {
-            #[watch]
-            set_search_mode: model.is_active,
-            connect_search_mode_enabled_notify[sender] => move |bar| {
-                sender.input(ChatSearchMsg::BarChanged(bar.is_search_mode()));
+            connect_search_mode_enabled_notify[sender] => move |_| {
+                sender.input(ChatSearchMsg::BarChanged);
             },
 
             #[wrap(Some)]
@@ -136,7 +159,11 @@ impl Component for ChatSearch {
                     },
                     add_controller = gtk::EventControllerKey {
                         set_propagation_phase: gtk::PropagationPhase::Capture,
-                        connect_key_pressed[sender] => move |keys, key, _, _| {
+                        connect_key_pressed[sender] => move |keys, key, _, state| {
+                            if let Some(msg) = key_of(key, state) {
+                                sender.input(msg);
+                                return glib::Propagation::Stop;
+                            }
                             let entry = keys.widget().and_downcast::<gtk::SearchEntry>();
                             if key == gdk::Key::BackSpace
                                 && entry.is_some_and(|entry| entry.text().is_empty())
@@ -146,6 +173,49 @@ impl Component for ChatSearch {
                             glib::Propagation::Proceed
                         },
                     },
+                    add_controller = gtk::GestureClick {
+                        set_propagation_phase: gtk::PropagationPhase::Capture,
+                        connect_pressed[sender] => move |_, _, _, _| {
+                            sender.input(ChatSearchMsg::OpenList);
+                        },
+                    },
+                },
+
+                gtk::Button {
+                    add_css_class: "flat",
+                    add_css_class: "numeric",
+                    add_css_class: "search-count",
+                    set_focus_on_click: false,
+                    set_tooltip_text: Some(&gettext("Show Results")),
+                    #[watch]
+                    set_visible: model.place.is_some(),
+                    #[watch]
+                    set_label: &model.count(),
+                    connect_clicked => ChatSearchMsg::ToggleList,
+                },
+
+                gtk::Button {
+                    add_css_class: "flat",
+                    set_icon_name: "ggram-up-symbolic",
+                    set_focus_on_click: false,
+                    set_tooltip_text: Some(&gettext("Older Match")),
+                    #[watch]
+                    set_visible: model.place.is_some(),
+                    #[watch]
+                    set_sensitive: model.next_place(true).is_some(),
+                    connect_clicked => ChatSearchMsg::Step { is_older: true },
+                },
+
+                gtk::Button {
+                    add_css_class: "flat",
+                    set_icon_name: "ggram-down-symbolic",
+                    set_focus_on_click: false,
+                    set_tooltip_text: Some(&gettext("Newer Match")),
+                    #[watch]
+                    set_visible: model.place.is_some(),
+                    #[watch]
+                    set_sensitive: model.next_place(false).is_some(),
+                    connect_clicked => ChatSearchMsg::Step { is_older: false },
                 },
 
                 append: &model.from.root,
@@ -158,47 +228,18 @@ impl Component for ChatSearch {
     }
 
     fn init(
-        init: ChatSearchInit,
+        store: SharedStore,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let results = TypedListView::<SearchResultRow, gtk::SingleSelection>::new();
-        results.selection_model.set_autoselect(false);
-        results.selection_model.set_can_unselect(true);
-        // Not the selection: a row that only gets the focus is selected too.
-        let input = sender.input_sender().clone();
-        results
-            .view
-            .connect_activate(move |_, position| input.emit(ChatSearchMsg::ResultPicked(position)));
-
-        let no_results = adw::StatusPage::builder()
-            .icon_name("ggram-search-symbolic")
-            .title(gettext("No Results Found"))
-            .description(gettext("Try a different search"))
-            .build();
-        results.view.add_css_class("navigation-sidebar");
-        results.view.add_css_class("search-results");
-        results.view.set_single_click_activate(true);
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&results.view)
-            .build();
-        let input = sender.input_sender().clone();
-        scrolled.connect_edge_reached(move |_, edge| {
-            if edge == gtk::PositionType::Bottom {
-                input.emit(ChatSearchMsg::LoadMore);
-            }
-        });
-        let page = gtk::Overlay::builder()
-            .child(&scrolled)
-            .hexpand(true)
-            .vexpand(true)
-            .build();
-        page.add_overlay(&no_results);
-        init.results_page.append(&page);
+        let (picks, ends) = (sender.input_sender().clone(), sender.input_sender().clone());
+        let found = Found::new(
+            move |position| picks.emit(ChatSearchMsg::ResultPicked(position)),
+            move || ends.emit(ChatSearchMsg::LoadMore),
+        );
 
         let input = sender.input_sender().clone();
-        let senders = SenderPicker::new(init.store.clone(), move |member| {
+        let senders = SenderPicker::new(store.clone(), move |member| {
             input.emit(ChatSearchMsg::From(Some(member)));
         });
         let input = sender.input_sender().clone();
@@ -234,14 +275,18 @@ impl Component for ChatSearch {
         );
 
         let model = ChatSearch {
-            store: init.store,
+            store,
             chat_id: None,
             is_active: false,
             search: Search::default(),
             run: 0,
             next_from: None,
-            results,
-            no_results,
+            total: None,
+            found,
+            has_answer: false,
+            is_open: false,
+            place: None,
+            told: (false, 0),
             from,
             senders,
             dates,
@@ -283,6 +328,7 @@ impl Component for ChatSearch {
                         self.run(&sender);
                     }
                 } else {
+                    widgets.bar.set_search_mode(false);
                     widgets.entry.set_text("");
                     self.clear(&sender);
                     self.strip.root.set_visible(false);
@@ -312,7 +358,9 @@ impl Component for ChatSearch {
                     self.request(from, &sender);
                 }
             }
-            ChatSearchMsg::BarChanged(is_active) => {
+            ChatSearchMsg::BarChanged => {
+                // Asked now: the bar may have changed again since then.
+                let is_active = widgets.bar.is_search_mode();
                 if is_active == self.is_active {
                     return;
                 }
@@ -333,6 +381,7 @@ impl Component for ChatSearch {
                     return;
                 }
                 self.search.query = query;
+                self.is_open = true;
                 self.run(&sender);
             }
             ChatSearchMsg::From(member) => {
@@ -369,8 +418,41 @@ impl Component for ChatSearch {
                     });
                 }
             }
-            ChatSearchMsg::ResultPicked(position) => self.pick_result(position, &*widgets, &sender),
+            ChatSearchMsg::ResultPicked(position) => {
+                self.is_open = false;
+                self.go_to(position, &sender);
+            }
+            ChatSearchMsg::Step { is_older } => {
+                if let Some(place) = self.next_place(is_older) {
+                    self.is_open &= widgets.entry.has_focus();
+                    self.go_to(place, &sender);
+                }
+            }
+            ChatSearchMsg::Arrow { is_down } => {
+                let is_in_list = self.is_open || self.found.is_docked();
+                let is_older = is_down == is_in_list;
+                sender.input(ChatSearchMsg::Step { is_older });
+            }
+            ChatSearchMsg::Enter { is_older } => {
+                if self.is_open && !self.found.is_docked() {
+                    self.is_open = false;
+                } else {
+                    sender.input(ChatSearchMsg::Step { is_older });
+                }
+            }
+            ChatSearchMsg::OpenList => self.is_open = true,
+            ChatSearchMsg::CloseList => self.is_open = false,
+            ChatSearchMsg::ToggleList if self.found.is_docked() => {
+                // The stickers may have taken the place of the results.
+                let _ = sender.output(ChatSearchOutput::Panel(true));
+            }
+            ChatSearchMsg::ToggleList => self.is_open = !self.is_open,
+            ChatSearchMsg::Dock(is_docked) => {
+                self.found.dock(is_docked);
+                self.found.mark(self.place);
+            }
         }
+        self.show_list(&sender);
 
         self.update_view(widgets, sender);
     }
@@ -386,16 +468,15 @@ impl Component for ChatSearch {
             ChatSearchCmd::Found {
                 run,
                 is_first,
-                messages,
-                next_from,
+                page,
             } => {
                 if self.run == run && self.is_active {
-                    self.show(&messages, is_first, &sender);
-                    self.next_from = (next_from != 0).then_some(next_from);
+                    self.next_from = (page.next != 0).then_some(page.next);
+                    self.show(&page, is_first, &sender);
                 }
             }
             ChatSearchCmd::Day(Ok(Some(message_id))) => {
-                self.leave(widgets, &sender);
+                let _ = sender.output(ChatSearchOutput::Closed);
                 let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
             }
             ChatSearchCmd::Tags { chat_id, tags } => {
@@ -417,11 +498,70 @@ impl Component for ChatSearch {
                 let _ = sender.output(ChatSearchOutput::Toast(error));
             }
         }
+        self.show_list(&sender);
         self.update_view(widgets, sender);
     }
 }
 
 impl ChatSearch {
+    /// The card with the results: the chat page puts it over the chat.
+    pub fn results(&self) -> gtk::Widget {
+        self.found.card.clone().upcast()
+    }
+
+    /// The same for the panel beside the chat. Empty while the window has no room for it.
+    pub fn panel(&self) -> gtk::Widget {
+        self.found.panel.clone().upcast()
+    }
+
+    fn show_list(&mut self, sender: &ComponentSender<Self>) {
+        self.found
+            .show(self.is_active && self.has_answer, self.is_open);
+        let told = (self.is_active && !self.search.is_empty(), self.run);
+        if self.told != told {
+            self.told = told;
+            let _ = sender.output(ChatSearchOutput::Panel(told.0));
+        }
+    }
+
+    /// "2 of 31"; "2 of 50+" while nobody knows how many there are.
+    fn count(&self) -> String {
+        let known = self.found.rows.len();
+        let total = match self.total {
+            Some(total) => format::grouped(total.max(known as i32)),
+            None if self.next_from.is_some() => format!("{known}+"),
+            None => known.to_string(),
+        };
+        gettext("{position} of {total}")
+            .replace(
+                "{position}",
+                &(self.place.unwrap_or_default() + 1).to_string(),
+            )
+            .replace("{total}", &total)
+    }
+
+    fn next_place(&self, is_older: bool) -> Option<u32> {
+        let place = self.place?;
+        if is_older {
+            Some(place + 1).filter(|next| *next < self.found.rows.len())
+        } else {
+            place.checked_sub(1)
+        }
+    }
+
+    /// Shows a result in the chat.
+    fn go_to(&mut self, position: u32, sender: &ComponentSender<Self>) {
+        let Some(row) = self.found.rows.get_visible(position) else {
+            return;
+        };
+        self.place = Some(position);
+        self.found.mark(self.place);
+        let _ = sender.output(ChatSearchOutput::JumpTo(row.borrow().message_id));
+        if position + LOAD_AHEAD >= self.found.rows.len() {
+            sender.input(ChatSearchMsg::LoadMore);
+        }
+    }
+
     pub fn tag_strip(&self) -> gtk::Widget {
         self.strip.root.clone().upcast()
     }
@@ -487,9 +627,9 @@ impl ChatSearch {
     fn clear_results(&mut self, sender: &ComponentSender<Self>) {
         self.run += 1;
         self.next_from = None;
-        self.results.clear();
-        self.no_results.set_visible(true);
-        let _ = sender.output(ChatSearchOutput::HasResults(false));
+        self.found.rows.clear();
+        (self.has_answer, self.place, self.total) = (false, None, None);
+        let _ = sender.output(ChatSearchOutput::Query(String::new()));
     }
 
     fn show_filters(&self) {
@@ -520,11 +660,10 @@ impl ChatSearch {
         let (run, search) = (self.run, self.search.clone());
         sender.oneshot_command(async move {
             match search.page(chat_id, from).await {
-                Ok((messages, next_from)) => ChatSearchCmd::Found {
+                Ok(page) => ChatSearchCmd::Found {
                     run,
                     is_first: from == 0,
-                    messages,
-                    next_from,
+                    page,
                 },
                 Err(error) => ChatSearchCmd::Failed {
                     run,
@@ -534,53 +673,55 @@ impl ChatSearch {
         });
     }
 
-    fn show(&mut self, messages: &[Message], is_first: bool, sender: &ComponentSender<Self>) {
+    fn show(&mut self, page: &Page, is_first: bool, sender: &ComponentSender<Self>) {
         let store = self.store.borrow();
-        let rows: Vec<SearchResultRow> = messages
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        // All posts of a channel have its name.
+        let has_authors = chat.is_some_and(|chat| match &chat.r#type {
+            ChatType::Supergroup(group) => !group.is_channel,
+            ChatType::BasicGroup(_) => true,
+            ChatType::Private(_) | ChatType::Secret(_) => false,
+        });
+        let rows: Vec<SearchResultRow> = page
+            .messages
             .iter()
-            .map(|message| SearchResultRow {
-                message_id: message.id,
-                author: store.message_author(message),
-                date: format!(
-                    "{}, {}",
-                    format::format_day(message.date),
-                    format::format_time(message.date)
-                ),
-                text: message_body::formatted_snippet(&message_body::formatted_of(message)),
+            .map(|message| {
+                let author = Author {
+                    name: store.message_author(message),
+                    photo: store.sender_photo(&message.sender_id).cloned(),
+                };
+                let query = &self.search.query;
+                SearchResultRow::new(message, author, has_authors, query, self.found.docking())
             })
             .collect();
         drop(store);
 
         if is_first {
-            self.results.clear();
+            self.found.rows.clear();
+            self.total = page.total;
+            self.has_answer = true;
+            self.place = None;
         }
-        self.results.extend_from_iter(rows);
-        self.no_results.set_visible(self.results.is_empty());
-        let _ = sender.output(ChatSearchOutput::HasResults(true));
+        self.found.rows.extend_from_iter(rows);
+        if is_first {
+            let query = self.search.query.clone();
+            let _ = sender.output(ChatSearchOutput::Query(query));
+            // As on macOS the chat goes to the newest match at once.
+            self.go_to(0, sender);
+        }
     }
+}
 
-    fn pick_result(
-        &mut self,
-        position: u32,
-        widgets: &ChatSearchWidgets,
-        sender: &ComponentSender<Self>,
-    ) {
-        let Some(message_id) = self
-            .results
-            .get_visible(position)
-            .map(|item| item.borrow().message_id)
-        else {
-            return;
-        };
-
-        self.leave(widgets, sender);
-        let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
-    }
-
-    fn leave(&mut self, widgets: &ChatSearchWidgets, sender: &ComponentSender<Self>) {
-        self.is_active = false;
-        widgets.entry.set_text("");
-        self.clear(sender);
+/// What a key does in the field.
+fn key_of(key: gdk::Key, state: gdk::ModifierType) -> Option<ChatSearchMsg> {
+    let is_shift = state.contains(gdk::ModifierType::SHIFT_MASK);
+    match key {
+        gdk::Key::Up | gdk::Key::KP_Up => Some(ChatSearchMsg::Arrow { is_down: false }),
+        gdk::Key::Down | gdk::Key::KP_Down => Some(ChatSearchMsg::Arrow { is_down: true }),
+        gdk::Key::Return | gdk::Key::KP_Enter => Some(ChatSearchMsg::Enter {
+            is_older: !is_shift,
+        }),
+        _ => None,
     }
 }
 
