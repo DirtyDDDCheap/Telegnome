@@ -201,7 +201,7 @@ fn scroller(tabs: &gtk::Box) -> gtk::ScrolledWindow {
 }
 
 /// The icons have no scrollbar.
-fn scroll_by_wheel(scroller: &gtk::ScrolledWindow) {
+pub fn scroll_by_wheel(scroller: &gtk::ScrolledWindow) {
     let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
     // Before the oval, which doesn't scroll itself.
     wheel.set_propagation_phase(gtk::PropagationPhase::Capture);

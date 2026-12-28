@@ -1,4 +1,5 @@
 use super::source::{Feed, HistorySource, Part, request_history};
+use super::thread::Kind;
 use super::*;
 use crate::components::message_bubble::id_and_day;
 use crate::modules::message_body::Receipt;
@@ -59,13 +60,11 @@ impl MessageHistory {
     fn feed(&self, chat_id: i64) -> Feed {
         Feed {
             chat_id,
-            part: self
-                .thread
-                .as_ref()
-                .map(|thread| match thread.forum_topic() {
-                    Some(topic) => Part::Topic(topic.forum_topic_id),
-                    None => Part::Comments(thread.id),
-                }),
+            part: self.thread.as_ref().map(|thread| match &thread.kind {
+                Kind::Topic(topic) => Part::Topic(topic.forum_topic_id),
+                Kind::Saved(_) => Part::Saved(thread.id),
+                Kind::Comments { .. } => Part::Comments(thread.id),
+            }),
             is_schedule: self.is_schedule,
         }
     }

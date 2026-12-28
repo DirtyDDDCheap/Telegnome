@@ -7,6 +7,7 @@ mod main_menu;
 pub mod quick_switcher;
 pub mod recent_switcher;
 mod row_actions;
+mod saved_chats;
 mod topics;
 
 use gettextrs::gettext;
@@ -35,6 +36,7 @@ use folders::strip::TabStrip;
 use folders::{Folders, FoldersMsg, FoldersOutput};
 use global_search::{GlobalSearch, GlobalSearchMsg, GlobalSearchOutput};
 use main_menu::MainMenu;
+use saved_chats::{SavedChats, SavedChatsMsg, SavedChatsOutput};
 use topics::{TopicList, TopicListMsg, TopicListOutput};
 
 pub use main_menu::Page;
@@ -63,7 +65,8 @@ pub struct Sidebar {
     store: SharedStore,
     chat_list: Controller<ChatList>,
     topics: Controller<TopicList>,
-    /// The group whose topics show instead of the chats.
+    saved_chats: Controller<SavedChats>,
+    /// The group whose topics show instead of the chats, or Saved Messages.
     forum_id: Option<i64>,
     community: Controller<CommunityList>,
     /// The community whose chats show instead of all chats.
@@ -114,6 +117,7 @@ pub enum SidebarMsg {
     FromCommunity(CommunityListOutput),
     TopicUpdate(Box<Update>),
     FromTopics(TopicListOutput),
+    FromSaved(SavedChatsOutput),
     Key(RowKey),
     /// Text typed while no chat is open.
     TypeSearch(char),
@@ -157,6 +161,8 @@ pub enum SidebarOutput {
     },
     Restore(i64),
     OpenTopic(Box<ForumTopic>),
+    /// The messages saved from one chat.
+    OpenSaved(i64),
     /// A group with topics, as one chat.
     OpenWhole(i64),
     /// The chats show again instead of the topics.
@@ -279,6 +285,8 @@ impl SimpleComponent for Sidebar {
 
                             add_named: (model.topics.widget(), Some("topics")),
 
+                            add_named: (model.saved_chats.widget(), Some("saved")),
+
                             add_named: (model.community.widget(), Some("community")),
 
                             #[watch]
@@ -333,6 +341,9 @@ impl SimpleComponent for Sidebar {
         let topics = TopicList::builder()
             .launch(store.clone())
             .forward(sender.input_sender(), SidebarMsg::FromTopics);
+        let saved_chats = SavedChats::builder()
+            .launch(store.clone())
+            .forward(sender.input_sender(), SidebarMsg::FromSaved);
         let community = CommunityList::builder()
             .launch(store.clone())
             .forward(sender.input_sender(), SidebarMsg::FromCommunity);
@@ -427,6 +438,7 @@ impl SimpleComponent for Sidebar {
             chat_list,
             topics,
             forum_id: None,
+            saved_chats,
             community,
             community_id: None,
             folders,
@@ -455,12 +467,13 @@ impl SimpleComponent for Sidebar {
         let (lists, input) = (widgets.lists.clone(), sender.input_sender().clone());
         let can_go = move || {
             let name = lists.visible_child_name();
-            matches!(name.as_deref(), Some("topics" | "community"))
+            matches!(name.as_deref(), Some("topics" | "saved" | "community"))
         };
         let lists = widgets.lists.clone();
         swipe::install_back(&widgets.lists, &widgets.overlay, can_go, move || {
             input.emit(match lists.visible_child_name().as_deref() {
                 Some("topics") => SidebarMsg::FromTopics(TopicListOutput::Back),
+                Some("saved") => SidebarMsg::FromSaved(SavedChatsOutput::Back),
                 _ => SidebarMsg::FromCommunity(CommunityListOutput::Back),
             });
         });
@@ -486,6 +499,7 @@ impl SimpleComponent for Sidebar {
                 if self.forum_id == Some(chat_id) {
                     if self.can_show_topics(chat_id) {
                         self.topics.emit(TopicListMsg::ChatChanged);
+                        self.saved_chats.emit(SavedChatsMsg::Changed);
                     } else {
                         self.close_topics(&sender);
                     }
@@ -530,6 +544,7 @@ impl SimpleComponent for Sidebar {
                     self.close_topics(&sender);
                 }
                 self.topics.emit(TopicListMsg::Unselect);
+                self.saved_chats.emit(SavedChatsMsg::Unselect);
                 self.leave_community_without(chat_id);
                 self.community.emit(CommunityListMsg::Mark(Some(chat_id)));
             }
@@ -540,6 +555,7 @@ impl SimpleComponent for Sidebar {
             SidebarMsg::Unselect => {
                 self.chat_list.emit(ChatListMsg::Unselect);
                 self.topics.emit(TopicListMsg::Unselect);
+                self.saved_chats.emit(SavedChatsMsg::Unselect);
                 self.community.emit(CommunityListMsg::Mark(None));
             }
             SidebarMsg::Key(key) => self.press(key),
@@ -555,7 +571,13 @@ impl SimpleComponent for Sidebar {
                 self.forum_id = Some(chat_id);
                 self.leave_community_without(chat_id);
                 self.end_search();
-                self.topics.emit(TopicListMsg::Open(chat_id));
+                if self.shows_saved() {
+                    self.topics.emit(TopicListMsg::Close);
+                    self.saved_chats.emit(SavedChatsMsg::Open(chat_id));
+                } else {
+                    self.saved_chats.emit(SavedChatsMsg::Close);
+                    self.topics.emit(TopicListMsg::Open(chat_id));
+                }
                 self.show_page(Page::Chats, &sender);
             }
             SidebarMsg::OpenCommunity(id) => {
@@ -584,6 +606,14 @@ impl SimpleComponent for Sidebar {
                     TopicListOutput::Info(chat_id) => SidebarOutput::OpenInfo(chat_id),
                     TopicListOutput::Toast(text) => SidebarOutput::Toast(text),
                     TopicListOutput::Back => return self.close_topics(&sender),
+                });
+            }
+            SidebarMsg::FromSaved(output) => {
+                let _ = sender.output(match output {
+                    SavedChatsOutput::Open(id) => SidebarOutput::OpenSaved(id),
+                    SavedChatsOutput::OpenAll(chat_id) => SidebarOutput::OpenWhole(chat_id),
+                    SavedChatsOutput::Toast(text) => SidebarOutput::Toast(text),
+                    SavedChatsOutput::Back => return self.close_topics(&sender),
                 });
             }
             SidebarMsg::ShowArchive(is_shown) => {
@@ -615,6 +645,7 @@ impl SimpleComponent for Sidebar {
                 self.end_search();
                 self.forum_id = None;
                 self.topics.emit(TopicListMsg::Close);
+                self.saved_chats.emit(SavedChatsMsg::Close);
                 self.close_community();
                 self.is_archive_shown = false;
                 self.list = TdChatList::Main;
@@ -686,6 +717,8 @@ impl Sidebar {
     fn press(&self, key: RowKey) {
         if self.shows_results() {
             self.search.emit(GlobalSearchMsg::Key(key));
+        } else if self.shows_saved() {
+            self.saved_chats.emit(SavedChatsMsg::Key(key));
         } else if self.forum_id.is_some() {
             self.topics.emit(TopicListMsg::Key(key));
         } else if self.community_id.is_some() {
@@ -727,6 +760,8 @@ impl Sidebar {
     fn chats_page_name(&self) -> &'static str {
         if self.shows_results() {
             "results"
+        } else if self.shows_saved() {
+            "saved"
         } else if self.forum_id.is_some() {
             "topics"
         } else if self.community_id.is_some() {
@@ -734,6 +769,14 @@ impl Sidebar {
         } else {
             "chats"
         }
+    }
+
+    /// The list of topics is that of Saved Messages.
+    fn shows_saved(&self) -> bool {
+        let store = self.store.borrow();
+        self.forum_id
+            .and_then(|id| store.chats.get(&id))
+            .is_some_and(|chat| store.is_saved_messages(chat))
     }
 
     fn can_show_topics(&self, chat_id: i64) -> bool {
@@ -744,6 +787,7 @@ impl Sidebar {
     fn close_topics(&mut self, sender: &ComponentSender<Self>) {
         if self.forum_id.take().is_some() {
             self.topics.emit(TopicListMsg::Close);
+            self.saved_chats.emit(SavedChatsMsg::Close);
             let _ = sender.output(SidebarOutput::TopicsClosed);
         }
     }

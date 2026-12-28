@@ -12,7 +12,7 @@ use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{
     self, ChatType, InputMessageContent, MessageReplyTo, MessageSchedulingState, MessageSender,
-    Messages, Update,
+    Messages, ReactionType, Update,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{Chat, FormattedText, InputMessageText, Message, TargetChatTypes};
@@ -46,7 +46,7 @@ use crate::features::members::sender_of;
 use crate::features::picker::{self, set_dialog};
 use crate::features::player::Origin;
 use crate::features::proxy;
-use crate::features::reactions::{self, Pick, Reaction};
+use crate::features::reactions::{self, Pick, Reaction, Symbol};
 use crate::features::report;
 use crate::features::telegram_link::{self, Destination};
 use crate::features::transcript::{self, Transcript};
@@ -322,6 +322,9 @@ pub enum HistoryMsg {
     SendGreeting,
     /// A pill or a quick reaction: adds the reaction, or removes it when chosen.
     React(Pick),
+    /// The messages with this tag.
+    ShowTag(Symbol),
+    NameTag(Symbol),
     /// The message menu's Select: enters selection mode with the message picked.
     Select(i64),
     /// The same on one picture of an album.
@@ -341,6 +344,8 @@ pub enum HistoryOutput {
     Toast(String),
     Visit(i64),
     OpenProfile(i64),
+    /// Search Saved Messages by the tag.
+    ShowTag(ReactionType),
     /// A link to a bot.
     StartBot {
         chat_id: i64,
@@ -785,8 +790,12 @@ impl Component for MessageHistory {
         );
         root.insert_action_group(
             "reaction",
-            Some(&reactions::actions(move |pick| {
-                sender.input(HistoryMsg::React(pick))
+            Some(&reactions::actions(move |event| {
+                sender.input(match event {
+                    reactions::Event::Toggle(pick) => HistoryMsg::React(pick),
+                    reactions::Event::Filter(tag) => HistoryMsg::ShowTag(tag),
+                    reactions::Event::Name(tag) => HistoryMsg::NameTag(tag),
+                });
             })),
         );
 
@@ -840,7 +849,10 @@ impl Component for MessageHistory {
                 self.left_at.clear();
             }
             HistoryMsg::Td(update) => self.apply(*update, &sender),
-            HistoryMsg::ChatChanged => self.refresh_receipts(),
+            HistoryMsg::ChatChanged => {
+                self.refresh_receipts();
+                self.refresh_tags();
+            }
             HistoryMsg::Scrolled | HistoryMsg::InsertSome => {}
             HistoryMsg::MessageStyleChanged => {
                 text_selection::clear();
@@ -1029,6 +1041,12 @@ impl Component for MessageHistory {
             HistoryMsg::Retry(message_id) => self.retry(message_id, &sender),
             HistoryMsg::SendGreeting => self.send_greeting(&sender),
             HistoryMsg::React(pick) => self.react(pick, root, &sender),
+            HistoryMsg::ShowTag(tag) => {
+                if self.may_use_tags(&sender) {
+                    let _ = sender.output(HistoryOutput::ShowTag(tag.into_type()));
+                }
+            }
+            HistoryMsg::NameTag(tag) => self.name_tag(tag, root, &sender),
             HistoryMsg::Select(message_id) => self.select(Spot {
                 message_id,
                 is_picture: false,
@@ -2011,6 +2029,44 @@ impl MessageHistory {
 
         reactions::play_effect(root, &pick);
         run(sender, reactions::toggle(chat_id, pick));
+    }
+
+    fn may_use_tags(&self, sender: &ComponentSender<Self>) -> bool {
+        let is_premium = self.store.borrow().is_premium();
+        if !is_premium {
+            let text = gettext("Tags are available only with Premium");
+            let _ = sender.output(HistoryOutput::Toast(text));
+        }
+        is_premium
+    }
+
+    fn name_tag(&self, tag: Symbol, root: &gtk::Overlay, sender: &ComponentSender<Self>) {
+        if !self.may_use_tags(sender) {
+            return;
+        }
+        let store = self.store.borrow();
+        let kind = tag.clone().into_type();
+        let name = store.saved.tag_name(&kind).unwrap_or_default().to_owned();
+        drop(store);
+        let output = sender.output_sender().clone();
+        reactions::tags::ask_name(root, tag, &name, move |error| {
+            output.emit(HistoryOutput::Toast(error));
+        });
+    }
+
+    /// After a tag got another name.
+    fn refresh_tags(&mut self) {
+        let store = self.store.clone();
+        let renamed: Vec<i64> = (0..self.messages.len())
+            .filter_map(|position| self.row_at(position))
+            .filter(|row| reactions::rename_tags(&mut row.reactions.clone(), &store.borrow()))
+            .map(|row| row.id)
+            .collect();
+        for id in renamed {
+            self.update_row(id, |row| {
+                reactions::rename_tags(&mut row.reactions, &store.borrow());
+            });
+        }
     }
 
     fn send_greeting(&self, sender: &ComponentSender<Self>) {

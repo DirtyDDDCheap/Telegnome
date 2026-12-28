@@ -74,7 +74,7 @@ pub fn fill_menu(menu: &gio::Menu, entries: &[MenuEntry]) {
 /// The design's icon for a menu action; actions without one show their label only.
 pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
     Some(match action {
-        "chat.pin" | "topic.pin" => "ggram-pin-symbolic",
+        "chat.pin" | "topic.pin" | "saved.pin" => "ggram-pin-symbolic",
         "chat.mute" | "header.mute" | "topic.mute" => "ggram-muted-symbolic",
         "chat.unmute" | "header.unmute" | "topic.unmute" | "community.mute" => {
             "ggram-bell-symbolic"
@@ -96,7 +96,9 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "send.silent" => "ggram-muted-symbolic",
         "send.online" => "ggram-person-symbolic",
         "msg.send-now" => "ggram-send-symbolic",
-        "topic.edit" => "ggram-edit-symbolic",
+        "topic.edit" | "tag.name" => "ggram-edit-symbolic",
+        "tag.filter" => "ggram-search-symbolic",
+        "tag.delete" | "saved.delete" => "ggram-delete-symbolic",
         "community.group" | "community.ungroup" => "ggram-chats-symbolic",
         "community-list.edit" => "ggram-edit-symbolic",
         "community-list.add" => "list-add-symbolic",

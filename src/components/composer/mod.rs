@@ -43,7 +43,7 @@ use relm4::gtk::{gdk, gio, glib};
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{
     ChatType, DraftMessageContent, InputMessageContent, InputMessageReplyTo, MessageSender,
-    MessageTopic, UserType,
+    MessageTopic, SavedMessagesTopicType, UserType,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
@@ -263,6 +263,8 @@ pub enum ComposerMsg {
     PauseRecording,
     ResumeRecording,
     ToggleMute,
+    /// The chat that the saved messages came from.
+    OpenSource,
     /// Opens the chat with the channel's admins.
     DirectMessages,
     Recorded(record::Event),
@@ -581,7 +583,9 @@ impl Component for Composer {
                     set_margin_top: 8,
                     set_margin_bottom: 16,
                     #[watch]
-                    set_visible: model.can_join().is_none() && model.is_read_only(),
+                    set_visible: model.can_join().is_none()
+                        && model.is_read_only()
+                        && !model.has_hidden_author(),
 
                     gtk::Button {
                         set_tooltip_text: Some(&gettext("Message Channel")),
@@ -608,7 +612,17 @@ impl Component for Composer {
 
                     gtk::Button {
                         #[watch]
-                        set_visible: !model.is_topic_closed(),
+                        set_visible: model.saved_from_chat().is_some(),
+                        add_css_class: "flat",
+                        add_css_class: "channel-mute",
+                        set_hexpand: true,
+                        set_label: &gettext("Open Chat"),
+                        connect_clicked => ComposerMsg::OpenSource,
+                    },
+
+                    gtk::Button {
+                        #[watch]
+                        set_visible: !model.is_topic_closed() && model.saved_from_chat().is_none(),
                         add_css_class: "flat",
                         add_css_class: "channel-mute",
                         set_hexpand: true,
@@ -1371,6 +1385,11 @@ impl Component for Composer {
             }
             ComposerMsg::ResumeRecording => self.resume_recording(&sender),
             ComposerMsg::ToggleMute => self.toggle_mute(),
+            ComposerMsg::OpenSource => {
+                if let Some(chat_id) = self.saved_from_chat() {
+                    let _ = sender.output(ComposerOutput::OpenChat(chat_id));
+                }
+            }
             ComposerMsg::DirectMessages => self.open_direct_messages(&sender),
             ComposerMsg::Recorded(event) => self.recorded(event, &sender),
             ComposerMsg::Join => self.join(&sender),
@@ -1529,7 +1548,7 @@ impl Component for Composer {
 impl Composer {
     fn can_join(&self) -> Option<bool> {
         let store = self.store.borrow();
-        let has_comments = self.thread.is_some() && self.forum_topic().is_none();
+        let has_comments = self.thread.as_ref().is_some_and(|it| !it.is_topic());
         if has_comments && !self.chat_id.is_some_and(|id| store.must_join(id)) {
             return None;
         }
@@ -1544,7 +1563,7 @@ impl Composer {
         let is_reminder = self.chat_is(|store, chat| store.is_saved_messages(chat));
         Some(Ways {
             is_silent: !is_reminder,
-            is_later: self.thread.is_none() || self.forum_topic().is_some(),
+            is_later: self.thread.as_ref().is_none_or(|thread| thread.is_topic()),
             is_when_online: self.chat_is(Store::knows_online),
             is_reminder,
         })
@@ -1639,14 +1658,34 @@ impl Composer {
     }
 
     fn topic(&self) -> Option<MessageTopic> {
-        self.thread.as_ref().map(|thread| thread.topic())
+        // Telegram sorts what is written into Saved Messages by itself.
+        let thread = self.thread.as_ref();
+        thread
+            .filter(|thread| thread.saved_from().is_none())
+            .map(|thread| thread.topic())
+    }
+
+    fn is_saved_elsewhere(&self) -> bool {
+        let thread = self.thread.as_ref();
+        thread.is_some_and(|thread| thread.saved_from().is_some() && !thread.is_notes())
+    }
+
+    fn has_hidden_author(&self) -> bool {
+        self.is_saved_elsewhere() && self.saved_from_chat().is_none()
+    }
+
+    fn saved_from_chat(&self) -> Option<i64> {
+        match self.thread.as_ref()?.saved_from()? {
+            SavedMessagesTopicType::SavedFromChat(from) => Some(from.chat_id),
+            _ => None,
+        }
     }
 
     fn stored_draft(&self, chat_id: i64) -> Option<DraftMessage> {
         if self.is_schedule {
             return None;
         }
-        if let Some(thread) = &self.thread {
+        if let Some(thread) = self.thread.as_ref().filter(|thread| !thread.is_notes()) {
             return thread.draft.clone();
         }
         let store = self.store.borrow();
@@ -1663,7 +1702,10 @@ impl Composer {
 
     /// Admins who can edit but not post still need the composer for an edit.
     fn is_read_only(&self) -> bool {
-        !self.state.is_editing() && (self.chat_is(Store::is_read_only) || self.is_topic_closed())
+        !self.state.is_editing()
+            && (self.chat_is(Store::is_read_only)
+                || self.is_topic_closed()
+                || self.is_saved_elsewhere())
     }
 
     fn forum_topic(&self) -> Option<&ForumTopicInfo> {
@@ -1794,7 +1836,7 @@ impl Composer {
 
     fn draft_change(&self, chat_id: i64) -> Option<DraftChange> {
         // The draft belongs to the chat itself.
-        if self.is_schedule {
+        if self.is_schedule || self.is_saved_elsewhere() {
             return None;
         }
         // One that another app wrote as an article stays: this box doesn't show it.

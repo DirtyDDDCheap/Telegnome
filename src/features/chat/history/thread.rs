@@ -1,10 +1,10 @@
 //! A part of a group's messages: the comments of a channel post in the channel's discussion
-//! group, or a topic.
+//! group, or a topic. Also the messages saved from one chat.
 
-use tdlib_rs::enums::{self, MessageSource, MessageTopic};
+use tdlib_rs::enums::{self, MessageSource, MessageTopic, SavedMessagesTopicType};
 use tdlib_rs::types::{
     DraftMessage, Error, ForumTopic, ForumTopicInfo, MessageThreadInfo, MessageTopicForum,
-    MessageTopicThread,
+    MessageTopicSavedMessages, MessageTopicThread, SavedMessagesTopic,
 };
 
 use super::paging::splice_rows;
@@ -19,6 +19,7 @@ pub enum Kind {
         post_id: i64,
     },
     Topic(ForumTopicInfo),
+    Saved(SavedMessagesTopicType),
 }
 
 #[derive(Clone, Debug)]
@@ -89,19 +90,53 @@ impl Thread {
         }
     }
 
+    pub fn of_saved(own_id: i64, saved: &SavedMessagesTopic) -> Self {
+        let last_id = saved.last_message.as_ref().map_or(0, |last| last.id);
+        Self {
+            chat_id: own_id,
+            id: saved.id,
+            kind: Kind::Saved(saved.r#type.clone()),
+            post: Vec::new(),
+            count: 0,
+            unread_count: 0,
+            last_read_id: last_id,
+            last_message_id: last_id,
+            draft: None,
+        }
+    }
+
     pub fn topic(&self) -> MessageTopic {
         match &self.kind {
             Kind::Comments { .. } => MessageTopic::Thread(MessageTopicThread {
                 message_thread_id: self.id,
             }),
             Kind::Topic(info) => forum_topic(info.forum_topic_id),
+            Kind::Saved(_) => MessageTopic::SavedMessages(MessageTopicSavedMessages {
+                saved_messages_topic_id: self.id,
+            }),
         }
+    }
+
+    /// A chat of its own within the chat, unlike comments.
+    pub fn is_topic(&self) -> bool {
+        !matches!(self.kind, Kind::Comments { .. })
+    }
+
+    pub fn saved_from(&self) -> Option<&SavedMessagesTopicType> {
+        match &self.kind {
+            Kind::Saved(source) => Some(source),
+            _ => None,
+        }
+    }
+
+    pub fn is_notes(&self) -> bool {
+        matches!(self.saved_from(), Some(SavedMessagesTopicType::MyNotes))
     }
 
     pub fn forum_topic(&self) -> Option<&ForumTopicInfo> {
         match &self.kind {
             Kind::Topic(info) => Some(info),
-            Kind::Comments { .. } => None,
+            Kind::Comments { .. } | Kind::Saved(_) => None,
         }
     }
 
@@ -119,18 +154,22 @@ impl Thread {
                 chat_id: info.chat_id,
                 topic_id: info.forum_topic_id,
             },
+            Kind::Saved(_) => Place::Saved(self.id),
         }
     }
 
     pub(super) fn is_post(&self, message_id: i64) -> bool {
-        if self.forum_topic().is_some() {
+        if self.is_topic() {
             return false;
         }
         message_id == self.id || self.post.iter().any(|message| message.id == message_id)
     }
 
     fn has(&self, message: &Message) -> bool {
-        message.topic_id == Some(self.topic()) || self.is_post(message.id)
+        message.topic_id == Some(self.topic())
+            || self.is_post(message.id)
+            // A note on its way.
+            || self.is_notes() && message.topic_id.is_none() && message.forward_info.is_none()
     }
 }
 
@@ -141,7 +180,7 @@ impl MessageHistory {
         let (chat_id, post_id) = (thread.chat_id, thread.id);
         let (last_read_id, unread_count) = (thread.last_read_id, thread.unread_count);
         let is_unread = thread.last_message_id > last_read_id;
-        let is_topic = thread.forum_topic().is_some();
+        let is_topic = thread.is_topic();
         self.chat_id = Some(chat_id);
         self.newest_comment_id = thread.last_message_id;
         self.thread = Some(thread);
@@ -205,6 +244,7 @@ impl MessageHistory {
         let source = self.thread.as_ref().map(|thread| match thread.kind {
             Kind::Comments { .. } => MessageSource::MessageThreadHistory,
             Kind::Topic(_) => MessageSource::ForumTopicHistory,
+            Kind::Saved(_) => MessageSource::ChatHistory,
         });
         relm4::spawn(async move {
             let id = tdlib::client_id();

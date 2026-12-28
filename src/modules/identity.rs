@@ -8,6 +8,9 @@ pub enum Special {
     Replies,
     DeletedAccount,
     Archive,
+    /// In Saved Messages: what the user wrote, and what nobody knows the author of.
+    MyNotes,
+    AuthorHidden,
 }
 
 impl Special {
@@ -17,6 +20,8 @@ impl Special {
             Special::Replies => gettext("Replies"),
             Special::DeletedAccount => gettext("Deleted Account"),
             Special::Archive => gettext("Archived Chats"),
+            Special::MyNotes => gettext("My Notes"),
+            Special::AuthorHidden => gettext("Author Hidden"),
         }
     }
 
@@ -26,6 +31,8 @@ impl Special {
             Special::Replies => "ggram-reply-symbolic",
             Special::DeletedAccount => "ggram-person-symbolic",
             Special::Archive => "ggram-archive-symbolic",
+            Special::MyNotes => "ggram-edit-symbolic",
+            Special::AuthorHidden => "ggram-person-symbolic",
         }
     }
 }

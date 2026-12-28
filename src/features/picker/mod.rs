@@ -10,6 +10,8 @@ pub mod set_dialog;
 pub mod status_chooser;
 mod strip;
 
+pub use strip::scroll_by_wheel;
+
 use std::cell::Cell;
 use std::future::Future;
 use std::rc::Rc;

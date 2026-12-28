@@ -1,10 +1,11 @@
 //! One page of the messages that match the text and the filters.
 
-use tdlib_rs::enums::{self, FoundChatMessages, MessageSender, Messages};
+use tdlib_rs::enums::{
+    self, FoundChatMessages, MessageSender, MessageTopic, Messages, ReactionType,
+};
 use tdlib_rs::functions;
 use tdlib_rs::types::Message;
 
-use crate::features::chat::history::thread::forum_topic;
 use crate::libs::day_range::DayRange;
 use crate::libs::tdlib::{self, TdError, call};
 
@@ -13,8 +14,10 @@ const NOT_FOUND: i32 = 404;
 
 #[derive(Clone, Default)]
 pub struct Search {
-    /// Only in this topic of the group.
-    pub topic_id: Option<i32>,
+    /// Only in this topic of the group, or saved from this chat.
+    pub topic: Option<MessageTopic>,
+    /// Only with this tag, in Saved Messages.
+    pub tag: Option<ReactionType>,
     pub query: String,
     pub sender: Option<MessageSender>,
     pub days: Option<DayRange>,
@@ -22,7 +25,10 @@ pub struct Search {
 
 impl Search {
     pub fn is_empty(&self) -> bool {
-        self.query.trim().is_empty() && self.sender.is_none() && self.days.is_none()
+        self.query.trim().is_empty()
+            && self.sender.is_none()
+            && self.days.is_none()
+            && self.tag.is_none()
     }
 
     /// The messages from `from` on, or from the newest one with 0, and where the next page
@@ -67,7 +73,24 @@ impl Search {
         from: i64,
         offset: i32,
     ) -> Result<(Vec<Message>, i64), TdError> {
-        if self.query.trim().is_empty() && self.sender.is_none() && self.topic_id.is_none() {
+        let saved_id = match &self.topic {
+            Some(MessageTopic::SavedMessages(saved)) => saved.saved_messages_topic_id,
+            _ => 0,
+        };
+        if saved_id != 0 || self.tag.is_some() {
+            let request = functions::search_saved_messages(
+                saved_id,
+                self.tag.clone(),
+                self.query.clone(),
+                from,
+                offset,
+                PAGE_SIZE,
+                tdlib::client_id(),
+            );
+            let FoundChatMessages::FoundChatMessages(found) = call(request).await?;
+            return Ok((found.messages, found.next_from_message_id));
+        }
+        if self.query.trim().is_empty() && self.sender.is_none() && self.topic.is_none() {
             let history = functions::get_chat_history(
                 chat_id,
                 from,
@@ -84,7 +107,7 @@ impl Search {
 
         let FoundChatMessages::FoundChatMessages(found) = call(functions::search_chat_messages(
             chat_id,
-            self.topic_id.map(forum_topic),
+            self.topic.clone(),
             self.query.clone(),
             self.sender.clone(),
             from,

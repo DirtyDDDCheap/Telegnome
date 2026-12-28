@@ -60,6 +60,10 @@ toolbarview.chat-pane > .top-bar searchbar > revealer > box {
 }
 
 toolbarview.chat-pane > .top-bar searchbar > revealer > box {
+  padding: 0;
+}
+
+toolbarview.chat-pane > .top-bar searchbar .search-line {
   min-height: 47px;
   padding: 0 6px;
 }

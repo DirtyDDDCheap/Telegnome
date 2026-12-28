@@ -9,9 +9,11 @@ use relm4::gtk::gio;
 use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller, adw, gtk,
 };
-use tdlib_rs::enums::Update;
+use tdlib_rs::enums::{FoundChatMessages, SavedMessagesTags, SavedMessagesTopicType, Update};
 use tdlib_rs::functions;
-use tdlib_rs::types::{Error, ForumTopic, ForumTopicInfo, UpdateSupergroupFullInfo};
+use tdlib_rs::types::{
+    Error, ForumTopic, ForumTopicInfo, SavedMessagesTag, UpdateSupergroupFullInfo,
+};
 
 use crate::components::chat_header::{Header, HeaderMsg, HeaderOutput};
 use crate::components::composer::{Composer, ComposerMsg, ComposerOutput};
@@ -61,6 +63,7 @@ const PLAYER_SHOWN_CLASS: &str = "player-shown";
 const REQUESTS_SHOWN_CLASS: &str = "requests-shown";
 const TRANSLATE_SHOWN_CLASS: &str = "translate-shown";
 const STRANGERS_SHOWN_CLASS: &str = "strangers-shown";
+const TAGS_SHOWN_CLASS: &str = "tags-shown";
 
 pub struct ChatPage {
     store: SharedStore,
@@ -126,6 +129,8 @@ pub enum ChatPageMsg {
     Open(i64),
     /// From the list of topics.
     OpenTopic(Box<ForumTopic>),
+    /// The messages saved from one chat.
+    OpenSaved(i64),
     /// Leaves this chat for another one.
     OpenOther(i64),
     Close,
@@ -228,6 +233,13 @@ pub enum Shown {
 #[derive(Debug)]
 pub enum ChatPageCmd {
     Thread(Place, Result<Arc<Thread>, Error>),
+    /// Those of all Saved Messages.
+    Tags(Vec<SavedMessagesTag>),
+    /// How many messages were saved from the chat.
+    SavedCount {
+        id: i64,
+        count: i32,
+    },
 }
 
 #[derive(Debug)]
@@ -535,6 +547,11 @@ impl Component for ChatPage {
         mirror_visibility(model.pinned.widget(), &content, PINNED_SHOWN_CLASS);
         mirror_visibility(model.search.widget(), &content, SEARCH_SHOWN_CLASS);
         mirror_visibility(&player_bar, &content, PLAYER_SHOWN_CLASS);
+        mirror_visibility(
+            &model.search.model().tag_strip(),
+            &content,
+            TAGS_SHOWN_CLASS,
+        );
         mirror_visibility(&model.strangers.root, &content, STRANGERS_SHOWN_CLASS);
         mirror_visibility(&model.requests.root, &content, REQUESTS_SHOWN_CLASS);
         mirror_visibility(&model.translate.root, &content, TRANSLATE_SHOWN_CLASS);
@@ -543,6 +560,7 @@ impl Component for ChatPage {
             &[
                 PINNED_SHOWN_CLASS,
                 SEARCH_SHOWN_CLASS,
+                TAGS_SHOWN_CLASS,
                 STRANGERS_SHOWN_CLASS,
                 REQUESTS_SHOWN_CLASS,
                 TRANSLATE_SHOWN_CLASS,
@@ -594,19 +612,11 @@ impl Component for ChatPage {
                 self.open(chat_id);
             }
             ChatPageMsg::OpenTopic(topic) => {
-                let thread = Thread::of_topic(*topic);
-                let place = thread.place();
-                self.listed_id = Some(thread.chat_id);
-                if self.place() == Some(place) {
-                    self.history.emit(HistoryMsg::ScrollToBottom);
-                } else {
-                    self.visit = None;
-                    let visit = Visit {
-                        place,
-                        trail: Vec::new(),
-                        is_back: false,
-                    };
-                    self.open_thread(Arc::new(thread), visit);
+                self.open_listed(Thread::of_topic(*topic), &sender);
+            }
+            ChatPageMsg::OpenSaved(id) => {
+                if let Some(thread) = self.saved_thread(id) {
+                    self.open_listed(thread, &sender);
                 }
             }
             ChatPageMsg::ShowInfo(chat_id) => self.visit(Place::Profile(chat_id), &sender),
@@ -672,6 +682,8 @@ impl Component for ChatPage {
                 self.history.emit(HistoryMsg::ChatChanged);
                 self.composer.emit(ComposerMsg::ChatChanged);
                 self.pinned.emit(PinnedMsg::ChatChanged);
+                self.count_saved(&sender);
+                self.search.emit(ChatSearchMsg::TagsChanged);
                 self.update_look();
             }
             ChatPageMsg::ChatChanged(chat_id) => {
@@ -681,7 +693,7 @@ impl Component for ChatPage {
             }
             ChatPageMsg::History(output) => self.on_history(*output, &sender),
             ChatPageMsg::OpenProfile => {
-                if let Some(chat_id) = self.chat_id {
+                if let Some(chat_id) = self.info_id() {
                     self.visit(Place::Profile(chat_id), &sender);
                 }
             }
@@ -800,6 +812,7 @@ impl Component for ChatPage {
         self.update_back();
         if self.look_id != self.chat_id {
             self.update_look();
+            self.load_tags(&sender);
         }
         self.update_drop();
         self.update_picker(&sender);
@@ -807,13 +820,21 @@ impl Component for ChatPage {
     }
 
     fn update_cmd(&mut self, cmd: ChatPageCmd, sender: ComponentSender<Self>, _root: &Self::Root) {
-        let ChatPageCmd::Thread(place, thread) = cmd;
+        let (place, thread) = match cmd {
+            ChatPageCmd::Thread(place, thread) => (place, thread),
+            ChatPageCmd::Tags(tags) => {
+                self.store.borrow_mut().saved.set_tags(tags);
+                self.history.emit(HistoryMsg::ChatChanged);
+                return;
+            }
+            ChatPageCmd::SavedCount { id, count } => return self.on_saved_count(id, count),
+        };
         // Something else was opened meanwhile.
         let Some(visit) = self.visit.take_if(|visit| visit.place == place) else {
             return;
         };
         match thread {
-            Ok(thread) => self.open_thread(thread, visit),
+            Ok(thread) => self.open_thread(thread, visit, &sender),
             Err(error) => {
                 let _ = sender.output(ChatPageOutput::Toast(error.message));
             }
@@ -821,6 +842,7 @@ impl Component for ChatPage {
         self.update_back();
         if self.look_id != self.chat_id {
             self.update_look();
+            self.load_tags(&sender);
         }
         self.update_drop();
         self.update_picker(&sender);
@@ -970,6 +992,13 @@ impl ChatPage {
                 let thread = Thread::load_topic(chat_id, topic_id).await;
                 ChatPageCmd::Thread(place, thread.map(Arc::new))
             }),
+            Place::Saved(id) => {
+                if let Some(thread) = self.saved_thread(id)
+                    && let Some(visit) = self.visit.take()
+                {
+                    self.open_thread(Arc::new(thread), visit, sender);
+                }
+            }
             Place::Schedule(_) | Place::Profile(_) => {}
         }
     }
@@ -994,6 +1023,90 @@ impl ChatPage {
             self.header.emit(HeaderMsg::ThreadChanged(thread.clone()));
             self.composer
                 .emit(ComposerMsg::ThreadChanged(thread.clone()));
+        }
+    }
+
+    /// A topic, or a saved chat, picked in the list beside the chat.
+    fn open_listed(&mut self, thread: Thread, sender: &ComponentSender<Self>) {
+        let place = thread.place();
+        self.listed_id = Some(thread.chat_id);
+        if self.place() == Some(place) {
+            self.history.emit(HistoryMsg::ScrollToBottom);
+            return;
+        }
+        self.visit = None;
+        let visit = Visit {
+            place,
+            trail: Vec::new(),
+            is_back: false,
+        };
+        self.open_thread(Arc::new(thread), visit, sender);
+    }
+
+    fn saved_thread(&self, id: i64) -> Option<Thread> {
+        let store = self.store.borrow();
+        Some(Thread::of_saved(store.my_id(), store.saved.chat(id)?))
+    }
+
+    /// For the names on the tags of the messages.
+    fn load_tags(&self, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        if chat.is_some_and(|chat| store.is_saved_messages(chat)) {
+            sender.oneshot_command(async move {
+                let request = functions::get_saved_messages_tags(0, tdlib::client_id());
+                ChatPageCmd::Tags(match request.await {
+                    Ok(SavedMessagesTags::SavedMessagesTags(found)) => found.tags,
+                    Err(_) => Vec::new(),
+                })
+            });
+        }
+    }
+
+    fn count_saved(&self, sender: &ComponentSender<Self>) {
+        let Some(thread) = &self.thread else {
+            return;
+        };
+        if thread.saved_from().is_none() {
+            return;
+        }
+        let id = thread.id;
+        sender.oneshot_command(async move {
+            let request = functions::search_saved_messages(
+                id,
+                None,
+                String::new(),
+                0,
+                0,
+                1,
+                tdlib::client_id(),
+            );
+            let count = match request.await {
+                Ok(FoundChatMessages::FoundChatMessages(found)) => found.total_count,
+                Err(_) => 0,
+            };
+            ChatPageCmd::SavedCount { id, count }
+        });
+    }
+
+    fn on_saved_count(&mut self, id: i64, count: i32) {
+        if let Some(thread) = &mut self.thread
+            && thread.saved_from().is_some()
+            && thread.id == id
+            && thread.count != count
+        {
+            Arc::make_mut(thread).count = count;
+            self.header.emit(HeaderMsg::ThreadChanged(thread.clone()));
+        }
+    }
+
+    /// Whose profile the header opens.
+    fn info_id(&self) -> Option<i64> {
+        let source = self.thread.as_ref().and_then(|thread| thread.saved_from());
+        match source {
+            Some(SavedMessagesTopicType::SavedFromChat(from)) => Some(from.chat_id),
+            Some(SavedMessagesTopicType::AuthorHidden) => None,
+            Some(SavedMessagesTopicType::MyNotes) | None => self.chat_id,
         }
     }
 
@@ -1111,7 +1224,7 @@ impl ChatPage {
         });
     }
 
-    fn open_thread(&mut self, thread: Arc<Thread>, visit: Visit) {
+    fn open_thread(&mut self, thread: Arc<Thread>, visit: Visit, sender: &ComponentSender<Self>) {
         self.show_person(None);
         self.close();
         let chat_id = thread.chat_id;
@@ -1121,11 +1234,15 @@ impl ChatPage {
         self.thread = Some(thread.clone());
         self.header.emit(HeaderMsg::OpenThread(thread.clone()));
         self.composer.emit(ComposerMsg::OpenThread(thread.clone()));
+        if thread.is_topic() {
+            let topic = Some(thread.topic());
+            self.search.emit(ChatSearchMsg::Open(chat_id, topic));
+        }
         if let Some(topic) = thread.forum_topic() {
             let topic_id = Some(topic.forum_topic_id);
-            self.search.emit(ChatSearchMsg::Open(chat_id, topic_id));
             self.pinned.emit(PinnedMsg::Open(chat_id, topic_id));
         }
+        self.count_saved(sender);
         tdlib::fire(functions::open_chat(chat_id, tdlib::client_id()));
         self.history.emit(HistoryMsg::OpenThread(thread));
     }
@@ -1136,7 +1253,7 @@ impl ChatPage {
     }
 
     fn can_search(&self) -> bool {
-        let is_topic = |thread: &Arc<Thread>| thread.forum_topic().is_some();
+        let is_topic = |thread: &Arc<Thread>| thread.is_topic();
         !self.is_schedule && self.thread.as_ref().is_none_or(is_topic)
     }
 
@@ -1182,6 +1299,10 @@ impl ChatPage {
                 let _ = sender.output(ChatPageOutput::Toast(text));
             }
             HistoryOutput::Visit(chat_id) => self.visit(Place::Chat(chat_id), sender),
+            HistoryOutput::ShowTag(tag) => {
+                self.search.emit(ChatSearchMsg::Tag(Some(tag)));
+                self.search(sender);
+            }
             HistoryOutput::OpenProfile(chat_id) => self.visit(Place::Profile(chat_id), sender),
             HistoryOutput::StartBot {
                 chat_id,

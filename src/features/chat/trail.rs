@@ -13,6 +13,8 @@ pub enum Place {
         chat_id: i64,
         topic_id: i32,
     },
+    /// The messages saved from one chat.
+    Saved(i64),
     /// The messages of a chat that wait for their time.
     Schedule(i64),
     Profile(i64),

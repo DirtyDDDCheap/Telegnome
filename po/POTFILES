@@ -149,6 +149,7 @@ src/features/profile/shared_media.rs
 src/features/proxy/editor.rs
 src/features/proxy/mod.rs
 src/features/reactions/mod.rs
+src/features/reactions/tags.rs
 src/features/readers/mod.rs
 src/features/readers/read_date.rs
 src/features/recent_actions/event.rs
@@ -199,6 +200,7 @@ src/features/sidebar/mod.rs
 src/features/sidebar/quick_switcher.rs
 src/features/sidebar/recent_switcher.rs
 src/features/sidebar/row_actions/mod.rs
+src/features/sidebar/saved_chats.rs
 src/features/sidebar/topics/editor.rs
 src/features/sidebar/topics/menu.rs
 src/features/sidebar/topics/mod.rs
@@ -224,3 +226,4 @@ src/modules/message_body.rs
 src/modules/preferences.rs
 src/modules/rich_message.rs
 src/modules/store.rs
+src/modules/saved.rs

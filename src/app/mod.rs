@@ -327,6 +327,8 @@ pub enum AppMsg {
     OpenTopics(i64),
     OpenCommunity(i64),
     OpenTopic(Box<ForumTopic>),
+    /// The messages saved from one chat.
+    OpenSaved(i64),
     /// The chats show again instead of the topics.
     TopicsClosed,
     OpenInfo(i64),
@@ -531,6 +533,7 @@ impl Component for App {
                     message_id,
                 },
                 SidebarOutput::OpenTopic(topic) => AppMsg::OpenTopic(topic),
+                SidebarOutput::OpenSaved(id) => AppMsg::OpenSaved(id),
                 SidebarOutput::OpenWhole(chat_id) => AppMsg::OpenWhole(chat_id),
                 SidebarOutput::TopicsClosed => AppMsg::TopicsClosed,
                 SidebarOutput::OpenCommunity(id) => AppMsg::OpenCommunity(id),
@@ -769,6 +772,12 @@ impl Component for App {
                 let chat_id = topic.info.chat_id;
                 self.note_open(chat_id);
                 self.chat_page.emit(ChatPageMsg::OpenTopic(topic));
+                self.show_content(&widgets.split_view);
+            }
+            AppMsg::OpenSaved(id) => {
+                let own_id = self.store.borrow().my_id();
+                self.note_open(own_id);
+                self.chat_page.emit(ChatPageMsg::OpenSaved(id));
                 self.show_content(&widgets.split_view);
             }
             AppMsg::TopicsClosed => self.sidebar.emit(match self.open_chat {

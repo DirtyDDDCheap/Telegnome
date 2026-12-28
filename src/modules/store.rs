@@ -11,6 +11,7 @@ use crate::modules::permissions::{
     is_channel, status_can_create_topics, status_can_delete, status_can_edit_info, status_can_join,
     status_can_manage_topics, status_can_pin, status_can_record, status_can_send,
 };
+use crate::modules::saved::Saved;
 use tdlib_rs::enums::{
     ChatAction, ChatList, ChatMemberStatus, ChatType, DraftMessageContent, MessageOrigin,
     MessageSender, NotificationSettingsScope, ReactionType, Update, UserStatus,
@@ -59,6 +60,7 @@ pub struct Store {
     basic_groups: HashMap<i64, BasicGroup>,
     pub communities: Communities,
     pub albums: Albums,
+    pub saved: Saved,
     /// The wallpapers of all chats, for the light and the dark theme.
     pub default_backgrounds: [Option<Background>; 2],
     pub chat_themes: Vec<EmojiChatTheme>,
@@ -155,6 +157,17 @@ impl Store {
             Update::ChatViewAsTopics(u) => {
                 self.chats.get_mut(&u.chat_id)?.view_as_topics = u.view_as_topics;
                 Some(u.chat_id)
+            }
+            Update::SavedMessagesTopic(u) => {
+                self.saved.set_chat(u.topic);
+                Some(self.my_id)
+            }
+            Update::SavedMessagesTags(u) => {
+                if u.saved_messages_topic_id != 0 {
+                    return None;
+                }
+                self.saved.set_tags(u.tags.tags);
+                Some(self.my_id)
             }
             Update::ChatPosition(u) => {
                 let chat = self.chats.get_mut(&u.chat_id)?;
@@ -603,7 +616,12 @@ impl Store {
     pub fn shows_topics(&self, chat_id: i64) -> bool {
         self.chats
             .get(&chat_id)
-            .is_some_and(|chat| chat.view_as_topics && self.is_forum(chat))
+            .is_some_and(|chat| chat.view_as_topics && self.has_topics(chat))
+    }
+
+    /// Topics, or the chats that Saved Messages come from.
+    pub fn has_topics(&self, chat: &Chat) -> bool {
+        self.is_forum(chat) || self.is_saved_messages(chat)
     }
 
     pub fn can_manage_topics(&self, chat: &Chat) -> bool {

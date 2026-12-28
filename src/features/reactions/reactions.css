@@ -73,3 +73,27 @@ window.dark .text-colored,
 .reaction-quick:hover {
   transform: scale(1.2);
 }
+
+/* The tags of Saved Messages, below the search field in its card. */
+.tag-strip > viewport > box {
+  padding: 0 10px 9px;
+}
+
+.tag-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background-color: var(--hover);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.tag-chip:hover {
+  background-color: var(--selected);
+}
+
+.tag-chip:checked {
+  background-color: var(--accent-bg);
+  color: var(--accent-on);
+}

@@ -23,6 +23,8 @@ use crate::features::wallpaper;
 use crate::libs::format;
 use crate::libs::tdlib::{self, MUTE_FOREVER_S, call, fire};
 use crate::modules::chats;
+use crate::modules::identity::Special;
+use crate::modules::saved;
 use crate::modules::store;
 use crate::modules::store::SharedStore;
 
@@ -40,6 +42,8 @@ pub struct Header {
     /// Typing or online: the status is in the accent colour, as in the design.
     is_accented: bool,
     avatar: Option<gdk::Texture>,
+    /// Its icon stands in place of a photo.
+    special: Option<Special>,
     badge: IdentityBadge,
     /// In place of the photo, for a topic.
     topic_icon: TopicIcon,
@@ -133,14 +137,17 @@ impl Component for Header {
                         set_margin_start: 3,
                         set_margin_end: 3,
                         #[watch]
-                        set_visible: model.is_topic(),
+                        set_visible: model.has_topic_icon(),
                     },
 
                     adw::Avatar {
                         #[watch]
-                        set_visible: !model.is_topic(),
+                        set_visible: !model.has_topic_icon(),
                         set_size: 34,
-                        set_show_initials: true,
+                        #[watch]
+                        set_show_initials: model.special.is_none(),
+                        #[watch]
+                        set_icon_name: model.special.map(Special::icon),
                         #[watch]
                         set_text: Some(&avatar_text(model.avatar_name())),
                         #[watch]
@@ -262,6 +269,7 @@ impl Component for Header {
             is_typing: false,
             is_accented: false,
             avatar: None,
+            special: None,
             badge: IdentityBadge::new(),
             topic_icon: TopicIcon::new(28),
             has_back: false,
@@ -308,6 +316,7 @@ impl Component for Header {
                 self.subtitle.clear();
                 self.is_typing = false;
                 self.avatar = None;
+                self.special = None;
             }
             HeaderMsg::ChatChanged => self.refresh(&sender),
             HeaderMsg::SetBack(has_back) => self.has_back = has_back,
@@ -357,9 +366,14 @@ impl Header {
         self.thread.is_some() || self.is_schedule
     }
 
-    fn is_topic(&self) -> bool {
+    fn has_topic_icon(&self) -> bool {
         let thread = self.thread.as_ref();
         thread.is_some_and(|thread| thread.forum_topic().is_some())
+    }
+
+    fn is_topic(&self) -> bool {
+        let thread = self.thread.as_ref();
+        thread.is_some_and(|thread| thread.is_topic())
     }
 
     fn can_search(&self) -> bool {
@@ -371,6 +385,10 @@ impl Header {
         let shown_id = self.thread.as_ref().map(|thread| match thread.kind {
             Kind::Comments { channel_id, .. } => channel_id,
             Kind::Topic(_) => thread.chat_id,
+            Kind::Saved(_) => thread
+                .saved_from()
+                .and_then(|from| saved::source_chat(&store, from))
+                .map_or(thread.chat_id, |chat| chat.id),
         });
         let Some(chat) = shown_id
             .or(self.chat_id)
@@ -381,13 +399,20 @@ impl Header {
 
         self.title = store.display_title(chat);
         let identity = store.identity(chat, false);
-        self.badge.set(identity.filter(|_| !self.is_part()));
+        let has_badge = !self.is_part() && !store.is_saved_messages(chat);
+        self.badge.set(identity.filter(|_| has_badge));
         let activity = store.chat_activity(chat);
         self.is_typing = activity.is_some();
         self.is_accented = self.is_typing || store.is_online(chat);
         self.subtitle = activity.unwrap_or_else(|| store.chat_subtitle(chat));
         let sender = sender.clone();
+        let source = self.thread.as_ref().and_then(|thread| thread.saved_from());
+        self.special = match source {
+            Some(source) => saved::identity(&store, source).1,
+            None => store.special(chat),
+        };
         self.avatar = store::chat_photo(chat)
+            .filter(|_| self.special.is_none())
             .and_then(|file| avatar::get(file, move || sender.input(HeaderMsg::ChatChanged)));
         if self.is_schedule {
             self.is_typing = false;
@@ -406,6 +431,15 @@ impl Header {
             if let Some(topic) = thread.forum_topic() {
                 self.title.clone_from(&topic.name);
                 self.topic_icon.set(&TopicMark::of(topic));
+                return;
+            }
+            if let Some(source) = thread.saved_from() {
+                (self.title, _) = saved::identity(&store, source);
+                self.subtitle = if thread.count > 0 {
+                    format::messages(thread.count)
+                } else {
+                    Special::SavedMessages.name()
+                };
                 return;
             }
             self.title = if thread.count > 0 {
@@ -446,6 +480,9 @@ impl Header {
         }
         if !self.is_part() && store.is_forum(chat) {
             entries.push(entry(gettext("View as Topics"), "header.topics"));
+        }
+        if !self.is_part() && store.is_saved_messages(chat) {
+            entries.push(entry(gettext("View as Chats"), "header.topics"));
         }
         if !self.is_part() && matches!(chat.r#type, ChatType::Private(_)) {
             if !store.is_saved_messages(chat) && chat.id != store::SERVICE_CHAT {
@@ -557,7 +594,11 @@ impl Header {
 
     /// A part of a chat shows the chat's name below the title.
     fn avatar_name(&self) -> &str {
-        if self.is_part() {
+        let is_saved = self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| thread.saved_from().is_some());
+        if self.is_part() && !is_saved {
             &self.subtitle
         } else {
             &self.title

@@ -7,13 +7,16 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gdk, glib};
 use relm4::typed_view::list::TypedListView;
 use relm4::{Component, ComponentParts, ComponentSender, adw, gtk};
-use tdlib_rs::enums::MessageSender;
-use tdlib_rs::types::Message;
+use tdlib_rs::enums::{MessageSender, MessageTopic, ReactionType, SavedMessagesTags};
+use tdlib_rs::functions;
+use tdlib_rs::types::{Message, SavedMessagesTag};
 
 use crate::components::filter_button::FilterButton;
 use crate::components::range_calendar::RangeCalendar;
+use crate::features::reactions::tags::Strip;
 use crate::libs::day_range::DayRange;
 use crate::libs::format;
+use crate::libs::tdlib;
 use crate::modules::message_body;
 use crate::modules::store::{SharedStore, is_group};
 use request::Search;
@@ -36,6 +39,9 @@ pub struct ChatSearch {
     dates: FilterButton,
     calendar: RangeCalendar,
     go_to_day: gtk::Button,
+    /// Those of Saved Messages, for Premium users.
+    tags: Vec<SavedMessagesTag>,
+    strip: Strip,
 }
 
 pub struct ChatSearchInit {
@@ -47,7 +53,7 @@ pub struct ChatSearchInit {
 #[derive(Debug)]
 pub enum ChatSearchMsg {
     /// A chat, or one topic of it.
-    Open(i64, Option<i32>),
+    Open(i64, Option<MessageTopic>),
     Activate(bool),
     /// The bar is open already: back to typing.
     Focus,
@@ -55,13 +61,17 @@ pub enum ChatSearchMsg {
     Search(String),
     From(Option<MessageSender>),
     Days(Option<DayRange>),
+    Tag(Option<ReactionType>),
+    /// The tags or their names may have changed.
+    TagsChanged,
+    Toast(String),
     /// Backspace in the empty field takes the last filter away.
     RemoveFilter,
     /// Show the picked day in the chat instead of searching in it.
     GoToDay,
     /// The results reached their end: the next page, if any.
     LoadMore,
-    ResultSelected,
+    ResultPicked(u32),
 }
 
 #[derive(Debug)]
@@ -82,6 +92,10 @@ pub enum ChatSearchCmd {
         next_from: i64,
     },
     Day(Result<Option<i64>, String>),
+    Tags {
+        chat_id: i64,
+        tags: Vec<SavedMessagesTag>,
+    },
     Failed {
         run: u32,
         error: String,
@@ -96,6 +110,7 @@ impl Component for ChatSearch {
     type CommandOutput = ChatSearchCmd;
 
     view! {
+        #[name = "bar"]
         gtk::SearchBar {
             #[watch]
             set_search_mode: model.is_active,
@@ -105,6 +120,10 @@ impl Component for ChatSearch {
 
             #[wrap(Some)]
             set_child = &gtk::Box {
+                set_orientation: gtk::Orientation::Vertical,
+
+                gtk::Box {
+                add_css_class: "search-line",
                 set_spacing: 4,
 
                 #[name = "entry"]
@@ -131,6 +150,9 @@ impl Component for ChatSearch {
 
                 append: &model.from.root,
                 append: &model.dates.root,
+                },
+
+                append: &model.strip.root,
             },
         }
     }
@@ -143,10 +165,11 @@ impl Component for ChatSearch {
         let results = TypedListView::<SearchResultRow, gtk::SingleSelection>::new();
         results.selection_model.set_autoselect(false);
         results.selection_model.set_can_unselect(true);
-        let selection_sender = sender.clone();
-        results.selection_model.connect_selected_notify(move |_| {
-            selection_sender.input(ChatSearchMsg::ResultSelected);
-        });
+        // Not the selection: a row that only gets the focus is selected too.
+        let input = sender.input_sender().clone();
+        results
+            .view
+            .connect_activate(move |_, position| input.emit(ChatSearchMsg::ResultPicked(position)));
 
         let no_results = adw::StatusPage::builder()
             .icon_name("ggram-search-symbolic")
@@ -204,6 +227,12 @@ impl Component for ChatSearch {
             move || input.emit(ChatSearchMsg::Days(None)),
         );
 
+        let (picks, errors) = (sender.input_sender().clone(), sender.input_sender().clone());
+        let strip = Strip::new(
+            move |tag| picks.emit(ChatSearchMsg::Tag(tag)),
+            move |error| errors.emit(ChatSearchMsg::Toast(error)),
+        );
+
         let model = ChatSearch {
             store: init.store,
             chat_id: None,
@@ -218,6 +247,8 @@ impl Component for ChatSearch {
             dates,
             calendar,
             go_to_day,
+            tags: Vec::new(),
+            strip,
         };
         model.show_filters();
         let widgets = view_output!();
@@ -234,9 +265,9 @@ impl Component for ChatSearch {
         _root: &Self::Root,
     ) {
         match msg {
-            ChatSearchMsg::Open(chat_id, topic_id) => {
+            ChatSearchMsg::Open(chat_id, topic) => {
                 self.chat_id = Some(chat_id);
-                self.search.topic_id = topic_id;
+                self.search.topic = topic;
                 self.senders.set_chat(chat_id);
                 let store = self.store.borrow();
                 let chat = store.chats.get(&chat_id);
@@ -244,10 +275,34 @@ impl Component for ChatSearch {
             }
             ChatSearchMsg::Activate(is_active) => {
                 self.is_active = is_active;
-                if !is_active {
+                if is_active {
+                    Self::open_bar(widgets);
+                    self.load_tags(&sender);
+                    // A tag may have been picked before the bar was open.
+                    if !self.search.is_empty() {
+                        self.run(&sender);
+                    }
+                } else {
                     widgets.entry.set_text("");
                     self.clear(&sender);
+                    self.strip.root.set_visible(false);
                 }
+            }
+            ChatSearchMsg::Tag(tag) => {
+                self.search.tag = tag;
+                self.show_tags();
+                widgets.entry.grab_focus();
+                if self.is_active {
+                    self.run(&sender);
+                }
+            }
+            ChatSearchMsg::TagsChanged => {
+                if self.is_active {
+                    self.load_tags(&sender);
+                }
+            }
+            ChatSearchMsg::Toast(text) => {
+                let _ = sender.output(ChatSearchOutput::Toast(text));
             }
             ChatSearchMsg::Focus => {
                 widgets.entry.grab_focus();
@@ -301,6 +356,8 @@ impl Component for ChatSearch {
                     sender.input(ChatSearchMsg::Days(None));
                 } else if self.search.sender.is_some() {
                     sender.input(ChatSearchMsg::From(None));
+                } else if self.search.tag.is_some() {
+                    sender.input(ChatSearchMsg::Tag(None));
                 }
             }
             ChatSearchMsg::GoToDay => {
@@ -312,7 +369,7 @@ impl Component for ChatSearch {
                     });
                 }
             }
-            ChatSearchMsg::ResultSelected => self.pick_result(&*widgets, &sender),
+            ChatSearchMsg::ResultPicked(position) => self.pick_result(position, &*widgets, &sender),
         }
 
         self.update_view(widgets, sender);
@@ -341,6 +398,12 @@ impl Component for ChatSearch {
                 self.leave(widgets, &sender);
                 let _ = sender.output(ChatSearchOutput::JumpTo(message_id));
             }
+            ChatSearchCmd::Tags { chat_id, tags } => {
+                if self.chat_id == Some(chat_id) && self.is_active {
+                    self.tags = tags;
+                    self.show_tags();
+                }
+            }
             ChatSearchCmd::Day(Ok(None)) => {
                 let text = gettext("There are no messages from that day");
                 let _ = sender.output(ChatSearchOutput::Toast(text));
@@ -359,11 +422,63 @@ impl Component for ChatSearch {
 }
 
 impl ChatSearch {
+    pub fn tag_strip(&self) -> gtk::Widget {
+        self.strip.root.clone().upcast()
+    }
+
+    /// Whatever had the focus may be gone once the results show, and the list would take it over
+    /// and with it pick a result.
+    fn open_bar(widgets: &ChatSearchWidgets) {
+        widgets.bar.set_search_mode(true);
+        widgets.entry.grab_focus();
+    }
+
+    fn load_tags(&self, sender: &ComponentSender<Self>) {
+        let store = self.store.borrow();
+        let chat = self.chat_id.and_then(|id| store.chats.get(&id));
+        let Some(chat) = chat.filter(|chat| store.is_saved_messages(chat) && store.is_premium())
+        else {
+            return;
+        };
+        let chat_id = chat.id;
+        let saved_id = match &self.search.topic {
+            Some(MessageTopic::SavedMessages(saved)) => saved.saved_messages_topic_id,
+            _ => 0,
+        };
+        sender.oneshot_command(async move {
+            let request = functions::get_saved_messages_tags(saved_id, tdlib::client_id());
+            let tags = match request.await {
+                Ok(SavedMessagesTags::SavedMessagesTags(found)) => found.tags,
+                Err(_) => Vec::new(),
+            };
+            ChatSearchCmd::Tags { chat_id, tags }
+        });
+    }
+
+    /// Those of one saved chat come without their names.
+    fn show_tags(&self) {
+        let store = self.store.borrow();
+        let tags: Vec<SavedMessagesTag> = self
+            .tags
+            .iter()
+            .map(|tag| SavedMessagesTag {
+                label: match store.saved.tag_name(&tag.tag) {
+                    Some(name) => name.to_owned(),
+                    None => tag.label.clone(),
+                },
+                ..tag.clone()
+            })
+            .collect();
+        self.strip.show(&tags, self.search.tag.as_ref());
+    }
+
     fn clear(&mut self, sender: &ComponentSender<Self>) {
         self.search = Search {
-            topic_id: self.search.topic_id,
+            topic: self.search.topic.take(),
             ..Default::default()
         };
+        self.tags.clear();
+        self.show_tags();
         self.calendar.show(None);
         self.show_filters();
         self.clear_results(sender);
@@ -444,8 +559,12 @@ impl ChatSearch {
         let _ = sender.output(ChatSearchOutput::HasResults(true));
     }
 
-    fn pick_result(&mut self, widgets: &ChatSearchWidgets, sender: &ComponentSender<Self>) {
-        let position = self.results.selection_model.selected();
+    fn pick_result(
+        &mut self,
+        position: u32,
+        widgets: &ChatSearchWidgets,
+        sender: &ComponentSender<Self>,
+    ) {
         let Some(message_id) = self
             .results
             .get_visible(position)

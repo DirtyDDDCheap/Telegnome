@@ -66,6 +66,13 @@ pub fn comments(count: i32) -> String {
     )
 }
 
+pub fn messages(count: i32) -> String {
+    counted(
+        ngettext("{count} message", "{count} messages", plural_count(count)),
+        count,
+    )
+}
+
 /// "987", "1.2K", "34K", "5.6M". Rounded down, like the official apps.
 pub fn short_count(count: i32) -> String {
     let (unit, suffix) = match count {

@@ -1,4 +1,5 @@
 mod effect;
+pub mod tags;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,6 +31,8 @@ pub use effect::play as play_effect;
 const QUICK_COUNT: usize = 6;
 const ROW_SIZE: i32 = 8;
 const TOGGLE_ACTION: &str = "reaction.toggle";
+const FILTER_ACTION: &str = "reaction.filter";
+const NAME_ACTION: &str = "reaction.name";
 const PILL_EMOJI: i32 = 18;
 const PILL_FACE: i32 = 20;
 const QUICK_EMOJI: i32 = 24;
@@ -67,7 +70,7 @@ impl Symbol {
         }
     }
 
-    fn into_type(self) -> ReactionType {
+    pub fn into_type(self) -> ReactionType {
         match self {
             Self::Emoji(emoji) => ReactionType::Emoji(ReactionTypeEmoji { emoji }),
             Self::Custom(custom_emoji_id) => {
@@ -87,6 +90,10 @@ pub struct Reaction {
     pub faces: Vec<Face>,
     /// Telegram tells who left it.
     pub has_list: bool,
+    /// In Saved Messages, where a click looks for others with it.
+    pub is_tag: bool,
+    /// The name that the user gave the tag, or an empty text.
+    pub tag_name: String,
 }
 
 /// Paid reactions have no pill.
@@ -112,9 +119,27 @@ pub fn from_info(
                     .map(|sender| Face::of(store, sender))
                     .collect(),
                 has_list: reactions.can_get_added_reactions,
+                is_tag: reactions.are_tags,
+                tag_name: tag_name(store, &reaction.r#type, reactions.are_tags),
             })
         })
         .collect()
+}
+
+fn tag_name(store: &Store, kind: &ReactionType, is_tag: bool) -> String {
+    let name = store.saved.tag_name(kind).filter(|_| is_tag);
+    name.unwrap_or_default().to_owned()
+}
+
+/// Takes the names that tags have now. Returns whether any changed.
+pub fn rename_tags(reactions: &mut [Reaction], store: &Store) -> bool {
+    let mut is_changed = false;
+    for reaction in reactions.iter_mut().filter(|reaction| reaction.is_tag) {
+        let name = tag_name(store, &reaction.symbol.clone().into_type(), true);
+        is_changed |= name != reaction.tag_name;
+        reaction.tag_name = name;
+    }
+    is_changed
 }
 
 /// As in Telegram for macOS: photos stand for a count while a message has few reactions and
@@ -166,25 +191,44 @@ pub struct Pick {
     pub is_chosen: bool,
 }
 
-/// The `reaction.toggle` action of a pill or a quick reaction, its target `(message id, symbol's key, is chosen)`.
-pub fn actions(emit: impl Fn(Pick) + 'static) -> gio::SimpleActionGroup {
-    let parameter_type = <(i64, String, bool)>::static_variant_type();
-    let action = gio::SimpleAction::new("toggle", Some(&parameter_type));
-    action.connect_activate(move |_, parameter| {
-        let Some((message_id, key, is_chosen)) =
-            parameter.and_then(|value| value.get::<(i64, String, bool)>())
-        else {
-            return;
-        };
-        emit(Pick {
-            message_id,
-            symbol: Symbol::from_key(key),
-            is_chosen,
-        });
-    });
+/// What was done with a reaction of a message.
+#[derive(Debug)]
+pub enum Event {
+    Toggle(Pick),
+    /// Look for the messages with this tag.
+    Filter(Symbol),
+    /// Give the tag a name.
+    Name(Symbol),
+}
 
+type ToEvent = fn(Pick) -> Event;
+
+/// The actions of a pill or a quick reaction, their target `(message id, symbol's key, is chosen)`.
+pub fn actions(emit: impl Fn(Event) + Clone + 'static) -> gio::SimpleActionGroup {
+    let parameter_type = <(i64, String, bool)>::static_variant_type();
+    let events: [(&str, ToEvent); 3] = [
+        ("toggle", Event::Toggle),
+        ("filter", |pick| Event::Filter(pick.symbol)),
+        ("name", |pick| Event::Name(pick.symbol)),
+    ];
     let group = gio::SimpleActionGroup::new();
-    group.add_action(&action);
+    for (name, event) in events {
+        let action = gio::SimpleAction::new(name, Some(&parameter_type));
+        let emit = emit.clone();
+        action.connect_activate(move |_, parameter| {
+            let Some((message_id, key, is_chosen)) =
+                parameter.and_then(|value| value.get::<(i64, String, bool)>())
+            else {
+                return;
+            };
+            emit(event(Pick {
+                message_id,
+                symbol: Symbol::from_key(key),
+                is_chosen,
+            }));
+        });
+        group.add_action(&action);
+    }
     group
 }
 
@@ -224,11 +268,20 @@ struct Pill {
     picture: CustomEmoji,
     label: gtk::Label,
     faces: gtk::Box,
-    /// The message and the reaction whose people a right click lists.
     listed: Rc<RefCell<Option<Listed>>>,
 }
 
-type Listed = ((i64, i64), Symbol);
+/// What a right click shows.
+#[derive(Clone)]
+enum Listed {
+    /// Who left the reaction on the message.
+    People((i64, i64), Symbol),
+    /// The menu of a tag, with the target for its actions.
+    Tag {
+        target: glib::Variant,
+        has_name: bool,
+    },
+}
 
 /// Nothing is claimed where nobody is told: the click is for the message then.
 fn list_on_right_click(button: &gtk::Button, listed: Rc<RefCell<Option<Listed>>>) {
@@ -244,10 +297,17 @@ fn list_on_right_click(button: &gtk::Button, listed: Rc<RefCell<Option<Listed>>>
             Some((button.compute_point(&row, &point)?, row))
         });
         let listed = listed.borrow().clone();
-        if let (Some((point, row)), Some((message, symbol))) = (place, listed) {
+        if let (Some((point, row)), Some(listed)) = (place, listed) {
             click.set_state(gtk::EventSequenceState::Claimed);
             let point = (f64::from(point.x()), f64::from(point.y()));
-            readers::popup_reaction(&row, message, symbol.into_type(), point);
+            match listed {
+                Listed::People(message, symbol) => {
+                    readers::popup_reaction(&row, message, symbol.into_type(), point);
+                }
+                Listed::Tag { target, has_name } => {
+                    tags::popup_of_pill(&row, point, target, has_name);
+                }
+            }
         }
     });
     button.add_controller(click);
@@ -279,9 +339,19 @@ impl Pill {
 
     fn bind(&self, (chat_id, message_id): (i64, i64), reaction: Option<&Reaction>) {
         self.button.set_visible(reaction.is_some());
-        let listed = reaction
-            .filter(|reaction| reaction.has_list)
-            .map(|reaction| ((chat_id, message_id), reaction.symbol.clone()));
+        let target = |reaction: &Reaction| {
+            (message_id, reaction.symbol.key(), reaction.is_chosen).to_variant()
+        };
+        let listed = reaction.and_then(|reaction| {
+            if reaction.is_tag {
+                return Some(Listed::Tag {
+                    target: target(reaction),
+                    has_name: !reaction.tag_name.is_empty(),
+                });
+            }
+            let message = (chat_id, message_id);
+            (reaction.has_list).then(|| Listed::People(message, reaction.symbol.clone()))
+        });
         self.listed.replace(listed);
         let Some(reaction) = reaction else {
             self.button.set_action_name(None);
@@ -298,7 +368,9 @@ impl Pill {
             }
             Symbol::Custom(id) => self.picture.show(*id),
         }
-        if !has_faces {
+        if reaction.is_tag {
+            parts.extend(Some(reaction.tag_name.clone()).filter(|name| !name.is_empty()));
+        } else if !has_faces {
             parts.push(reaction.count.to_string());
         }
         self.label.set_label(&parts.join(" "));
@@ -322,10 +394,13 @@ impl Pill {
         let is_custom = matches!(reaction.symbol, Symbol::Custom(_));
         self.picture.root().set_visible(is_custom);
         // The target comes first: GtkActionable checks it against the action's type.
-        let target = (message_id, reaction.symbol.key(), reaction.is_chosen);
-        self.button
-            .set_action_target_value(Some(&target.to_variant()));
-        self.button.set_action_name(Some(TOGGLE_ACTION));
+        self.button.set_action_target_value(Some(&target(reaction)));
+        let action = if reaction.is_tag {
+            FILTER_ACTION
+        } else {
+            TOGGLE_ACTION
+        };
+        self.button.set_action_name(Some(action));
         if reaction.is_chosen {
             self.button.add_css_class("chosen");
         } else {

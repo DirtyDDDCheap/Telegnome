@@ -164,12 +164,16 @@ overlay.messages {
   --translate-inset: 56px;
 }
 
+.tags-shown {
+  --tags-inset: 37px;
+}
+
 .pinned-slot {
   margin-top: calc(63px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 .search-shown .pinned-slot {
-  margin-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
+  margin-top: calc(118px + var(--tags-inset, 0px) + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 listview.messages {
@@ -198,19 +202,19 @@ listview.messages {
 
 .search-shown listview.messages,
 listview.search-results {
-  padding-top: calc(118px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
+  padding-top: calc(118px + var(--tags-inset, 0px) + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 .search-shown .sticky-day {
-  margin-top: calc(126px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
+  margin-top: calc(126px + var(--tags-inset, 0px) + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 .search-shown.pinned-shown listview.messages {
-  padding-top: calc(174px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
+  padding-top: calc(174px + var(--tags-inset, 0px) + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 .search-shown.pinned-shown .sticky-day {
-  margin-top: calc(182px + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
+  margin-top: calc(182px + var(--tags-inset, 0px) + var(--player-inset, 0px) + var(--requests-inset, 0px) + var(--translate-inset, 0px) + var(--strangers-inset, 0px));
 }
 
 .history-scroller > undershoot.top,

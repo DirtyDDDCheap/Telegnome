@@ -234,7 +234,7 @@ impl ChatRow {
 
     /// Whether both have the same place in the list and the same look. `==` compares only the
     /// chats, as the list needs it.
-    pub(super) fn is_drawn_as(&self, other: &Self) -> bool {
+    pub(in crate::features::sidebar) fn is_drawn_as(&self, other: &Self) -> bool {
         let Self {
             id,
             order,

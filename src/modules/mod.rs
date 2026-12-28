@@ -16,5 +16,6 @@ pub mod preferences;
 pub mod preload;
 pub mod rich_message;
 pub mod rich_text;
+pub mod saved;
 pub mod shortcuts;
 pub mod store;

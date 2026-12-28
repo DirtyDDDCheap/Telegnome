@@ -33,6 +33,7 @@ pub(super) struct Feed {
 pub(super) enum Part {
     Comments(i64),
     Topic(i32),
+    Saved(i64),
 }
 
 /// Page from `from_message_id`; a negative `offset` reaches newer messages.
@@ -73,6 +74,16 @@ pub(super) fn request_history(
             Some(Part::Comments(thread_id)) => {
                 functions::get_message_thread_history(
                     chat_id, thread_id, from, offset, PAGE_SIZE, id,
+                )
+                .await
+            }
+            Some(Part::Saved(id_of_saved)) => {
+                functions::get_saved_messages_topic_history(
+                    id_of_saved,
+                    from,
+                    offset,
+                    PAGE_SIZE,
+                    id,
                 )
                 .await
             }
