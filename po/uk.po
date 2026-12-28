@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 02:20+0000\n"
+"POT-Creation-Date: 2026-12-28 02:49+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -235,7 +235,7 @@ msgstr "Вибрати повідомлення для відповіді"
 msgid "A native GNOME Telegram client proof of concept, inspired by Unigram"
 msgstr "Нативний клієнт Telegram для GNOME, прототип за зразком Unigram"
 
-#: src/app/notifications.rs:89
+#: src/app/notifications.rs:90
 msgid "New message"
 msgstr "Нове повідомлення"
 
@@ -303,7 +303,7 @@ msgid "Comments"
 msgstr "Коментарі"
 
 #: src/components/chat_header.rs:464 src/components/composer/channel.rs:12
-#: src/features/profile/mod.rs:581 src/features/sidebar/chat_list/row.rs:303
+#: src/features/profile/mod.rs:581 src/features/sidebar/chat_list/row.rs:310
 #: src/features/sidebar/community/mod.rs:500
 #: src/features/sidebar/row_actions/mod.rs:85
 #: src/features/sidebar/topics/menu.rs:103
@@ -312,7 +312,7 @@ msgstr "Увімкнути звук"
 
 #: src/components/chat_header.rs:466 src/components/composer/channel.rs:14
 #: src/features/profile/mod.rs:583 src/features/schedule/mod.rs:112
-#: src/features/schedule/mod.rs:295 src/features/sidebar/chat_list/row.rs:305
+#: src/features/schedule/mod.rs:295 src/features/sidebar/chat_list/row.rs:312
 #: src/features/sidebar/community/mod.rs:502
 #: src/features/sidebar/row_actions/mod.rs:87
 #: src/features/sidebar/topics/menu.rs:105
@@ -533,7 +533,7 @@ msgid "Send anonymously"
 msgstr "Надіслати анонімно"
 
 #: src/components/composer/bots.rs:141 src/components/composer/mod.rs:770
-#: src/features/chat/history/live.rs:460 src/features/chat/history/reply.rs:239
+#: src/features/chat/history/live.rs:483 src/features/chat/history/reply.rs:239
 #: src/features/profile/mod.rs:233
 msgid "Message"
 msgstr "Повідомлення"
@@ -774,7 +774,7 @@ msgstr "Передогляд {link}"
 msgid "Reply In"
 msgstr "Відповісти в"
 
-#: src/components/composer/mod.rs:2278 src/features/chat/history/mod.rs:1800
+#: src/components/composer/mod.rs:2278 src/features/chat/history/mod.rs:1803
 msgid "Forward To"
 msgstr "Переслати до"
 
@@ -828,7 +828,7 @@ msgstr "Параметри пересилання"
 msgid "Reply Options"
 msgstr "Параметри відповіді"
 
-#: src/components/composer/mod.rs:2651 src/features/media/viewer/mod.rs:1223
+#: src/components/composer/mod.rs:2651 src/features/media/viewer/mod.rs:1228
 msgid "Show Message"
 msgstr "Показати повідомлення"
 
@@ -1050,7 +1050,7 @@ msgstr "Рамка обрізання"
 msgid "The arrow keys move the frame, with Shift they resize it"
 msgstr "Стрілки пересувають рамку, а з Shift змінюють її розмір"
 
-#: src/components/crop/mod.rs:181 src/features/media/viewer/mod.rs:290
+#: src/components/crop/mod.rs:181 src/features/media/viewer/mod.rs:291
 #: src/features/wallpaper/maker.rs:138
 msgid "Rotate"
 msgstr "Повернути"
@@ -1080,11 +1080,11 @@ msgstr "Очистити"
 msgid "Instant View"
 msgstr "Миттєвий перегляд"
 
-#: src/components/links.rs:186 src/features/bot/press.rs:227
+#: src/components/links.rs:198 src/features/bot/press.rs:227
 msgid "Open This Link?"
 msgstr "Відкрити це посилання?"
 
-#: src/components/links.rs:188 src/features/bot/press.rs:233
+#: src/components/links.rs:200 src/features/bot/press.rs:233
 #: src/features/media/playback.rs:72
 msgid "_Open"
 msgstr "_Відкрити"
@@ -1201,22 +1201,22 @@ msgstr "Копіювати команду"
 msgid "Copy Code"
 msgstr "Копіювати код"
 
-#: src/components/message_bubble/mod.rs:638
+#: src/components/message_bubble/mod.rs:674
 #, rust-format
 msgid "Forwarded from <b>{name}</b>"
 msgstr "Переслано від <b>{name}</b>"
 
-#: src/components/message_bubble/mod.rs:643
+#: src/components/message_bubble/mod.rs:679
 #, rust-format
 msgid "via <b>{bot}</b>"
 msgstr "через <b>{bot}</b>"
 
-#: src/components/message_bubble/mod.rs:702
-#: src/components/message_bubble/mod.rs:706
+#: src/components/message_bubble/mod.rs:739
+#: src/components/message_bubble/mod.rs:743
 msgid "Retry"
 msgstr "Повторити"
 
-#: src/components/message_bubble/mod.rs:1573
+#: src/components/message_bubble/mod.rs:1623
 msgid "Unread messages"
 msgstr "Непрочитані повідомлення"
 
@@ -1487,8 +1487,8 @@ msgstr "Редагувати"
 
 #: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:247
 #: src/features/chat/selection/mod.rs:81 src/features/chat_removal/mod.rs:231
-#: src/features/invites/row.rs:79 src/features/media/viewer/mod.rs:1231
-#: src/features/media/viewer/mod.rs:1312
+#: src/features/invites/row.rs:79 src/features/media/viewer/mod.rs:1236
+#: src/features/media/viewer/mod.rs:1317
 #: src/features/photo_editor/canvas.rs:928 src/features/picker/mod.rs:545
 #: src/features/proxy/mod.rs:266
 #: src/features/settings/notifications/sounds.rs:141
@@ -1640,7 +1640,7 @@ msgid "Password"
 msgstr "Пароль"
 
 #: src/features/auth/mod.rs:452 src/features/lock/settings.rs:41
-#: src/features/media/viewer/mod.rs:313 src/features/new_channel/mod.rs:110
+#: src/features/media/viewer/mod.rs:315 src/features/new_channel/mod.rs:110
 #: src/features/new_channel/mod.rs:190 src/features/new_group/mod.rs:91
 #: src/features/player/bar.rs:27 src/features/settings/privacy/two_step.rs:98
 #: src/features/settings/privacy/two_step.rs:263
@@ -1957,7 +1957,7 @@ msgstr "Цитувати в іншому чаті"
 msgid "Retract Vote"
 msgstr "Скасувати голос"
 
-#: src/features/chat/history/menu.rs:125 src/features/chat/history/mod.rs:1852
+#: src/features/chat/history/menu.rs:125 src/features/chat/history/mod.rs:1855
 msgid "Stop Poll"
 msgstr "Закрити опитування"
 
@@ -1978,11 +1978,11 @@ msgstr "Копіювати виділене"
 msgid "Copy Text"
 msgstr "Копіювати текст"
 
-#: src/features/chat/history/menu.rs:174 src/features/media/viewer/mod.rs:1209
+#: src/features/chat/history/menu.rs:174 src/features/media/viewer/mod.rs:1214
 msgid "Copy Image"
 msgstr "Копіювати зображення"
 
-#: src/features/chat/history/menu.rs:186 src/features/media/viewer/mod.rs:1215
+#: src/features/chat/history/menu.rs:186 src/features/media/viewer/mod.rs:1220
 msgid "Save As…"
 msgstr "Зберегти як…"
 
@@ -2023,7 +2023,7 @@ msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
 #: src/features/chat/history/mod.rs:982 src/features/chat/history/mod.rs:1061
-#: src/features/chat/history/mod.rs:1594 src/features/chat/history/mod.rs:1898
+#: src/features/chat/history/mod.rs:1594 src/features/chat/history/mod.rs:1901
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
@@ -2044,35 +2044,35 @@ msgstr "Посилання скопійовано"
 msgid "Choose a Chat"
 msgstr "Виберіть чат"
 
-#: src/features/chat/history/mod.rs:1679
+#: src/features/chat/history/mod.rs:1682
 msgid "Telegnome can't open this kind of link yet"
 msgstr "Telegnome ще не вміє відкривати такі посилання"
 
-#: src/features/chat/history/mod.rs:1745
+#: src/features/chat/history/mod.rs:1748
 msgid "No Scheduled Messages"
 msgstr "Немає запланованих повідомлень"
 
-#: src/features/chat/history/mod.rs:1749
+#: src/features/chat/history/mod.rs:1752
 msgid "What can this bot do?"
 msgstr "Що вміє цей бот?"
 
-#: src/features/chat/history/mod.rs:1752 src/features/chat/history/mod.rs:1754
+#: src/features/chat/history/mod.rs:1755 src/features/chat/history/mod.rs:1757
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:1755
+#: src/features/chat/history/mod.rs:1758
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:1820
+#: src/features/chat/history/mod.rs:1823
 msgid "Forwarded to Saved Messages"
 msgstr "Переслано в «Збережене»"
 
-#: src/features/chat/history/mod.rs:1848
+#: src/features/chat/history/mod.rs:1851
 msgid "Stop Poll?"
 msgstr "Закрити опитування?"
 
-#: src/features/chat/history/mod.rs:1850
+#: src/features/chat/history/mod.rs:1853
 msgid ""
 "If you stop this poll now, nobody will be able to vote in it anymore. This "
 "action cannot be undone."
@@ -2080,19 +2080,19 @@ msgstr ""
 "Якщо закрити опитування, більше ніхто не зможе проголосувати. Його не можна "
 "буде відкрити знову."
 
-#: src/features/chat/history/mod.rs:1906
+#: src/features/chat/history/mod.rs:1909
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:2078
+#: src/features/chat/history/mod.rs:2081
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:2125
+#: src/features/chat/history/mod.rs:2128
 msgid "Tags are available only with Premium"
 msgstr "Мітки доступні лише з Premium"
 
-#: src/features/chat/history/mod.rs:2210 src/features/media/viewer/mod.rs:1272
+#: src/features/chat/history/mod.rs:2213 src/features/media/viewer/mod.rs:1277
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 
@@ -3268,11 +3268,11 @@ msgstr "_Відкликати"
 msgid "Link sent"
 msgstr "Посилання надіслано"
 
-#: src/features/location/map.rs:52 src/features/media/viewer/mod.rs:289
+#: src/features/location/map.rs:52 src/features/media/viewer/mod.rs:290
 msgid "Zoom In"
 msgstr "Збільшити"
 
-#: src/features/location/map.rs:53 src/features/media/viewer/mod.rs:288
+#: src/features/location/map.rs:53 src/features/media/viewer/mod.rs:289
 #: src/features/photo_editor/mod.rs:288 src/features/statistics/section.rs:50
 msgid "Zoom Out"
 msgstr "Зменшити"
@@ -3506,31 +3506,31 @@ msgstr "Не вдалося зберегти «{name}»"
 msgid "Playing a video"
 msgstr "Відтворюється відео"
 
-#: src/features/media/viewer/mod.rs:192 src/features/media/viewer/mod.rs:334
+#: src/features/media/viewer/mod.rs:192 src/features/media/viewer/mod.rs:336
 #: src/features/profile/shared_media.rs:107
 #: src/features/sidebar/global_search/mod.rs:110
 msgid "Media"
 msgstr "Медіа"
 
-#: src/features/media/viewer/mod.rs:296
+#: src/features/media/viewer/mod.rs:297
 msgid "Set as Main Photo"
 msgstr "Зробити основним"
 
-#: src/features/media/viewer/mod.rs:311 src/features/player/bar.rs:20
+#: src/features/media/viewer/mod.rs:313 src/features/player/bar.rs:20
 msgid "Previous"
 msgstr "Попередній"
 
-#: src/features/media/viewer/mod.rs:710
+#: src/features/media/viewer/mod.rs:712 src/modules/notice.rs:249
 #, rust-format
 msgid "{day} at {time}"
 msgstr "{day} о {time}"
 
-#: src/features/media/viewer/mod.rs:752
+#: src/features/media/viewer/mod.rs:754
 #, rust-format
 msgid "{position} of {total}"
 msgstr "{position} з {total}"
 
-#: src/features/media/viewer/mod.rs:1310
+#: src/features/media/viewer/mod.rs:1315
 msgid "Delete this photo?"
 msgstr "Видалити це фото?"
 
@@ -6459,11 +6459,11 @@ msgstr ""
 msgid "Change"
 msgstr "Змінити"
 
-#: src/features/sidebar/chat_list/row.rs:93
+#: src/features/sidebar/chat_list/row.rs:95
 msgid "Draft"
 msgstr "Чернетка"
 
-#: src/features/sidebar/chat_list/row.rs:309
+#: src/features/sidebar/chat_list/row.rs:316
 #: src/features/sidebar/community/mod.rs:505
 msgid "Ungroup"
 msgstr "Розгрупувати"
@@ -8088,7 +8088,7 @@ msgstr "змінив(ла) назву групи на {title}"
 msgid "Changed the group photo"
 msgstr "змінив(ла) фото групи"
 
-#: src/modules/message_body.rs:283
+#: src/modules/message_body.rs:283 src/modules/notice.rs:187
 #, rust-format
 msgid "The topic “{name}” was created"
 msgstr "Створено гілку «{name}»"
@@ -8163,6 +8163,454 @@ msgstr "Відеочат розпочато"
 #: src/modules/message_body.rs:320
 msgid "Video chat ended"
 msgstr "Відеочат завершено"
+
+#: src/modules/notice.rs:58
+#, rust-format
+msgid "{name} pinned “{text}”"
+msgstr "{name} прикріплює «{text}»"
+
+#: src/modules/notice.rs:59
+#, rust-format
+msgid "You pinned “{text}”"
+msgstr "Ви прикріплюєте «{text}»"
+
+#: src/modules/notice.rs:77 src/modules/notice.rs:285
+#, rust-format
+msgid "{name} joined the channel"
+msgstr "{name} приєднується до каналу"
+
+#: src/modules/notice.rs:78 src/modules/notice.rs:286
+msgid "You joined the channel"
+msgstr "Ви приєдналися до каналу"
+
+#: src/modules/notice.rs:82
+#, rust-format
+msgid "{name} joined the group via invite link"
+msgstr "{name} приєднується до групи за запрошувальним посиланням"
+
+#: src/modules/notice.rs:83
+msgid "You joined the group via invite link"
+msgstr "Ви приєдналися до групи за запрошувальним посиланням"
+
+#: src/modules/notice.rs:87
+#, rust-format
+msgid "{name} joined the channel by request"
+msgstr "{name} приєднується до каналу за запитом"
+
+#: src/modules/notice.rs:88
+msgid "Your request to join the channel was approved"
+msgstr "Ваш запит на приєднання до каналу схвалено"
+
+#: src/modules/notice.rs:92
+#, rust-format
+msgid "{name} was accepted to the group"
+msgstr "{name} прийнято до групи"
+
+#: src/modules/notice.rs:93
+msgid "Your request to join the group was approved"
+msgstr "Ваш запит на приєднання до групи схвалено"
+
+#: src/modules/notice.rs:97
+#, rust-format
+msgid "{name} joined the group via community"
+msgstr "{name} приєднується до групи через спільноту"
+
+#: src/modules/notice.rs:98
+msgid "You joined the group via community"
+msgstr "Ви приєдналися до групи через спільноту"
+
+#: src/modules/notice.rs:103
+msgid "Channel created"
+msgstr "Канал створено"
+
+#: src/modules/notice.rs:108
+msgid "This group was upgraded to a supergroup"
+msgstr "Ця група була покращена до супергрупи"
+
+#: src/modules/notice.rs:111
+#, rust-format
+msgid "Channel renamed to “{title}”"
+msgstr "Канал перейменовано на «{title}»"
+
+#: src/modules/notice.rs:115
+#, rust-format
+msgid "{name} changed the group name to “{title}”"
+msgstr "{name} перейменовує групу на «{title}»"
+
+#: src/modules/notice.rs:116
+#, rust-format
+msgid "You changed the group name to “{title}”"
+msgstr "Ви перейменовуєте групу на «{title}»"
+
+#: src/modules/notice.rs:120
+msgid "Channel photo updated"
+msgstr "Фото каналу змінено"
+
+#: src/modules/notice.rs:123
+#, rust-format
+msgid "{name} updated group photo"
+msgstr "{name} змінює фото групи"
+
+#: src/modules/notice.rs:124
+msgid "You updated group photo"
+msgstr "Ви змінюєте фото групи"
+
+#: src/modules/notice.rs:128
+msgid "Channel photo removed"
+msgstr "Фото каналу вилучено"
+
+#: src/modules/notice.rs:131
+#, rust-format
+msgid "{name} removed group photo"
+msgstr "{name} вилучає фото групи"
+
+#: src/modules/notice.rs:132
+msgid "You removed group photo"
+msgstr "Ви вилучаєте фото групи"
+
+#: src/modules/notice.rs:136
+#, rust-format
+msgid "{name} pinned a message"
+msgstr "{name} прикріплює повідомлення"
+
+#: src/modules/notice.rs:137
+msgid "You pinned a message"
+msgstr "Ви прикріплюєте повідомлення"
+
+#: src/modules/notice.rs:141
+#, rust-format
+msgid "{name} took a screenshot!"
+msgstr "{name} робить знімок екрана!"
+
+#: src/modules/notice.rs:142
+msgid "You took a screenshot!"
+msgstr "Ви робите знімок екрана!"
+
+#: src/modules/notice.rs:146
+#, rust-format
+msgid "{name} joined Telegram"
+msgstr "{name} приєднується до Telegram"
+
+#: src/modules/notice.rs:147
+msgid "You joined Telegram"
+msgstr "Ви приєдналися до Telegram"
+
+#: src/modules/notice.rs:154
+#, rust-format
+msgid "{name} set a new wallpaper for this chat"
+msgstr "{name} встановлює нові шпалери для цього чату"
+
+#: src/modules/notice.rs:155
+msgid "You set a new wallpaper for this chat"
+msgstr "Ви встановлюєте нові шпалери для цього чату"
+
+#: src/modules/notice.rs:162
+#, rust-format
+msgid "{name} scored {score} in the game"
+msgstr "{name} набирає {score} у грі"
+
+#: src/modules/notice.rs:163
+#, rust-format
+msgid "You scored {score} in the game"
+msgstr "Ви набираєте {score} у грі"
+
+#: src/modules/notice.rs:191
+#, rust-format
+msgid "{name} changed the topic icon"
+msgstr "{name} змінює іконку гілки"
+
+#: src/modules/notice.rs:192
+msgid "You changed the topic icon"
+msgstr "Ви змінюєте іконку гілки"
+
+#: src/modules/notice.rs:196
+#, rust-format
+msgid "{name} changed the topic name to “{title}”"
+msgstr "{name} перейменовує гілку на «{title}»"
+
+#: src/modules/notice.rs:197
+#, rust-format
+msgid "You changed the topic name to “{title}”"
+msgstr "Ви перейменовуєте гілку на «{title}»"
+
+#: src/modules/notice.rs:201
+#, rust-format
+msgid "{name} closed the topic"
+msgstr "{name} закриває гілку"
+
+#: src/modules/notice.rs:202
+msgid "You closed the topic"
+msgstr "Ви закриваєте гілку"
+
+#: src/modules/notice.rs:206
+#, rust-format
+msgid "{name} reopened the topic"
+msgstr "{name} перевідкриває гілку"
+
+#: src/modules/notice.rs:207
+msgid "You reopened the topic"
+msgstr "Ви перевідкриваєте гілку"
+
+#: src/modules/notice.rs:211
+#, rust-format
+msgid "{name} hid the General topic"
+msgstr "{name} приховує загальну гілку"
+
+#: src/modules/notice.rs:212
+msgid "You hid the General topic"
+msgstr "Ви приховуєте загальну гілку"
+
+#: src/modules/notice.rs:216
+#, rust-format
+msgid "{name} showed the General topic"
+msgstr "{name} повертає загальну гілку до списку"
+
+#: src/modules/notice.rs:217
+msgid "You showed the General topic"
+msgstr "Ви повертаєте загальну гілку до списку"
+
+#: src/modules/notice.rs:229
+msgid "Live stream started"
+msgstr "Почалася трансляція"
+
+#: src/modules/notice.rs:232
+#, rust-format
+msgid "{name} started a video chat"
+msgstr "{name} починає відеочат"
+
+#: src/modules/notice.rs:233
+msgid "You started a video chat"
+msgstr "Ви починаєте відеочат"
+
+#: src/modules/notice.rs:239
+#, rust-format
+msgid "Live stream ended ({time})"
+msgstr "Трансляція завершилася ({time})"
+
+#: src/modules/notice.rs:242
+#, rust-format
+msgid "{name} ended the video chat ({time})"
+msgstr "{name} завершує відеочат ({time})"
+
+#: src/modules/notice.rs:243
+#, rust-format
+msgid "You ended the video chat ({time})"
+msgstr "Ви завершуєте відеочат ({time})"
+
+#: src/modules/notice.rs:254
+#, rust-format
+msgid "Live stream scheduled for {time}"
+msgstr "Трансляцію заплановано на {time}"
+
+#: src/modules/notice.rs:257
+#, rust-format
+msgid "{name} scheduled a video chat for {time}"
+msgstr "{name} планує відеочат на {time}"
+
+#: src/modules/notice.rs:258
+#, rust-format
+msgid "You scheduled a video chat for {time}"
+msgstr "Ви плануєте відеочат на {time}"
+
+#: src/modules/notice.rs:266
+#, rust-format
+msgid "{name} invited you to the video chat"
+msgstr "{name} запрошує вас до відеочату"
+
+#: src/modules/notice.rs:270
+#, rust-format
+msgid "{name} invited {people} to the video chat"
+msgstr "{name} запрошує {people} до відеочату"
+
+#: src/modules/notice.rs:271
+#, rust-format
+msgid "You invited {people} to the video chat"
+msgstr "Ви запрошуєте {people} до відеочату"
+
+#: src/modules/notice.rs:292
+#, rust-format
+msgid "{name} joined the group"
+msgstr "{name} приєднується до групи"
+
+#: src/modules/notice.rs:293
+msgid "You joined the group"
+msgstr "Ви приєдналися до групи"
+
+#: src/modules/notice.rs:298
+#, rust-format
+msgid "{name} invited you"
+msgstr "{name} запрошує вас"
+
+#: src/modules/notice.rs:301
+#, rust-format
+msgid "{name} invited {people}"
+msgstr "{name} запрошує {people}"
+
+#: src/modules/notice.rs:302
+#, rust-format
+msgid "You invited {people}"
+msgstr "Ви запрошуєте {people}"
+
+#: src/modules/notice.rs:310
+#, rust-format
+msgid "{name} left the group"
+msgstr "{name} покидає групу"
+
+#: src/modules/notice.rs:311
+msgid "You left the group"
+msgstr "Ви покидаєте групу"
+
+#: src/modules/notice.rs:316
+#, rust-format
+msgid "{name} removed you"
+msgstr "{name} вилучає вас"
+
+#: src/modules/notice.rs:319
+#, rust-format
+msgid "{name} removed {people}"
+msgstr "{name} вилучає {people}"
+
+#: src/modules/notice.rs:320
+#, rust-format
+msgid "You removed {people}"
+msgstr "Ви вилучаєте {people}"
+
+#: src/modules/notice.rs:327
+#, rust-format
+msgid "{name} created the group “{title}”"
+msgstr "{name} створює групу «{title}»"
+
+#: src/modules/notice.rs:328
+#, rust-format
+msgid "You created the group “{title}”"
+msgstr "Ви створюєте групу «{title}»"
+
+#: src/modules/notice.rs:340
+msgid "Messages in this channel will no longer be automatically deleted"
+msgstr "Нові повідомлення в каналі не видаляються автоматично"
+
+#: src/modules/notice.rs:342
+msgid "A group admin disabled the auto-delete timer"
+msgstr "Адміністратор групи вимикає таймер автовидалення"
+
+#: src/modules/notice.rs:344
+#, rust-format
+msgid "{name} disabled the auto-delete timer"
+msgstr "{name} вимикає таймер автовидалення"
+
+#: src/modules/notice.rs:345
+msgid "You disabled the auto-delete timer"
+msgstr "Ви вимикаєте таймер автовидалення"
+
+#: src/modules/notice.rs:349
+#, rust-format
+msgid "Messages in this channel will be automatically deleted after {time}"
+msgstr "Нові повідомлення в каналі видаляються через {time}"
+
+#: src/modules/notice.rs:353
+#, rust-format
+msgid "A group admin set messages to auto-delete after {time}"
+msgstr "Адміністратор групи вмикає автовидалення повідомлень через {time}"
+
+#: src/modules/notice.rs:357
+#, rust-format
+msgid "{name} set messages to auto-delete after {time}"
+msgstr "{name} вмикає автовидалення повідомлень через {time}"
+
+#: src/modules/notice.rs:358
+#, rust-format
+msgid "You set messages to auto-delete after {time}"
+msgstr "Ви вмикаєте автовидалення повідомлень через {time}"
+
+#: src/modules/notice.rs:367
+#, rust-format
+msgid "{name} changed the chat theme to {theme}"
+msgstr "{name} змінює тему чату на {theme}"
+
+#: src/modules/notice.rs:368
+#, rust-format
+msgid "You changed the chat theme to {theme}"
+msgstr "Ви змінюєте тему чату на {theme}"
+
+#: src/modules/notice.rs:372
+#, rust-format
+msgid "{name} changed the chat theme"
+msgstr "{name} змінює тему чату"
+
+#: src/modules/notice.rs:373
+msgid "You changed the chat theme"
+msgstr "Ви змінюєте тему чату"
+
+#: src/modules/notice.rs:377
+#, rust-format
+msgid "{name} disabled the chat theme"
+msgstr "{name} вимикає тему чату"
+
+#: src/modules/notice.rs:378
+msgid "You disabled the chat theme"
+msgstr "Ви вимикаєте тему чату"
+
+#: src/modules/notice.rs:391
+#, rust-format
+msgid "{name} marked {count} task as not done"
+msgid_plural "{name} marked {count} tasks as not done"
+msgstr[0] "{name} позначає {count} задачу як невиконану"
+msgstr[1] "{name} позначає {count} задачі як невиконані"
+msgstr[2] "{name} позначає {count} задач як невиконані"
+
+#: src/modules/notice.rs:396
+#, rust-format
+msgid "You marked {count} task as not done"
+msgid_plural "You marked {count} tasks as not done"
+msgstr[0] "Ви позначаєте {count} задачу як невиконану"
+msgstr[1] "Ви позначаєте {count} задачі як невиконані"
+msgstr[2] "Ви позначаєте {count} задач як невиконані"
+
+#: src/modules/notice.rs:405
+#, rust-format
+msgid "{name} marked {count} task as done"
+msgid_plural "{name} marked {count} tasks as done"
+msgstr[0] "{name} позначає {count} задачу як виконану"
+msgstr[1] "{name} позначає {count} задачі як виконані"
+msgstr[2] "{name} позначає {count} задач як виконані"
+
+#: src/modules/notice.rs:410
+#, rust-format
+msgid "You marked {count} task as done"
+msgid_plural "You marked {count} tasks as done"
+msgstr[0] "Ви позначаєте {count} задачу як виконану"
+msgstr[1] "Ви позначаєте {count} задачі як виконані"
+msgstr[2] "Ви позначаєте {count} задач як виконані"
+
+#: src/modules/notice.rs:423
+#, rust-format
+msgid "{name} added a new task {tasks}"
+msgid_plural "{name} added new tasks {tasks}"
+msgstr[0] "{name} додає задачу {tasks}"
+msgstr[1] "{name} додає задачі {tasks}"
+msgstr[2] "{name} додає задачі {tasks}"
+
+#: src/modules/notice.rs:428
+#, rust-format
+msgid "You added a new task {tasks}"
+msgid_plural "You added new tasks {tasks}"
+msgstr[0] "Ви додаєте задачу {tasks}"
+msgstr[1] "Ви додаєте задачі {tasks}"
+msgstr[2] "Ви додаєте задачі {tasks}"
+
+#: src/modules/notice.rs:470
+#, rust-format
+msgid "You allowed this bot to message you when you logged in on {site}"
+msgstr "Цей бот зможе вам писати, оскільки ви увійшли на {site}"
+
+#: src/modules/notice.rs:474
+msgid ""
+"You allowed this bot to message you when you added it to your attachment menu"
+msgstr "Ви дозволили цьому боту писати вам, додавши його до меню вкладень"
+
+#: src/modules/notice.rs:476
+msgid "You allowed this bot to message you"
+msgstr "Ви дозволили цьому боту писати вам"
 
 #: src/modules/saved.rs:57 src/modules/store.rs:748
 msgid "Unknown"

@@ -71,6 +71,26 @@
   text-decoration-line: none;
 }
 
+/* What happened in the chat, on the chip of the days. */
+.bubble.notice {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background-color: var(--service-bg);
+  color: var(--service-fg);
+}
+
+.bubble.notice .message-text { font-size: calc(var(--message-size) - 2px); }
+
+.bubble.notice link { color: color-mix(in srgb, var(--accent-bg) 22%, white); }
+
+.bubble.notice.listed {
+  padding: 3px 0;
+  background: none;
+  color: var(--fg-dim);
+}
+
+.bubble.notice.listed link { color: var(--accent); }
+
 /* A channel that the user writes as: its own color would be lost on the bubble's. */
 .bubble.outgoing .message-author {
   color: var(--accent);

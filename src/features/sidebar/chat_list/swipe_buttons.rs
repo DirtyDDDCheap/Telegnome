@@ -232,12 +232,7 @@ impl SwipeButtons {
                 .css_classes(["swipe-circle"])
                 .build(),
         );
-        content.append(
-            &gtk::Label::builder()
-                .label(&button.label)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build(),
-        );
+        content.append(&gtk::Label::new(Some(&button.label)));
         let widget = gtk::Button::builder()
             .child(&content)
             .width_request(BUTTON_WIDTH)
@@ -311,14 +306,14 @@ impl Swiped for SwipeButtons {
         let offset = self.0.from.get() + offset;
         let offset = held(offset, start, end);
         self.0.slide.move_to(offset);
-        // The row doesn't cover those of the other side any more when it is far away.
+        // Long words of both sides have no room beside each other.
         let behind = &self.0.behind;
         for (side, is_shown) in [
-            (behind.start_widget(), offset >= 0.0),
-            (behind.end_widget(), offset <= 0.0),
+            (behind.start_widget(), offset > 0.0),
+            (behind.end_widget(), offset < 0.0),
         ] {
             if let Some(side) = side {
-                side.set_child_visible(is_shown);
+                side.set_visible(is_shown);
             }
         }
     }

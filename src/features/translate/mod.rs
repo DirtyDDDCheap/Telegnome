@@ -28,7 +28,7 @@ const SHORT_LINES: i32 = 3;
 
 pub fn menu_entry(row: &MessageRow) -> Option<MenuEntry> {
     let has_text = row.shown_text().chars().any(char::is_alphabetic);
-    (has_text && row.scheduled.is_none()).then(|| MenuEntry {
+    (has_text && row.scheduled.is_none() && !row.is_notice).then(|| MenuEntry {
         label: gettext("Translate"),
         action: "msg.translate",
         target: Some(row.id.into()),

@@ -234,6 +234,7 @@ src/libs/video_note.rs
 src/modules/identity.rs
 src/modules/markup.rs
 src/modules/message_body.rs
+src/modules/notice.rs
 src/modules/preferences.rs
 src/modules/rich_message.rs
 src/modules/store.rs

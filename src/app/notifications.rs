@@ -7,6 +7,7 @@ use tdlib_rs::types::{Chat, Message};
 use super::{App, AppMsg};
 use crate::features::{chime, lock};
 use crate::modules::message_body;
+use crate::modules::notice;
 use crate::modules::preferences;
 use crate::modules::store::{self, DEFAULT_SOUND, Store};
 
@@ -88,10 +89,10 @@ fn show(
     let body = if is_hidden || !preferences.show_preview || !store.shows_preview(chat) {
         gettext("New message")
     } else {
-        let text = message_body::text_of(message);
-        let body = match author {
-            Some(author) => format!("{author}: {text}"),
-            None => text,
+        let body = match (notice::of(store, message), author) {
+            (Some(notice), _) => notice.text,
+            (None, Some(author)) => format!("{author}: {}", message_body::text_of(message)),
+            (None, None) => message_body::text_of(message),
         };
         glib::markup_escape_text(&body).to_string()
     };

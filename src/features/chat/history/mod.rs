@@ -1601,6 +1601,9 @@ impl MessageHistory {
             let _ = sender.output(HistoryOutput::SendCommand(command));
             return;
         }
+        if let Some(message_id) = links::message(uri) {
+            return sender.input(HistoryMsg::JumpTo(Target::from(message_id)));
+        }
         match links::person(uri) {
             Some(Person::User(user_id)) => self.open_user(user_id, HistoryMsg::ShowChat, sender),
             Some(Person::Username(name)) => {

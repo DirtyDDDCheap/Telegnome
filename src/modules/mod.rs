@@ -9,6 +9,7 @@ pub mod markup;
 pub mod media_edits;
 pub mod message_body;
 pub mod night;
+pub mod notice;
 pub mod permissions;
 pub mod phone;
 pub mod power;

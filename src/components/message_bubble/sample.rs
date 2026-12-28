@@ -95,6 +95,7 @@ pub fn row(id: i64, sample: &Sample, quoted: Option<&Sample>) -> MessageRow {
         album_id: 0,
         album: None,
         is_hidden: false,
+        is_notice: false,
         is_text_above: None,
         formatted: None,
         big_emoji: None,

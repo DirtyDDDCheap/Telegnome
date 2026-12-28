@@ -26,6 +26,7 @@ use crate::libs::format::format_date;
 use crate::modules::communities;
 use crate::modules::identity::Special;
 use crate::modules::message_body::{self, Receipt};
+use crate::modules::notice;
 use crate::modules::store::{self, Store};
 
 const THUMBNAIL_SIZE: i32 = 36;
@@ -87,6 +88,7 @@ impl ChatRow {
     ) -> Self {
         let last_message = chat.last_message.as_ref();
         let album = last_message.map_or_else(Vec::new, |last| store.albums.ending_with(last));
+        let notice = last_message.and_then(|m| notice::of(store, m));
         let draft = store::draft_text(chat).filter(|_| activity.is_none());
         let (preview_author, preview, receipt, date) = match draft {
             Some((text, date)) => (
@@ -96,8 +98,13 @@ impl ChatRow {
                 format_date(date),
             ),
             None => (
-                last_message.and_then(|m| store.preview_author(chat, m)),
-                last_message.map(|_| message_body::two_line_snippet(&media::album_text(&album))),
+                last_message
+                    .filter(|_| notice.is_none())
+                    .and_then(|m| store.preview_author(chat, m)),
+                last_message.map(|_| {
+                    let text = notice.unwrap_or_else(|| media::album_text(&album));
+                    message_body::two_line_snippet(&text)
+                }),
                 last_message.map_or(Receipt::None, |m| message_body::receipt(chat, m)),
                 last_message
                     .map(|m| format_date(m.date))

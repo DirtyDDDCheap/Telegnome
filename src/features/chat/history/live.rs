@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Instant;
 
-use tdlib_rs::enums::{ChatMemberStatus, ChatType};
+use tdlib_rs::enums::{ChatMemberStatus, ChatType, MessageContent};
 use tdlib_rs::types::{Chat, MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
 
 use super::attention::LAYOUT_TIME;
@@ -11,8 +11,24 @@ use super::*;
 use crate::features::schedule;
 use crate::modules::markup;
 use crate::modules::message_body::{self, MessageBody, Receipt};
+use crate::modules::notice;
 use crate::modules::permissions::is_channel;
 use crate::modules::store::Store;
+
+/// The message that another one replies to or pins.
+fn request_replied(message: &Message, sender: &ComponentSender<MessageHistory>) {
+    let (chat_id, message_id) = (message.chat_id, message.id);
+    sender.oneshot_command(async move {
+        match functions::get_replied_message(chat_id, message_id, tdlib::client_id()).await {
+            Ok(enums::Message::Message(replied)) => HistoryCmd::ReplyLoaded {
+                chat_id,
+                message_id,
+                replied: Box::new(replied),
+            },
+            Err(_) => HistoryCmd::Done,
+        }
+    });
+}
 
 impl MessageHistory {
     pub(super) fn apply(&mut self, update: Update, sender: &ComponentSender<Self>) {
@@ -264,7 +280,13 @@ impl MessageHistory {
         let markup = markup::preview(body.formatted(), &message_body::text_of(replied));
         let places = markup::preview_places(body.formatted());
         let image = media::media_of(&replied.content).and_then(Media::into_preview);
+        let store = self.store.clone();
         self.update_row(message_id, |row| {
+            if row.is_notice {
+                let summary = body.caption_text();
+                let summary = summary.unwrap_or_else(|| message_body::text_of(replied));
+                row.name_pinned(&store.borrow(), replied.id, &summary);
+            }
             if let Some(reply) = &mut row.reply {
                 reply.author = author;
                 reply.accent = Some(accent);
@@ -348,6 +370,7 @@ impl MessageHistory {
             album_id: message.media_album_id,
             album: None,
             is_hidden: false,
+            is_notice: false,
             is_text_above: None,
             big_emoji: None,
             animated_emoji: None,
@@ -389,6 +412,15 @@ impl MessageHistory {
             translation: Rc::default(),
         };
         row.set_content(&message.content);
+        if let Some(text) = notice::of(&store, message) {
+            row.become_notice(&text);
+        }
+        if let MessageContent::MessagePinMessage(pin) = &message.content {
+            match self.loaded_row(pin.message_id, pending) {
+                Some(pinned) => row.name_pinned(&store, pinned.id, &pinned.summary),
+                None => request_replied(message, sender),
+            }
+        }
         row
     }
 
@@ -413,6 +445,12 @@ impl MessageHistory {
         self.is_post(reply.message_id) && reply.quote.as_ref().is_none_or(|quote| !quote.is_manual)
     }
 
+    fn loaded_row(&self, message_id: i64, pending: &[MessageRow]) -> Option<MessageRow> {
+        let is_it = |row: &&MessageRow| row.id == message_id;
+        let waiting = pending.iter().find(is_it).cloned();
+        waiting.or_else(|| self.find_row(message_id).map(|(_, row)| row))
+    }
+
     /// The quoted message from the loaded rows, or a placeholder while TDLib fetches it.
     pub(super) fn find_reply(
         &self,
@@ -421,12 +459,7 @@ impl MessageHistory {
         sender: &ComponentSender<Self>,
         pending: &[MessageRow],
     ) -> Reply {
-        let loaded = pending
-            .iter()
-            .find(|row| row.id == replied_id)
-            .cloned()
-            .or_else(|| self.find_row(replied_id).map(|(_, row)| row));
-        if let Some(row) = loaded {
+        if let Some(row) = self.loaded_row(replied_id, pending) {
             return Reply {
                 chat_id: row.chat_id,
                 message_id: replied_id,
@@ -440,19 +473,9 @@ impl MessageHistory {
             };
         }
 
-        let (chat_id, message_id) = (message.chat_id, message.id);
-        sender.oneshot_command(async move {
-            match functions::get_replied_message(chat_id, message_id, tdlib::client_id()).await {
-                Ok(enums::Message::Message(replied)) => HistoryCmd::ReplyLoaded {
-                    chat_id,
-                    message_id,
-                    replied: Box::new(replied),
-                },
-                Err(_) => HistoryCmd::Done,
-            }
-        });
+        request_replied(message, sender);
         Reply {
-            chat_id,
+            chat_id: message.chat_id,
             message_id: replied_id,
             author: String::new(),
             sender: None,

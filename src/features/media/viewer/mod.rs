@@ -282,6 +282,7 @@ impl Viewer {
             .icon_name("ggram-more-symbolic")
             .tooltip_text(gettext("More"))
             .css_classes(["flat"])
+            .valign(gtk::Align::Center)
             .build();
         header.pack_end(&more);
         let zoom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -295,6 +296,7 @@ impl Viewer {
         let set_main = gtk::Button::builder()
             .label(gettext("Set as Main Photo"))
             .css_classes(["flat"])
+            .valign(gtk::Align::Center)
             .visible(false)
             .build();
         header.pack_end(&set_main);
@@ -1200,7 +1202,10 @@ impl Viewer {
             .has_arrow(false)
             .halign(gtk::Align::End)
             .build();
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let list = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["menu-card", "menu-items"])
+            .build();
         popover.set_child(Some(&list));
         let actions = gio::SimpleActionGroup::new();
         let mut entries: Vec<(&str, String, &str, Run)> = vec![

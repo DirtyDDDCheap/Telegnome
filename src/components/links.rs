@@ -17,6 +17,9 @@ const TAG_SCHEME: &str = "ggram-tag:";
 /// The scheme of a bot's /command in a text.
 const COMMAND_SCHEME: &str = "ggram-command:";
 
+/// The scheme of a message of the shown chat.
+const MESSAGE_SCHEME: &str = "ggram-message:";
+
 /// Someone a link leads to inside Telegram.
 #[derive(Debug, PartialEq)]
 pub enum Person {
@@ -58,6 +61,15 @@ pub fn command_link(command: &str) -> String {
 pub fn command(uri: &str) -> Option<String> {
     let command = uri.strip_prefix(COMMAND_SCHEME)?;
     glib::Uri::unescape_string(command, None).map(Into::into)
+}
+
+pub fn message_link(message_id: i64) -> String {
+    format!("{MESSAGE_SCHEME}{message_id}")
+}
+
+/// The id of a [`message_link`].
+pub fn message(uri: &str) -> Option<i64> {
+    uri.strip_prefix(MESSAGE_SCHEME)?.parse().ok()
 }
 
 /// The window searches a tag; the chat is where it was clicked, 0 without one.

@@ -52,9 +52,10 @@ use crate::modules::big_emoji;
 use crate::modules::markup;
 use crate::modules::media_edits;
 use crate::modules::message_body::{self, MessageBody, Receipt};
+use crate::modules::notice;
 use crate::modules::permissions::is_channel;
 use crate::modules::rich_text;
-use crate::modules::store;
+use crate::modules::store::{self, Store};
 use album::{Album, AlbumContent};
 use bubble_media::MediaContent;
 use card::Card;
@@ -198,6 +199,8 @@ pub struct MessageRow {
     pub album: Option<Album>,
     /// An album's later message: drawn by the first one's row.
     pub is_hidden: bool,
+    /// Only tells what happened: one centered line, without its sender beside it.
+    pub is_notice: bool,
     /// The caption stands above the media, for messages where it can.
     pub is_text_above: Option<bool>,
     /// The text or caption with its formatting.
@@ -307,7 +310,29 @@ impl MessageRow {
         self.can_reply || self.can_forward
     }
 
+    /// The sentence of [`notice::of`], in place of a message.
+    pub fn become_notice(&mut self, text: &FormattedText) {
+        self.is_notice = true;
+        self.shows_author = false;
+        (self.can_reply, self.can_forward) = (false, false);
+        self.markup = markup::formatted(text);
+        self.plain = text.text.clone();
+        self.summary = text.text.clone();
+    }
+
+    pub fn name_pinned(&mut self, store: &Store, message_id: i64, summary: &str) {
+        let text = notice::of_pinned(
+            store,
+            (&self.sender, self.is_outgoing),
+            (message_id, summary),
+        );
+        self.become_notice(&text);
+    }
+
     pub fn set_content(&mut self, content: &MessageContent) {
+        if self.is_notice {
+            return;
+        }
         let body = MessageBody::of(content);
         self.translation = Rc::default();
         self.summary = body.caption_text().unwrap_or_else(|| body.summary());
@@ -395,7 +420,8 @@ impl MessageRow {
         }
 
         widgets.spring = None;
-        if self.is_new() && self.is_outgoing && !widgets.is_list && animations_enabled() {
+        let is_sent = self.is_outgoing && !self.is_notice;
+        if self.is_new() && is_sent && !widgets.is_list && animations_enabled() {
             let from = end + SEND_SPRING_OFFSET;
             widgets.row.set_margin_end(from);
             widgets.spring = Some(send_spring(&widgets.row, from, end));
@@ -413,7 +439,9 @@ impl MessageRow {
     }
 
     fn is_same_group(&self, next: &MessageRow) -> bool {
-        self.sender_key == next.sender_key
+        !self.is_notice
+            && !next.is_notice
+            && self.sender_key == next.sender_key
             && self.is_outgoing == next.is_outgoing
             && next.date_unix - self.date_unix <= GROUP_GAP_SECONDS
     }
@@ -555,6 +583,14 @@ impl MessageRow {
     /// `followed` marks a bubble with the same sender's bubble below it: only the last one
     /// of a group has the sender-side tail and a square corner under it.
     fn bubble_classes(&self, is_list: bool) -> Vec<&'static str> {
+        if self.is_notice {
+            let optional = [(is_list, "listed"), (self.is_new(), "appear")];
+            let shown = optional.into_iter().filter(|(on, _)| *on);
+            return ["bubble", "notice"]
+                .into_iter()
+                .chain(shown.map(|(_, class)| class))
+                .collect();
+        }
         if is_list {
             let appear = self.is_new().then_some("appear");
             return ["bubble", "listed"].into_iter().chain(appear).collect();
@@ -658,6 +694,7 @@ impl MessageRow {
 
     fn bind_tail(&self, widgets: &MessageRowWidgets, side: gtk::Align) {
         let is_shown = !widgets.is_list
+            && !self.is_notice
             && self.ends_group
             && !self.has_no_bubble()
             && !self.is_media_only()
@@ -1348,12 +1385,16 @@ impl RelmListItem for MessageRow {
         // The last bubble of a group has the photo, and in a list the first message: it is
         // higher than a line of text.
         let is_beside = self.shows_author && !self.is_outgoing;
-        let has_photo = if is_list {
+        let has_photo = if self.is_notice {
+            false
+        } else if is_list {
             self.starts_group
         } else {
             is_beside && self.ends_group
         };
-        let (align, start, end) = if is_list {
+        let (align, start, end) = if self.is_notice {
+            (gtk::Align::Center, EDGE_MARGIN, EDGE_MARGIN)
+        } else if is_list {
             // The photo's space, where a message has none.
             let indent = LIST_AVATAR + LIST_SPACING;
             let start = EDGE_MARGIN + if has_photo { 0 } else { indent };
@@ -1374,7 +1415,11 @@ impl RelmListItem for MessageRow {
         };
         widgets.row.set_halign(align);
         // In a list the message is as wide as its widest part, not as the row.
-        let own_align = if is_list { gtk::Align::Start } else { align };
+        let own_align = if is_list && !self.is_notice {
+            gtk::Align::Start
+        } else {
+            align
+        };
         let has_buttons = !self.buttons.is_empty();
         widgets.block.set_halign(own_align);
         widgets
@@ -1423,9 +1468,9 @@ impl RelmListItem for MessageRow {
 
         widgets.author.set_label(&self.author);
         dress(&widgets.author, Some(self.accent));
-        widgets
-            .author
-            .set_visible(self.has_author_line() || (is_list && self.starts_group));
+        widgets.author.set_visible(
+            self.has_author_line() || (is_list && self.starts_group && !self.is_notice),
+        );
 
         let parts = aside::Parts {
             bubble: &widgets.bubble,
@@ -1450,6 +1495,11 @@ impl RelmListItem for MessageRow {
         self.draw_text(&widgets.light.text, &widgets.text);
         let has_text = !is_rich && !self.shown_text().is_empty();
         widgets.text.set_visible(has_text);
+        widgets.text.set_justify(if self.is_notice {
+            gtk::Justification::Center
+        } else {
+            gtk::Justification::Left
+        });
         // A picture without a caption below carries the time on a chip over its corner.
         let has_text_above = self.has_text_above();
         let date = self.stamp();
@@ -1490,7 +1540,7 @@ impl RelmListItem for MessageRow {
         widgets
             .text_row
             .set_visible((!has_stamp || has_text_above) && !(is_list && !has_text));
-        widgets.date.root.set_visible(!has_stamp);
+        widgets.date.root.set_visible(!has_stamp && !self.is_notice);
         widgets.stats.show(self);
         widgets.aside.keep_picture_size();
         widgets
