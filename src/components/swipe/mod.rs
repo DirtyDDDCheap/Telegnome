@@ -10,6 +10,8 @@ use relm4::gtk;
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib, graphene};
 
+use crate::components::touchpad;
+
 pub use back::{install as install_back, show_mark};
 pub use slide::Slide;
 
@@ -167,10 +169,8 @@ pub fn install(area: &impl IsA<gtk::Widget>, target: impl Swiped + 'static) {
 
 fn pointer_in(controller: &gtk::EventControllerScroll) -> Option<(f64, f64)> {
     let area = controller.widget()?;
-    let (x, y) = controller.current_event()?.position()?;
-    let native = area.native()?;
-    let (left, top) = native.surface_transform();
-    let point = graphene::Point::new((x - left) as f32, (y - top) as f32);
+    let (native, x, y) = touchpad::pointer_of(controller)?;
+    let point = graphene::Point::new(x as f32, y as f32);
     let place = native.compute_point(&area, &point)?;
     Some((f64::from(place.x()), f64::from(place.y())))
 }

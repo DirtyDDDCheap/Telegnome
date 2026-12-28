@@ -19,6 +19,7 @@ use tdlib_rs::types::Message;
 use super::chat_rows::{ChatRows, Source};
 use crate::components::cover::Cover;
 use crate::components::links;
+use crate::components::touchpad;
 use crate::features::media::downloads::{self, Watch};
 use crate::features::media::{self as media, Media, MediaKind, viewer};
 use crate::features::members::{
@@ -372,7 +373,7 @@ fn page_scroll() -> gtk::EventControllerScroll {
             return glib::Propagation::Proceed;
         }
         let step = match scroll.unit() {
-            gdk::ScrollUnit::Surface => dy,
+            gdk::ScrollUnit::Surface => dy * touchpad::SPEED,
             _ => dy * WHEEL_STEP,
         };
         page.set_value(page.value() + step);

@@ -27,6 +27,7 @@ use crate::bench;
 use crate::components::composer;
 use crate::components::crop;
 use crate::components::links;
+use crate::components::touchpad;
 use crate::components::widgets::{close_dialogs_on_outside_click, confirm, track_dark_style};
 use crate::features::auth::{AuthMsg, AuthOutput, AuthPage};
 use crate::features::chat::preview::ChatPreview;
@@ -616,6 +617,7 @@ impl Component for App {
 
         settings::follow_system_accent();
         track_dark_style();
+        touchpad::quicken_all_windows();
         // The last matching breakpoint wins: the narrow one goes after the panel's.
         let panel_breakpoint = dock::add_breakpoint(&root, model.chat_page.widget());
         dock::install_resize(model.chat_page.widget(), panel_breakpoint.clone());

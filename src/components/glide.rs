@@ -8,9 +8,10 @@ use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
 use relm4::{adw, gtk};
 
-/// The next three match GtkScrolledWindow.
+use crate::components::touchpad;
+
+/// The next two match GtkScrolledWindow, and the first also Telegram Desktop.
 const FRICTION: f64 = 4.0;
-const TOUCHPAD_FACTOR: f64 = 2.5;
 const WHEEL_EXPONENT: f64 = 2.0 / 3.0;
 /// Pixels per second.
 const MIN_VELOCITY: f64 = 1.0;
@@ -70,11 +71,8 @@ impl Glide {
             is_following: Rc::default(),
             way: Rc::default(),
         };
-        let controller = gtk::EventControllerScroll::new(
-            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC,
-        );
-        // Before GTK's own controller, which still does everything but the inertia.
-        controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+        // Before GTK's own controller, which still does the rest.
+        let (controller, fingers) = touchpad::quicken(scroller);
         let tick = glide.tick.clone();
         controller.connect_scroll_begin(move |_| stop(&tick));
         let tick = glide.tick.clone();
@@ -86,13 +84,19 @@ impl Glide {
         let is_following = glide.is_following.clone();
         let way = glide.way.clone();
         controller.connect_decelerate(move |controller, _, velocity| {
+            let Some(released) = fingers.release(controller.current_event_time()) else {
+                return;
+            };
+            let velocity = match controller.unit() {
+                gdk::ScrollUnit::Surface => released,
+                _ => velocity,
+            };
             is_following.set(false);
             way.set(0.0);
             if let Some(scroller) = weak.upgrade() {
                 start(&scroller, &tick, velocity, controller.unit());
             }
         });
-        scroller.add_controller(controller);
 
         let press = gtk::GestureClick::builder()
             .button(0)
@@ -234,7 +238,7 @@ fn start(
 
     let factor = match unit {
         gdk::ScrollUnit::Wheel => adjustment.page_size().powf(WHEEL_EXPONENT),
-        _ => TOUCHPAD_FACTOR,
+        _ => touchpad::SPEED,
     };
     let motion = Motion {
         velocity: Cell::new(velocity * factor),

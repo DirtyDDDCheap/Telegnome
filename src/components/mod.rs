@@ -35,6 +35,7 @@ pub mod text_area_row;
 pub mod text_blocks;
 pub mod thumbnail;
 pub mod topic_icon;
+pub mod touchpad;
 pub mod transition;
 pub mod trim_strip;
 pub mod username_field;

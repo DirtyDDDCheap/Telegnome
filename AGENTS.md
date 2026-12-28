@@ -166,6 +166,7 @@ Rules:
 | `src/libs/gzip.rs` | Unpacks gzipped files (stickers, wallpaper drawings) up to a size limit | — |
 | `src/libs/lottie.rs`, `src/components/sticker_view.rs`, `custom_emoji.rs` | Animated stickers (ThorVG draws them), small stickers and GIFs that come alive when their file is there, and custom emoji in texts | — |
 | `src/components/glide.rs` | Inertia for a list that grows while it moves; GTK's own jumps back over what was loaded above | — |
+| `src/components/touchpad.rs` | The speed of a touchpad in every list: 6 px per unit of finger movement, as measured on Telegram Desktop, where GTK has 2.5 (`quicken` adds the rest, and `Glide` starts from the same speed). `quicken_all_windows` prepares a list when it is first scrolled. `pointer_of` says where the pointer is: GTK's scroll events have no position | — |
 | `src/components/clipboard.rs`, `media_drag.rs` | Copied messages keep their formatting; pictures and files are dragged to chats and other apps | — |
 | `src/components/crop/` | The frame that crops, turns and mirrors a picture or a video, and the window for a profile photo | — |
 | `src/components/composer/paste.rs`, `poll_dialog.rs`, `camera_dialog.rs`, `emoji_pictures.rs`, `keep_cursor.rs` | Pasting text, pictures and files; new polls; photos from the webcam; custom emoji in the text box; the cursor kept in view while the box grows | — |
