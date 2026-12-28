@@ -53,6 +53,7 @@ pub struct ChatList {
     /// startup or when a chat opens); each row is rebuilt and re-sorted once per burst.
     dirty: HashSet<i64>,
     is_flush_scheduled: bool,
+    is_growing: bool,
     /// Shared with the row actions, which live outside the model.
     shown: ShownList,
     swipe_buttons: SwipeButtons,
@@ -62,6 +63,8 @@ pub struct ChatList {
 pub enum ChatListMsg {
     Changed(i64),
     Flush,
+    /// The lists get a few more rows.
+    Grow,
     /// Open this chat (or the first one) as soon as it's in the list.
     Restore(Option<i64>),
     /// `load_chats` finished: restore now, falling back to the first chat.
@@ -146,9 +149,10 @@ impl SimpleComponent for ChatList {
             restore: None,
             dirty: HashSet::new(),
             is_flush_scheduled: false,
+            is_growing: false,
             shown,
         };
-        model.add_page(&TdChatList::Main, &sender);
+        model.show_list(TdChatList::Main, &sender);
         let stack = &model.stack;
         let widgets = view_output!();
         let failed = sender.input_sender().clone();
@@ -183,6 +187,7 @@ impl SimpleComponent for ChatList {
             }
             ChatListMsg::Changed(chat_id) => self.mark_dirty(chat_id, &sender),
             ChatListMsg::Flush => self.flush(&sender),
+            ChatListMsg::Grow => self.grow(&sender),
             ChatListMsg::Restore(chat_id) => self.restore = Some(chat_id),
             ChatListMsg::Loaded => {
                 let first = self.chat_ids().take(preload::CHATS).collect();

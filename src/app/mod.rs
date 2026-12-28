@@ -1,5 +1,6 @@
 mod accounts;
 mod chat_window;
+pub mod first_look;
 mod keys;
 mod last_chat;
 mod notifications;
@@ -687,6 +688,8 @@ impl Component for App {
         lock::watch_presence(&root, move || input.emit(AppMsg::Lock));
         if lock::is_set() {
             sender.input(AppMsg::Lock);
+        } else {
+            first_look::hold(&root);
         }
 
         ComponentParts { model, widgets }
@@ -845,6 +848,7 @@ impl Component for App {
             AppMsg::RestoreChat(chat_id) => self.open_chat(chat_id),
             AppMsg::ChatsLoaded => {
                 self.sidebar.emit(SidebarMsg::Loaded);
+                first_look::release_with_pictures();
                 self.follow_waiting_link(&sender);
             }
             AppMsg::ShowChat(chat_id) if self.present_window(chat_id) => {}
@@ -1317,7 +1321,13 @@ impl App {
                     }
                 });
             }
-            auth_state => self.auth.emit(AuthMsg::State(auth_state)),
+            AuthorizationState::WaitTdlibParameters => {
+                self.auth.emit(AuthMsg::State(auth_state));
+            }
+            auth_state => {
+                self.auth.emit(AuthMsg::State(auth_state));
+                first_look::release();
+            }
         }
     }
 }

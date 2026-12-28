@@ -187,6 +187,16 @@ fn start_next() {
     }
 }
 
+/// How many pictures from this computer began to load since the app started.
+pub fn decoded() -> usize {
+    BEGUN.with_borrow(|begun| begun[Load::Decode as usize])
+}
+
+/// Whether one is loading or about to.
+pub fn is_decoding() -> bool {
+    RUNNING.with_borrow(|running| running[Load::Decode as usize] > 0) || LOOKS_SOON.get()
+}
+
 /// Nothing within reach waits any more.
 fn note_pictures() {
     let count = |of: &RefCell<[usize; Load::ALL.len()]>| {
@@ -224,16 +234,21 @@ impl Rows {
         let Some((row, list)) = in_list else {
             return Some(0);
         };
+        // What the user sees first; a folder that isn't shown after all others.
+        if !list.is_mapped() {
+            return Some(REACH);
+        }
         let rows = self.0.entry(list).or_insert_with_key(|list| {
             follow(list);
-            measure(list)
+            rows_from_screen(list.upcast_ref())
         });
         rows.get(&row).copied()
     }
 }
 
-/// A list hides the rows that are not on the screen.
-fn measure(list: &gtk::ListBase) -> HashMap<gtk::Widget, usize> {
+/// How many rows each row of a list is away from the screen. A list hides those that are not
+/// on it.
+pub fn rows_from_screen(list: &gtk::Widget) -> HashMap<gtk::Widget, usize> {
     let rows: Vec<gtk::Widget> = successors(list.first_child(), WidgetExt::next_sibling).collect();
     let shown: Vec<bool> = rows.iter().map(WidgetExt::is_child_visible).collect();
     rows.into_iter().zip(distances(&shown)).collect()
@@ -276,7 +291,7 @@ mod tests {
     fn rows_count_from_the_edge_of_the_screen() {
         let shown = [false, false, true, true, false];
         assert_eq!(distances(&shown).collect::<Vec<_>>(), [2, 1, 0, 0, 1]);
-        // A list that is not on the screen has no edge.
+        // Before a list has its layout.
         assert_eq!(distances(&[false; 3]).collect::<Vec<_>>(), [0, 0, 0]);
     }
 }

@@ -21,11 +21,14 @@ use crate::features::media;
 use crate::features::media::animation::after_layout;
 use crate::libs::animation::Format;
 use crate::libs::emoji::{Emoji, as_picture};
+use crate::libs::turns;
 
 /// More than any panel shows.
 const FIRST_ROWS: usize = 24;
-/// A row has nine buttons: all of them at once would hold the window up for a second.
-const ROWS_PER_FRAME: usize = 8;
+/// Rows without their buttons are cheap, but there are hundreds.
+const ROWS_PER_FRAME: usize = 32;
+/// Rows beyond the edges of the screen that get their buttons before they are seen.
+const ROWS_AHEAD: usize = 8;
 const WIDTH_SETTLES: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug)]
@@ -166,6 +169,8 @@ struct Inner {
     rows: RefCell<HashMap<Place, (gtk::Box, RowWidgets)>>,
     /// The rows in view that show pictures.
     in_view: RefCell<Vec<(Place, RowWidgets)>>,
+    /// Rows get their buttons with the next frames.
+    is_building: Cell<bool>,
     on_pick: OnItem,
     on_menu: OnItem,
 }
@@ -226,6 +231,7 @@ impl Board {
                 loading: RefCell::default(),
                 rows: RefCell::default(),
                 in_view: RefCell::default(),
+                is_building: Cell::default(),
                 on_pick: Box::new(on_pick),
                 on_menu: Box::new(on_menu),
             }),
@@ -519,6 +525,66 @@ impl Inner {
 }
 
 impl Inner {
+    /// A list keeps about 200 rows ready. Buttons for all of them would take seconds, so only
+    /// the rows on the screen and close to it get theirs. They keep them once they have them.
+    fn build_soon(self: &Rc<Self>, root: &gtk::Box) {
+        let list = root.parent().and_then(|row| row.parent());
+        let Some(list) = list.filter(|_| !self.is_building.get()) else {
+            return;
+        };
+        self.is_building.set(true);
+        let this = self.clone();
+        list.add_tick_callback(move |list, _| {
+            let has_more = list.is_mapped() && this.build_next(list);
+            this.is_building.set(has_more);
+            if has_more {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
+        });
+    }
+
+    /// Everything on the screen at once, the rest a row per frame. Returns whether some are
+    /// left.
+    fn build_next(self: &Rc<Self>, list: &gtk::Widget) -> bool {
+        let distances = turns::rows_from_screen(list);
+        let mut bare: Vec<(usize, Place, RowWidgets)> = self
+            .rows
+            .borrow()
+            .iter()
+            .filter(|(place, (_, row))| {
+                matches!(place, Place::Items(..)) && row.slots.borrow().is_empty()
+            })
+            .filter_map(|(place, (root, row))| {
+                let distance = *distances.get(&root.parent()?)?;
+                (distance <= ROWS_AHEAD).then(|| (distance, *place, row.clone()))
+            })
+            .collect();
+        bare.sort_unstable_by_key(|(distance, ..)| *distance);
+        let shown = bare.iter().take_while(|(distance, ..)| *distance == 0);
+        let count = shown.count().max(1).min(bare.len());
+        for (_, place, row) in bare.drain(..count) {
+            self.build(place, &row);
+        }
+        !bare.is_empty()
+    }
+
+    fn build(self: &Rc<Self>, place: Place, row: &RowWidgets) {
+        let shape = self.shape.get();
+        let slots: Vec<Slot> = (0..shape.columns)
+            .map(|_| Slot::new(shape.cell, self))
+            .collect();
+        for slot in &slots {
+            row.items.append(&slot.button);
+        }
+        row.slots.replace(slots);
+        let is_in_view = |(_, other): &(Place, RowWidgets)| other.title == row.title;
+        if !self.has_pictures(place) || self.in_view.borrow().iter().any(is_in_view) {
+            self.show_items(place, row);
+        }
+    }
+
     fn has_pictures(&self, place: Place) -> bool {
         let Place::Items(index, _) = place else {
             return false;
@@ -622,7 +688,12 @@ impl RelmListItem for Row {
             shown: Rc::default(),
         };
         let row = widgets.clone();
-        root.connect_map(move |root| enter_later(root, &row));
+        root.connect_map(move |root| {
+            if let Some((_, board)) = &*row.shown.borrow() {
+                board.build_soon(root);
+            }
+            enter_later(root, &row);
+        });
         let row = widgets.clone();
         root.connect_unmap(move |_| {
             if let Some((place, board)) = &*row.shown.borrow()
@@ -650,11 +721,8 @@ impl RelmListItem for Row {
                     for slot in widgets.slots.take() {
                         widgets.items.remove(&slot.button);
                     }
-                    let slots = (0..shape.columns).map(|_| Slot::new(shape.cell, &self.board));
-                    widgets.slots.replace(slots.collect());
-                    for slot in widgets.slots.borrow().iter() {
-                        widgets.items.append(&slot.button);
-                    }
+                    // The place of the buttons that come later.
+                    widgets.items.set_height_request(shape.cell);
                 }
                 if !self.board.has_pictures(self.place) {
                     self.board.show_items(self.place, widgets);
@@ -667,6 +735,7 @@ impl RelmListItem for Row {
             .shown
             .replace(Some((self.place, self.board.clone())));
         if root.is_mapped() {
+            self.board.build_soon(root);
             enter_later(root, widgets);
         }
     }

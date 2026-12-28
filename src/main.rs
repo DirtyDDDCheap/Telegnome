@@ -90,7 +90,8 @@ fn main() {
     };
     use_chosen_language(language);
     init_translations(language);
-    let app = relm4::RelmApp::new(APP_ID);
+    let app = relm4::RelmApp::new(APP_ID).visible_on_activate(false);
+    app::first_look::follow_starts();
     app::outside_links::accept();
     relm4::main_application().connect_startup(|_| {
         libs::fonts::follow_desktop();

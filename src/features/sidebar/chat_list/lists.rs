@@ -15,11 +15,20 @@ use crate::libs::tdlib::{call, client_id};
 use crate::modules::communities;
 use crate::modules::store::{self, SharedStore};
 
+/// The rows of a list that are there at once: more than fit on a screen.
+const FIRST_ROWS: u32 = 24;
+const ROWS_PER_FRAME: u32 = 4;
+/// GTK keeps about 200 rows ready. With this many the others cost nothing any more.
+const ALL_ROWS: u32 = 240;
+
 /// One of TDLib's lists with its rows. It keeps its place while another one is shown, and
 /// catches up with what changed when it is shown again.
 pub(super) struct ListPage {
     pub(super) list: TdChatList,
     pub(super) rows: TypedListView<ChatRow, gtk::SingleSelection>,
+    /// The part of the rows that the view knows of. Rows for all folders at once would hold
+    /// up the start for seconds.
+    ready: gtk::SliceListModel,
     pub(super) root: gtk::ScrolledWindow,
     pub(super) highlight: Highlight,
     /// Chats that changed while another list was shown.
@@ -36,6 +45,8 @@ impl ListPage {
         sender: &ComponentSender<ChatList>,
     ) -> Self {
         let rows = TypedListView::<ChatRow, gtk::SingleSelection>::with_sorting();
+        let ready = gtk::SliceListModel::new(rows.selection_model.model(), 0, 0);
+        rows.selection_model.set_model(Some(&ready));
         rows.selection_model.set_autoselect(false);
         rows.selection_model.set_can_unselect(true);
         rows.selection_model
@@ -87,12 +98,31 @@ impl ListPage {
         Self {
             list,
             rows,
+            ready,
             root,
             highlight: Highlight::default(),
             stale: HashSet::new(),
             is_loading: false,
             has_all_chats: false,
         }
+    }
+
+    fn show_first_rows(&self) {
+        if self.ready.size() < FIRST_ROWS {
+            self.ready.set_size(FIRST_ROWS);
+        }
+    }
+
+    /// Returns whether the view got more rows.
+    fn grow(&self, limit: u32) -> bool {
+        let size = self.ready.size();
+        if size >= limit {
+            return false;
+        }
+        let size = size + ROWS_PER_FRAME;
+        self.ready
+            .set_size(if size < ALL_ROWS { size } else { u32::MAX });
+        true
     }
 
     pub(super) fn scroll_to_top(&self) {
@@ -128,6 +158,8 @@ impl ChatList {
         let transition = self.transition_to(&list);
         self.add_page(&list, sender);
         *self.shown.borrow_mut() = list;
+        self.shown_page().show_first_rows();
+        self.grow_soon(sender);
         self.refresh_stale();
         self.swipe_buttons.close_now();
         for page in &self.pages {
@@ -181,9 +213,39 @@ impl ChatList {
         page.select(self.open_row_id(list));
         self.stack.add_child(&page.root);
         self.pages.push(page);
+        self.grow_soon(sender);
         if !matches!(list, TdChatList::Main) {
             self.request_chats(list, sender);
         }
+    }
+
+    /// The shown list first, then the beginning of each hidden one, so that a folder is there
+    /// at once when it is chosen.
+    pub(super) fn grow(&mut self, sender: &ComponentSender<Self>) {
+        self.is_growing = false;
+        let shown = self.shown_page();
+        let has_grown = if shown.grow(ALL_ROWS) {
+            if shown.ready.size() == u32::MAX {
+                self.select_open();
+            }
+            true
+        } else {
+            self.pages.iter().any(|page| page.grow(FIRST_ROWS))
+        };
+        if has_grown {
+            self.grow_soon(sender);
+        }
+    }
+
+    fn grow_soon(&mut self, sender: &ComponentSender<Self>) {
+        if std::mem::replace(&mut self.is_growing, true) {
+            return;
+        }
+        let input = sender.input_sender().clone();
+        self.stack.add_tick_callback(move |_, _| {
+            input.emit(ChatListMsg::Grow);
+            gtk::glib::ControlFlow::Break
+        });
     }
 
     fn transition_to(&self, list: &TdChatList) -> gtk::StackTransitionType {
