@@ -8,8 +8,8 @@ use relm4::gtk::glib;
 use tdlib_rs::enums::OptionValue;
 use tdlib_rs::functions;
 
-use super::keyring;
 use super::tdlib::TdError;
+use super::{keyring, paths};
 
 const UNAUTHORIZED_CODE: i32 = 401;
 
@@ -24,6 +24,9 @@ pub async fn open(
         send_option(name, value, id).await;
     }
     let directory = directory.to_string_lossy().into_owned();
+    if paths::is_demo() {
+        return Ok(set_parameters(&directory, String::new(), id).await?);
+    }
     let stored_key = match keyring::database_key(&directory).await {
         Ok(key) => key,
         Err(error) => {

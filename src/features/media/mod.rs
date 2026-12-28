@@ -16,8 +16,8 @@ pub mod viewer;
 
 use gettextrs::{gettext, ngettext};
 use relm4::gtk::gdk_pixbuf::Pixbuf;
-use relm4::gtk::prelude::{Cast, IsA};
-use relm4::gtk::{self, gdk, gio, glib};
+use relm4::gtk::prelude::{Cast, IsA, PaintableExt, SnapshotExt};
+use relm4::gtk::{self, gdk, gio, glib, graphene};
 use tdlib_rs::enums::{MessageContent, StickerFormat};
 use tdlib_rs::types::{
     Animation, Audio, Document, File, FormattedText, Message, Photo, Sticker, Video, VideoNote,
@@ -602,6 +602,32 @@ pub async fn decode_fit(path: String, max: (i32, i32)) -> Option<gdk::Texture> {
     .await
     .ok()
     .flatten()
+}
+
+/// The middle of a picture of `size`, as large as it takes to fill `place`, which is what the
+/// paintable reports.
+pub fn covering(picture: &gdk::Paintable, size: (i32, i32), place: (i32, i32)) -> gdk::Paintable {
+    let (width, height) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
+    let (place_width, place_height) = (f64::from(place.0), f64::from(place.1));
+    let scale = (place_width / width).max(place_height / height);
+    let (width, height) = (width * scale, height * scale);
+    let snapshot = gtk::Snapshot::new();
+    snapshot.push_clip(&graphene::Rect::new(
+        0.0,
+        0.0,
+        place.0 as f32,
+        place.1 as f32,
+    ));
+    snapshot.translate(&graphene::Point::new(
+        ((place_width - width) / 2.0) as f32,
+        ((place_height - height) / 2.0) as f32,
+    ));
+    picture.snapshot(&snapshot, width, height);
+    snapshot.pop();
+    let size = graphene::Size::new(place.0 as f32, place.1 as f32);
+    snapshot
+        .to_paintable(Some(&size))
+        .unwrap_or_else(|| placeholder(place))
 }
 
 /// An empty paintable that only reports `size`: the picture's natural size before any

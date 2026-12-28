@@ -13,6 +13,8 @@ default = ["static-tdlib"]
 static-tdlib = ["tdlib-rs/static"]
 
 [dependencies]
+# The made-up account of the Debug page.
+demo = { package = "ggram-demo", path = "demo" }
 # gettext-rs that looks into a language pack of Telegram first.
 gettextrs = { package = "ggram-gettext", path = "vendor/gettextrs" }
 gstreamer = "0.25"

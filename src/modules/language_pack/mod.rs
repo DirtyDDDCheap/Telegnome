@@ -19,7 +19,7 @@ use self::wording::fit;
 use super::preferences::Language;
 use crate::libs::paths;
 
-const FILE: &str = "language.json";
+pub const FILE: &str = "language.json";
 
 /// The context, the English text, the key and the names of its values. A `#` before the key
 /// stands for plural forms. In place of a key there may be a text of its own for texts that

@@ -175,6 +175,7 @@ src/features/settings/data/auto_download.rs
 src/features/settings/data/mod.rs
 src/features/settings/data/storage.rs
 src/features/settings/data/traffic.rs
+src/features/settings/debug.rs
 src/features/settings/devices.rs
 src/features/settings/folders.rs
 src/features/settings/general/mod.rs

@@ -79,6 +79,7 @@ const STYLES: &str = concat!(
 
 fn main() {
     libs::frame_log::start();
+    modules::demo::start_if_chosen();
     use_freedesktop_notifications();
     let pack = language_pack::chosen();
     let language = match &pack {
@@ -101,6 +102,7 @@ fn main() {
         .expect("the bundled icons are valid");
     add_adwaita_icon_fallback();
     app.run::<app::App>(());
+    modules::demo::go_on();
 }
 
 pub const APP_ID: &str = "dev.ggram.Ggram";

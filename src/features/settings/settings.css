@@ -142,3 +142,8 @@ button.theme-tile .tile-label {
 button.theme-tile.selected .tile-label {
   font-weight: bold;
 }
+
+.settings-version {
+  padding: 4px 12px;
+  font-size: 13px;
+}

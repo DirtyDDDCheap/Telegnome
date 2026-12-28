@@ -4,6 +4,7 @@ pub mod big_emoji;
 pub mod chats;
 pub mod communities;
 pub mod delivery;
+pub mod demo;
 pub mod folder_tags;
 pub mod identity;
 pub mod language_pack;

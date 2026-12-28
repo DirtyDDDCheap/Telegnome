@@ -1,6 +1,7 @@
 mod accounts;
 mod appearance;
 mod data;
+mod debug;
 mod devices;
 mod folders;
 mod general;
@@ -67,6 +68,7 @@ pub enum SettingsMsg {
 
 #[derive(Debug)]
 pub enum SettingsOutput {
+    Quit,
     Back,
     Toast(String),
     /// Bubbles were switched on or off.
@@ -203,6 +205,11 @@ impl SimpleComponent for Settings {
         }
         widgets.page.add(&sections);
         widgets.page.add(&account_group());
+        let output = sender.output_sender().clone();
+        let version = debug::version(&widgets.navigation, move || {
+            output.emit(SettingsOutput::Quit)
+        });
+        widgets.page.add(&version);
 
         ComponentParts { model, widgets }
     }

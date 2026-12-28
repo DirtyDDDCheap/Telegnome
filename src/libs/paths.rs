@@ -1,6 +1,6 @@
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use relm4::gtk::glib;
@@ -9,7 +9,21 @@ const STALE_AFTER: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The account that is shown.
 static ACCOUNT: AtomicU32 = AtomicU32::new(0);
+static IS_DEMO: AtomicBool = AtomicBool::new(false);
 static CACHE_FILES: AtomicU32 = AtomicU32::new(0);
+
+/// From here on nothing of the real accounts is read or changed.
+pub fn use_demo() {
+    IS_DEMO.store(true, Ordering::Relaxed);
+}
+
+pub fn is_demo() -> bool {
+    IS_DEMO.load(Ordering::Relaxed)
+}
+
+fn name() -> &'static str {
+    if is_demo() { "ggram-demo" } else { "ggram" }
+}
 
 pub fn set_account(id: u32) {
     ACCOUNT.store(id, Ordering::Relaxed);
@@ -17,7 +31,7 @@ pub fn set_account(id: u32) {
 
 /// Where an account's TDLib database is. The first account's holds what all of them share too.
 pub fn account_directory(id: u32) -> PathBuf {
-    let directory = glib::user_data_dir().join("ggram");
+    let directory = glib::user_data_dir().join(name());
     if id == 0 {
         directory
     } else {
@@ -32,11 +46,11 @@ pub fn account_file(name: &str) -> PathBuf {
 
 /// A file in ggram's data directory, for all accounts.
 pub fn data_file(name: &str) -> PathBuf {
-    glib::user_data_dir().join("ggram").join(name)
+    glib::user_data_dir().join(self::name()).join(name)
 }
 
 fn cache_directory(name: &str) -> PathBuf {
-    glib::user_cache_dir().join("ggram").join(name)
+    glib::user_cache_dir().join(self::name()).join(name)
 }
 
 /// A new file name in a private cache directory, for a file about to be sent.

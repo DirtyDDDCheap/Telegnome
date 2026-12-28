@@ -43,7 +43,7 @@ Everything runs in a Podman container through `make`. Don't run `cargo` on the h
 | `make fast-check` | rustfmt check and clippy `-D warnings`, no tests. What a working session runs |
 | `make lint` | clippy `-D warnings` alone |
 | `make check` | Same as `fast-check` |
-| `make test` | The unit tests that need no made-up chats. All of them: `make cargo ARGS="test --features bench"`. Done means both lints are clean and all tests pass |
+| `make test` | The unit tests that need no made-up chats. All of them: `make cargo ARGS="test --features bench"`, and `make cargo ARGS="test -p ggram-demo"` for the demo account. Done means both lints are clean and all tests pass |
 | `make fmt` | Format |
 | `make audit` | `cargo audit` of `Cargo.lock` against RustSec: vulnerabilities and yanked crates |
 | `make cargo ARGS="add <crate>"` | Any cargo command |
@@ -238,7 +238,8 @@ Rules:
 | `src/modules/rich_message.rs` | Rich messages without widgets: plain text for previews, and `flatten` to formatted text for accounts that can't send rich ones | — |
 | `src/features/article/` | The window that writes or edits a rich message (attach menu, "Article"). `document.rs` turns blocks into lines and back, `editor.rs` holds them in one text view with its own undo; `can_edit` refuses messages with blocks it would lose | — |
 | `src/libs/keyring.rs` | The TDLib database key in the Secret Service (`oo7`): `database_key`, `store_database_key`, `delete_database_key`, attributes `application` and `database` | — |
-| `src/libs/paths.rs` | `data_file`: a file in ggram's data directory (`preferences.ini`, `accounts.ini`); `account_file`: one of the shown account (`last-chat`) | — |
+| `demo/` (package `ggram-demo`), `src/modules/demo.rs`, `src/features/settings/debug.rs` | The demo account. Ten clicks on the version at the end of the settings open the Debug page; from there the app quits and replaces itself (`demo::go_on`, `TELEGNOME_DEMO=1` or `big`), and back the same way. The demo has folders of its own (`ggram-demo`) and a copy of `preferences.ini` and the language pack, never asks the keyring, and answers in place of TDLib (`tdlib_rs::use_backend`), so nothing reaches Telegram. `lively.rs` writes six busy chats with thousands of messages, the older ones of which take a moment to load; `chats.rs` the small ones with rare things; `actions.rs` what the user does; `rest.rs` what the settings ask for. A request without an answer there gives "Not Found": add one when the app learns a new request. `demo/scripts/generate.py` made all pictures, songs and videos in `demo/assets` | — |
+| `src/libs/paths.rs` | Every path goes through here, since the demo account has other folders. `data_file`: a file in ggram's data directory (`preferences.ini`, `accounts.ini`); `account_file`: one of the shown account (`last-chat`) | — |
 | `src/modules/markup.rs` | Telegram text entities → Pango markup (UTF-16 offsets, links); `first_link` gives the first link's target (the Links tab) | — |
 | `src/libs/recorder.rs` | Voice recording with GStreamer: `pulsesrc` (then `autoaudiosrc`, `pipewiresrc`) → `audioconvert` → `audioresample` → `level` → `opusenc` → `oggmux` → `filesink` in `ggram/voice` of the XDG cache (mode 0700; `paths::remove_stale_cache_files` at start deletes files older than 7 days). The bus is watched on the main loop: `stop` sends EOS and `Event::Done` arrives with the duration and 100 waveform samples (`resample`, pure, tested); `Event::Level` feeds the composer's timer and bar; `cancel` deletes the file; `level_of` maps dB to 5 bits | — |
 | `src/libs/format.rs` | Text for counts, file sizes, durations, dates and times ("1,234 members", "3.2 MB", "Yesterday") with tests; the only crate it uses is `gettextrs` | — |

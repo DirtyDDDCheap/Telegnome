@@ -573,6 +573,7 @@ impl Component for App {
         let settings = Settings::builder().launch(store.clone()).forward(
             sender.input_sender(),
             |out| match out {
+                SettingsOutput::Quit => AppMsg::Quit,
                 SettingsOutput::Back => AppMsg::SettingsBack,
                 SettingsOutput::Toast(text) => AppMsg::Toast(text),
                 SettingsOutput::MessageStyleChanged => AppMsg::MessageStyleChanged,

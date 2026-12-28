@@ -490,15 +490,17 @@ impl MediaContent {
         );
         let is_wider = self.has_caption.get() && is_framed && place > width;
         parts.backdrop.set_visible(is_wider);
-        parts.backdrop.set_paintable(None::<&gdk::Paintable>);
         if !is_wider {
+            parts.backdrop.set_paintable(None::<&gdk::Paintable>);
             parts.picture.set_halign(gtk::Align::Fill);
-            parts.picture.set_size_request(-1, -1);
             return;
         }
         parts.picture.set_halign(gtk::Align::Center);
-        parts.picture.set_size_request(width, height);
-        parts.backdrop.set_size_request(place, height);
+        // Its natural size, not a least one: a narrow window shrinks it.
+        let place = (place, height);
+        parts
+            .backdrop
+            .set_paintable(Some(&media::placeholder(place)));
         let Some(bytes) = media.mini.clone() else {
             return;
         };
@@ -510,11 +512,13 @@ impl MediaContent {
         let size = media.size;
         let ready = media::mini_texture(&bytes.clone(), size, move || {
             if current.get() == id {
-                backdrop.set_paintable(media::mini_texture(&bytes, size, || {}).as_ref());
+                let mini = media::mini_texture(&bytes, size, || {});
+                backdrop.set_paintable(mini.map(|it| media::covering(&it, size, place)).as_ref());
             }
         });
-        if ready.is_some() {
-            parts.backdrop.set_paintable(ready.as_ref());
+        if let Some(mini) = ready {
+            let backdrop = media::covering(&mini, size, place);
+            parts.backdrop.set_paintable(Some(&backdrop));
         }
     }
 

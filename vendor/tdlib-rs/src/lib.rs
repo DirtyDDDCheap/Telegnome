@@ -13,6 +13,7 @@ mod observer;
 mod tdjson;
 
 pub use generated::{enums, functions, types};
+pub use tdjson::{Backend, use_backend};
 
 use enums::Update;
 use once_cell::sync::Lazy;
