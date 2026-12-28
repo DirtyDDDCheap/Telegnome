@@ -6,6 +6,7 @@ use tdlib_rs::enums::{ChatMemberStatus, ChatType, MessageContent};
 use tdlib_rs::types::{Chat, MessageInteractionInfo, MessageReplyToMessage, UpdateMessageEdited};
 
 use super::attention::LAYOUT_TIME;
+use super::jump::visible_rows;
 use super::paging::{group_rows, splice_rows};
 use super::*;
 use crate::features::schedule;
@@ -178,11 +179,21 @@ impl MessageHistory {
             return;
         };
 
+        // The end of the list may still show a part of the newest message, which goes.
+        let is_newest = position + 1 == self.messages.len();
+        let ends_in_view = self.stays_at_bottom()
+            || is_newest
+                && visible_rows(&self.messages.view)
+                    .iter()
+                    .any(|&(row, _)| row == id);
         self.messages.remove(position);
         if let Some(previous) = position.checked_sub(1) {
             self.regroup(previous);
         }
         self.regroup(position);
+        if ends_in_view {
+            self.glide.follow_bottom();
+        }
     }
 
     /// The message leaves the list now; TDLib deletes it when the Undo toast ends.

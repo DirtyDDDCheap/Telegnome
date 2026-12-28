@@ -819,9 +819,13 @@ impl RelmListItem for SharedRow {
         widgets.icon.set_icon_name(Some(self.icon));
         widgets.icon.set_visible(song.is_none());
         widgets.cover.root.set_visible(song.is_some());
-        widgets.cover.show(image);
-        // The place of a song without a cover, so all titles begin on one line.
-        widgets.cover.set_icon(image.is_none().then_some(self.icon));
+        if let Some(song) = song {
+            let cover = widgets.cover.clone();
+            let on_found = move || cover.set_icon(None);
+            let has_cover = widgets.cover.show_song(image, Some(&song.file), on_found);
+            // The place of a song without a cover, so all titles begin on one line.
+            widgets.cover.set_icon((!has_cover).then_some(self.icon));
+        }
         widgets.title.set_label(&self.title);
         widgets.detail.set_label(&self.detail);
     }

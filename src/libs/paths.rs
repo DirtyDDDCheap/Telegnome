@@ -41,14 +41,19 @@ fn cache_directory(name: &str) -> PathBuf {
 
 /// A new file name in a private cache directory, for a file about to be sent.
 pub fn new_cache_file(directory: &str, extension: &str) -> std::io::Result<PathBuf> {
+    // Two threads may ask in the same microsecond.
+    let count = CACHE_FILES.fetch_add(1, Ordering::Relaxed);
+    let name = format!("{directory}-{}-{count}.{extension}", glib::real_time());
+    cache_file(directory, &name)
+}
+
+/// A file in a private cache directory, which is there afterwards.
+pub fn cache_file(directory: &str, name: &str) -> std::io::Result<PathBuf> {
     let path = cache_directory(directory);
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&path)?;
-    // Two threads may ask in the same microsecond.
-    let count = CACHE_FILES.fetch_add(1, Ordering::Relaxed);
-    let name = format!("{directory}-{}-{count}.{extension}", glib::real_time());
     Ok(path.join(name))
 }
 

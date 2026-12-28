@@ -6,6 +6,7 @@ pub mod beside;
 pub mod bubble_media;
 pub mod card;
 pub mod checklist;
+mod fold;
 pub mod link_part;
 pub mod offer;
 pub mod picking;
@@ -1290,11 +1291,13 @@ impl RelmListItem for MessageRow {
         let show_text = weakly(&texts, &shown, |(emoji, text), row| {
             row.draw_text(emoji, text);
         });
-        let id = message_id.clone();
+        let (id, folded_row) = (message_id.clone(), root.downgrade());
+        let end = Rc::new(emoji_text.fold_end());
         emoji_text.connect_fold(move |label| {
-            if !picking::is_on() {
-                text_blocks::toggle(id.get());
-                let _ = label.activate_action(TEXT_ACTION, None);
+            let row = folded_row.upgrade().and_downcast::<Sliding>();
+            if let Some(row) = row.filter(|_| !picking::is_on()) {
+                let end = end.clone();
+                fold::toggle(&row, label, id.get(), move |widget| end(widget));
             }
         });
         let show_picks = weakly(&picks, &shown, |(mark, album), _| {

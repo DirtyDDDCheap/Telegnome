@@ -337,7 +337,7 @@ impl MediaContent {
         } else {
             let parts = self.carded();
             self.card.set_visible(true);
-            self.bind_cover(media.image.as_ref());
+            self.bind_cover(media);
             parts.title.set_label(&media.title);
             let is_voice = media.kind == MediaKind::VoiceNote;
             parts.title.set_visible(!is_voice);
@@ -350,7 +350,13 @@ impl MediaContent {
         let (view, shown) = (self.downgrade(), media.clone());
         let watch = downloads::watch(&media.file, move |file| {
             if let Some(view) = view.upgrade() {
-                refresh_media(&MediaContent(view), &shown, file);
+                let content = MediaContent(view);
+                refresh_media(&content, &shown, file);
+                // Once a song is there, a cover inside it can be found.
+                let is_bare_song = shown.kind == MediaKind::Audio && shown.image.is_none();
+                if is_bare_song && file.local.is_downloading_completed {
+                    content.show_cover(&shown);
+                }
             }
         });
         self.watch.borrow_mut().push(watch);
@@ -394,15 +400,24 @@ impl MediaContent {
         }
     }
 
-    fn bind_cover(&self, image: Option<&File>) {
-        let parts = self.carded();
-        parts.cover.show(image);
-        // Else the accent colour shines through at the round edge.
-        if let Some(image) = image {
-            parts.button.remove_css_class("suggested-action");
+    fn bind_cover(&self, media: &Media) {
+        self.show_cover(media);
+        if let Some(image) = &media.image {
             // A row scrolled past cancels its pending download.
             let watch = downloads::watch(image, |_| {});
             self.watch.borrow_mut().push(watch);
+        }
+    }
+
+    fn show_cover(&self, media: &Media) {
+        let parts = self.carded();
+        let button = parts.button.clone();
+        // Else the accent colour shines through at the round edge.
+        let on_found = move || button.remove_css_class("suggested-action");
+        let image = media.image.as_ref();
+        let song = (media.kind == MediaKind::Audio).then_some(&media.file);
+        if parts.cover.show_song(image, song, on_found) {
+            parts.button.remove_css_class("suggested-action");
         } else {
             parts.button.add_css_class("suggested-action");
         }

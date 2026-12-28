@@ -511,6 +511,7 @@ impl Component for App {
             composer::paste::DIRECTORY,
             crop::DIRECTORY,
             video_edit::DIRECTORY,
+            media::song_cover::DIRECTORY,
         ] {
             paths::remove_stale_cache_files(directory);
         }

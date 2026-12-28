@@ -429,6 +429,19 @@ impl EmojiLabel {
         self.root.add_controller(release);
     }
 
+    /// Where the last quote that can be folded ends, in the widget that it gets.
+    pub fn fold_end(&self) -> impl Fn(&gtk::Widget) -> Option<f32> + use<> {
+        let (label, boxes) = (self.label.downgrade(), Rc::downgrade(&self.boxes));
+        move |widget| {
+            let (label, boxes) = (label.upgrade()?, boxes.upgrade()?);
+            let boxes = boxes.borrow();
+            let (_, blocks) = boxes.as_ref()?;
+            let end = text_blocks::fold_end(&label, blocks)?;
+            let end = label.compute_point(widget, &graphene::Point::new(0.0, end))?;
+            Some(end.y())
+        }
+    }
+
     pub fn set_extra_attributes(&self, extra: Vec<pango::Attribute>) {
         self.parts.extra.replace(extra);
         self.style();

@@ -22,7 +22,7 @@ use tdlib_rs::types::{File, Message};
 
 use crate::components::sound_controls::RATES;
 use crate::features::media::downloads::{self, Watch, latest, touch};
-use crate::features::media::{self, Media, MediaKind, playback};
+use crate::features::media::{self, Media, MediaKind, playback, song_cover};
 use crate::libs::camera::Frame;
 use crate::libs::sound::{Event, OnFrame, Pictures, Sound};
 use crate::libs::tdlib::{self, fire};
@@ -468,6 +468,7 @@ impl Player {
         if file.local.is_downloading_completed {
             self.open(file);
             touch(file);
+            self.load_cover(run);
             self.notify(Change::State);
         } else if file.local.is_downloading_active {
             was_active.set(true);
@@ -749,7 +750,17 @@ impl Player {
     /// For the desktop's media controls.
     fn load_cover(&self, run: u32) {
         let track = self.track.borrow();
-        let Some(cover) = track.as_ref().and_then(|track| track.cover.clone()) else {
+        let Some(track) = track.as_ref().filter(|track| track.is_music) else {
+            return;
+        };
+        let Some(cover) = track.cover.clone() else {
+            let song = track.file.clone();
+            relm4::spawn_local(async move {
+                let show = move |cover: &File| PLAYER.with(|player| player.add_cover(run, cover));
+                if let Some(cover) = song_cover::find(&song, show) {
+                    show(&cover);
+                }
+            });
             return;
         };
         if latest(&cover).local.is_downloading_completed {
@@ -764,6 +775,17 @@ impl Player {
                 });
             }
         });
+    }
+
+    /// One that was inside the song.
+    fn add_cover(&self, run: u32, cover: &File) {
+        if run != self.run.get() {
+            return;
+        }
+        if let Some(track) = self.track.borrow_mut().as_mut() {
+            track.cover = Some(cover.clone());
+        }
+        self.notify(Change::State);
     }
 
     /// Tells the sender that their voice message was heard, as every Telegram app does.

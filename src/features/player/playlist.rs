@@ -205,7 +205,8 @@ fn row(track: &Track, id: &str) -> gtk::ListBoxRow {
 
     let content = gtk::Box::builder().spacing(12).build();
     let cover = Cover::new(COVER);
-    cover.show(track.cover.as_ref());
+    let song = track.is_music.then_some(&track.file);
+    cover.show_song(track.cover.as_ref(), song, || ());
     cover.set_icon(Some("ggram-play-symbolic"));
     content.append(&cover.root);
     content.append(&names);

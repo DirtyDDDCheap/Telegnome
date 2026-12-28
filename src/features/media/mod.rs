@@ -11,6 +11,7 @@ pub mod photos;
 pub mod playback;
 pub mod save;
 mod sizes;
+pub mod song_cover;
 pub mod viewer;
 
 use gettextrs::{gettext, ngettext};
@@ -611,5 +612,6 @@ pub fn placeholder(size: (i32, i32)) -> gdk::Paintable {
 
 pub fn clear() {
     downloads::clear();
+    song_cover::clear();
     TEXTURES.with(TextureCache::clear);
 }

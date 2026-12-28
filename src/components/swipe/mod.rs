@@ -1,6 +1,7 @@
 //! Sideways swipes with two fingers on a touchpad or one on a touchscreen.
 
 mod back;
+mod folding;
 mod slide;
 mod sliding;
 

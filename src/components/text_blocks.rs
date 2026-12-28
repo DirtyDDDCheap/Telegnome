@@ -1,7 +1,7 @@
 //! Quotes and blocks of code in a message's text: a tinted box with a bar, drawn behind lines of
 //! the one label that has all of the text. Long quotes that the sender folded open at a click.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -43,16 +43,26 @@ pub enum Fold {
 }
 
 thread_local! {
+    /// One that is drawn open once more, to be seen closing.
+    static CLOSING: Cell<i64> = const { Cell::new(0) };
     /// The messages whose folded quotes the user opened in the open chat.
     static OPENED: RefCell<HashSet<i64>> = RefCell::default();
 }
 
-pub fn toggle(message_id: i64) {
-    OPENED.with_borrow_mut(|opened| {
-        if !opened.remove(&message_id) {
-            opened.insert(message_id);
-        }
-    });
+/// Returns whether they are open now.
+pub fn toggle(message_id: i64) -> bool {
+    OPENED.with_borrow_mut(|opened| !opened.remove(&message_id) && opened.insert(message_id))
+}
+
+/// Runs `draw` as if the message's quotes were still open.
+pub fn draw_open(message_id: i64, draw: impl FnOnce()) {
+    CLOSING.set(message_id);
+    draw();
+    CLOSING.set(0);
+}
+
+fn is_open(message_id: i64) -> bool {
+    CLOSING.get() == message_id || OPENED.with_borrow(|opened| opened.contains(&message_id))
 }
 
 pub fn fold_all() {
@@ -90,7 +100,7 @@ pub fn folded(text: &FormattedText, message_id: i64) -> Option<FormattedText> {
         .entities
         .iter()
         .any(|entity| is_foldable(&entity.r#type));
-    if !has_foldable || OPENED.with_borrow(|opened| opened.contains(&message_id)) {
+    if !has_foldable || is_open(message_id) {
         return None;
     }
     let mut folded = None;
@@ -129,6 +139,13 @@ fn folded_length(quote: &str) -> Option<usize> {
     let kept = by_lines.into_iter().chain(by_chars).min()?;
     let is_end = |c: char| c.is_whitespace() || matches!(c, '.' | ',' | ';' | ':');
     Some(quote[..kept].trim_end_matches(is_end).len())
+}
+
+/// The lower edge of the last box that opens and closes, less its round corners, in the label.
+pub fn fold_end(label: &gtk::Label, blocks: &[Block]) -> Option<f32> {
+    let block = blocks.iter().rfind(|block| block.fold != Fold::Never)?;
+    let (_, end) = lines_of(&label.layout(), &block.range)?;
+    Some((f64::from(label.layout_offsets().1) + end - RADIUS) as f32)
 }
 
 /// The boxes, in an area that reaches `REACH` out of the label on all sides.
