@@ -38,6 +38,7 @@ src/components/page/mod.rs
 src/components/range_calendar.rs
 src/components/receipt.rs
 src/components/sound_controls.rs
+src/components/submenu.rs
 src/components/username_field.rs
 src/components/widgets.rs
 src/features/article/cell.rs
@@ -47,6 +48,7 @@ src/features/article/formula.rs
 src/features/article/mod.rs
 src/features/article/table.rs
 src/features/auth/mod.rs
+src/features/auto_delete/mod.rs
 src/features/bot/location_access.rs
 src/features/bot/mod.rs
 src/features/bot/press.rs

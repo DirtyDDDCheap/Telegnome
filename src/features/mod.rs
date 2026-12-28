@@ -1,5 +1,6 @@
 pub mod article;
 pub mod auth;
+pub mod auto_delete;
 pub mod bot;
 pub mod chat;
 pub mod chat_removal;

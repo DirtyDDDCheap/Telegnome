@@ -15,6 +15,7 @@ use crate::components::widgets::{
     MenuEntry, MenuParts, PlainAction, animations_enabled, drag_moves_window, fill_menu,
     plain_actions, popup_menu, sidebar_button,
 };
+use crate::features::auto_delete;
 use crate::features::chat::history::thread::{Kind, Thread};
 use crate::features::chat_removal;
 use crate::features::mute;
@@ -454,8 +455,12 @@ impl Header {
             entries.push(entry(gettext("Clear All"), "header.delete"));
         }
         if !self.is_part() {
+            if auto_delete::can_change(&store, chat) {
+                entries.push(entry(gettext("Auto-Delete Messages"), auto_delete::ACTION));
+            }
             entries.extend(chat_removal::menu_entries(&store, chat));
         }
+        let timer = chat.message_auto_delete_time;
         drop(store);
         let menu = gio::Menu::new();
         fill_menu(&menu, &entries);
@@ -484,6 +489,12 @@ impl Header {
         let chat_id = self.chat_id.filter(|_| !self.is_part());
         popup_menu(page.as_ref(), &menu, x, y, &|menu: &MenuParts| {
             mute::attach_to(menu, "header.mute", chat_id);
+            if let Some(chat_id) = chat_id {
+                let output = sender.output_sender().clone();
+                auto_delete::attach_to(menu, chat_id, timer, move |error| {
+                    output.emit(HeaderOutput::Toast(error));
+                });
+            }
         });
     }
 

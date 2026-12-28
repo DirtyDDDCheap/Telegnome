@@ -159,6 +159,7 @@ Rules:
 | `src/components/text_blocks.rs` | The boxes behind quotes and code in a message text, and folding long quotes | — |
 | `src/modules/auto_download.rs`, `src/features/media/automatic.rs` | Which files are downloaded by themselves, by the kind of chat, the kind of file and its size, and which videos and GIFs play in the chat; `settings/data/auto_download.rs` the pages for it | — |
 | `src/components/submenu.rs` | A submenu of a message or chat menu: opens on hover, a click or the right arrow, beside the menu | — |
+| `src/features/auto_delete/` | "Auto-Delete Messages" of one chat: a submenu of the chat's menu, and the times behind the timer button in the message box, which shows while a timer is set and nothing is typed | — |
 | `src/features/mute/` | "Mute for…" times as a submenu, and the dialog for a date of one's own | — |
 | `src/features/forward/submenu.rs`, `readers/read_date.rs`, `members/person_menu.rs` | The message menu's Forward To list, "Read … at …" in private chats, and the menu of a sender's photo | — |
 | `src/features/report/` | Reports messages or a chat; Telegram asks the questions (`ReportChatResult`), each one is a page of the dialog | — |

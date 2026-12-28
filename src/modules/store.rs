@@ -138,6 +138,11 @@ impl Store {
                 self.chats.get_mut(&u.chat_id)?.pending_join_requests = u.pending_join_requests;
                 Some(u.chat_id)
             }
+            Update::ChatMessageAutoDeleteTime(u) => {
+                self.chats.get_mut(&u.chat_id)?.message_auto_delete_time =
+                    u.message_auto_delete_time;
+                Some(u.chat_id)
+            }
             Update::ChatHasScheduledMessages(u) => {
                 self.chats.get_mut(&u.chat_id)?.has_scheduled_messages = u.has_scheduled_messages;
                 Some(u.chat_id)

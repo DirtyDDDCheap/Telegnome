@@ -59,6 +59,7 @@ use crate::components::message_bubble::bubble_media::{BAR_STEP, draw_waveform};
 use crate::components::thumbnail::Thumbnail;
 use crate::components::widgets::popup_menu;
 use crate::features::article;
+use crate::features::auto_delete;
 use crate::features::bot::commands::{self, Command};
 use crate::features::bot::reply_keyboard::{self, Keyboard, KeyboardView};
 use crate::features::bot::{self, Gate};
@@ -71,6 +72,7 @@ use crate::features::media::{self, Media, Preview};
 use crate::features::picker::{self, Pick};
 use crate::features::player;
 use crate::features::schedule::{self, Purpose, Question};
+use crate::libs::format::{format_timer, format_timer_short};
 use crate::libs::recording_edit::Piece;
 use crate::libs::tdlib;
 use crate::libs::video_note::MAX_DURATION;
@@ -199,6 +201,7 @@ pub enum ComposerMsg {
     OpenSchedule(i64),
     /// The button for the messages that wait for their time.
     ShowSchedule,
+    AutoDeleteMenu,
     /// Sends what the inner message says in another way than usual.
     Deliver(Delivery, Box<ComposerMsg>),
     SendTake(Take),
@@ -775,6 +778,34 @@ impl Component for Composer {
                                 set_pixel_size: 20,
                             },
                         },
+                        add_overlay: timer_button = &gtk::Button {
+                            set_halign: gtk::Align::End,
+                            set_valign: gtk::Align::End,
+                            set_margin_bottom: 4,
+                            #[watch]
+                            set_margin_end: 4 + 36 * model.fixed_buttons(),
+                            add_css_class: "flat",
+                            add_css_class: "composer-button",
+                            set_focus_on_click: false,
+                            #[watch]
+                            set_visible: model.auto_delete_time().is_some(),
+                            #[watch]
+                            set_sensitive: model.can_change_auto_delete(),
+                            #[watch]
+                            set_tooltip_text: Some(&model.auto_delete_hint()),
+                            #[watch]
+                            update_property: &[gtk::accessible::Property::Label(&model.auto_delete_hint())],
+                            connect_clicked => ComposerMsg::AutoDeleteMenu,
+
+                            #[wrap(Some)]
+                            set_child = &gtk::Label {
+                                #[watch]
+                                set_label: &model.auto_delete_time().map(format_timer_short).unwrap_or_default(),
+                                add_css_class: "composer-timer",
+                                set_halign: gtk::Align::Center,
+                                set_valign: gtk::Align::Center,
+                            },
+                        },
                         add_overlay: placeholder = &gtk::Label {
                             #[watch]
                             set_label: &model.placeholder(),
@@ -1116,6 +1147,7 @@ impl Component for Composer {
             ComposerMsg::ShowSchedule => {
                 let _ = sender.output(ComposerOutput::OpenSchedule);
             }
+            ComposerMsg::AutoDeleteMenu => self.show_auto_delete(&widgets.timer_button, &sender),
             ComposerMsg::OpenSchedule(chat_id) => {
                 self.is_schedule = true;
                 self.open(chat_id, &sender);
@@ -1542,8 +1574,42 @@ impl Composer {
 
     /// Of those inside the text field.
     fn buttons_width(&self) -> i32 {
-        let extra = i32::from(self.keyboard.is_some()) + i32::from(self.has_schedule_button());
-        36 * (1 + extra)
+        36 * (self.fixed_buttons() + i32::from(self.auto_delete_time().is_some()))
+    }
+
+    /// Those that stay while there is text.
+    fn fixed_buttons(&self) -> i32 {
+        1 + i32::from(self.keyboard.is_some()) + i32::from(self.has_schedule_button())
+    }
+
+    /// Of a chat with a timer, while nothing is written.
+    fn auto_delete_time(&self) -> Option<i32> {
+        if self.is_schedule || self.thread.is_some() || !self.text.is_empty() {
+            return None;
+        }
+        let store = self.store.borrow();
+        let time = store.chats.get(&self.chat_id?)?.message_auto_delete_time;
+        (time > 0).then_some(time)
+    }
+
+    fn can_change_auto_delete(&self) -> bool {
+        self.chat_is(auto_delete::can_change)
+    }
+
+    fn auto_delete_hint(&self) -> String {
+        let time = self.auto_delete_time().map(format_timer);
+        gettext("Messages in this chat are automatically deleted {time} after they have been sent")
+            .replace("{time}", &time.unwrap_or_default())
+    }
+
+    fn show_auto_delete(&self, button: &gtk::Button, sender: &ComponentSender<Self>) {
+        let (Some(chat_id), Some(time)) = (self.chat_id, self.auto_delete_time()) else {
+            return;
+        };
+        let output = sender.output_sender().clone();
+        auto_delete::popup(button.upcast_ref(), chat_id, time, move |error| {
+            output.emit(ComposerOutput::Toast(error));
+        });
     }
 
     fn topic(&self) -> Option<MessageTopic> {

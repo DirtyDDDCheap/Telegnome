@@ -6,6 +6,7 @@ use tdlib_rs::enums::{
 };
 use tdlib_rs::types::{Audio, Chat, FormattedText, Message, MessageCall};
 
+use crate::libs::format::format_timer;
 use crate::modules::{rich_message, rich_text};
 
 /// What became of a message the user sent.
@@ -241,6 +242,15 @@ fn service_text(content: &MessageContent) -> String {
             Some(ChatTheme::Gift(_)) => gettext("Changed the chat theme"),
             None => gettext("Disabled the chat theme"),
         },
+        MessageContent::MessageChatSetMessageAutoDeleteTime(m)
+            if m.message_auto_delete_time == 0 =>
+        {
+            gettext("Disabled the auto-delete timer")
+        }
+        MessageContent::MessageChatSetMessageAutoDeleteTime(m) => {
+            gettext("Set messages to auto-delete after {time}")
+                .replace("{time}", &format_timer(m.message_auto_delete_time))
+        }
         MessageContent::MessageContactRegistered => gettext("Joined Telegram"),
         MessageContent::MessageScreenshotTaken => gettext("Took a screenshot"),
         MessageContent::MessageGift(_) | MessageContent::MessageUpgradedGift(_) => gettext("Gift"),

@@ -4,12 +4,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use gettextrs::gettext;
 use relm4::adw::prelude::*;
 use relm4::gtk::{self, gdk, glib};
 
-use super::widgets::{menu_button, menu_icon, menu_item};
+use super::widgets::{menu_button, menu_icon, menu_item, popup_card};
 
 const MAX_HEIGHT: i32 = 340;
+const CHECK: &str = "ggram-check-symbolic";
 /// Time to move the pointer from the line over to what it opened.
 const CLOSE_DELAY: Duration = Duration::from_millis(300);
 /// How far the first and the last line are from the ends of their cards (`menu.css`).
@@ -43,6 +45,23 @@ impl Lines {
         let (button, _) = menu_item(label, Some(icon));
         self.list.append(&button);
         button
+    }
+
+    /// One of several, with a check mark on the one in use. The menu closes with it.
+    pub fn add_choice(&self, label: &str, is_current: bool, on_pick: impl Fn() + 'static) {
+        let (button, _) = menu_item(label, is_current.then_some(CHECK));
+        if is_current {
+            let state = gettext("Selected");
+            button.update_property(&[gtk::accessible::Property::Description(&state)]);
+        }
+        let menu = self.menu.downgrade();
+        button.connect_clicked(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.popdown();
+            }
+            on_pick();
+        });
+        self.list.append(&button);
     }
 
     /// Only says something.
@@ -115,6 +134,43 @@ pub fn line_of(items: &gtk::Box, action: &str) -> Option<gtk::Button> {
         .find(|button| button.action_name().is_some_and(|name| name == action))
 }
 
+/// Puts a line that only opens more in place of the one that does `action`, for [`attach`].
+pub fn plain_line_of(items: &gtk::Box, action: &str) -> Option<gtk::Button> {
+    let line = line_of(items, action)?;
+    let label = line.child()?.last_child().and_downcast::<gtk::Label>()?;
+    let (plain, _) = menu_item(&label.label(), menu_icon(action));
+    items.insert_child_after(&plain, Some(&line));
+    items.remove(&line);
+    Some(plain)
+}
+
+/// The lines of a submenu as a menu of their own.
+pub fn popup(parent: &gtk::Widget, fill: impl FnOnce(&Lines)) {
+    let (list, scrolled) = lines_box();
+    popup_card(parent, (0.0, 0.0), &scrolled.clone(), |menu| {
+        fill(&Lines {
+            list,
+            scrolled,
+            menu: menu.clone(),
+        });
+    });
+}
+
+fn lines_box() -> (gtk::Box, gtk::ScrolledWindow) {
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["menu-lines"])
+        .build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .max_content_height(MAX_HEIGHT)
+        .child(&list)
+        .build();
+    (list, scrolled)
+}
+
 /// `line` is an item of an open menu, or of another submenu. What it opens is made by `fill` when
 /// it first opens. A line with an action still does it on a click.
 pub fn attach(line: &gtk::Button, level: Level, fill: impl FnOnce(&Lines) + 'static) {
@@ -130,17 +186,7 @@ pub fn attach(line: &gtk::Button, level: Level, fill: impl FnOnce(&Lines) + 'sta
     line.set_hexpand(true);
     holder.append(line);
 
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["menu-lines"])
-        .build();
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_width(true)
-        .propagate_natural_height(true)
-        .max_content_height(MAX_HEIGHT)
-        .child(&list)
-        .build();
+    let (list, scrolled) = lines_box();
     let card = gtk::Box::builder()
         .css_classes(["menu-card", "menu-items"])
         .build();

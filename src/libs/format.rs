@@ -261,6 +261,49 @@ pub fn weekday_abbreviation(day_of_week: i32) -> String {
     }
 }
 
+/// How long messages stay: "1 day", "1 week", "1 month". Timers count in whole days.
+pub fn format_timer(seconds: i32) -> String {
+    let (unit, count) = timer_parts(seconds);
+    let text = match unit {
+        TimerUnit::Day => ngettext("{count} day", "{count} days", count),
+        TimerUnit::Week => ngettext("{count} week", "{count} weeks", count),
+        TimerUnit::Month => ngettext("{count} month", "{count} months", count),
+        TimerUnit::Year => ngettext("{count} year", "{count} years", count),
+    };
+    text.replace("{count}", &count.to_string())
+}
+
+/// The same for a small button: "1d", "1w", "1M".
+pub fn format_timer_short(seconds: i32) -> String {
+    let (unit, count) = timer_parts(seconds);
+    let text = match unit {
+        TimerUnit::Day => gettext("{count}d"),
+        TimerUnit::Week => gettext("{count}w"),
+        TimerUnit::Month => gettext("{count}M"),
+        TimerUnit::Year => gettext("{count}y"),
+    };
+    text.replace("{count}", &count.to_string())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TimerUnit {
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+/// Apps differ on whether a month has 30 or 31 days.
+fn timer_parts(seconds: i32) -> (TimerUnit, u32) {
+    let days = (seconds.max(0) as u32).div_ceil(24 * 60 * 60);
+    match days {
+        365.. => (TimerUnit::Year, days / 365),
+        28.. => (TimerUnit::Month, (days / 30).max(1)),
+        7.. if days.is_multiple_of(7) => (TimerUnit::Week, days / 7),
+        _ => (TimerUnit::Day, days),
+    }
+}
+
 /// "0:05", "1:05", "1:02:03".
 pub fn format_duration(seconds: i32) -> String {
     let seconds = seconds.max(0);
@@ -300,6 +343,22 @@ pub fn format_file_size(bytes: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timers_read_in_their_largest_unit() {
+        let day = 24 * 60 * 60;
+        for (days, parts) in [
+            (1, (TimerUnit::Day, 1)),
+            (7, (TimerUnit::Week, 1)),
+            (10, (TimerUnit::Day, 10)),
+            (30, (TimerUnit::Month, 1)),
+            (31, (TimerUnit::Month, 1)),
+            (62, (TimerUnit::Month, 2)),
+            (365, (TimerUnit::Year, 1)),
+        ] {
+            assert_eq!(timer_parts(days * day), parts);
+        }
+    }
 
     #[test]
     fn a_clock_with_12_hours_has_two_twelves() {

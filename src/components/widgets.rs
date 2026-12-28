@@ -86,6 +86,7 @@ pub(super) fn menu_icon(action: &str) -> Option<&'static str> {
         "chat.folders" => "ggram-folder-symbolic",
         "header.schedule" | "send.later" | "msg.reschedule" => "ggram-calendar-symbolic",
         "header.delete" => "ggram-delete-symbolic",
+        "header.auto-delete" => "ggram-clock-symbolic",
         "header.wallpaper" => "ggram-picture-symbolic",
         "header.theme" => "ggram-palette-symbolic",
         "send.silent" => "ggram-muted-symbolic",
