@@ -17,10 +17,10 @@ use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, Sender, SimpleComponent, adw, gtk};
 
 use crate::components::widgets::{icon_button, sidebar_button};
+use crate::features::language;
 use crate::features::player;
 use crate::features::translate;
 use crate::libs::tdlib;
-use crate::modules::preferences::{self, Language};
 use crate::modules::store::SharedStore;
 use accounts::Accounts;
 use appearance::Appearance;
@@ -185,7 +185,7 @@ impl SimpleComponent for Settings {
         ] {
             add(icon, title, content);
         }
-        sections.add(&language_row(&toast));
+        sections.add(&language_row());
         sections.add(&kept_languages_row());
         for (icon, title, content) in [
             (
@@ -336,32 +336,19 @@ fn section_icon(icon: &str) -> gtk::Box {
     square
 }
 
-/// The interface language. The catalog is loaded at startup, so a change takes effect on the
-/// next launch.
-fn language_row(toast: &Sender<SettingsMsg>) -> adw::ComboRow {
-    let current = preferences::load().language;
-    let labels = Language::ALL.map(Language::label);
-    let items: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let row = adw::ComboRow::builder()
-        .title(gettext("Language"))
-        .model(&gtk::StringList::new(&items))
-        .selected(
-            Language::ALL
-                .iter()
-                .position(|l| *l == current)
-                .unwrap_or_default() as u32,
-        )
-        .build();
-    row.add_prefix(&section_icon("ggram-globe-symbolic"));
-    let toast = toast.clone();
-    row.connect_selected_notify(move |row| {
-        let Some(&language) = Language::ALL.get(row.selected() as usize) else {
-            return;
-        };
-        preferences::update(|preferences| preferences.language = language);
-        toast.emit(SettingsMsg::Toast(gettext("Restart to apply")));
+/// The interface language.
+fn language_row() -> adw::ActionRow {
+    let row = section_row("ggram-globe-symbolic", &gettext("Language"));
+    // A link can change it too.
+    row.connect_map(|row| row.set_subtitle(&language::chosen_name()));
+    row.connect_activated(|row| {
+        let shown = row.downgrade();
+        language::present(row, move || {
+            if let Some(row) = shown.upgrade() {
+                row.set_subtitle(&language::chosen_name());
+            }
+        });
     });
-
     row
 }
 

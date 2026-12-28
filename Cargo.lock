@@ -616,7 +616,7 @@ dependencies = [
 name = "ggram"
 version = "0.1.0"
 dependencies = [
- "gettext-rs",
+ "ggram-gettext",
  "gstreamer",
  "libshumate",
  "oo7",
@@ -628,6 +628,13 @@ dependencies = [
  "sha2",
  "tdlib-rs",
  "whatlang",
+]
+
+[[package]]
+name = "ggram-gettext"
+version = "0.1.0"
+dependencies = [
+ "gettext-rs",
 ]
 
 [[package]]

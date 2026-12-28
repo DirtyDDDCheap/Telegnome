@@ -101,6 +101,9 @@ src/features/invites/mod.rs
 src/features/invites/qr_dialog.rs
 src/features/invites/requests.rs
 src/features/invites/row.rs
+src/features/language/link.rs
+src/features/language/mod.rs
+src/features/language/picker.rs
 src/features/location/map.rs
 src/features/location/mod.rs
 src/features/location/picker.rs
@@ -136,12 +139,12 @@ src/features/photo_editor/dials.rs
 src/features/photo_editor/mod.rs
 src/features/photo_editor/tools.rs
 src/features/picker/dock.rs
+src/features/picker/effect_chooser.rs
 src/features/picker/load.rs
 src/features/picker/mod.rs
 src/features/picker/reaction_chooser.rs
 src/features/picker/set_dialog.rs
 src/features/picker/status_chooser.rs
-src/features/picker/effect_chooser.rs
 src/features/player/bar.rs
 src/features/player/floating.rs
 src/features/player/mod.rs
@@ -241,5 +244,5 @@ src/modules/message_body.rs
 src/modules/notice.rs
 src/modules/preferences.rs
 src/modules/rich_message.rs
-src/modules/store.rs
 src/modules/saved.rs
+src/modules/store.rs

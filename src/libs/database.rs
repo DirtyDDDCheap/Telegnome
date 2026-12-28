@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use relm4::gtk::glib;
+use tdlib_rs::enums::OptionValue;
 use tdlib_rs::functions;
 
 use super::keyring;
@@ -10,8 +11,18 @@ use super::tdlib::TdError;
 
 const UNAUTHORIZED_CODE: i32 = 401;
 
-/// Answers `WaitTdlibParameters` of the client `id`.
-pub async fn open(directory: &Path, id: i32) -> Result<(), TdError> {
+/// Answers `WaitTdlibParameters` of the client `id`, after setting the options that TDLib only
+/// takes before it.
+pub async fn open(
+    directory: &Path,
+    options: Vec<(&'static str, Option<OptionValue>)>,
+    id: i32,
+) -> Result<(), TdError> {
+    for (name, value) in options {
+        if let Err(error) = functions::set_option(name.to_owned(), value, id).await {
+            glib::g_warning!("ggram", "TDLib refuses {name}: {}", error.message);
+        }
+    }
     let directory = directory.to_string_lossy().into_owned();
     let stored_key = match keyring::database_key(&directory).await {
         Ok(key) => key,

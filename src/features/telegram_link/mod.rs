@@ -10,6 +10,7 @@ use tdlib_rs::enums::{
 use tdlib_rs::functions;
 use tdlib_rs::types;
 
+use crate::features::language;
 use crate::libs::format;
 use crate::libs::tdlib::{self, TdError, call};
 
@@ -32,6 +33,7 @@ pub enum Destination {
     },
     Stickers(i64),
     Proxy(types::Proxy),
+    Language(Box<types::LanguagePackInfo>),
     /// This app has nothing to show for it.
     Elsewhere,
 }
@@ -93,6 +95,9 @@ pub async fn resolve(link: String) -> Result<Destination, TdError> {
         }
         InternalLinkType::Proxy(types::InternalLinkTypeProxy { proxy: Some(proxy) }) => {
             Destination::Proxy(proxy)
+        }
+        InternalLinkType::LanguagePack(pack) => {
+            Destination::Language(Box::new(language::link::info(pack.language_pack_id).await?))
         }
         InternalLinkType::UserPhoneNumber(user) => {
             let user = functions::search_user_by_phone_number(user.phone_number, false, id);

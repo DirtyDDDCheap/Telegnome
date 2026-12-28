@@ -1,0 +1,1380 @@
+	1 day	AutoremoveMessages.Day1	
+	1 hour	NewPoll.Duration.1Hour	
+	1 month	AutoremoveMessages.Month1	
+	1 week	AutoremoveMessages.Week1	
+	A group admin disabled the auto-delete timer	Chat.Service.Group.DisabledTimer	
+	A group admin set messages to auto-delete after {time}	Chat.Service.Group.SetTimer	time
+	A title that members will see instead of “admin”.	Channel.Admin.Role.Admin.Desc	
+	Above the Message	ChatInput.EditLink.AboveTheMessage	
+	Accent Color	GeneralSettings.AccentColor	
+	Accurate to {distance}	Location.Send.AccurateTo	distance
+	Actions	Stats.GroupTopAdmin.Actions	
+	Active Boosts	Stats.Boosts.ExistingBoosts	
+	Add	NewPoll.Add	
+	Add Account	EditAccount.AddAccount	
+	Add Admin	Admins.AddAdmin	
+	Add All	CommunityRequests.AddAll	
+	Add All?	CommunityRequests.AddAll	
+	Add Channel to a Community	CommunityEdit.AddChatToCommunity	
+	Add Chat	CommunityAdd.Title	
+	Add Chats	ChatList.Filter.AddChats	
+	Add Column Left	RichTextEditor.Table.AddColumnLeft	
+	Add Column Right	RichTextEditor.Table.AddColumnRight	
+	Add Contact	Contacts.AddContact	
+	Add Group to a Community	GroupInfo.AddGroupToCommunity	
+	Add Members	PeerInfo.AddMember	
+	Add Name	Chat.Reaction.Context.AddLabel	
+	Add New Admins	EventLog.Service.Promote.AddNewAdmins	
+	Add Proxy	Proxy.ForceEnable.OK	
+	Add Reaction	GeneralSettings.ForceTouch.React	
+	Add Row Above	RichTextEditor.Table.AddRowAbove	
+	Add Row Below	RichTextEditor.Table.AddRowBelow	
+	Add Sticker or Emoji	EditAvatar.Customize	
+	Add Stickers	StickerPack.PreviewModalController.AddSticker	
+	Add Subscribers	ChannelMembers.AddSubscribers	
+	Add a Chat	CommunityList.AddChat	
+	Add all suggested chats to the community?	CommunityRequests.AddAllConfirm	
+	Add an Exception	GroupInfo.Permissions.AddException	
+	Add an animation effect	Chat.Context.MessageEffect.Add	
+	Add people	StoryPrivacy.GrayList_Part1	
+	Add to Channel	SelectPeers.Title.SelectChannel	
+	Add to Favorites	Chat.Context.AddFavoriteSticker	
+	Add to Folder	ChatList.Filter.AddToFolder	
+	Add to Group	SelectPeers.Title.SelectGroup	
+	Add to an Existing Community	Communities.AddToExisting	
+	Added	Stickers.SearchAdded	
+	Additional Links	ManageLinks.AdditionLinks	
+	Additional details…	Report.AdditionText.Placeholder	
+	Adjust	StoryCreationAdjustmentsView.Adjust	
+	Admin Rights	ChannelEventFilter.NewAdmins	
+	Administrators	PeerInfo.Administrators	
+	Admins	PeerInfo.Admins	
+	Afrikaans	Translate.Language.Afrikaans	
+	Albanian	Translate.Language.Albanian	
+	Align Center	RichTextEditor.AlignCenter	
+	Align Left	RichTextEditor.AlignLeft	
+	Align Right	RichTextEditor.AlignRight	
+	All Admins	Chanel.EventFilter.AllAdmins	
+	All Chats	SharedFolder.Title.AllChats	
+	All Members	CommunityEdit.AllMembers	
+	All drawings, texts and stickers will be removed.	EditImage.CanvasController.ClearAllConfirm	
+	Allow members to add their groups and channels to the community.	CommunityEdit.AllMembersDescription	
+	Allow {name} to send me messages	Bot.InlineAuth.Option.AllowSendMessages	name
+	Also delete for {name}	RecentCalls.DeleteForMeAnd	name
+	Always Allow	PrivacySettingsController.AlwaysAllow	
+	Amharic	Translate.Language.Amharic	
+	Animals & Nature	Emoji.AnimalsAndNature	
+	Anonymous Poll	Chat.Poll.Type.Anonymous	
+	Anonymous Quiz	Chat.Poll.Type.AnonymousQuiz	
+	Anonymous Voting	NewPoll.Anonymous	
+	Anyone in the community will be able to see this chat.	Communities.VisibleInfo	
+	Anyone who has Telegram installed will be able to join your channel by following this link.	GroupInvation.ChannelDescription	
+	Anyone who has Telegram installed will be able to join your group by following this link.	ManageLinks.Header.Desc	
+	Appearance	AccountSettings.Theme	
+	Apply	Modal.Apply	
+	Arabic	Translate.Language.ar	
+	Archive	Chat.Context.Archive	
+	Archived	ChatList.Filter.Archive	
+	Archived Chats	NavigationActions.ArchivedChats	
+	Archived Stickers	InstalledStickers.Archived	
+	Are you sure you want to delete all messages in the chat?	peerInfo.Confirm.ClearHistory.UserBothSides	
+	Are you sure you want to delete all revoked links?	ManageLinks.DeleteAll.Confirm	
+	Are you sure you want to delete all scheduled messages?	Chat.Context.ClearScheduled.Confirm.Info	
+	Are you sure you want to delete saved messages?	Chat.Context.DeleteSaved	
+	Are you sure you want to delete the chat with {name}?	PeerMedia.Gifts.Collection.Context.Delete.Confirm	name
+	Are you sure you want to delete this community? This cannot be undone.	CommunityEdit.DeleteCommunityConfirm	
+	Are you sure you want to discard all changes?	SecureId.DiscardChanges.Text	
+	Are you sure you want to leave this channel?	PeerInfo.Confirm.LeaveChannel	
+	Are you sure you want to leave this group?	Confirm.LeaveGroup	
+	Are you sure you want to remove this channel from the community?	CommunityList.RemoveChatConfirm	
+	Are you sure you want to remove this group from the community?	GroupInfo.RemoveGroupFromCommunityConfirm	
+	Are you sure you want to remove this language pack?	Language.RemovePack	
+	Are you sure you want to report spam from this user?	Chat.Confirm.ReportSpamUser	
+	Are you sure you want to reset statistics?	NetworkUsage.ResetConfirm.Info	
+	Are you sure you want to revoke and delete this invite link?	ChatList.Filter.InviteLink.Delete.Confirm	
+	Are you sure you want to revoke this link? Once the link is revoked, no one will be able to join using it.	LinkInvation.Group.Confirm.Revoke	
+	Are you sure you want to revoke this link? Once you do, no one will be able to join the channel using it.	LinkInvation.Channel.Confirm.Revoke	
+	Armenian	Translate.Language.Armenian	
+	Arrow	EditImage.CanvasController.ShapeArrow	
+	Article	RichTextEditor.AttachTitle	
+	Ask a Question	NewPoll.QuestionPlaceholder	
+	Attach	TouchBar.Attach	
+	Attach File	TouchBar.Attach	
+	Audio	PeerMedia.Audio	
+	Author Hidden	ChatList.AuthorHidden	
+	Auto-Delete Messages	PeerInfo.Group.AutoDeleteMessages	
+	Auto-Download	DataAndStorage.AutomaticDownload	
+	Auto-Download Media	DataAndStorage.AutomaticDownload	
+	Auto-Lock	Passcode.Autolock	
+	Auto-Night Mode	AutoNight.Settings.Title	
+	Auto-Remove Cached Media	StorageUsage.KeepMedia.Header	
+	Autoplay GIFs	LiteMode.Key.gif.Title	
+	Autoplay Media	DataAndStorage.Autoplay.Header	
+	Autoplay Videos	LiteMode.Key.video.Title	
+	Azerbaijani	Translate.Language.Azerbaijani	
+	Back	Navigation.back	
+	Ban Users	EventLog.Service.Promote.BanUsers	
+	Banned users are removed from the community and can only come back if added by an admin.	ChannelBlocklist.CommunityEmptyDescription	
+	Basque	Translate.Language.Basque	
+	Belarusian	Translate.Language.Belarusian	
+	Below the Message	ChatInput.EditLink.BelowTheMessage	
+	Bengali	Translate.Language.Bengali	
+	Bio	AccountSettings.Bio	
+	Birthday	PrivacySettings.Birthday	
+	Block	PeerInfo.Block.OK	
+	Block Bot	Chat.HeaderController.BlockBot	
+	Block User	PeerInfo.Block.Header	
+	Block User…	PeerInfo.Block.Header	
+	Block bot	Chat.Controller.BlockBot	
+	Blocked Users	PrivacySettings.BlockedUsers	
+	Blue	Story.CreationRendering.Blue	
+	Blur	VoiceOver.ImageEditor.Blur	
+	Blurred	WallpaperPreview.Blurred	
+	Body	RichTextEditor.Body	
+	Bold	TextView.Transform.Bold	
+	Boost expires on {date}	Stats.Boosts.ExpiresOn	date
+	Boosters	Stats.Boosts.BoostersNone	
+	Boosts	Stats.Boosts	
+	Boosts to Level Up	Stats.Boosts.BoostsToLevelUp	
+	Bosnian	Translate.Language.Bosnian	
+	Bot Commands	VoiceOver.BotCommands	
+	Bot Keyboard	VoiceOver.BotKeyboard	
+	Bots	ChatList.Filter.Bots	
+	Brightness	EditVideo.Export.Brightness	
+	Bubble	EditImage.CanvasController.ShapeBubble	
+	Bubble Mode	Appearance.Settings.BubblesMode	
+	Bulgarian	Translate.Language.Bulgarian	
+	Bullet List	RichTextEditor.BulletList	
+	By {author} • {date}	InstantPage.AuthorAndDateTitle	author date
+	Call	PeerInfo.Action.Call	
+	Calls	PrivacySettings.VoiceCalls	
+	Camera	InputAttach.Popover.Picture	
+	Cancel	Chat.Cancel	
+	Cancel Editing	Chat.Context.CancelEditing	
+	Cancel Reset	TwoStepAuth.CancelReset	
+	Cancel Reset?	TwoStepAuth.CancelReset.Confirm	
+	Cancel _Reset	TwoStepAuth.CancelReset	
+	Cancelled Call	ChatList.Service.Call.Cancelled	
+	Cancelled Video Call	ChatList.Service.VideoCall.Cancelled	
+	Can’t create a folder that includes all your chats.	ChatList.Filter.Error.LikeChats	
+	Catalan	Translate.Language.Catalan	
+	Cebuano	Translate.Language.Cebuano	
+	Change	SoundsActions.Change	
+	Change Channel Info	Channel.EditAdmin.Permission.ChangeInfo	
+	Change Emoji Status	AccountSettings.ChangeStatus	
+	Change Group Info	Group.EditAdmin.Permission.ChangeInfo	
+	Change Language?	ApplyLanguage.ChangeLanguageTitle	
+	Change Number	EditAccount.ChangeNumber	
+	Change Owner	Channel.Admin.TransferOwnership.Confirm.OK	
+	Change Passcode	PasscodeController.Change.Title	
+	Change Password	TwoStepAuth.ChangePassword	
+	Change Photo	CommunityEdit.ChangePhoto	
+	Change Recipient	Star.Auction.ChangePeer.Title	
+	Change Recovery Email	TwoStepAuth.ChangeEmail	
+	Change Style	EditImage.CanvasController.ChangeStyle	
+	Change Wallpaper	PeerInfo.ChatBackground	
+	Changed the default permissions	EventLog.Service.ChangedDefaultsRights	
+	Channel	Telegram.ChannelIntroViewController	
+	Channel Info	ChannelEventFilter.ChannelInfo	
+	Channel Name	Channel.ChannelNameHolder	
+	Channel Settings	ChannelEventFilter.ChannelSettings	
+	Channel Statistics	ChannelStats.Title	
+	Channel Type	PeerInfo.ChannelType	
+	Channel created	ChatService.ChannelCreated	
+	Channel photo removed	Chat.Service.Channel.RemovedPhoto	
+	Channel photo updated	Chat.Service.Channel.UpdatedVideo	
+	Channel renamed to “{title}”	Chat.Service.Channel.UpdatedTitle	title
+	Channels	ChatList.Feeds	
+	Channels are a one-to-many tool for broadcasting your messages to unlimited audiences.	Channel.IntroDescription	
+	Chat Folders	ChatList.Filter.List.Title	
+	Chat History for New Members	PeerInfo.PreHistory	
+	Chat Menu	TouchBarLabel.ChatActions	
+	Chat Preview	AppearanceSettings.ChatPreview.Header	
+	Chat Visibility	Communities.ChatVisibility	
+	Chat Wallpaper	GeneralSettings.ChatBackground	
+	Chat deleted	LeaveChat.Actions.ChatDeleted	
+	Chat deleted for both sides	LeaveChat.Actions.ChatDeletedForBothSides	
+	Chats	ChatList.ChatsTag	
+	Chats You Can Request to Join	CommunityList.SectionRequestable	
+	Chats You Can View	CommunityList.SectionVisible	
+	Chats from this community will appear separately in your chat list.	ChatList.UngroupChatsInfo	
+	Chats suggested by community members require admin approval.	CommunityEdit.OnlyAdminsDescription	
+	Checklist	RichTextEditor.Checklist	
+	Chinese (Simplified)	Translate.Language.Chinese_Simplified	
+	Chinese (Traditional)	Translate.Language.Chinese_Traditional	
+	Choose Another Language	Chat.Translate.Menu.To	
+	Choose a Chat	SelectPeers.Title.SelectChat	
+	Choose chats or types of chats that will appear in this folder.	ChatList.Filter.Include.Desc	
+	Choose chats or types of chats that will not appear in this folder.	ChatList.Filter.Exclude.Desc	
+	Clear	ChatListApps.Clear	
+	Clear All	EditImage.CanvasController.ClearAll	
+	Clear All?	EditImage.CanvasControls.ClearAll	
+	Clear Formatting	TextView.Transform.RemoveAll	
+	Clear History	ChatList.Context.ClearHistory	
+	Clear History?	Housekeeping.Actions.ClearHistoryTitle	
+	Clear {size}	Storage.Clear	size
+	Click Apply to set the wallpaper	Chat.WP.Color.FirstMessage	
+	Close	Navigation.Close	
+	Close Topic	ChatList.RowItem.CloseTopic	
+	Closed the topic	Chat.Input.TopicClosed	
+	Code	TwoStepAuth.RecoveryCode	
+	Code Block	RichTextEditorWindow.CodeBlock	
+	Color	Chat.WP.Color	
+	Color Theme	AppearanceSettings.ColorTheme.Header	
+	Color {number}	AIAgent.EditController.Color	number
+	Colors	QrStudio.ColorsTabView.Title	
+	Comments	Chat.Title.Comments_ZeroValueHolder	
+	Community	Communities.Title	
+	Community Name	Communities.CommunityName	
+	Compact	RichTextEditor.Table.CompactOn	
+	Completing checklists is available to Premium users.	Chat.Message.Todo.CompletePremium	
+	Connect	AIAssistant.SetupStage.Connect	
+	Connected Websites	PrivacyAndSecurity.WebAuthorizationHeader	
+	Connecting to proxy…	ConnectionStatus.ConnectingToProxy	
+	Connecting…	VoiceChat.Status.Loading	
+	Contact	Chat.List.Contact	
+	Contacts	PeerList.Title.Contacts	
+	Continue Recording	WebBot.Account.Disclaimer.OK	
+	Contrast	EditVideo.Export.Contrast	
+	Copied to clipboard	Share.Link.Copied	
+	Copy	Context.Copy	
+	Copy Code	Text.Context.Copy.Code	
+	Copy Command	Text.Context.Copy.Command	
+	Copy Email	Text.Context.Copy.Email	
+	Copy Hashtag	Text.Context.Copy.Hashtag	
+	Copy Image	QrStudio.Controller.CopyImage	
+	Copy Link	QrStudio.Controller.MenuCopyLink	
+	Copy Message Link	MessageContext.CopyMessageLink1	
+	Copy Phone Number	Text.CopyLabel_PhoneNumber	
+	Copy Selected Text	Chat.CopySelectedText	
+	Copy Text	Text.CopyText	
+	Copy Username	Text.CopyLabel_Username	
+	Copy to Clipboard	Context.CopyToClipboard	
+	Corsican	Translate.Language.Corsican	
+	Could not save “{name}”	AIAssistant.ChatContents.CouldNotSaveFile	name
+	Couldn't save the edited photo. Your changes are still here, try again	EditImage.ModalController.SaveFailed	
+	Count Unread Messages	NotificationSettings.CountUnreadMessages	
+	Country	CheckoutInfo.ShippingInfoCountry	
+	Cr_eate	Modal.Create	
+	Create	Modal.Create	
+	Create Community	Communities.CreateCommunity	
+	Create Folder	ChatList.Filter.NewTitle	
+	Create Group	Chat.Context.CreateGroup	
+	Create Link	FolderLinks.Actions.CreateLink	
+	Create Topics	Channel.EditAdmin.Permission.CreateTopics	
+	Create a New Link	ManageLinks.CreateNew	
+	Croatian	Translate.Language.Croatian	
+	Crop	VoiceOver.Common.Crop	
+	Crop Photo	VoiceOver.Common.Crop	
+	Custom Emoji	InstalledStickers.CustomEmoji	
+	Czech	Translate.Language.Czech	
+	Danish	Translate.Language.Danish	
+	Dark	EmptyChat.Appearance.Dark	
+	Data Received	NetworkUsage.BytesReceived	
+	Data Sent	NetworkUsage.BytesSent	
+	Data Usage	DataAndStorage.NetworkUsage	
+	Data and Storage	AccountSettings.DataAndStorage	
+	Decline	CommunityRequests.Decline	
+	Decline All	CommunityRequests.DeclineAll	
+	Decline All?	CommunityRequests.DeclineAll	
+	Decline all suggested chats?	CommunityRequests.DeclineAllConfirm	
+	Decrease Indent	RichTextEditor.DecreaseIndent	
+	Default	DefaultSoundName	
+	Delete	Modal.Delete	
+	Delete All Drafts	PrivacyAndSecurity.ClearCloudDrafts	
+	Delete All Drafts?	PrivacyAndSecurity.ClearCloudDrafts	
+	Delete All Exceptions	StorageExceptions.RemoveAll	
+	Delete All Exceptions?	StorageExceptions.RemoveAll	
+	Delete All Revoked Links	ManageLinks.DeleteAll	
+	Delete All Revoked Links?	ManageLinks.DeleteAll	
+	Delete Chat	ChatList.Context.DeleteChat	
+	Delete Chat?	Groups.Actions.DeleteChatTitle	
+	Delete Column	RichTextEditor.DeleteColumn	
+	Delete Community	CommunityEdit.DeleteCommunity	
+	Delete Community?	CommunityEdit.DeleteCommunity	
+	Delete Folder	SharedFolder.Confirm.Delete	
+	Delete Folder?	SharedFolder.Confirm.Delete	
+	Delete Link	FolderLinks.Actions.DeleteFolderLinkTitle	
+	Delete Link?	FolderLinks.Actions.DeleteFolderLinkTitle	
+	Delete Message?	MessagesActions.DeleteMessagesQuestion	
+	Delete Messages	EventLog.Service.Promote.DeleteMessages	
+	Delete My Account	PrivacySettings.DeleteAccountHeader	
+	Delete Row	RichTextEditor.DeleteRow	
+	Delete Sound?	SoundsActions.DeleteNotificationSoundTitle	
+	Delete Topic	ChatToolsActions.DeleteTopicTitle	
+	Delete Topic?	ChatToolsActions.DeleteTopicTitle	
+	Delete Wallpaper?	Chat.ChatTheme.ResetToDefault	
+	Delete and Leave	Chat.Input.Delete	
+	Delete for _Everyone	Chat.Message.DeleteForEveryone	
+	Delete for _Me	Chat.Message.DeleteForMe	
+	Delete for all members	DeleteChat.DeleteGroupForAll	
+	Delete for all subscribers	LeaveChat.Actions.DeleteForAllSubscribers	
+	Delete this photo?	ProfilePhotos.Actions.DeleteAProfilePhoto	
+	Delete {count} message?	#Supergroup.DeleteRestriction.MultiTitle	count
+	Deleted Account	Peer.DeletedUser	
+	Deleted Messages	ChannelEventFilter.DeletedMessages	
+	Deleted channel	LeaveChat.Actions.DeletedChannel	
+	Deleted group	LeaveChat.Actions.DeletedGroup	
+	Description	Channel.DescriptionHolder	
+	Devices	PrivacySettings.ActiveSessions	
+	Disable Password	TwoStepAuth.RemovePassword	
+	Disable Password?	TwoStepAuth.RemovePassword	
+	Disabled	ProxySettings.Disabled	
+	Discard Changes?	MediaSender.DiscardChanges.Header	
+	Discard Poll?	NewPoll.DisacardConfirm	
+	Disconnect	WebAuthorizations.Logout	
+	Dismiss	RequestJoin.List.Approve.Dismiss	
+	Dismiss Admin	Channel.Admin.Dismiss	
+	Dismiss Admin?	Channel.Admin.Dismiss	
+	Display folder names for each chat in the chat list. Telegram Premium only.	ChatList.Folder.Tags.Info	
+	Do Not Translate	Language.TranslateMessages.DoNotTranslate	
+	Do Not Translate {language}	Chat.Translate.Menu.DoNotTranslate	language
+	Do you want to block {name} from messaging and calling you on Telegram?	PeerInfo.Block.Text	name
+	Done	EncryptedExport.Done	
+	Draft	ChatList.Draft	
+	Draw	EditImage.CanvasControls.Draw	
+	Drop Files Here to Send Them	Chat.DropTitle	
+	Duplicate	EditImage.CanvasController.Duplicate	
+	Dutch	Translate.Language.Dutch	
+	Edit	_NS103.title	
+	Edit Community	CommunityEdit.Title	
+	Edit Folder	ChatList.Filter.Edit	
+	Edit Last Message	ShortcutsController.Chat.EditLastMessage	
+	Edit Link	EditInvitation.EditTitle	
+	Edit Message	Message.Placeholder.Edit	
+	Edit Messages	EventLog.Service.Promote.EditMessages	
+	Edit Name	Business.QuickReply.EditName	
+	Edit Profile	EditAccount.Title	
+	Edit Topic	ForumTopic.Title.Edit	
+	Edit Without Formatting?	RichTextEditorWindow.EditWithoutFormatting	
+	Edited Messages	ChannelEventFilter.EditedMessages	
+	Ellipse	EditImage.CanvasController.ShapeEllipse	
+	Embed Links	EventLog.Service.Demote.EmbedLinks	
+	Emoji	StickerPack.Emoji	
+	Emoji Animations	LiteMode.Key.emoji.Title	
+	Emoji Effects	LiteMode.Key.emoji_effects.Title	
+	Emoji Sets	StickerOrderActions.EmojiSets	
+	Emoji Status	SelectColor.EmojiStatus.User	
+	Emoji, Stickers and GIFs	Entertainment.Switch.GifAndStickers	
+	Enabled Notifications	ChannelStats.Overview.EnabledNotifications	
+	English	Translate.Language.en	
+	Enhance	Chat.Input.Dictation.Enhance	
+	Enter Your Password	SecureId.CreatePassword.PasswordInputPlaceholder	
+	Enter a passcode	PasscodeController.EnterPasscode.Placeholder	
+	Enter a password	Monetization.Withdraw.EnterPassword.Title	
+	Enter your current passcode	Passcode.EnterCurrentPlaceholder	
+	Enter your passcode	Passlock.EnterYourPasscode	
+	Enter your password	SecureId.InsertPassword.Password	
+	Eraser	VoiceOver.ImageEditor.Eraser	
+	Esperanto	Translate.Language.Esperanto	
+	Estonian	Translate.Language.Estonian	
+	Every Day	DateSelector.Schedule.Repeat.EveryDay	
+	Every Month	DateSelector.Schedule.Repeat.EveryMonth	
+	Every Six Months	DateSelector.Schedule.Repeat.EverySixMonths	
+	Every Three Months	DateSelector.Schedule.Repeat.EveryThreeMonths	
+	Every Two Weeks	DateSelector.Schedule.Repeat.EveryTwoWeeks	
+	Every Week	DateSelector.Schedule.Repeat.EveryWeek	
+	Every Year	DateSelector.Schedule.Repeat.EveryYear	
+	Everybody	PrivacySettings.Messages.All	
+	Everyone on Telegram can scan this code to join your channel.	InviteLink.QrCode.InfoChannel	
+	Everyone on Telegram can scan this code to join your group.	InviteLink.QrCode.InfoGroup	
+	Exceptions	GroupInfo.Permissions.Exceptions	
+	Excluded Chats	ChatList.Filter.Exclude.Header	
+	Expiry Date	SecureId.Identity.Placeholder.ExpiryDate	
+	Explanation (Optional)	NewPoll.Explanation.Placeholder	
+	FAKE	Mark.Fake	
+	Fade	EditVideo.Export.Fade	
+	Favorites	Stickers.Favorite	
+	File	NewPoll.AttachFile	
+	Files	PeerMedia.Files	
+	Fill	EditImage.CanvasControls.SwitchToFill	
+	Filter	Channel.EventFilter.Filters	
+	Filter by Tag	Chat.Reaction.Context.FilterByTag	
+	Final Results	Chat.Poll.Type.Closed	
+	Finnish	Translate.Language.Finnish	
+	First Name	PeerInfo.FirstName.Placeholder	
+	Flags	Emoji.Flags	
+	Flip	EditImage.CanvasController.Flip	
+	Folder Color	ChatList.Folder.ColorTitle	
+	Folder Name	ChatList.Filter.Name.Placeholder	
+	Folders	Chat.Context.Folders	
+	Followers	ChannelStats.Overview.Followers	
+	Followers by Source	ChannelStats.Graph.NewFollowersBySource	
+	Font	SettingsSearch.Synonyms.Appearance.TextSize	
+	Food & Drink	Emoji.FoodAndDrink	
+	For 1 Hour	ChatList.Mute.1Hour	
+	For 3 Days	ChatList.Mute.3Days	
+	For 8 Hours	ChatList.Mute.8Hours	
+	Forever	Timer.Forever	
+	Forgot Password?	Login.PasswordForgot	
+	Forgot the Passcode?	TwoStepAuth.EnterPasswordForgot	
+	Formatting	c8a-y6-VQd.title	
+	Formula	RichTextEditor.Formula	
+	Forward	Message.Context.Forward	
+	Forward Message	#Chat.Accessory.Forward	count
+	Forward To	ShareModal.Search.ForwardPlaceholder	
+	Forwarded Messages	Messages.ForwardHeader	
+	Forwarded from <b>{name}</b>	Chat.Bubbles.ForwardedFrom_New	name
+	French	Translate.Language.fr	
+	Fri	Weekday.ShortFriday	
+	Frisian	Translate.Language.Frisian	
+	From All Accounts	NotificationSettings.AllAccounts	
+	From Sunset to Sunrise	AutoNight.Settings.SunsetAndSunrise	
+	Full Screen	WebApp.Fullscreen	
+	GIF	Chat.List.GIF	
+	GIF saved	Chat.Context.Gif.Added	
+	GIFs	Entertainment.GIF	
+	Galician	Translate.Language.Galician	
+	General	AccountSettings.General	
+	Georgian	Translate.Language.Georgian	
+	German	Translate.Language.de	
+	Get QR Code	ManageLinks.Context.QrCode	
+	Gift	GiftLink.Row.Gift	
+	Gifts	PeerMedia.Gifts	
+	Giveaway	ChatList.Giveaway	
+	Global Search	aMa-rb-kjV.title	
+	Grain	Story.CreationRendering.Grain	
+	Greek	Translate.Language.Greek	
+	Green	VoiceOver.Color.Green	
+	Group	Community.Group	
+	Group Chats	NotificationSettings.GroupChats	
+	Group Checklist	Chat.Message.Todo.Title.Group	
+	Group Info	ForumTopic.Context.Info	
+	Group Members	VoiceChat.GroupMembers	
+	Group Name	CreateGroup.NameHolder	
+	Group Settings	ChannelEventFilter.GroupSettings	
+	Group Statistics	GroupStats.Title	
+	Groups	PeerMedia.CommonGroups	
+	Groups and Channels	Premium.Boarding.Double.GroupsAndChannels	
+	Growth	Stats.GroupGrowthTitle	
+	Gujarati	Translate.Language.Gujarati	
+	Haitian Creole	Translate.Language.Haitian_Creole	
+	Hausa	Translate.Language.Hausa	
+	Hawaiian	Translate.Language.Hawaiian	
+	Hebrew	Translate.Language.Hebrew	
+	Hidden	Communities.Hidden	
+	Hide	Username.Deactivate.Ok	
+	Hide Panel	Sidebar.Hide	
+	Hide Pinned Message	Chat.Context.Pinned.Hide	
+	Hide Read Time	PrivacySettings.HideReadTime	
+	Hide Sender Name	Chat.Alert.Forward.Action.Hide	
+	Hide Transcription	VoiceOver.Chat.Transcription.Hide	
+	Hide with Spoiler	PreviewSender.SpoilerTooltip.Enable	
+	Highlight	RichTextEditor.Highlight	
+	Highlights	EditVideo.Export.Highlights	
+	Hindi	Translate.Language.Hindi	
+	Hint: {hint}	TwoStepAuth.EnterPasswordHint	hint
+	Hmong	Translate.Language.Hmong	
+	Hold to record video. Click to switch to voice.	App.Tooltip.VideoRecord	
+	Hold to record voice. Click to switch to video.	App.Tooltip.VoiceRecord	
+	Hours	VoiceOver.Common.Hours	
+	How long members wait before they can send another message	Channel.Permissions.SlowMode.Text.Off	
+	Hungarian	Translate.Language.Hungarian	
+	INVOICE	Message.InvoiceLabel	
+	Icelandic	Translate.Language.Icelandic	
+	If Away For	PrivacySettings.DeleteAccount	
+	If you leave, {name} will become the new owner of {group} in 1 week.	Group.LeaveInfoOwner	name group
+	If you set a username, other people will be able to find and join your channel. Use at least 5 letters a–z, digits and underscores.	Channel.UsernameAboutChannel	
+	If you stop this poll now, nobody will be able to vote in it anymore. This action cannot be undone.	Chat.Poll.Stop.Confirm.Text	
+	Igbo	Translate.Language.Igbo	
+	Image copied	QrStudio.Controller.ImageCopied	
+	Include Muted Chats	NotificationSettings.IncludeMutedChats	
+	Included Chats	ChatList.Filter.Include.Header	
+	Incoming Call	Chat.Call.Incoming	
+	Incoming Video Call	Chat.VideoCall.Incoming	
+	Increase Indent	RichTextEditor.IncreaseIndent	
+	Indonesian	Translate.Language.Indonesian	
+	Instant View	WebBrowser.InstantView	
+	Insufficient Data	ApplyLanguage.UnsufficientDataTitle	
+	Interactions	Stats.MessageInteractionsTitle	
+	Interface Animations	LiteMode.Key.animations.Title	
+	Invalid code	PHONE_CODE_INVALID	
+	Invalid formula	RichTextEditor.InvalidFormula	
+	Invalid passcode	PasscodeController.Error.Current	
+	Invalid password	PASSWORD_HASH_INVALID	
+	Invalid phone number	PHONE_NUMBER_INVALID	
+	Invite Link	ExportedInvitation.Title	
+	Invite Links	PeerInfo.InviteLinks	
+	Invite Links Created by Other Admins	ManageLinks.OtherAdmins	
+	Invite Users via Link	Channel.EditAdmin.PermissionInviteViaLink	
+	Invite by QR Code	InviteLink.QrCode.Title	
+	Irish	Translate.Language.Irish	
+	Italian	Translate.Language.it	
+	Italic	TextView.Transform.Italic	
+	Japanese	Translate.Language.jp	
+	Javanese	Translate.Language.Javanese	
+	Join	JoinLink.Join	
+	Join Channel	PrivateChannel.Peek.OK	
+	Join Group	ChatsActions.JoinAction	
+	Join Requests	RequestJoin.List.Title	
+	Join request sent	RequestJoin.Sent	
+	Kannada	Translate.Language.Kannada	
+	Kazakh	Translate.Language.Kazakh	
+	Keep Media	StorageUsage.KeepMedia	
+	Keyboard Shortcuts	GeneralSettings.Shortcuts	
+	Khmer	Translate.Language.Khmer	
+	Kinyarwanda	Translate.Language.Kinyarwanda	
+	Korean	Translate.Language.ko	
+	Kurdish	Translate.Language.Kurdish	
+	Kyrgyz	Translate.Language.Kyrgyz	
+	Label…	Chat.Reaction.EditTag.Placeholder	
+	Language	AccountSettings.Language	
+	Languages	ChannelStats.Graph.Language	
+	Lao	Translate.Language.Lao	
+	Large Emoji	GeneralSettings.BigEmoji	
+	Larger Media	ChatInput.EditLink.LargerMedia	
+	Last Name	PeerInfo.LastName.Placeholder	
+	Last Seen	Time.last_seen	
+	Latvian	Translate.Language.Latvian	
+	Leave	VoiceChat.LeaveCall	
+	Leave Channel	PeerInfo.LeaveChannel	
+	Leave Full Screen	WebApp.ExitFullscreen	
+	Leave Group	Group.LeaveButton	
+	Leave a Comment	Channel.Comments.LeaveComment	
+	Leave {name}?	Group.LeaveTitle	name
+	Length	NewPoll.Duration	
+	Level	Stats.Boosts.Level	
+	Level {number}	Boost.Badge.Level	number
+	Light	EmptyChat.Appearance.Light	
+	Limit by Number of Users	EditInvitation.LimitedByCount	
+	Limit by Size	DataAndStorage.CateroryFileSizeLimit.Header	
+	Limit by Time Period	EditInvitation.LimitedByPeriod	
+	Link	RichTextEditor.Link	
+	Link Copied	QrStudio.Controller.LinkCopied	
+	Link Created By	ExportedInvitation.LinkCreatedBy	
+	Link Name (Optional)	EditInvitation.TitlePlaceholder	
+	Link Preview Options	SelectColor.Message2.Preview.Title	
+	Link copied	QrStudio.Controller.LinkCopied	
+	Link created and copied to clipboard	InviteLink.Create.Copied	
+	Link for Boosting	Stats.Boosts.LinkHeader	
+	Links	PeerMedia.Links	
+	Link…	RichTextEditor.Link	
+	Lithuanian	Translate.Language.Lithuanian	
+	Live Location	Chat.LiveLocation	
+	Live stream ended ({time})	Chat.Service.VoiceChatFinished.Channel1	time
+	Live stream scheduled for {time}	ChatList.Service.VoiceChatScheduled.Channel1	time
+	Live stream started	ChatList.Service.VoiceChatStarted.Channel1	
+	Loading…	CommunityAdmins.Loading	
+	Locating…	Location.Send.Locating	
+	Location	SessionPreview.Location	
+	Lock	VoiceOver.Common.Lock	
+	Lock Telegnome	FastSettings.LockTelegram	
+	Log In by Phone Number	Login.QR.Cancel	
+	Log In by QR Code	Login.QR.Login	
+	Log Out	LogoutOptions.LogOut	
+	Log Out?	Account.Confirm.Logout	
+	Log in to {site} as {name}	Bot.InlineAuth.Option.Login	site name
+	Loop Animated Stickers	InstalledStickers.LoopAnimated	
+	Loop animated emoji in messages, reactions and statuses	LiteMode.Key.emoji.Info	
+	Loop animated stickers in chats and in the panel	LiteMode.Key.stickers.Info	
+	Luxembourgish	Translate.Language.Luxembourgish	
+	Macedonian	Translate.Language.Macedonian	
+	Make your channel a part of community with multiple related chats.	Communities.SubtitleChannel	
+	Make your group a part of community with multiple related chats.	Communities.SubtitleGroup	
+	Malagasy	Translate.Language.Malagasy	
+	Malay	Translate.Language.Malay	
+	Malayalam	Translate.Language.Malayalam	
+	Maltese	Translate.Language.Maltese	
+	Manage Direct Messages	EventLog.Service.Promote.ManageDirect	
+	Manage Topics	Channel.EditAdmin.ManageTopics	
+	Manage Video Chats	Channel.EditAdmin.ManageCalls	
+	Maori	Translate.Language.Maori	
+	Marathi	Translate.Language.Marathi	
+	Mark as Read	ChatList.Context.MaskAsRead	
+	Mark as Unread	ChatList.Context.MaskAsUnread	
+	Marker	VoiceOver.ImageEditor.Marker	
+	Maximum Cache Size	EmptyChat.StorageUsage.Data	
+	Media	PeerMedia.Media	
+	Members	PeerInfo.Members	
+	Members Leaving	ChannelEventFilter.LeavingMembers	
+	Members and Admins	ChannelEventFilter.MembersAndAdmins	
+	Members' Primary Language	Stats.GroupLanguagesTitle	
+	Mention	Chat.Context.Peer.Mention	
+	Message	VoiceOver.Chat.Message	
+	Message Effect	Emojies.MessageEffects.Title	
+	Message Effects	Emojies.MessageEffects.Title	
+	Message Preview	Webapp.ShareMessage.Preview	
+	Message Statistics	Stats.MessageTitle	
+	Message copied	Share.Link.Copied	
+	Messages	Stats.GroupMessages	
+	Messages copied	Share.Link.Copied	
+	Messages in this channel will be automatically deleted after {time}	Chat.Service.Channel.SetTimer	time
+	Messages in this channel will no longer be automatically deleted	Chat.Service.Channel.DisabledTimer	
+	Minutes	VoiceOver.Common.Minutes	
+	Mirror	EditImage.CanvasController.Flip	
+	Missed Call	ChatList.Service.Call.Missed	
+	Missed Video Call	ChatList.Service.VideoCall.Missed	
+	Mon	Weekday.ShortMonday	
+	Mongolian	Translate.Language.Mongolian	
+	Monospace	TextView.Transform.Code	
+	More	RichTextEditor.More	
+	More…	RichTextEditor.More	
+	Move Forward	EditImage.CanvasController.MoveForward	
+	Multiple Answers	NewPoll.MultipleChoice	
+	Music	PeerMedia.Music	
+	Music in This Chat	Audio.Playlist.Separator.Chat	
+	Mute	ChatList.Context.Mute	
+	Mute Until…	ChatList.Mute.Until	
+	Muted	ChatList.Filter.MutedChats	
+	My Contacts	PrivacySettingsController.MyContacts	
+	My Messages	Chat.Hashtag.MyMessages	
+	My Notes	Peer.MyNotes	
+	Myanmar (Burmese)	Translate.Language.Myanmar_Burmese	
+	Name color changed	SelectColor.Success.User	
+	Neon	VoiceOver.ImageEditor.Neon	
+	Nepali	Translate.Language.Nepali	
+	Network usage since you've logged in on this device	NetworkUsage.NetworkUsageSinceNever	
+	Network usage since {date}	NetworkUsage.NetworkUsageSince	date
+	Never	Timer.Never	
+	Never Allow	PrivacySettingsController.NeverAllow	
+	New Channel	Channel.NewChannel	
+	New Community	Communities.NewCommunity	
+	New Contacts	NotificationSettings.ContactJoined	
+	New Group	Group.NewGroup	
+	New Link	EditInvitation.NewTitle	
+	New Members	ChannelEventFilter.NewMembers	
+	New Members by Source	Stats.GroupNewMembersBySourceTitle	
+	New Poll	NewPoll.Title	
+	New Restrictions	ChannelEventFilter.NewRestrictions	
+	New Topic	ForumTopic.Title.Create	
+	New members of this group are approved by its admins.	RequestJoin.Desc.Group	
+	New members see messages sent before they joined	PreHistorySettings.Description.Visible	
+	New message	AIAssistant.Chats.NewMessage	
+	New subscribers of this channel are approved by its admins.	RequestJoin.Desc.Channel	
+	Newest First	StoryViewers.RecentFirst	
+	Next	Login.Next	
+	No Chat Selected	EmptyPeer.Description	
+	No Join Requests	RequestJoin.List.Empty1	
+	No Limit	EmptyChat.StorageUsage.NoLimit	
+	No Messages Yet	Chat.TopicHeader.Empty	
+	No Pending Requests	CommunityRequests.Empty	
+	No Proxy Link in the Clipboard	ProxySettings.ProxyNotFound	
+	No Reactions	Reaction.Settings.Group.None	
+	No Results Found	RequestJoin.List.SearchEmpty.Header	
+	No Saved Messages	ChatEmpty.SavedMessages	
+	No Theme	Chat.ChatTheme.NoTheme	
+	No Wallpaper	ChannelWallpaper.NoWallpaper	
+	No results	News.SearchController.NoResults	
+	No users currently boost your channel	Stats.Boosts.NoBoostersYet	
+	No users currently boost your group	Stats.Boosts.NoBoostersYet.Group	
+	No votes yet	Chat.Poll.TotalVotesEmpty	
+	Nobody	PrivacySettingsController.Nobody	
+	Nobody played it	Chat.Message.ReadStats.EmptyWatches	
+	Nobody viewed it	Chat.Message.ReadStats.EmptyViews	
+	Non-Contacts	ChatList.Filter.NonContacts	
+	None	Chat.WP.Pattern.None	
+	Norwegian	Translate.Language.Norwegian	
+	Not sent	AIAssistant.StatusWidget.NotSent	
+	Notification Sound	NotificationSound.Title	
+	Notifications	PeerInfo.Notifications	
+	Notifications and Sounds	AccountSettings.Notifications	
+	Number of Users	EditInvitation.NumberOfUsers	
+	Numbered List	RichTextEditor.NumberedList	
+	Nyanja (Chichewa)	Translate.Language.Nyanja_Chichewa	
+	Objects	Emoji.Objects	
+	Odia (Oriya)	Translate.Language.Odia_Oriya	
+	Off	Channel.SlowMode.Off	
+	Official Translations	Language.OfficialTransationsHeader	
+	On	NotificationSettings.On	
+	Only Admins	CommunityEdit.OnlyAdmins	
+	Only admins will see this name.	EditInvitation.TitleDesc	
+	Only invited members and community admins will see this chat.	Communities.HiddenInfo	
+	Open Chat	ChatInput.OpenChat	
+	Open Info	ShortcutsController.Chat.OpenInfo	
+	Open Profile	VoiceChat.OpenProfile	
+	Open Telegram on your phone	Login.QR.Help1	
+	Open This File?	QuickLook.Preview.OpenFile	
+	Open This Link?	Website.Controller.OpenLinkTitle	
+	Open in Browser	EncryptedExport.OpenInBrowser	
+	Open in Google Maps	LocationPreview.OpenInMaps	
+	Open in Window	Account.OpenInWindow	
+	Options	VoiceOver.Common.Options	
+	Orange	VoiceOver.Color.Orange	
+	Original	Translate.Original	
+	Original message	Channel.EventLog.OriginalMessage	
+	Other…	ReportReason.Other	
+	Outgoing Call	Chat.Call.Outgoing	
+	Outgoing Video Call	Chat.VideoCall.Outgoing	
+	Overview	Stats.GroupOverview	
+	Pashto	Translate.Language.Pashto	
+	Passcode Lock	PrivacySettings.Passcode	
+	Passcodes are different	PasscodeController.Error.Different	
+	Password	Proxy.Password	
+	Password Recovery	SecureId.RecoverPassword	
+	Paste Link From Clipboard	ProxySettings.ExportLink	
+	Pattern	Chat.WP.Pattern	
+	Pattern Strength	Chat.WP.Intensity	
+	Pattern {number}	VoiceOver.Wallpaper.PatternItem	number
+	Pause	Story.CreationView.Pause	
+	Pen	VoiceOver.ImageEditor.Pen	
+	Pending Requests	CommunityEdit.PendingRequests	
+	People	Search.Separator.Popular	
+	People can join your channel by following this link. You can revoke the link at any time.	Channel.ExportLinkAboutChannel	
+	Permanent Link	ManageLinks.Permanent	
+	Permissions	PeerInfo.Permissions	
+	Persian	Translate.Language.Persian	
+	Personal account	Chat.SendAs.PersonalAccount	
+	Phone	PeerInfo.Phone	
+	Phone Number	LoginWidget.PhoneNumber	
+	Phone number	VoiceOver.Login.PhoneNumber	
+	Photo	InputAttach.Popover.Photo	
+	Photos	ChatExport.Photos	
+	Pick a Color from the Photo	EditImage.CanvasColorPicker.PickFromImage	
+	Pick a contact to start a chat	EmptyPeer.Description	
+	Picture-in-Picture	VoiceOver.Common.PictureInPicture	
+	Pin	VoiceChat.Video.ShortPin	
+	Pin Messages	EventLog.Service.Demote.PinMessages	
+	Pink	VoiceOver.Color.Pink	
+	Pinned Message	Chat.Header.PinnedMessage	
+	Pinned Message #{number}	Chat.Header.PinnedMessage_Numer	number
+	Pinned Messages	ChannelEventFilter.PinnedMessages	
+	Pinned a message	Chat.Service.PinnedMessage	
+	Pinned the message	Chat.Service.PinnedMessage	
+	Play	Story.CreationView.Play	
+	Play GIFs in chats and in the panel	LiteMode.Key.gif.Info	
+	Play videos and video messages in chats without sound	LiteMode.Key.video.Info	
+	Playback Position	VoiceOver.Common.PlaybackPosition	
+	Playback Speed	VoiceOver.Common.PlaybackSpeed	
+	Playlist	VoiceOver.Common.Playlist	
+	Please add some chats or chat types to the folder.	ChatList.Filter.Error.Empty	
+	Please enter any additional details relevant for your report.	Report.AdditionText	
+	Please enter the code we've just emailed to {email}	TwoStepAuth.ConfirmEmailCodeDesc	email
+	Please enter your 2-Step verification password to complete this action.	Bot.TransferOwnership.Password.Desc	
+	Please enter your Two-Step Verification password to complete the transfer	Channel.Admin.TransferOwnership.Password.Desc	
+	Polish	Translate.Language.Polish	
+	Poll	Chat.Poll.Type.Public	
+	Popular	QuickSwitcher.Popular	
+	Port	Proxy.Port	
+	Port: {port}	Proxy.ForceEnable.Text.Port	port
+	Portuguese	Translate.Language.pt	
+	Post Messages	EventLog.Service.Promote.PostMessages	
+	Posting Members	Stats.GroupPosters	
+	Power Saving	LiteMode.Title	
+	Power Saving Mode	LiteMode.EnableText	
+	Premium Subscribers	Stats.Boosts.PremiumSubscribers	
+	Preview	Avatar.Preview	
+	Preview will appear here	RichTextEditor.FormulaPreviewPlaceholder	
+	Previous	VoiceOver.Common.Previous	
+	Previous description	EventLog.Service.PreviousDesc	
+	Previous link	EventLog.Service.PreviousLink	
+	Privacy	PeerInfo.Bot.Privacy	
+	Private	Channel.Private	
+	Private Chats	NotificationSettings.PrivateChats	
+	Private Shares	Stats.MessagePrivateForwardsTitle	
+	Private channels can only be joined via invite link.	Channel.PrivateAboutChannel	
+	Profile	SelectColor.Tab.Profile	
+	Profile Photo	VoiceOver.Common.ProfilePhoto	
+	Promote	Channel.Member.Promote	
+	Promote to Admin…	ChannelParticipant.PromoteToAdmin	
+	Proxy	ProxySettings.Enable	
+	Proxy Type	ProxySettings.Type	
+	Public	Channel.Public	
+	Public Posts	Chat.Hashtag.PublicPosts	
+	Public Shares	Stats.MessagePublicForwardsTitle	
+	Public channels can be found in search, anyone can join them.	Channel.PublicAboutChannel	
+	Public groups can be found in search, their chat history is available to everyone and anyone can join.	Channel.PublicAboutGroup	
+	Pull Quote	RichTextEditorWindow.PullQuote	
+	Punjabi	Translate.Language.Punjabi	
+	Purchased	PaidMedia.Status.Purchased	
+	Purple	StoryCreationAdjustmentsView.Purple	
+	QR Code	VoiceOver.Common.QRCode	
+	QR code for logging in	VoiceOver.Login.QRCode	
+	Quality	EditVideo.Controller.Quality	
+	Quick Reaction	Reaction.Settings.Quick.Title	
+	Quick Search	sZh-ct-GQS.title	
+	Quit	StatusBar.Quit	
+	Quiz	Chat.Quiz.TextType	
+	Quiz Mode	NewPoll.Quiz	
+	Quote	TextView.Transform.Quote	
+	RECEIPT	Checkout.Receipt.Title	
+	Re-enter the passcode	Passcode.ReEnterPlaceholder	
+	Re-enter the password	TwoStepAuth.SetupPasswordConfirmPassword	
+	Reactions	PeerInfo.Reactions	
+	Reactions Per Post	ChannelStats.Overview.ReactionsPerPost	
+	Read	ChatList.Filter.ReadChats	
+	Read All	ChatList.Popover.ReadAll	
+	Recent	Widget.Recent.Recent	
+	Recent Actions	PeerInfo.RecentActions	
+	Recent Chats	VoiceOver.AltTab.RecentChats	
+	Recommended	ChatList.Filter.Recommended.Header	
+	Record Voice/Video Message	ShortcutsController.Chat.RecordVoiceMessage	
+	Recovery email	TwoStepAuth.SetupEmailTitle	
+	Rectangle	EditImage.CanvasController.ShapeRectangle	
+	Red	VoiceOver.Color.Red	
+	Redo	VoiceOver.Common.Redo	
+	Release outside of circle to cancel	AudioRecord.Help.Plain	
+	Remain Anonymous	Channel.EditAdmin.PermissionAnonymous	
+	Reminder	Chat.Title.Reminder	
+	Reminders	Chat.Title.Reminder	
+	Remove	Modal.Remove	
+	Remove Color	Wallet.Collectible.Header.RemoveColor	
+	Remove Formatting	RichTextEditorWindow.RemoveFormatting	
+	Remove From Recent	Search.RemoveFromRecent	
+	Remove Link Preview	ChatInput.EditLink.RemovePreview	
+	Remove Photo	Peer.CreatePeer.Context.RemovePhoto	
+	Remove Tag	Chat.Reaction.Context.RemoveTag	
+	Remove User	Channel.Blacklist.RemoveUser	
+	Remove Wallpaper	Chat.ChatTheme.ResetToDefault	
+	Remove from Community	ChatList.RemoveFromCommunity	
+	Remove from Community?	Communities.Actions.RemoveFromCommunity	
+	Remove from Favorites	Chat.Context.RemoveFavoriteSticker	
+	Remove from Folder	ChatList.Filter.RemoveFromFolder	
+	Remove this chat from the community?	CommunityView.RemoveChatConfirm	
+	Remove {name} from the channel?	VoiceChat.RemovePeer.Confirm.Channel	name
+	Remove {name} from the group?	PeerInfo.Confirm.RemovePeer	name
+	Removed Users	PeerInfo.RemovedUsers	
+	Removed from a community	TextUtils.RemovedFromCommunity	
+	Reopen Topic	ChatHeader.RestartTopic	
+	Repeat	DateSelector.Schedule.Repeat	
+	Replace Emoji Automatically	GeneralSettings.EmojiReplacements	
+	Replies	Chat.Title.Replies_ZeroValueHolder	
+	Reply	Notification.Reply	
+	Reply in Another Chat	ChatInput.Reply.ReplyToAnother	
+	Reply to Message	GeneralSettings.ForceTouch.Reply	
+	Reply to {author}	Chat.ReplyMessagePanelTitle	author
+	Report	Modal.Report	
+	Report Spam	BlockContact.Options.Report	
+	Report Spam and Leave Channel?	Chat.Confirm.ReportSpam.Channel	
+	Report Spam and Leave Group?	Chat.Confirm.ReportSpam.Group	
+	Request Admin Approval	EditInvitation.RequestApproval	
+	Request to Join	RequestJoin.Button	
+	Reschedule	Housekeeping.Actions.Reschedule	
+	Reset	Modal.Reset	
+	Reset All Notifications	NotificationSettings.ResetAll	
+	Reset All Notifications?	NotificationSettings.ResetAll	
+	Reset Password	TwoStepAuth.Reset	
+	Reset Password?	TwoStepAuth.ResetSuccess.Header	
+	Reset Statistics	NetworkUsage.Reset	
+	Reset Statistics?	NetworkUsage.Reset	
+	Restart	Common.Restart	
+	Restart Bot	PeerInfo.RestartBot	
+	Restrict…	Chat.Context.Restrict	
+	Results	AIAssistant.SidebarController.Results	
+	Retract Vote	Chat.Poll.Unvote	
+	Retry	News.Controller.Retry	
+	Revoke Link	Channel.RevokeLink	
+	Revoke Link?	Channel.RevokeLink.Confirm.Header	
+	Revoked Links	ManageLinks.RevokedLinks	
+	Right Answer	NewPoll.SetCorrectAnswer	
+	Romanian	Translate.Language.Romanian	
+	Rotate	Model.ViewerModalController.Rotate	
+	Russian	Translate.Language.ru	
+	SCAM	PeerInfo.scam	
+	Samoan	Translate.Language.Samoan	
+	Sat	Weekday.ShortSaturday	
+	Saturation	EditVideo.Export.Saturation	
+	Save	Bio.Save	
+	Save As	Context.SaveMedia	
+	Save As…	Model.ViewerModalController.SaveAs	
+	Save GIF	Gallery.SaveGif	
+	Saved	PeerMedia.Saved	
+	Saved Messages	Peer.SavedMessages	
+	Saved Music	PrivacySettings.SavedMusic	
+	Schedule Message	Chat.Send.ScheduledMessage	
+	Schedule a message	Messages.Placeholder.Scheduled	
+	Scheduled	AutoNight.Settings.Scheduled	
+	Scheduled Messages	Chat.Context.ClearScheduled.Confirm.Header	
+	Scheduled for today	Chat.Date.ScheduledForToday	
+	Scheduled for {date}	Chat.Date.ScheduledFor	date
+	Scheduled until online	Chat.Date.ScheduledUntilOnline	
+	Scots Gaelic	Translate.Language.Scots_Gaelic	
+	Scroll to Bottom	VoiceOver.Common.ScrollToBottom	
+	Search	Context.Menu.Search	
+	Search Messages	ShortcutsController.Chat.SearchMessages	
+	Search by Member	VoiceOver.Chat.SearchByMember	
+	Search chats	TouchBar.SearchUsersOrMessages	
+	Search members	SelectPeers.Title.SearchMembers	
+	Search messages	ShortcutsController.Chat.SearchMessages	
+	Secret	ProxySettings.Secret	
+	Security	PrivacySettings.SecurityHeader	
+	Security Check	Bot.TransferOwner.Error.Title	
+	Select	ShareModal.Select	
+	Select From File	Chat.WP.SelectFromFile	
+	Select Message to Reply	ShortcutsController.Chat.SelectMessageToReply	
+	Select Messages	PeerInfo.Report.SelectMessages	
+	Select Theme	ChatTheme.Theme	
+	Select a chat to start messaging	EmptyPeer.Description	
+	Selected	VoiceOver.Chat.Selected	
+	Send	Modal.Send	
+	Send As	VoiceOver.Chat.SendAs	
+	Send Files	Channel.EditAdmin.Permission.SendFiles	
+	Send Message	Chat.Message.SendMessage	
+	Send Message As	Chat.SendAs.Header	
+	Send Messages	EventLog.Service.Demote.SendMessages	
+	Send Music	Channel.EditAdmin.Permission.SendMusic	
+	Send My Current Location	Location.Send.MyLocation	
+	Send Now	Chat.Context.Scheduled.SendNow	
+	Send Photos	Channel.EditAdmin.Permission.SendPhotos	
+	Send Polls	Channel.BanUser.PermissionSendPolls	
+	Send Reactions	ChannelPermissions.SendReactions	
+	Send Stickers & GIFs	Channel.BlockUser.CanSendStickers	
+	Send This Location	Location.Send.ThisLocation	
+	Send Video Messages	Channel.EditAdmin.Permission.SendInstantVideo	
+	Send Videos	Channel.EditAdmin.Permission.SendVideos	
+	Send Voice Messages	Channel.EditAdmin.Permission.SendVoice	
+	Send When Online	Schedule.SendWhenOnline	
+	Send Without Formatting?	RichTextEditorWindow.SendWithoutFormatting	
+	Send Without Sound	Chat.Send.WithoutSound	
+	Send anonymously	Messages.Placeholder.Anonymous	
+	Send as Video	#PreviewSender.SendVideo	
+	Send on {date} at {time}	Schedule.SendDate	date time
+	Send today at {time}	Schedule.SendToday	time
+	Send with Enter	GeneralSettings.SendByEnter	
+	Sending	VoiceOver.Chat.Sending	
+	Sending video messages isn't allowed in this group.	Channel.Persmission.Denied.SendInstantVideo.DefaultRestrictedText	
+	Sending voice messages isn't allowed in this group.	Channel.Persmission.Denied.SendVoice.DefaultRestrictedText	
+	Sent	AIAssistant.ChatContents.Sent	
+	Serbian	Translate.Language.Serbian	
+	Server	Proxy.Server	
+	Server: {server}	Proxy.ForceEnable.Text.IP	server
+	Sesotho	Translate.Language.Sesotho	
+	Set	Modal.Set	
+	Set Additional Password	TwoStepAuth.SetPassword	
+	Set Recovery Email	TwoStepAuth.SetupEmail	
+	Set a Reminder	Chat.Send.SetReminder	
+	Set as Main Photo	Gallery.Context.MainPhoto	
+	Set to Default	PlaybackSpeed.SetToDefault	
+	Settings	VoiceChat.Settings	
+	Shadows	EditVideo.Export.Shadows	
+	Share	Modal.Share	
+	Share Folder	SharedFolder.Title.ShareFolder	
+	Share Link	GroupInvation.Share	
+	Share My Phone Number	NewContact.Exception.ShareMyPhoneNumber	
+	Share Your Phone Number?	Confirm.Header.PermissionInlineBotContact	
+	Share access to some of this folder's groups and channels with others.	ChatList.Filter.InviteLink.Info	
+	Share this link with your group members to get more boosts.	Stats.Boosts.LinkInfo.Group	
+	Share this link with your subscribers to get more boosts.	Stats.Boosts.LinkInfo	
+	Shares Per Post	ChannelStats.Overview.SharesPerPost	
+	Shona	Translate.Language.Shona	
+	Show	UsernamesActions.Show	
+	Show 18+ Content	DataAndStorage.SensitiveContent	
+	Show Folder Tags	ChatList.Folder.Tags	
+	Show Less	Separator.ShowLess	
+	Show Message	Gallery.Context.ShowMessage	
+	Show More	Stats.Boosts.ShowMore	
+	Show Notifications	NotificationSettings.Snoof	
+	Show Original	Chat.Translate.ShowOriginal	
+	Show Read Date	Chat.Message.ReadStats.ShowDate	
+	Show Sender Name	Chat.Alert.Forward.Action.Show	
+	Show Your Read Time?	Premium.ShowStatus.ShowYourReadDate	
+	Show animated effects for reactions	LiteMode.Key.emoji_effects.Info	
+	Show as One Chat	CommunityView.ShowAsOneChat	
+	Show as Outline	EditImage.CanvasControls.SwitchToOutline	
+	Show in Chat	News.PostRowItem.ShowInChat	
+	Show message text in notifications	NotificationSettings.ThisDevice.ShowMessageText	
+	Show {count} More	#Stats.ShowMore	count
+	Shows sensitive media in public channels	PrivacyAndSecurity.SensitiveDesc	
+	Shuffle	VoiceOver.Common.Shuffle	
+	Similar Channels	PeerMedia.SimilarChannels	
+	Sindhi	Translate.Language.Sindhi	
+	Sinhala (Sinhalese)	Translate.Language.Sinhala_Sinhalese	
+	Size	Model.ViewerModalController.Size	
+	Slovak	Translate.Language.Slovak	
+	Slovenian	Translate.Language.Slovenian	
+	Slow Mode	Channel.Permissions.SlowMode.Header	
+	Slow Mode is active. You can send your next message in {time}.	ChatSend.Failure.SlowModeWait	time
+	Smaller Media	ChatInput.EditLink.SmallerMedia	
+	Somali	Translate.Language.Somali	
+	Sorry, you can only add up to {count} chats.	ChatList.Filter.Include.LimitReached.New	count
+	Sound	ChatList.Context.Sound	
+	Spanish	Translate.Language.es	
+	Spoiler	TextView.Transform.Spoiler	
+	Square	SelectAreaControl.Dimension.Square	
+	Star	EditImage.CanvasController.ShapeStar	
+	Start	AffiliateSetup.Start	
+	Statistics	PeerInfo.Statistics	
+	Sticker Animations	LiteMode.Key.stickers.Title	
+	Sticker Sets	StickerOrderActions.StickerSets	
+	Sticker added to Favorites	Chat.Context.Sticker.AddedToFavorites	
+	Sticker removed from Favorites	Chat.Context.Sticker.RemovedFromFavorites	
+	Stickers	ChatExport.Stickers	
+	Stickers and Emoji	AccountSettings.StickersAndEmoji	
+	Stop	Alert.Confirm.Stop	
+	Stop Poll	Chat.Poll.Stop	
+	Stop Poll?	Chat.Poll.Stop.Confirm.Header	
+	Storage Usage	EmptyChat.StorageUsage	
+	Story	ChatList.Story	
+	Strikethrough	TextView.Transform.Strikethrough	
+	Subscribers	PeerInfo.Subscribers	
+	Suggest Emoji	GeneralSettings.EmojiPrediction	
+	Suggest Frequent Contacts	Suggest.Frequent.Contacts	
+	Sun	Weekday.ShortSunday	
+	Sundanese	Translate.Language.Sundanese	
+	Swahili	Translate.Language.Swahili	
+	Swedish	Translate.Language.Swedish	
+	Switch Account	ShortcutsController.Search.SwitchAccount	
+	Switch off to show the number of unread chats instead of messages	NotificationSettings.BadgeDesc	
+	Symbols	Emoji.Symbols	
+	System	AppearanceSettings.ColorTheme.system	
+	Tagalog (Filipino)	Translate.Language.Tagalog_Filipino	
+	Tajik	Translate.Language.Tajik	
+	Take Photo	StoryCreationCamera.TakePhoto	
+	Tamil	Translate.Language.Tamil	
+	Tatar	Translate.Language.Tatar	
+	Teal	VoiceOver.Color.Cyan	
+	Telegram Tones	NotificationSound.Tones.Title	
+	Telegram couldn't transcribe it	ReadingActions.TranscriptionFailed	
+	Telugu	Translate.Language.Telugu	
+	Terminate	SessionPreview.TerminateSession	
+	Terminate All Other Sessions	Sessions.TerminateOthers	
+	Terminate All Other Sessions?	Sessions.TerminateOthers	
+	Terminate Session?	SessionPreview.TerminateSession	
+	Text	RichTextEditor.Text	
+	Text Alignment	EditImage.CanvasControls.TextAlignment	
+	Text Size	AppearanceSettings.TextSize.Header	
+	Text copied	Share.Link.Copied	
+	Thai	Translate.Language.Thai	
+	Thank you! Your report will be reviewed by our team.	Message.Context.Report.AlertOK	
+	The bot didn't answer in time	BotsActions.AnswerTimedOut	
+	The code has expired	TwoStepAuth.RecoveryCodeExpired	
+	The community has as many chats as it can hold	CommunitiesActions.ChatLimitReached	
+	The community's admins got a request to add it	CommunitiesActions.AddRequested	
+	The group chat will be divided into topics created by admins or users.	PeerInfo.Forum.Info	
+	The language {name} is already active.	ApplyLanguage.ChangeLanguageAlreadyActive	name
+	The message is too long	RichTextAiCompose.ErrorTooLong	
+	The message is too long to transcribe	ReadingActions.TranscriptionTooLong	
+	The passwords don't match	TwoStepAuth.SetupPasswordConfirmFailed	
+	The proxy may display a sponsored channel in your chat list. This doesn't reveal any of your Telegram traffic.	ProxySettings.Mtp.Sponsor	
+	The topic “{name}” was created	Chat.Service.Group.TopicCreated	name
+	Theme	Appearance.Confirm.RemoveTitle	
+	Theme will be also applied for {name}	ChatTheme.Theme.Info	name
+	This Chat	Chat.Hashtag.ThisChat	
+	This Device	Sessions.CurrentSessionHeader	
+	This channel has no direct messages	ChannelMessagesActions.NoDirectMessages	
+	This chat is invite-only, only its members can view it	Community.InviteOnlyInfo	
+	This color will be used for the folder's tag in the chat list. Telegram Premium only.	ChatList.Folder.ColorInfo	
+	This folder has no chats that you can share	ShareFolder.Title.Text.Empty	
+	This group was upgraded to a supergroup	Chat.Service.Group.MigratedToSupergroup	
+	This message can't be edited anymore	AXAgent.Engine.TextNotEditable	
+	This message contains emoji from {count} set	#Chat.Context.Message.ContainsEmoji	count
+	This message uses rich formatting, which requires Telegram Premium.	RichTextEditorWindow.RichFormattingRequiresPremium	
+	This topic is closed	Chat.Input.TopicClosed	
+	This username is already taken.	Error.Username.AlreadyTaken	
+	This will delete all messages and media in this chat from your Telegram cloud.	peerInfo.Confirm.ClearHistory.SavedMesssages	
+	This will delete all messages and media in this chat from your Telegram cloud. Other members of the group will still have them.	peerInfo.Confirm.ClearHistory.Group	
+	This will delete all messages and media in this chat from your Telegram cloud. Your chat partner will still have them.	peerInfo.Confirm.ClearHistory.User	
+	This will transfer the full owner rights for {title} to {name}.\n\nYou will no longer be considered the creator of the channel. The new owner will be free to remove any of your admin privileges or even ban you.	Channel.Admin.TransferOwnership.Confirm.Channel.Text	title name
+	This will transfer the full owner rights for {title} to {name}.\n\nYou will no longer be considered the creator of the group. The new owner will be free to remove any of your admin privileges or even ban you.	Channel.Admin.TransferOwnership.Confirm.Group.Text	title name
+	Thu	Weekday.ShortThursday	
+	Time	Edit.PostSuggestion.Time.Label	
+	To Be Distributed	ChannelBoost.Booster.ToBeDistributed	
+	Today	Date.Today	
+	Top Admins	Stats.GroupTopAdminsTitle	
+	Top Days of Week	Stats.GroupTopWeekdaysTitle	
+	Top Hours	Stats.GroupTopHoursTitle	
+	Top Inviters	Stats.GroupTopInvitersTitle	
+	Top Members	Stats.GroupTopPostersTitle	
+	Top Recent Posts	ChannelStats.Recent.Header	
+	Topic Icon	ForumTopic.Edit.TopicIcon	
+	Topic Name	ForumTopic.Name.Placeholder	
+	Topics	PeerInfo.Forum	
+	Total	Graph.Total	
+	Transcribe	VoiceOver.Chat.Transcription.Transcribe	
+	Transfer Channel Ownership	Channel.Admin.TransferOwnership.Channel	
+	Transfer Group Ownership	Channel.Admin.TransferOwnership.Group	
+	Translate	Gallery.Translate	
+	Translate to {language}	Chat.Translate.To	language
+	Translation	SecureId.Translation.Header	
+	Translation Platform	ApplyLanguage.UnsufficientDataOpenPlatform	
+	Translation bar hidden. You can bring it back in the chat menu.	Chat.Translate.Menu.Hide.Tooltip	
+	Travel & Places	Emoji.TravelAndPlaces	
+	Trending Stickers	Stickers.Trending	
+	Tue	Weekday.ShortTuesday	
+	Turkish	Translate.Language.Turkish	
+	Turkmen	Translate.Language.Turkmen	
+	Turn On	FrequentContacts.Actions.TurnOn	
+	Turn Passcode Off	Passcode.TurnOff	
+	Turn Passcode On	Passcode.TurnOn	
+	Turn this on if you want users to join only after they are approved by an admin.	EditInvitation.RequestApproval.Group.On	
+	Two-Step Verification	PrivacySettings.TwoStepVerification	
+	Type something…	RichTextEditor.Placeholder.TypeSomething	
+	Ukrainian	Translate.Language.Ukrainian	
+	Unarchive	PeerInfo.Unarchive	
+	Unban	Channel.BanUser.Unban	
+	Unblock	PeerInfo.UnblockUser	
+	Unclaimed	ChannelBoost.Booster.Unclaimed	
+	Underline	TextView.Transform.Underline	
+	Undo	ChatReaction.Undo	
+	Unfortunately, this custom language pack ({name}) doesn't contain data for Telegram macOS. You can contribute to this language pack using the translations platform.	ApplyLanguage.UnsufficientDataText	name
+	Ungroup	ChatList.Ungroup	
+	Ungroup Chats?	ChatList.UngroupChats	
+	Unknown	VoiceOver.Chat.Unknown	
+	Unlimited	ChatExport.Unlimited	
+	Unlock	VoiceOver.Common.Unlock	
+	Unmute	ChatList.Context.Unmute	
+	Unpin	VoiceChat.Video.ShortUnpin	
+	Unpin All Messages	Housekeeping.Actions.UnpinAllMessagesTitle	
+	Unpin All Messages?	Housekeeping.Actions.UnpinAllMessagesTitle	
+	Unpin Message	Chat.Confirm.Unpin.Header	
+	Unpin Message?	Chat.Confirm.Unpin.Header	
+	Unread Counter	NotificationSettings.BadgeHeader	
+	Unread messages	Messages.UnreadMark	
+	Unsupported message	Chat.Unsupported.MessageTitle	
+	Untitled	Audio.UntitledSong	
+	Update Location	AutoNight.Settings.UpdateLocation	
+	Updating…	ConnectingStatus.updating	
+	Upload Sound	NotificationSound.Tones.Upload	
+	Urdu	Translate.Language.Urdu	
+	Use Proxy	PrivacySettings.UseProxy	
+	User Restrictions	Channel.BanUser.PermissionsHeader	
+	Username	Telegram.UsernameSettingsViewController	
+	Users removed from the channel by admins can't rejoin via invite links.	Channel.Blacklist.DescChannel	
+	Users removed from the group by admins can't rejoin via invite links.	Channel.Blacklist.DescGroup	
+	Uyghur	Translate.Language.Uyghur	
+	Uzbek	Translate.Language.Uzbek	
+	Video	Chat.List.Video	
+	Video Chats	ChannelEventFilter.VoiceChats	
+	Video call	VoiceOver.Common.VideoCall	
+	Video chat ended	VoiceChat.Chat.Ended	
+	Video chat started	ChatList.Service.VoiceChatStarted.Channel	
+	Video message	Chat.List.InstantVideo	
+	Videos	Search.Filter.Videos	
+	Vietnamese	Translate.Language.Vietnamese	
+	View Profile	StoryList.Context.ViewProfile	
+	View Statistics	Chat.Context.ViewStatistics	
+	View Sticker Set	Context.ViewStickerSet	
+	View as Chats	Chat.SavedMessages.ViewAsChats	
+	View as Messages	Chat.SavedMessages.ViewAsMessages	
+	Viewing Members	Stats.GroupViewers	
+	Views	Channel.Stats.Overview.Views	
+	Views Per Post	ChannelStats.Overview.ViewsPerPost	
+	Views by Hours (UTC)	ChannelStats.Graph.ViewsByHours	
+	Views by Source	ChannelStats.Graph.ViewsBySource	
+	Vignette	EditVideo.Export.Vignette	
+	Visible	Communities.Visible	
+	Visible only to its members	CommunityRequests.VisibleOnlyToMembers	
+	Voice	PeerMedia.Voice	
+	Voice Message	Chat.List.Voice	
+	Voice Messages	ChatExport.VoiceMessages	
+	Voice message	VoiceOver.Chat.VoiceMessage	
+	Volume	VoiceOver.Common.Volume	
+	Vote	Chat.Poll.SubmitVote	
+	Wait until {date} or subscribe to Telegram Premium.	Conversation.FreeTranscriptionWaitOrSubscribe	date
+	Waiting for network…	ConnectionStatus.WaitingForNetwork	
+	Wallpaper	VoiceOver.Common.Wallpaper	
+	Wallpaper Preview	WallpaperPreview.Header	
+	Warmth	EditVideo.Export.Warmth	
+	We sent the code to the Telegram app on your other device	Login.EnterCodeFromApp	
+	Wed	Weekday.ShortWednesday	
+	Welsh	Translate.Language.Welsh	
+	What Can Members of This Group Do?	GroupInfo.Permissions.SectionTitle	
+	What Can This Admin Do?	Channel.Admin.WhatCanAdminDo	
+	What Can This User Do?	GroupPermission.SectionTitle	
+	When one of your contacts becomes available on Telegram	NotificationSettings.ContactJoinedInfo	
+	White	VoiceOver.Color.White	
+	Who Can Add Chats	CommunityEdit.WhoCanAddChats	
+	Who can add you to groups and channels	PrivacySettingsController.GroupHeader	
+	Who can call you	PrivacySettingsController.PhoneCallHeader	
+	Who can link to your account when forwarding your messages	PrivacySettingsController.Forwards.WhoCanForward	
+	Who can see your bio	PrivacySettingsController.Bio.WhoCanSee	
+	Who can see your birthday	PrivacySettingsController.Birthday.WhoCanSee	
+	Who can see your phone number	PrivacySettingsController.PhoneNumber.WhoCanSeePhoneNumber	
+	Who can see your profile photo	PrivacySettingsController.ProfilePhoto.WhoCanSeeMyPhoto	
+	Who can send you voice and round video messages	PrivacySettingsController.VoiceMessagesHeader	
+	Xhosa	Translate.Language.Xhosa	
+	Yellow	VoiceOver.Color.Yellow	
+	Yesterday	Time.yesterday	
+	Yiddish	Translate.Language.Yiddish	
+	Yoruba	Translate.Language.Yoruba	
+	You	You	
+	You allowed this bot to message you when you added it to your attachment menu	Chat.Service.BotWriteAllowed	
+	You allowed this bot to message you when you logged in on {site}	Chat.Service.BotPermissionAllowed	site
+	You are about to apply the custom language pack <b>{name}</b> that is {percent}% complete.\n\nThis will translate the entire interface. You can suggest corrections on the <a href="{url}">translation platform</a>.\n\nYou can change your language back at any time in Settings.	ApplyLanguage.ChangeLanguageUnofficialText1	name percent
+	You are about to apply the language pack <b>{name}</b>.\n\nThis will translate the entire interface. You can suggest corrections in the <a href="{url}">translation panel</a>.\n\nYou can change your language back at any time in Settings.	ApplyLanguage.ChangeLanguageOfficialText	name
+	You can create additional invite links that have limited time or number of users.	ManageLinks.EmptyDesc	
+	You can have up to 200 sets installed. Unused sets are archived when you add more.	ArchivedStickers.Description	
+	You can label your emoji tag with a text name.	Chat.Reaction.Context.EditTag.Info	
+	You can make the link expire after a certain time.	EditInvitation.ExpiryDesc	
+	You can make the link work only for a certain number of users.	EditInvitation.LimitDesc	
+	You can make your phone visible to {name}.	NewContact.Exception.ShareMyPhoneNumber.Desc	name
+	You can only confirm this action if:\n\n• Two-Step Verification is active and has been enabled for your account for more than 7 days.\n\n• Your Two-Step Verification password has not been changed in the last 7 days.\n\n• You have been logged in on this device for more than 24 hours.	Channel.TransferOwner.Error.Text	
+	You can provide an optional description for your channel.	Channel.DescriptionHolderDescrpiton	
+	You can reset your password in {time}.	TwoStepAuth.ResetPending	time
+	You can set a password that will be required when you log in on a new device in addition to the code	TwoStepAuth.SetPasswordHelp	
+	You can't send an empty message.	Chat.EmptyMessageError	
+	You can’t share folders which include or exclude specific chat types like 'Groups', 'Contacts', etc.	ChatList.Filter.InviteLink.IncludeExcludeError	
+	You changed the chat theme to {theme}	Chat.Service.UpdateTheme.You	theme
+	You changed the topic name to “{title}”	Chat.Service.Group.TopicEdited.You.Title	title
+	You closed the topic	Chat.Service.Group.TopicEdited.You.Paused	
+	You disabled the auto-delete timer	Chat.Service.SecretChat.DisabledTimer.Self1	
+	You disabled the chat theme	Chat.Service.DisabledTheme.You	
+	You ended the video chat ({time})	Chat.Service.VoiceChatFinishedYou	time
+	You have too many public groups and channels.	InactiveChannels.BlockHeader	
+	You have used your {count} free transcription this week.	#Conversation.FreeTranscriptionCooldownTooltip	count
+	You have {count} free transcription left this week.	#Conversation.FreeTranscriptionLimitTooltip	count
+	You hid the General topic	Chat.Service.Group.TopicEdited.You.Hided	
+	You invited {people} to the video chat	ChatList.Service.VoiceChatInvitationByYou	people
+	You joined the channel	ChatService.JoinedChannel	
+	You joined the group via community	TextUtils.JoinedViaCommunityYou	
+	You reopened the topic	Chat.Service.Group.TopicEdited.You.Resumed	
+	You scheduled a video chat for {time}	ChatList.Service.VoiceChatScheduledYou	time
+	You set a new wallpaper for this chat	ChatService.YouChangedWallpaper	
+	You set messages to auto-delete after {time}	Chat.Service.SecretChat.SetTimer.Self1	time
+	You showed the General topic	Chat.Service.Group.TopicEdited.You.Unhided	
+	You started a video chat	ChatList.Service.VoiceChatStartedYou	
+	You won't be able to change this later.	Communities.CantChangeLater	
+	Your Name Color	SelectColor.Title.User	
+	Your Phone Number	PrivacySettings.PhoneNumber	
+	Your account is protected with an additional password	Login.EnterPasswordDescription	
+	Your archived sets will appear here	ArchivedStickers.Empty	
+	Your channel is currently boosted by these users.	Stats.Boosts.BoostersInfo	
+	Your group is currently boosted by these users.	Stats.Boosts.BoostersInfo.Group	
+	Your request to join the channel was approved	ChatService.JoinedChannelByRequest	
+	Your request to join the group was approved	ChatService.JoinedGroupByRequest	
+	Zoom In	VoiceOver.Common.ZoomIn	
+	Zoom Out	Graph.ZoomOut	
+	Zulu	Translate.Language.Zulu	
+	_Add	NewPoll.Add	
+	_Allow	MessagesActions.Allow	
+	_Archive	Chat.Context.Archive	
+	_Cancel	Chat.Cancel	
+	_Change Owner	Channel.Admin.TransferOwnership.Confirm.OK	
+	_Clear	ChatListApps.Clear	
+	_Close	Navigation.Close	
+	_Continue	Community.Continue	
+	_Decline	CommunityRequests.Decline	
+	_Delete	Modal.Delete	
+	_Disable	DarkMode.Confirm.NightMode.OK	
+	_Discard	ShareFolder.Discard.Ok	
+	_Disconnect	WebAuthorizations.Logout	
+	_Dismiss	RequestJoin.List.Approve.Dismiss	
+	_Don't Allow	TermsOfService.Disagree	
+	_Log Out	EditAccount.Logout	
+	_Not Now	Modal.NotNow	
+	_OK	Alert.OK	
+	_Open	Bot.InlineAuth.Open	
+	_Remove	Modal.Remove	
+	_Replace	ChannelBoost.Replace	
+	_Reset	Modal.Reset	
+	_Revoke	InviteLinks.Actions.Revoke	
+	_Save	Bio.Save	
+	_Send	Modal.Send	
+	_Share	Modal.Share	
+	_Skip	InviteFailed.Skip	
+	_Terminate	SessionPreview.TerminateSession	
+	_Ungroup	ChatList.Ungroup	
+	_Unpin	VoiceChat.Video.ShortUnpin	
+	admin	Chat.AdminBadge	
+	at {time}	<Time.at> {time}	
+	available (ping: {ms} ms)	ProxySettings.Item.Available	ms
+	checking…	Dictator.Controller.Checking	
+	choosing a sticker	Peer.Activity.User.ChoosingSticker	
+	edited	Chat.Message.edited	
+	expired	ExportedInvitation.Status.Expired	
+	from:	Chat.SearchFrom	
+	joined via folder invite link	ExportedInvitation.JoinedViaFolder	
+	last seen a long time ago	Peer.Status.longTimeAgo	
+	last seen recently	Peer.Status.recently	
+	last seen within a month	Peer.Status.lastMonth	
+	last seen within a week	Peer.Status.lastWeek	
+	last seen {when}	<Time.last_seen> {when}	
+	limit reached	Premium.Limit.Reached	
+	no one requested yet	InviteLink.Requested_ZeroValueHolder	
+	nobody joined yet	InviteLink.JoinedNew_ZeroValueHolder	
+	online	Peer.Status.online	
+	own sound	NotificationSettings.Exceptions.CustomSound	
+	owner	Chat.OwnerBadge	
+	promoted by {name}	Channel.Admins.PromotedBy	name
+	recording	Peer.Activity.User.RecordingAudio	
+	restricted by {name}	Channel.Blacklist.RestrictedBy	name
+	revoked	ExportedInvitation.Status.Revoked	
+	sending a file	Peer.Activity.User.SendingFile	
+	typing	Peer.Activity.User.TypingText	
+	unavailable	ProxySettings.Item.NeverConnected	
+	without sound	VoiceOver.Common.Muted	
+	{count} File	#PeerMedia.Title.Search.Files	count
+	{count} GIF	#SharedMedia.GifCount	count
+	{count} Pending Request	#InviteLink.Requested	count
+	{count} Photo	#PeerMedia.Title.Search.Photos	count
+	{count} Selected	#Message.ActionsPanel.SelectedCount	count
+	{count} Star	#ChannelBoost.Booster.Stars	count
+	{count} Video	#Chat.List.Video1	count
+	{count} ban	#Stats.GroupTopAdminKicks	count
+	{count} character per message	#Stats.GroupTopPosterChars	count
+	{count} chat	#SharedMedia.SavedMessagesCount	count
+	{count} chat suggested for this community	#CommunityRequests.SuggestedHeader	count
+	{count} comment	#Chat.Title.Comments	count
+	{count} day	#Timer.Days	count
+	{count} deletion	#Stats.GroupTopAdminDeletions	count
+	{count} emoji	#EmojiPack.Counts	count
+	{count} file	#SharedMedia.FileCount	count
+	{count} hour	#Timer.Hours	count
+	{count} invitation	#Stats.GroupTopInviterInvites	count
+	{count} invite link	#ManageLinks.TitleCount	count
+	{count} join request	#Chat.Header.RequestToJoin	count
+	{count} joined	#InviteLink.Joined	count
+	{count} link	#SharedMedia.LinkCount	count
+	{count} member	#Peer.Status.Member	count
+	{count} message	#SharedMedia.SavedCount	count
+	{count} month	#Timer.Months	count
+	{count} music file	#SharedMedia.MusicCount	count
+	{count} people are {verb}…	{count}: {verb}…	
+	{count} person	#StoryPrivacy.PeopleList	count
+	{count} person joined	#InviteLink.PeopleJoined	count
+	{count} photo or video	#Chat.Date.PhotosAndVideos	count
+	{count} remaining	#InviteLink.Remaining	count
+	{count} request	#InviteLink.Requested	count
+	{count} restriction	#Stats.GroupTopAdminBans	count
+	{count} share	#ChannelStats.SharesCount	count
+	{count} sticker	#Stickers.Set.Count1	count
+	{count} subscriber	#Peer.Status.Subscribers	count
+	{count} view	#ChannelStats.ViewsCount	count
+	{count} voice message	#SharedMedia.VoiceCount	count
+	{count} vote	#Chat.Poll.TotalVotes1	count
+	{count} week	#Timer.Weeks	count
+	{count} year	#Timer.Years	count
+	{count}M	MessageTimer.ShortMonths	count
+	{count}d	MessageTimer.ShortDays	count
+	{count}w	MessageTimer.ShortWeeks	count
+	{day} at {time}	Time.AtPreciseDate	day time
+	{done} of {total} completed	Chat.Message.Todo.Total	done total
+	{emoji} Sticker	Chat.List.Sticker	emoji
+	{members}, {online} online	{members}, {online} <Peer.Status.online>	
+	{name} changed the chat theme to {theme}	Chat.Service.UpdateTheme	name theme
+	{name} changed the group name to “{title}”	Chat.Service.Group.UpdatedTitle	name title
+	{name} changed the topic name to “{title}”	Chat.Service.Group.TopicEdited.Title	name title
+	{name} closed the topic	Chat.Service.Group.TopicEdited.Paused	name
+	{name} created the group “{title}”	Chat.Service.Group.Created	name title
+	{name} disabled the auto-delete timer	Chat.Service.SecretChat.DisabledTimer1	name
+	{name} disabled the chat theme	Chat.Service.DisabledTheme	name
+	{name} doesn't accept voice and video messages	Chat.SendVoice.PrivacyError	name
+	{name} ended the video chat ({time})	Chat.Service.VoiceChatFinished	name time
+	{name} hid the General topic	Chat.Service.Group.TopicEdited.Hided	name
+	{name} invited you to the video chat	ChatList.Service.VoiceChatInvitationForYou	name
+	{name} invited {people}	Chat.Service.Group.AddedMembers1	name people
+	{name} invited {people} to the video chat	ChatList.Service.VoiceChatInvitation	name people
+	{name} is available	UsernameSettings.available	name
+	{name} is {verb}…	{name} {verb}…	
+	{name} joined Telegram	Chat.Service.PeerJoinedTelegram	name
+	{name} joined the channel	Channel.EventLog.Service.UpdateJoin	name
+	{name} joined the channel by request	ChatService.UserJoinedChannelByRequest	name
+	{name} joined the group	Chat.Service.Group.AddedSelf	name
+	{name} joined the group via community	TextUtils.JoinedViaCommunity	name
+	{name} joined the group via invite link	Chat.Service.Group.JoinedByLink	name
+	{name} left the group	Chat.Service.Group.RemovedSelf	name
+	{name} pinned a message	EventLog.Service.UpdatePinned	name
+	{name} pinned “{text}”	Chat.Service.Group.UpdatedPinnedMessage	name text
+	{name} removed group photo	Chat.Service.Group.RemovedPhoto	name
+	{name} removed {people}	Chat.Service.Group.RemovedMembers	name people
+	{name} reopened the topic	Chat.Service.Group.TopicEdited.Resumed	name
+	{name} scheduled a video chat for {time}	ChatList.Service.VoiceChatScheduled	name time
+	{name} set a new wallpaper for this chat	ChatService.ChangedWallpaper	name
+	{name} set messages to auto-delete after {time}	Chat.Service.SecretChat.SetTimer1	name time
+	{name} showed the General topic	Chat.Service.Group.TopicEdited.Unhided	name
+	{name} started a video chat	ChatList.Service.VoiceChatStarted	name
+	{name} took a screenshot!	Chat.Service.Group.TookScreenshot	name
+	{name} updated group photo	Chat.Service.Group.UpdatedPhoto	name
+	{name} was accepted to the group	ChatService.UserJoinedGroupByRequest	name
+	{name} will know your phone number. This can be useful for integration with other services.	Conversation.ShareBotContactConfirmation	name
+	{n} exception	#NotificationSettings.Exceptions	n
+	{position} of {total}	CrashRecovery.DownloadProgress	position total
+	{reacted}/{viewed} reacted	Chat.Context.Reacted	reacted viewed
+Channel button	Mute	Notifications.Snooze	
+Channel button	Unmute	FastSettings.Unmute	
+Message menu	Copy Link	Text.Context.Copy.Link	
+Profile button	Mute	PeerInfo.Action.Mute	
+Profile button	Unmute	PeerInfo.Action.Unmute	
+Swipe button	Mute	Notifications.Snooze	
+Swipe button	Read	ChatList.Swiping.Read	
+Swipe button	Unmute	FastSettings.Unmute	
+Swipe button	Unread	ChatList.Swiping.Unread	

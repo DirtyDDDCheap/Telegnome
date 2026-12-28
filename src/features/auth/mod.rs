@@ -4,17 +4,17 @@ use std::time::Duration;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::glib;
 use relm4::{Component, ComponentParts, ComponentSender, RelmWidgetExt, adw, gtk};
 use tdlib_rs::enums::{self, AuthenticationCodeType, AuthorizationState, ResendCodeReason};
 use tdlib_rs::functions;
 use tdlib_rs::types::CountryInfo;
 
+use crate::features::language;
 use crate::features::proxy;
 use crate::libs::tdlib::TdError;
 use crate::libs::{qr, tdlib};
 use crate::modules::phone;
-use crate::modules::preferences::{self, Language};
 use countries::{country_label, digits};
 
 /// TDLib sends a new QR link about every 30 seconds.
@@ -188,11 +188,11 @@ impl Component for AuthPage {
                         connect_clicked => |button| proxy::present(button, || ()),
                     },
 
-                    pack_end = &gtk::MenuButton {
+                    pack_end = &gtk::Button {
                         set_icon_name: "ggram-globe-symbolic",
                         set_tooltip_text: Some(&gettext("Language")),
-                        set_menu_model: Some(&language_menu()),
                         update_property: &[gtk::accessible::Property::Label(&gettext("Language"))],
+                        connect_clicked => |button| language::present(button, || ()),
                     },
                 },
 
@@ -562,7 +562,6 @@ impl Component for AuthPage {
         }
         breakpoint.add_setter(&widgets.logo, "pixel-size", Some(&96.to_value()));
         root.add_breakpoint(breakpoint);
-        root.insert_action_group("auth", Some(&language_actions(&sender)));
 
         ComponentParts { model, widgets }
     }
@@ -974,33 +973,4 @@ fn tell_of_reset(parent: &adw::BreakpointBin) {
     );
     dialog.add_response("ok", &gettext("_OK"));
     dialog.present(Some(parent));
-}
-
-fn language_menu() -> gio::Menu {
-    let menu = gio::Menu::new();
-    for language in Language::ALL {
-        let item = gio::MenuItem::new(Some(&language.label()), None);
-        item.set_action_and_target_value(Some("auth.language"), Some(&language.key().to_variant()));
-        menu.append_item(&item);
-    }
-    menu
-}
-
-fn language_actions(sender: &ComponentSender<AuthPage>) -> gio::SimpleActionGroup {
-    let action = gio::SimpleAction::new_stateful(
-        "language",
-        Some(glib::VariantTy::STRING),
-        &preferences::load().language.key().to_variant(),
-    );
-    let sender = sender.clone();
-    action.connect_activate(move |action, target| {
-        let Some(target) = target else { return };
-        let Some(key) = target.str() else { return };
-        action.set_state(target);
-        preferences::update(|preferences| preferences.language = Language::from_key(key));
-        let _ = sender.output(AuthOutput::Toast(gettext("Restart to apply")));
-    });
-    let group = gio::SimpleActionGroup::new();
-    group.add_action(&action);
-    group
 }

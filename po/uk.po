@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ggram\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 03:05+0000\n"
+"POT-Creation-Date: 2026-12-28 03:39+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0200\n"
 "Last-Translator: ggram\n"
 "Language-Team: Ukrainian\n"
@@ -30,7 +30,7 @@ msgstr "Про Telegnome"
 msgid "Show in Chat"
 msgstr "Показати в чаті"
 
-#: src/app/mod.rs:102 src/features/settings/mod.rs:386
+#: src/app/mod.rs:102 src/features/settings/mod.rs:373
 #: src/features/sidebar/main_menu.rs:130
 msgid "Log Out"
 msgstr "Вийти з акаунта"
@@ -239,19 +239,19 @@ msgstr "Нативний клієнт Telegram для GNOME, прототип з
 msgid "New message"
 msgstr "Нове повідомлення"
 
-#: src/app/router.rs:180
+#: src/app/router.rs:182
 msgid "Waiting for network…"
 msgstr "Очікування мережі…"
 
-#: src/app/router.rs:181
+#: src/app/router.rs:183
 msgid "Connecting to proxy…"
 msgstr "Підключення до проксі…"
 
-#: src/app/router.rs:182
+#: src/app/router.rs:184
 msgid "Connecting…"
 msgstr "Підключення…"
 
-#: src/app/router.rs:183
+#: src/app/router.rs:185
 msgid "Updating…"
 msgstr "Оновлення…"
 
@@ -386,11 +386,12 @@ msgstr "Ім'я та номер телефону контакту {name} буд�
 #: src/components/widgets.rs:486 src/features/article/mod.rs:684
 #: src/features/bot/press.rs:151 src/features/bot/press.rs:233
 #: src/features/chat/history/delete.rs:82 src/features/chat_removal/mod.rs:159
-#: src/features/communities/mod.rs:115 src/features/lock/mod.rs:193
+#: src/features/communities/mod.rs:115 src/features/language/link.rs:37
+#: src/features/language/link.rs:88 src/features/lock/mod.rs:193
 #: src/features/proxy/mod.rs:70 src/features/reactions/tags.rs:94
 #: src/features/settings/stickers/installed.rs:131
 #: src/features/strangers/mod.rs:219 src/features/strangers/mod.rs:242
-#: src/features/telegram_link/mod.rs:144
+#: src/features/telegram_link/mod.rs:149
 msgid "_Cancel"
 msgstr "_Скасувати"
 
@@ -656,7 +657,7 @@ msgstr "Скасувати"
 msgid "Save"
 msgstr "Зберегти"
 
-#: src/components/composer/join.rs:19 src/features/telegram_link/mod.rs:170
+#: src/components/composer/join.rs:19 src/features/telegram_link/mod.rs:175
 msgid "A bot of this chat decides who may join"
 msgstr "Хто може приєднатися, вирішує бот цього чату"
 
@@ -782,7 +783,7 @@ msgstr "Передогляд {link}"
 msgid "Reply In"
 msgstr "Відповісти в"
 
-#: src/components/composer/mod.rs:2285 src/features/chat/history/mod.rs:1803
+#: src/components/composer/mod.rs:2285 src/features/chat/history/mod.rs:1810
 msgid "Forward To"
 msgstr "Переслати до"
 
@@ -1496,7 +1497,8 @@ msgstr "Редагувати"
 
 #: src/features/article/mod.rs:374 src/features/chat/history/menu.rs:247
 #: src/features/chat/selection/mod.rs:81 src/features/chat_removal/mod.rs:231
-#: src/features/invites/row.rs:79 src/features/media/viewer/mod.rs:1236
+#: src/features/invites/row.rs:79 src/features/language/picker.rs:208
+#: src/features/language/picker.rs:219 src/features/media/viewer/mod.rs:1236
 #: src/features/media/viewer/mod.rs:1317
 #: src/features/photo_editor/canvas.rs:928 src/features/picker/mod.rs:545
 #: src/features/proxy/mod.rs:266
@@ -1601,8 +1603,8 @@ msgstr "Клітинка"
 msgid "Proxy"
 msgstr "Проксі"
 
-#: src/features/auth/mod.rs:193 src/features/auth/mod.rs:195
-#: src/features/settings/mod.rs:346
+#: src/features/auth/mod.rs:193 src/features/auth/mod.rs:194
+#: src/features/language/picker.rs:103 src/features/settings/mod.rs:341
 msgid "Language"
 msgstr "Мова"
 
@@ -1635,8 +1637,8 @@ msgstr "Код оновиться через {seconds} с"
 msgid "Log In by Phone Number"
 msgstr "Увійти за номером телефону"
 
-#: src/features/auth/mod.rs:407 src/features/auth/mod.rs:768
-#: src/features/auth/mod.rs:785 src/features/settings/privacy/two_step.rs:322
+#: src/features/auth/mod.rs:407 src/features/auth/mod.rs:767
+#: src/features/auth/mod.rs:784 src/features/settings/privacy/two_step.rs:322
 msgid "Code"
 msgstr "Код"
 
@@ -1644,7 +1646,7 @@ msgstr "Код"
 msgid "Country"
 msgstr "Країна"
 
-#: src/features/auth/mod.rs:444 src/features/auth/mod.rs:777
+#: src/features/auth/mod.rs:444 src/features/auth/mod.rs:776
 #: src/features/members/transfer.rs:89
 msgid "Password"
 msgstr "Пароль"
@@ -1675,66 +1677,66 @@ msgstr "Забули пароль?"
 msgid "Change Number"
 msgstr "Змінити номер"
 
-#: src/features/auth/mod.rs:755
+#: src/features/auth/mod.rs:754
 msgid "Your Phone Number"
 msgstr "Ваш номер телефону"
 
-#: src/features/auth/mod.rs:757
+#: src/features/auth/mod.rs:756
 msgid ""
 "Check the country code and enter the number your Telegram account is "
 "registered to"
 msgstr "Перевірте код країни та введіть номер, на який зареєстровано Telegram"
 
-#: src/features/auth/mod.rs:759
+#: src/features/auth/mod.rs:758
 msgid "Phone number"
 msgstr "Номер телефону"
 
-#: src/features/auth/mod.rs:764
+#: src/features/auth/mod.rs:763
 msgid "We sent the code to the Telegram app on your other device"
 msgstr "Ми надіслали код у застосунок Telegram на вашому іншому пристрої"
 
-#: src/features/auth/mod.rs:766
+#: src/features/auth/mod.rs:765
 msgid "We sent a code to your phone"
 msgstr "Ми надіслали код на ваш телефон"
 
-#: src/features/auth/mod.rs:771
+#: src/features/auth/mod.rs:770
 msgid "Enter Your Password"
 msgstr "Введіть пароль"
 
-#: src/features/auth/mod.rs:773
+#: src/features/auth/mod.rs:772
 msgid "Your account is protected with an additional password"
 msgstr "Ваш акаунт захищено додатковим паролем"
 
-#: src/features/auth/mod.rs:775 src/features/settings/privacy/two_step.rs:104
+#: src/features/auth/mod.rs:774 src/features/settings/privacy/two_step.rs:104
 #, rust-format
 msgid "Hint: {hint}"
 msgstr "Підказка: {hint}"
 
-#: src/features/auth/mod.rs:780
+#: src/features/auth/mod.rs:779
 msgid "Password Recovery"
 msgstr "Відновлення пароля"
 
-#: src/features/auth/mod.rs:782 src/features/settings/privacy/two_step.rs:325
+#: src/features/auth/mod.rs:781 src/features/settings/privacy/two_step.rs:325
 #, rust-format
 msgid "Please enter the code we've just emailed to {email}"
 msgstr "Введіть код, який ми щойно надіслали на {email}"
 
-#: src/features/auth/mod.rs:788
+#: src/features/auth/mod.rs:787
 msgid "Can't Log In Here Yet"
 msgstr "Поки що не можна увійти тут"
 
-#: src/features/auth/mod.rs:790
+#: src/features/auth/mod.rs:789
 msgid "Finish signing up in the official Telegram app, then try again"
 msgstr ""
 "Завершіть реєстрацію в офіційному застосунку Telegram і спробуйте "
 "зновуЗавершіть реєстрацію в офіційному застосунку Telegram і спробуйте ще "
 "разЗавершіть реєстрацію в офіційному застосунку Telegram і спробуйте ще раз"
 
-#: src/features/auth/mod.rs:970
+#: src/features/auth/mod.rs:969
 msgid "No Recovery Email"
 msgstr "Немає ел. пошти для відновлення"
 
-#: src/features/auth/mod.rs:972
+#: src/features/auth/mod.rs:971
 msgid ""
 "You can reset the password on a device where you are logged in, in Settings "
 "→ Privacy → Two-Step Verification"
@@ -1742,13 +1744,9 @@ msgstr ""
 "Ви можете скинути пароль на пристрої, де вже увійшли, у розділі "
 "«Налаштування → Приватність → Двоетапна перевірка»"
 
-#: src/features/auth/mod.rs:975 src/features/bot/press.rs:129
+#: src/features/auth/mod.rs:974 src/features/bot/press.rs:129
 msgid "_OK"
 msgstr "_Гаразд"
-
-#: src/features/auth/mod.rs:1001 src/features/settings/mod.rs:362
-msgid "Restart to apply"
-msgstr "Перезапустіть, щоб застосувати"
 
 #: src/features/auto_delete/mod.rs:62 src/features/invites/editor.rs:176
 #: src/features/invites/editor.rs:221 src/features/schedule/mod.rs:322
@@ -1888,6 +1886,7 @@ msgstr[2] "{count} посилань"
 #: src/features/chat/history/day_menu.rs:161
 #: src/features/chat/message_search/mod.rs:176
 #: src/features/chat/message_search/sender_picker.rs:147
+#: src/features/language/picker.rs:70
 #: src/features/sidebar/global_search/mod.rs:306
 msgid "No Results Found"
 msgstr "Нічого не знайдено"
@@ -1968,7 +1967,7 @@ msgstr "Цитувати в іншому чаті"
 msgid "Retract Vote"
 msgstr "Скасувати голос"
 
-#: src/features/chat/history/menu.rs:125 src/features/chat/history/mod.rs:1855
+#: src/features/chat/history/menu.rs:125 src/features/chat/history/mod.rs:1862
 msgid "Stop Poll"
 msgstr "Закрити опитування"
 
@@ -2025,24 +2024,24 @@ msgstr[0] "Це повідомлення містить емоджі з {count} 
 msgstr[1] "Це повідомлення містить емоджі з {count} наборів"
 msgstr[2] "Це повідомлення містить емоджі з {count} наборів"
 
-#: src/features/chat/history/mod.rs:581 src/features/chat/history/mod.rs:582
+#: src/features/chat/history/mod.rs:582 src/features/chat/history/mod.rs:583
 msgid "Say Hello"
 msgstr "Привітатися"
 
-#: src/features/chat/history/mod.rs:631 src/features/chat/history/mod.rs:632
+#: src/features/chat/history/mod.rs:632 src/features/chat/history/mod.rs:633
 msgid "Scroll to Bottom"
 msgstr "Прокрутити вниз"
 
-#: src/features/chat/history/mod.rs:982 src/features/chat/history/mod.rs:1061
-#: src/features/chat/history/mod.rs:1594 src/features/chat/history/mod.rs:1901
+#: src/features/chat/history/mod.rs:983 src/features/chat/history/mod.rs:1062
+#: src/features/chat/history/mod.rs:1595 src/features/chat/history/mod.rs:1908
 msgid "Text copied"
 msgstr "Текст скопійовано"
 
-#: src/features/chat/history/mod.rs:1046
+#: src/features/chat/history/mod.rs:1047
 msgid "GIF saved"
 msgstr "GIF збережено"
 
-#: src/features/chat/history/mod.rs:1197
+#: src/features/chat/history/mod.rs:1198
 #: src/features/folder_editor/links.rs:121
 #: src/features/folder_editor/links.rs:212 src/features/invites/details.rs:106
 #: src/features/invites/qr_dialog.rs:52 src/features/invites/row.rs:54
@@ -2051,39 +2050,39 @@ msgstr "GIF збережено"
 msgid "Link copied"
 msgstr "Посилання скопійовано"
 
-#: src/features/chat/history/mod.rs:1239
+#: src/features/chat/history/mod.rs:1240
 msgid "Choose a Chat"
 msgstr "Виберіть чат"
 
-#: src/features/chat/history/mod.rs:1682
+#: src/features/chat/history/mod.rs:1689
 msgid "Telegnome can't open this kind of link yet"
 msgstr "Telegnome ще не вміє відкривати такі посилання"
 
-#: src/features/chat/history/mod.rs:1748
+#: src/features/chat/history/mod.rs:1755
 msgid "No Scheduled Messages"
 msgstr "Немає запланованих повідомлень"
 
-#: src/features/chat/history/mod.rs:1752
+#: src/features/chat/history/mod.rs:1759
 msgid "What can this bot do?"
 msgstr "Що вміє цей бот?"
 
-#: src/features/chat/history/mod.rs:1755 src/features/chat/history/mod.rs:1757
+#: src/features/chat/history/mod.rs:1762 src/features/chat/history/mod.rs:1764
 msgid "No Messages Yet"
 msgstr "Ще немає повідомлень"
 
-#: src/features/chat/history/mod.rs:1758
+#: src/features/chat/history/mod.rs:1765
 msgid "Say hello to start the conversation"
 msgstr "Надішліть повідомлення або привітайтеся одним дотиком"
 
-#: src/features/chat/history/mod.rs:1823
+#: src/features/chat/history/mod.rs:1830
 msgid "Forwarded to Saved Messages"
 msgstr "Переслано в «Збережене»"
 
-#: src/features/chat/history/mod.rs:1851
+#: src/features/chat/history/mod.rs:1858
 msgid "Stop Poll?"
 msgstr "Закрити опитування?"
 
-#: src/features/chat/history/mod.rs:1853
+#: src/features/chat/history/mod.rs:1860
 msgid ""
 "If you stop this poll now, nobody will be able to vote in it anymore. This "
 "action cannot be undone."
@@ -2091,19 +2090,19 @@ msgstr ""
 "Якщо закрити опитування, більше ніхто не зможе проголосувати. Його не можна "
 "буде відкрити знову."
 
-#: src/features/chat/history/mod.rs:1909
+#: src/features/chat/history/mod.rs:1916
 msgid "Message copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:2081
+#: src/features/chat/history/mod.rs:2088
 msgid "Messages copied"
 msgstr "Повідомлення скопійовано"
 
-#: src/features/chat/history/mod.rs:2128
+#: src/features/chat/history/mod.rs:2135
 msgid "Tags are available only with Premium"
 msgstr "Мітки доступні лише з Premium"
 
-#: src/features/chat/history/mod.rs:2213 src/features/media/viewer/mod.rs:1277
+#: src/features/chat/history/mod.rs:2220 src/features/media/viewer/mod.rs:1277
 msgid "Image copied"
 msgstr "Зображення скопійовано"
 
@@ -3302,6 +3301,78 @@ msgstr "_Відкликати"
 msgid "Link sent"
 msgstr "Посилання надіслано"
 
+#: src/features/language/link.rs:24
+#, rust-format
+msgid "The language {name} is already active."
+msgstr "Ви вже використовуєте цю мову ({name})."
+
+#: src/features/language/link.rs:33
+msgid "Change Language?"
+msgstr "Змінити мову?"
+
+#: src/features/language/link.rs:38
+#: src/features/settings/stickers/quick_reaction.rs:124
+msgid "Change"
+msgstr "Змінити"
+
+#: src/features/language/link.rs:60
+#, rust-format
+msgid ""
+"You are about to apply the language pack <b>{name}</b>.\n"
+"\n"
+"This will translate the entire interface. You can suggest corrections in the "
+"<a href=\"{url}\">translation panel</a>.\n"
+"\n"
+"You can change your language back at any time in Settings."
+msgstr "Ви збираєтеся застосувати переклад <b>{name}</b>.\n\nУвесь інтерфейс буде перекладено. Ви можете повідомляти про помилки на <a href=\"{url}\">платформі перекладів</a>.\n\nВстановити іншу мову можна буде в Налаштуваннях застосунку."
+
+#: src/features/language/link.rs:64
+#, rust-format
+msgid ""
+"You are about to apply the custom language pack <b>{name}</b> that is "
+"{percent}% complete.\n"
+"\n"
+"This will translate the entire interface. You can suggest corrections on the "
+"<a href=\"{url}\">translation platform</a>.\n"
+"\n"
+"You can change your language back at any time in Settings."
+msgstr "Переклад <b>{name}</b>, який ви збираєтеся застосувати, готовий на {percent}%.\n\nБуде змінено мову всього інтерфейсу. Пропозиції з поліпшення перекладу можна залишити в <a href=\"{url}\">панелі перекладу</a>.\n\nПовернути попередню мову ви зможете в Налаштуваннях."
+
+#: src/features/language/link.rs:81
+#, rust-format
+msgid ""
+"Unfortunately, this custom language pack ({name}) doesn't contain data for "
+"Telegram macOS. You can contribute to this language pack using the "
+"translations platform."
+msgstr "На жаль, у цьому неофіційному перекладі ({name}) немає фраз Telegram для macOS. Ви можете допомогти з перекладом застосунку на платформі перекладів."
+
+#: src/features/language/link.rs:84
+msgid "Insufficient Data"
+msgstr "Недостатньо даних"
+
+#: src/features/language/link.rs:89
+msgid "Translation Platform"
+msgstr "Платформа перекладів"
+
+#: src/features/language/mod.rs:62
+msgid "Restart to apply"
+msgstr "Перезапустіть, щоб застосувати"
+
+#: src/features/language/picker.rs:59 src/features/members/list.rs:111
+#: src/features/profile/mod.rs:277 src/features/recent_actions/mod.rs:69
+#: src/features/sidebar/quick_switcher.rs:53
+#: src/features/translate/choice.rs:83
+msgid "Search"
+msgstr "Пошук"
+
+#: src/features/language/picker.rs:65
+msgid "Official Translations"
+msgstr "Офіційні переклади"
+
+#: src/features/language/picker.rs:217
+msgid "Are you sure you want to remove this language pack?"
+msgstr "Ви дійсно хочете видалити цей переклад зі списку?"
+
 #: src/features/location/map.rs:52 src/features/media/viewer/mod.rs:290
 msgid "Zoom In"
 msgstr "Збільшити"
@@ -3613,13 +3684,6 @@ msgstr "Власний заголовок"
 #: src/features/members/admin.rs:116
 msgid "A title that members will see instead of “admin”."
 msgstr "Заголовок, який учасники бачитимуть замість «адмін»."
-
-#: src/features/members/list.rs:111 src/features/profile/mod.rs:277
-#: src/features/recent_actions/mod.rs:69
-#: src/features/sidebar/quick_switcher.rs:53
-#: src/features/translate/choice.rs:83
-msgid "Search"
-msgstr "Пошук"
 
 #: src/features/members/list.rs:350
 #, rust-format
@@ -5368,7 +5432,7 @@ msgstr ""
 msgid "Your location is not available"
 msgstr "Ваше розташування недоступне"
 
-#: src/features/settings/appearance/mod.rs:32 src/modules/preferences.rs:213
+#: src/features/settings/appearance/mod.rs:32 src/modules/preferences.rs:214
 msgid "System"
 msgstr "Системна"
 
@@ -5932,7 +5996,7 @@ msgstr "Вигляд"
 msgid "Chat Folders"
 msgstr "Папки чатів"
 
-#: src/features/settings/mod.rs:370 src/features/translate/choice.rs:47
+#: src/features/settings/mod.rs:357 src/features/translate/choice.rs:47
 msgid "Do Not Translate"
 msgstr "Не перекладати"
 
@@ -6605,10 +6669,6 @@ msgstr ""
 "Для подвійного клацання поруч із повідомленням, якщо це вибрано в загальних "
 "налаштуваннях"
 
-#: src/features/settings/stickers/quick_reaction.rs:124
-msgid "Change"
-msgstr "Змінити"
-
 #: src/features/sidebar/chat_list/row.rs:101
 msgid "Draft"
 msgstr "Чернетка"
@@ -7194,27 +7254,27 @@ msgstr "Поскаржитися на спам і покинути канал?"
 msgid "Report Spam and Leave Group?"
 msgstr "Поскаржитися на спам і покинути групу?"
 
-#: src/features/telegram_link/mod.rs:66
+#: src/features/telegram_link/mod.rs:68
 msgid "This message doesn't exist, or you can't see it"
 msgstr "Цього повідомлення немає, або ви не можете його бачити"
 
-#: src/features/telegram_link/mod.rs:137
+#: src/features/telegram_link/mod.rs:142
 msgid "New subscribers of this channel are approved by its admins."
 msgstr "Нових підписників у цьому каналі схвалюють адміни."
 
-#: src/features/telegram_link/mod.rs:139
+#: src/features/telegram_link/mod.rs:144
 msgid "New members of this group are approved by its admins."
 msgstr "Нових учасників у цій групі схвалюють адміни."
 
-#: src/features/telegram_link/mod.rs:146
+#: src/features/telegram_link/mod.rs:151
 msgid "Request to Join"
 msgstr "Надіслати запит"
 
-#: src/features/telegram_link/mod.rs:148
+#: src/features/telegram_link/mod.rs:153
 msgid "Join"
 msgstr "Приєднатися"
 
-#: src/features/telegram_link/mod.rs:168
+#: src/features/telegram_link/mod.rs:173
 msgid "Join request sent"
 msgstr "Запит на приєднання надіслано"
 
@@ -8891,6 +8951,10 @@ msgstr "обирає стікер"
 #: src/modules/store.rs:942
 msgid "typing"
 msgstr "друкує"
+
+#, fuzzy
+#~ msgid "No Results"
+#~ msgstr "Немає результатів"
 
 #~ msgid "Game"
 #~ msgstr "Гра"

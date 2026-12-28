@@ -7,6 +7,7 @@ use super::App;
 use crate::components::name_colors;
 use crate::features::chat::ChatPageMsg;
 use crate::features::communities as communities_ui;
+use crate::features::language;
 use crate::features::media::{self, viewer::pip};
 use crate::features::picker::favorites;
 use crate::features::player;
@@ -46,6 +47,7 @@ impl App {
                 self.tell_update(update);
             }
             Update::File(u) => media::downloads::file_updated(u.file),
+            Update::LanguagePackStrings(_) => language::refresh(),
             Update::UnreadMessageCount(_) => {
                 self.store.borrow_mut().apply(update);
                 self.sidebar.emit(SidebarMsg::UnreadChanged);

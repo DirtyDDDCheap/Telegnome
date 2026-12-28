@@ -5,6 +5,7 @@ use relm4::gtk::glib::{self, KeyFile, KeyFileFlags};
 
 use crate::libs::paths::data_file;
 use crate::modules::auto_download::{self, AutoDownload};
+use crate::modules::language_pack;
 use crate::modules::power::PowerSaving;
 use crate::modules::shortcuts::Changed;
 
@@ -357,6 +358,9 @@ impl Default for Preferences {
 
 /// The code of the language that the app is shown in.
 pub fn app_language() -> String {
+    if let Some(language) = language_pack::shown_language() {
+        return language.to_owned();
+    }
     let chosen = load().language.gettext_language();
     let system = || {
         let names = glib::language_names();

@@ -6,6 +6,7 @@ pub mod communities;
 pub mod delivery;
 pub mod folder_tags;
 pub mod identity;
+pub mod language_pack;
 pub mod markup;
 pub mod media_edits;
 pub mod message_body;

@@ -13,7 +13,8 @@ default = ["static-tdlib"]
 static-tdlib = ["tdlib-rs/static"]
 
 [dependencies]
-gettext-rs = { version = "0.8", features = ["gettext-system"] }
+# gettext-rs that looks into a language pack of Telegram first.
+gettextrs = { package = "ggram-gettext", path = "vendor/gettextrs" }
 gstreamer = "0.25"
 libshumate = "0.8"
 oo7 = "0.7.3"

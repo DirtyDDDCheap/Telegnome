@@ -11,6 +11,7 @@ use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setloca
 use relm4::gtk::prelude::*;
 use relm4::gtk::{gdk, glib};
 
+use crate::modules::language_pack;
 use crate::modules::preferences::{self, Language};
 
 /// Every feature's stylesheet, in cascade order: a new feature adds one line.
@@ -78,7 +79,14 @@ const STYLES: &str = concat!(
 
 fn main() {
     use_freedesktop_notifications();
-    let language = preferences::load().language;
+    let pack = language_pack::chosen();
+    let language = match &pack {
+        Some(pack) => {
+            language_pack::show(pack);
+            pack.catalog()
+        }
+        None => preferences::load().language,
+    };
     use_chosen_language(language);
     init_translations(language);
     let app = relm4::RelmApp::new(APP_ID);

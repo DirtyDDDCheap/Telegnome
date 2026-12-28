@@ -11,6 +11,7 @@ pub mod folder_editor;
 pub mod forward;
 pub mod instant_view;
 pub mod invites;
+pub mod language;
 pub mod location;
 pub mod lock;
 pub mod media;

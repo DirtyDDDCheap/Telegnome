@@ -87,7 +87,9 @@ dark style.
 - **Account:** up to four accounts, privacy settings, active sessions, a passcode lock, a two-step
   verification password, proxies, data usage, and limits for the space that files take
 - **Desktop:** light, dark and AMOLED themes, the system's accent color and fonts, notifications
-  with sounds and exceptions, power saving, layouts from a phone's width up, English and Ukrainian
+  with sounds and exceptions, power saving, layouts from a phone's width up, English and Ukrainian,
+  and every language pack of Telegram, custom ones by their link included (what only Telegnome
+  has stays in English)
 
 Some of this has only been tried with made-up chats so far, not on Telegram's servers.
 

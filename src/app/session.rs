@@ -11,6 +11,7 @@ use crate::components::{avatar, custom_emoji};
 use crate::features::auth::AuthMsg;
 use crate::features::bot::location_access;
 use crate::features::chat::ChatPageMsg;
+use crate::features::language;
 use crate::features::media::{self, viewer};
 use crate::features::settings::{ACCOUNT_LIMIT, SettingsMsg};
 use crate::features::sidebar::SidebarMsg;
@@ -65,6 +66,9 @@ impl App {
                         session.is_logged_in = true;
                     }
                     ask_for_user(id, client, sender);
+                    if id == shown {
+                        language::refresh();
+                    }
                 }
                 AuthorizationState::Closed => {
                     tdlib::forget_client(client);
@@ -358,7 +362,9 @@ pub enum Target {
 fn open_database(id: u32, client: i32, sender: &ComponentSender<App>) {
     let input = sender.input_sender().clone();
     relm4::spawn(async move {
-        if let Err(error) = database::open(&account_directory(id), client).await {
+        if let Err(error) =
+            database::open(&account_directory(id), language::start_options(), client).await
+        {
             input.emit(AppMsg::Toast(error.to_string()));
         }
     });

@@ -40,6 +40,7 @@ use crate::features::chat::selection::Summary;
 use crate::features::forward::request::forward_messages;
 use crate::features::forward::{self, Forward};
 use crate::features::instant_view;
+use crate::features::language;
 use crate::features::location;
 use crate::features::media::{self, Media, MediaKind, paid, save, viewer};
 use crate::features::members::sender_of;
@@ -1676,6 +1677,12 @@ impl MessageHistory {
                 let sender = sender.clone();
                 proxy::ask_to_add(root, found, move |error| {
                     let _ = sender.output(HistoryOutput::Toast(error.to_string()));
+                });
+            }
+            Destination::Language(info) => {
+                let sender = sender.clone();
+                language::link::ask_to_change(root, *info, move |text| {
+                    let _ = sender.output(HistoryOutput::Toast(text));
                 });
             }
             Destination::Elsewhere if links::comes_back(uri) => {
