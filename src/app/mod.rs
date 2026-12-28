@@ -477,7 +477,7 @@ impl Component for App {
                             // Pinned, the list stays up when the window collapses; unpinned,
                             // collapsing shows the open chat. Neither case animates.
                             #[watch]
-                            set_pin_sidebar: !(model.shows_chat || model.shows_settings),
+                            set_pin_sidebar: !model.shows_content(),
 
                             connect_collapsed_notify[sender] => move |split| {
                                 sender.input(AppMsg::Collapsed(split.is_collapsed()));
@@ -965,9 +965,8 @@ impl Component for App {
             }
             AppMsg::Collapsed(is_collapsed) => {
                 // The split view shows the list again when the window grows back.
-                let shows_content = self.shows_chat || self.shows_settings;
                 widgets.split_view.set_show_sidebar(if is_collapsed {
-                    !shows_content
+                    !self.shows_content()
                 } else {
                     !self.is_sidebar_hidden
                 });
@@ -1116,6 +1115,11 @@ impl App {
         } else {
             bench::start(window, sender.input_sender(), &chat_ids);
         }
+    }
+
+    /// Whether a window with one pane shows the content. Contacts have nothing but a hint there.
+    fn shows_content(&self) -> bool {
+        self.shows_settings || self.shows_chat && self.page != Page::Contacts
     }
 
     /// A chat restored at the start shows beside the list only.

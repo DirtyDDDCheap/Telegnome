@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use gettextrs::gettext;
 use relm4::gtk::glib::{self, KeyFile, KeyFileFlags};
@@ -436,7 +437,15 @@ fn path() -> PathBuf {
     data_file("preferences.ini")
 }
 
+/// What the file holds, read once: some of it is asked for with every update of a chat.
+static CURRENT: Mutex<Option<Preferences>> = Mutex::new(None);
+
 pub fn load() -> Preferences {
+    let mut current = CURRENT.lock().unwrap_or_else(PoisonError::into_inner);
+    current.get_or_insert_with(read).clone()
+}
+
+fn read() -> Preferences {
     let file = KeyFile::new();
     let _ = file.load_from_file(path(), KeyFileFlags::NONE);
     let defaults = Preferences::default();
@@ -645,4 +654,6 @@ pub fn save(preferences: &Preferences) {
         .collect();
     file.set_string(DATA, "translated-chats", &chats.join(","));
     let _ = file.save_to_file(path());
+    let mut current = CURRENT.lock().unwrap_or_else(PoisonError::into_inner);
+    *current = Some(preferences.clone());
 }

@@ -16,10 +16,11 @@ pub use strip::scroll_by_wheel;
 use std::cell::Cell;
 use std::future::Future;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gettextrs::gettext;
 use relm4::adw::prelude::*;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::{gdk, gio, glib};
 use relm4::{adw, gtk};
 use tdlib_rs::enums::{InputFile, InputMessageContent};
 use tdlib_rs::functions;
@@ -34,6 +35,9 @@ use crate::libs::emoji::{self, SKIN_TONES};
 use crate::libs::tdlib::{TdError, client_id, fire};
 use board::{Board, Icon, Item, Section, Shape};
 
+/// A window that has drawn fewer frames is still coming up.
+const START_FRAMES: i64 = 20;
+const START_LASTS: Duration = Duration::from_millis(500);
 const HEIGHT: i32 = 400;
 const WIDTH: i32 = EMOJI.cell * EMOJI.columns as i32;
 const EMOJI: Shape = Shape {
@@ -120,6 +124,8 @@ struct Picker {
     allows_custom: Cell<bool>,
     /// Something was picked since the recent ones were shown.
     is_stale: Cell<bool>,
+    /// Until the window is up.
+    is_waiting: Cell<bool>,
     /// Counts the loads; answers to older ones are dropped.
     turn: Cell<u32>,
 }
@@ -267,6 +273,7 @@ fn create(
             chat_id,
             allows_custom: Cell::default(),
             is_stale: Cell::default(),
+            is_waiting: Cell::default(),
             turn: Cell::default(),
         }
     });
@@ -303,13 +310,27 @@ impl Picker {
             }
         });
         let this = self.clone();
-        self.content.connect_map(move |_| {
+        self.content.connect_map(move |content| {
             this.search.set_text("");
-            this.refresh();
             // Beside the chat the keyboard stays with the message.
             if !this.is_docked {
                 this.search.grab_focus();
             }
+            let is_up = |clock: gdk::FrameClock| clock.frame_counter() >= START_FRAMES;
+            if !this.is_docked || content.frame_clock().is_some_and(is_up) {
+                this.is_waiting.set(false);
+                this.refresh();
+                return;
+            }
+            // The window and the chats go first.
+            this.is_waiting.set(true);
+            let this = this.clone();
+            let content = content.clone();
+            glib::timeout_add_local_once(START_LASTS, move || {
+                if this.is_waiting.replace(false) && content.is_mapped() {
+                    this.refresh();
+                }
+            });
         });
     }
 

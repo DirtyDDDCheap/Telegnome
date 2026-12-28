@@ -2,7 +2,7 @@
 //! jump to them. Only the rows in view have widgets, and only sets in view are loaded.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -22,6 +22,10 @@ use crate::features::media::animation::after_layout;
 use crate::libs::animation::Format;
 use crate::libs::emoji::{Emoji, as_picture};
 
+/// More than any panel shows.
+const FIRST_ROWS: usize = 24;
+/// A row has nine buttons: all of them at once would hold the window up for a second.
+const ROWS_PER_FRAME: usize = 8;
 const WIDTH_SETTLES: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug)]
@@ -144,6 +148,9 @@ pub struct Board {
     shape: Shape,
     /// The list row that each section starts at.
     starts: RefCell<Vec<u32>>,
+    /// Rows that the list gets with the next frames.
+    waiting: RefCell<VecDeque<Place>>,
+    is_filling: Cell<bool>,
     width_turn: Cell<u32>,
     /// A look at the section in view is on its way.
     is_following: Cell<bool>,
@@ -224,6 +231,8 @@ impl Board {
             }),
             shape,
             starts: RefCell::default(),
+            waiting: RefCell::default(),
+            is_filling: Cell::default(),
             width_turn: Cell::default(),
             is_following: Cell::default(),
             is_jumping: Cell::default(),
@@ -274,24 +283,52 @@ impl Board {
         self.follow_scroll();
     }
 
-    fn fill(&self) {
-        let mut rows = Vec::new();
+    fn fill(self: &Rc<Self>) {
+        let mut rows = VecDeque::new();
         let mut starts = Vec::new();
         for (index, section) in self.inner.sections.borrow().iter().enumerate() {
             starts.push(rows.len() as u32);
             if !section.title.is_empty() {
-                rows.push(Place::Title(index));
+                rows.push_back(Place::Title(index));
             }
             let count = section.count.div_ceil(self.inner.shape.get().columns);
             rows.extend((0..count).map(|row| Place::Items(index, row)));
         }
         self.starts.replace(starts);
-        self.list
-            .borrow_mut()
-            .extend_from_iter(rows.into_iter().map(|place| Row {
-                place,
-                board: self.inner.clone(),
-            }));
+        self.waiting.replace(rows);
+        self.append(FIRST_ROWS);
+        if self.waiting.borrow().is_empty() || self.is_filling.replace(true) {
+            return;
+        }
+
+        let board = Rc::downgrade(self);
+        let view = self.list.borrow().view.clone();
+        view.add_tick_callback(move |_, _| {
+            let Some(board) = board.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            board.append(ROWS_PER_FRAME);
+            let is_done = board.waiting.borrow().is_empty();
+            board.is_filling.set(!is_done);
+            if is_done {
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
+    }
+
+    fn append(&self, count: usize) {
+        let next: Vec<Place> = {
+            let mut waiting = self.waiting.borrow_mut();
+            let count = count.min(waiting.len());
+            waiting.drain(..count).collect()
+        };
+        let rows = next.into_iter().map(|place| Row {
+            place,
+            board: self.inner.clone(),
+        });
+        self.list.borrow_mut().extend_from_iter(rows);
     }
 
     /// Fits the columns at once and the size of the items, which are drawn anew for it, when
@@ -373,6 +410,7 @@ impl Board {
     /// The list only brings a row into view, so the rest of the way to the top is scrolled by
     /// hand once the row has its place.
     fn jump_to(self: &Rc<Self>, section: usize) {
+        self.append(usize::MAX);
         let row = self.starts.borrow()[section];
         self.strip.set_active(section);
         self.is_jumping.set(true);

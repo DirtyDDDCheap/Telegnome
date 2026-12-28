@@ -51,6 +51,7 @@ impl Dock {
         if let Some(picker) = self.picker.get()
             && is_new
             && picker.content.is_mapped()
+            && !picker.is_waiting.get()
         {
             picker.refresh();
         }

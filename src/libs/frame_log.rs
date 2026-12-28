@@ -119,7 +119,10 @@ pub fn follow(window: &impl IsA<gtk::Widget>) {
             }
         });
         clock.connect_after_paint(move |_| {
-            milestone("window", "");
+            milestone(
+                "window",
+                format_args!(" | {}", names(&STEPS.with_borrow(Vec::clone))),
+            );
             let frame = Frame {
                 end: Instant::now(),
                 ..current.get()
@@ -149,15 +152,19 @@ pub fn follow(window: &impl IsA<gtk::Widget>) {
 
 fn report(gap: Duration, frame: Frame, steps: &[(&'static str, u32, Duration)]) {
     let ms = |time: Duration| time.as_secs_f64() * 1e3;
-    let steps: Vec<String> = steps
-        .iter()
-        .map(|(name, count, time)| format!("{name} ×{count} {:.1}", ms(*time)))
-        .collect();
     eprintln!(
         "frames: {:.0} ms, layout {:.1}, paint {:.1} | {}",
         ms(gap),
         ms(frame.laid_out - frame.start),
         ms(frame.end - frame.laid_out),
-        steps.join(", ")
+        names(steps)
     );
+}
+
+fn names(steps: &[(&'static str, u32, Duration)]) -> String {
+    let steps: Vec<String> = steps
+        .iter()
+        .map(|(name, count, time)| format!("{name} ×{count} {:.1}", time.as_secs_f64() * 1e3))
+        .collect();
+    steps.join(", ")
 }

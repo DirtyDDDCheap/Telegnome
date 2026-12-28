@@ -14,6 +14,9 @@ use relm4::tokio::sync::oneshot;
 
 use super::frame_log;
 
+/// Right after a frame is drawn (120), before everything that waits for the app to be idle
+/// (200): while something moves it hardly ever is.
+const AFTER_FRAME: i32 = 130;
 /// Rows farther than this from the screen wait until the user comes closer.
 const REACH: usize = 20;
 /// Between two looks at the rows while a list scrolls.
@@ -48,6 +51,9 @@ pub struct Turn(Load);
 impl Drop for Turn {
     fn drop(&mut self) {
         RUNNING.with_borrow_mut(|running| running[self.0 as usize] -= 1);
+        if self.0 == Load::Decode {
+            frame_log::milestone("first picture", "");
+        }
         look_soon();
     }
 }
@@ -128,9 +134,10 @@ pub fn leave(widget: &gtk::Widget, loads: &[Load]) {
 /// Once the lists have their layout: until then all new rows count as shown.
 fn look_soon() {
     if !LOOKS_SOON.replace(true) {
-        glib::idle_add_local_once(|| {
+        glib::idle_add_local_full(AFTER_FRAME.into(), || {
             LOOKS_SOON.set(false);
             start_next();
+            glib::ControlFlow::Break
         });
     }
 }
